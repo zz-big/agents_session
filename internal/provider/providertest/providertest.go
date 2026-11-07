@@ -1,0 +1,424 @@
+// Package providertest is the contract suite for file-based providers, plus
+// golden-file helpers.
+package providertest
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"flag"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"testing"
+
+	"asx/internal/memstore"
+	"asx/internal/model"
+	"asx/internal/provider"
+	"asx/internal/store"
+	"asx/internal/store/storetest"
+)
+
+var update = flag.Bool("update", false, "rewrite golden files")
+
+// FileCase is a set of files written under a temp home: relative path -> content.
+type FileCase struct {
+	Name  string
+	Files map[string]string
+}
+
+// RunFile checks the Parse contract for providers whose sources are
+// append-only files. Every file in a case must be a source of the provider.
+func RunFile(t *testing.T, newProvider func(home string) provider.Provider, cases []FileCase) {
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			t.Run("discover and map paths", func(t *testing.T) {
+				home, p, refs := setup(t, newProvider, c)
+				if len(refs) != len(c.Files) {
+					t.Fatalf("discovered %d sources, want %d", len(refs), len(c.Files))
+				}
+				for path, ref := range refs {
+					got, ok := p.SourceFor(path)
+					if !ok || got != ref {
+						t.Fatalf("SourceFor(%s) = %v, %v", path, got, ok)
+					}
+				}
+				if _, ok := p.SourceFor(filepath.Join(home, "unrelated.txt")); ok {
+					t.Fatal("SourceFor accepted an unrelated path")
+				}
+			})
+
+			t.Run("any batch size gives the same result", func(t *testing.T) {
+				_, p, refs := setup(t, newProvider, c)
+				base := parseAll(t, p, refs, 0)
+				for _, mb := range []int64{1, 13, 256} {
+					if got := parseAll(t, p, refs, mb); !reflect.DeepEqual(got, base) {
+						t.Fatalf("MaxBytes=%d differs from unlimited parse", mb)
+					}
+				}
+			})
+
+			t.Run("MaxBytes bounds each batch", func(t *testing.T) {
+				home, p, refs := setup(t, newProvider, c)
+				for path, ref := range refs {
+					lines := bytes.Count([]byte(c.Files[rel(t, home, path)]), []byte("\n"))
+					// MaxBytes 1 is below every record: each call takes exactly one
+					// complete record, oversized or not, and reports More until the last.
+					var cur model.Cursor
+					for i := 1; i <= lines; i++ {
+						res := parse(t, p, ref, cur, 1)
+						if res.Reset || len(res.Next) == 0 || bytes.Equal(res.Next, cur) {
+							t.Fatalf("call %d of %d made no progress: %+v", i, lines, res)
+						}
+						if res.More != (i < lines) {
+							t.Fatalf("call %d of %d: More = %v", i, lines, res.More)
+						}
+						cur = res.Next
+					}
+				}
+			})
+
+			t.Run("progressive appends never reset", func(t *testing.T) {
+				home, p, refs := setup(t, newProvider, c)
+				base := parseAll(t, p, refs, 0)
+				st := memstore.New()
+				for path, ref := range refs {
+					content := []byte(c.Files[rel(t, home, path)])
+					write(t, path, nil)
+					var cur model.Cursor
+					step := max(7, len(content)/256) // small steps, bounded count for big files
+					for i := 0; i < len(content); i += step {
+						write(t, path, content[:min(i+step, len(content))])
+						cur = drain(t, p, ref, cur, 0, st)
+					}
+				}
+				if got := storetest.Dump(t, st); !reflect.DeepEqual(got, base) {
+					t.Fatal("progressive parse differs from one-shot parse")
+				}
+			})
+
+			t.Run("drained source yields nothing", func(t *testing.T) {
+				_, p, refs := setup(t, newProvider, c)
+				for _, ref := range refs {
+					cur := drain(t, p, ref, nil, 0, memstore.New())
+					res := parse(t, p, ref, cur, 0)
+					if res.More || res.Reset || !bytes.Equal(res.Next, cur) || !reflect.DeepEqual(res.Batch, model.Batch{}) {
+						t.Fatalf("re-parse of drained source returned %+v", res)
+					}
+				}
+			})
+
+			t.Run("snapshot does not depend on home", func(t *testing.T) {
+				if a, b := Parse(t, newProvider, c), Parse(t, newProvider, c); !reflect.DeepEqual(a, b) {
+					t.Fatal("same fixture under two homes gives different snapshots")
+				}
+			})
+
+			t.Run("parse is deterministic", func(t *testing.T) {
+				_, p, refs := setup(t, newProvider, c)
+				for _, ref := range refs {
+					if a, b := parse(t, p, ref, nil, 0), parse(t, p, ref, nil, 0); !reflect.DeepEqual(a, b) {
+						t.Fatal("two parses from nil differ")
+					}
+				}
+			})
+
+			t.Run("malformed cursors never panic or error", func(t *testing.T) {
+				_, p, refs := setup(t, newProvider, c)
+				for _, ref := range refs {
+					valid := drain(t, p, ref, nil, 0, memstore.New())
+					EachMutation(valid, func(bad model.Cursor) bool {
+						checkCursor(t, p, ref, bad)
+						return !t.Failed()
+					})
+				}
+			})
+
+			t.Run("cursor that no longer fits resets", func(t *testing.T) {
+				_, p, refs := setup(t, newProvider, c)
+				for path, ref := range refs {
+					cur := drain(t, p, ref, nil, 0, memstore.New())
+					orig, _ := os.ReadFile(path)
+					if len(orig) < 2 {
+						t.Fatal("fixture too small")
+					}
+					write(t, path, orig[:len(orig)/2])
+					wantReset(t, p, ref, cur, "truncated file")
+					flipped := append([]byte(nil), orig...)
+					flipped[0] ^= 0x20
+					write(t, path, flipped)
+					wantReset(t, p, ref, cur, "rewritten prefix")
+					write(t, path, orig)
+					wantReset(t, p, ref, model.Cursor("not a cursor"), "garbage cursor")
+				}
+			})
+		})
+	}
+}
+
+// MaxMutationPositions bounds how many byte positions EachMutation samples,
+// so the cost stays linear in cursor size; fuzzing explores the rest.
+const MaxMutationPositions = 64
+
+// EachMutation calls fn with malformed cursors derived from valid, one at a
+// time: at each sampled position a truncation, a byte flip, an inserted "-"
+// and an inserted huge number, plus fixed garbage. It stops when fn returns false.
+func EachMutation(valid model.Cursor, fn func(model.Cursor) bool) {
+	for _, g := range []string{"x", "\x00\xff", "-1"} {
+		if !fn(model.Cursor(g)) {
+			return
+		}
+	}
+	for _, i := range samplePositions(len(valid)) {
+		var muts []model.Cursor
+		if i > 0 && i < len(valid) {
+			muts = append(muts, append(model.Cursor(nil), valid[:i]...))
+		}
+		if i < len(valid) {
+			m := append(model.Cursor(nil), valid...)
+			m[i] ^= 0x01
+			muts = append(muts, m)
+		}
+		for _, ins := range []string{"-", "99999999999"} {
+			muts = append(muts, append(append(append(model.Cursor(nil), valid[:i]...), ins...), valid[i:]...))
+		}
+		for _, m := range muts {
+			if !fn(m) {
+				return
+			}
+		}
+	}
+}
+
+// samplePositions returns every position in [0, n] when few, else an even sample including both ends.
+func samplePositions(n int) []int {
+	if n+1 <= MaxMutationPositions {
+		out := make([]int, n+1)
+		for i := range out {
+			out[i] = i
+		}
+		return out
+	}
+	out := make([]int, MaxMutationPositions)
+	for k := range out {
+		out[k] = k * n / (MaxMutationPositions - 1)
+	}
+	return out
+}
+
+// FuzzCursor checks with fuzzing that no cursor makes Parse panic or error.
+// Call it from a provider's FuzzXxx function with one case.
+func FuzzCursor(f *testing.F, newProvider func(home string) provider.Provider, c FileCase) {
+	home, p, refs := setupF(f, newProvider, c)
+	_ = home
+	for _, ref := range refs {
+		valid := drainF(f, p, ref)
+		EachMutation(valid, func(m model.Cursor) bool {
+			f.Add([]byte(m))
+			return true
+		})
+	}
+	f.Fuzz(func(t *testing.T, cur []byte) {
+		for _, ref := range refs {
+			checkCursor(t, p, ref, model.Cursor(cur))
+		}
+	})
+}
+
+func checkCursor(t *testing.T, p provider.Provider, ref model.SourceRef, cur model.Cursor) {
+	t.Helper()
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("Parse panicked on cursor %q: %v", cur, r)
+		}
+	}()
+	res, err := p.Parse(context.Background(), ref, cur, provider.Limits{})
+	if err != nil {
+		t.Fatalf("Parse returned an error for cursor %q (want Reset or data): %v", cur, err)
+	}
+	checkResult(t, res, cur)
+}
+
+func setupF(f *testing.F, newProvider func(string) provider.Provider, c FileCase) (string, provider.Provider, map[string]model.SourceRef) {
+	home, err := filepath.EvalSymlinks(f.TempDir())
+	if err != nil {
+		f.Fatal(err)
+	}
+	for r, content := range c.Files {
+		path := filepath.Join(home, r)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			f.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			f.Fatal(err)
+		}
+	}
+	p := newProvider(home)
+	found, err := p.Discover(context.Background())
+	if err != nil {
+		f.Fatal(err)
+	}
+	refs := map[string]model.SourceRef{}
+	for _, ref := range found {
+		refs[ref.Path] = ref
+	}
+	return home, p, refs
+}
+
+func drainF(f *testing.F, p provider.Provider, ref model.SourceRef) model.Cursor {
+	var cur model.Cursor
+	for {
+		res, err := p.Parse(context.Background(), ref, cur, provider.Limits{})
+		if err != nil || res.Reset {
+			f.Fatalf("seed parse failed: err=%v reset=%v", err, res.Reset)
+		}
+		checkResult(f, res, cur)
+		cur = res.Next
+		if !res.More {
+			return cur
+		}
+	}
+}
+
+// Parse fully parses every file of a case into a snapshot, for golden tests.
+// Diagnostic source paths are made relative to home so snapshots are stable.
+func Parse(t *testing.T, newProvider func(home string) provider.Provider, c FileCase) storetest.Snapshot {
+	t.Helper()
+	home, p, refs := setup(t, newProvider, c)
+	snap := parseAll(t, p, refs, 0)
+	for i := range snap.Diagnostics {
+		snap.Diagnostics[i].Source.Path = rel(t, home, snap.Diagnostics[i].Source.Path)
+	}
+	return snap
+}
+
+// Golden compares v as indented JSON with the file at path; -update rewrites it.
+func Golden(t *testing.T, path string, v any) {
+	t.Helper()
+	got, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = append(got, '\n')
+	if *update {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("%v (run with -update to create)", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("%s differs from output (run with -update to accept)", path)
+	}
+}
+
+func setup(t *testing.T, newProvider func(string) provider.Provider, c FileCase) (string, provider.Provider, map[string]model.SourceRef) {
+	t.Helper()
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for r, content := range c.Files {
+		write(t, filepath.Join(home, r), []byte(content))
+	}
+	p := newProvider(home)
+	found, err := p.Discover(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := map[string]model.SourceRef{}
+	for _, ref := range found {
+		refs[ref.Path] = ref
+	}
+	return home, p, refs
+}
+
+func parseAll(t *testing.T, p provider.Provider, refs map[string]model.SourceRef, maxBytes int64) storetest.Snapshot {
+	t.Helper()
+	st := memstore.New()
+	paths := make([]string, 0, len(refs))
+	for path := range refs {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		drain(t, p, refs[path], nil, maxBytes, st)
+	}
+	return storetest.Dump(t, st)
+}
+
+// drain parses until More is false, applying each batch to st.
+func drain(t *testing.T, p provider.Provider, ref model.SourceRef, cur model.Cursor, maxBytes int64, st *memstore.Store) model.Cursor {
+	t.Helper()
+	for i := 0; ; i++ {
+		res := parse(t, p, ref, cur, maxBytes)
+		if res.Reset {
+			t.Fatalf("unexpected Reset for %s", ref.Path)
+		}
+		if err := st.Apply(context.Background(), store.SourceState{Ref: ref, Cursor: res.Next, ParserVersion: p.ParserVersion()}, res.Batch); err != nil {
+			t.Fatal(err)
+		}
+		cur = res.Next
+		if !res.More {
+			return cur
+		}
+		if i > 1_000_000 {
+			t.Fatal("parse loop does not terminate")
+		}
+	}
+}
+
+func parse(t *testing.T, p provider.Provider, ref model.SourceRef, cur model.Cursor, maxBytes int64) provider.ParseResult {
+	t.Helper()
+	res, err := p.Parse(context.Background(), ref, cur, provider.Limits{MaxBytes: maxBytes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkResult(t, res, cur)
+	return res
+}
+
+// checkResult enforces the ParseResult invariants on every call: Reset comes
+// alone, and More requires the cursor to advance.
+func checkResult(t testing.TB, res provider.ParseResult, from model.Cursor) {
+	t.Helper()
+	if res.Reset && (res.More || len(res.Next) != 0 || !reflect.DeepEqual(res.Batch, model.Batch{})) {
+		t.Fatalf("Reset must come alone, got %+v", res)
+	}
+	if res.More && (len(res.Next) == 0 || bytes.Equal(res.Next, from)) {
+		t.Fatalf("More without progress from cursor %q", from)
+	}
+}
+
+func wantReset(t *testing.T, p provider.Provider, ref model.SourceRef, cur model.Cursor, why string) {
+	t.Helper()
+	if res := parse(t, p, ref, cur, 0); !res.Reset {
+		t.Fatalf("%s: want Reset, got %+v", why, res)
+	}
+}
+
+func write(t *testing.T, path string, data []byte) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func rel(t *testing.T, home, path string) string {
+	t.Helper()
+	r, err := filepath.Rel(home, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.ToSlash(r)
+}

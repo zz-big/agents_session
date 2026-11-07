@@ -1,0 +1,37 @@
+# Step 1
+
+**Goal:** when the app starts, it discovers Codex sessions (live and compressed) and captures them incrementally into the local database. Capture can be paused, resumed and stopped safely; after a restart it continues from the last committed position with no loss and no duplication.
+
+Covers plan tasks 2, 3 and 6 (`docs/plan-m0-m1.md`) plus their integration.
+
+| Task | Owns | Depends on |
+|---|---|---|
+| [A](A-store-sqlite.md) store | `internal/store/sqlite/` | - |
+| [B](B-provider-codex.md) Codex provider | `internal/provider/codex/` | - |
+| [C](C-fswatch-fsevents.md) watcher | `internal/fswatch/` | - |
+| [D](D-capture-engine.md) engine | `internal/capture/`, `internal/testkit/` | - |
+| [E](E-integration.md) integration | `internal/app/` | A, B, C, D |
+
+**Shared paths**
+- `go.mod`, `go.sum`, `THIRD_PARTY_NOTICES.md`, the dependency table in `docs/architecture.md`: any task may add entries; do not edit others' entries.
+- Contract suites and interfaces (`internal/store/storetest/`, `internal/provider/providertest/`, `internal/memstore/`, `internal/model/`, `internal/provider/provider.go`, `internal/store/store.go`, `internal/archtest/`): frozen. If one must change, stop and propose the change with a reason; it lands first, then implementation continues.
+- Only D edits `internal/testkit/`; others ask D.
+- E does not edit A-D's packages. A bug found by E is handed to the owning task as a failing test in `internal/app/`; the owner fixes it in its package.
+
+Each task runs on its own branch, follows `AGENTS.md`, and touches only what it owns.
+
+**Done when**
+- every automated acceptance item maps to a named test that exists and passes, and every manual check is recorded with steps and result;
+- `make all` passes;
+- the report uses this format:
+
+```
+| Acceptance item | Test name or manual steps | Result |
+|---|---|---|
+| Restart resumes from cursor | TestRestartResumes | pass |
+| Quit from menu bar exits | open app, Quit, check process list | not verified |
+
+Commands run: ...
+Interface changes: ... (none, or what and why)
+Open issues: ...
+```

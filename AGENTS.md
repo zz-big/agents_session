@@ -1,0 +1,23 @@
+# Implementation Guide
+
+Start with `docs/README.md`: it says which document or code owns each kind of fact. Docs are in Chinese. Product and technical constraints are in `docs/overview.md`.
+
+## Rules
+
+- Interfaces and types live in code; tests verify behavior (`storetest`, `providertest`); layering and code rules live in `archtest`. API comments explain usage, ownership and lifecycle; link to tests rather than duplicating detailed acceptance cases. Docs link to these instead of restating them.
+- If you must change an interface or a contract test, keep it minimal, update the owning doc, and say why in your report.
+- `make all` must pass. Register every new package in `archtest`.
+- Every file-based provider (append-only, newline-delimited) passes `providertest.RunFile`; database-backed providers such as OpenCode get their own contract when implemented. Every provider ships redacted fixtures, hand-written semantic assertions, and golden files (`providertest.Golden`, `-update` to rewrite). When you rewrite golden files, state in your report which behavior changed and why.
+- Fixture redaction: short excerpts only; replace paths, prompts, file contents and IDs with fakes; no secrets, tokens, emails or hostnames.
+- New dependencies: mature, permissively licensed (MIT, BSD, Apache), pinned in `go.mod`; add the reason to the dependency table in `docs/architecture.md`.
+- Ported code keeps its upstream notice (agentsview: `Copyright (c) 2026 Kenn Software LLC, MIT License`) and gets a row in `THIRD_PARTY_NOTICES.md` with upstream path and commit.
+- Comments explain intent and constraints; use the length needed for clarity.
+- Unimplemented paths return a wrapped `errors.ErrUnsupported`; remove the TODO once implemented.
+- No CJK text in code, `AGENTS.md` or `CLAUDE.md`. UI text goes in `i18n/`, docs in `docs/`.
+- A task is done only when each automated acceptance item has a named test that exists and passes, and each manual check is recorded in the report with its steps and result. Report behavior changes, the commands you ran, and what you did not verify.
+
+## Commands
+
+```bash
+make all
+```

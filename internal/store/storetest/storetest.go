@@ -1,0 +1,379 @@
+// Package storetest is the contract suite every store.Store must pass.
+// Atomic rollback, read-only mode and persistence across reopen are
+// implementation-specific and tested by each implementation.
+package storetest
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"testing"
+	"time"
+
+	"asx/internal/model"
+	"asx/internal/store"
+)
+
+// Snapshot is the comparable content of a store; diagnostic times are zeroed.
+type Snapshot struct {
+	Sessions    []store.SessionDetail
+	Diagnostics []model.Diagnostic
+}
+
+// Dump reads every session and diagnostic from r.
+func Dump(t testing.TB, r store.Reader) Snapshot {
+	t.Helper()
+	ctx := context.Background()
+	list, err := r.ListSessions(ctx, store.SessionFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snap Snapshot
+	for _, s := range list {
+		d, err := r.GetSession(ctx, s.Session.Key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snap.Sessions = append(snap.Sessions, d)
+	}
+	diags, err := r.Diagnostics(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range diags {
+		d.At = time.Time{}
+		snap.Diagnostics = append(snap.Diagnostics, d)
+	}
+	return snap
+}
+
+var (
+	srcA = model.SourceRef{Agent: "a", Path: "/a.jsonl"}
+	srcB = model.SourceRef{Agent: "b", Path: "/b.jsonl"}
+	stA  = store.SourceState{Ref: srcA, Fingerprint: model.Fingerprint{Size: 10, ModTime: ts(1)}, Cursor: model.Cursor("c1"), ParserVersion: 1}
+	stB  = store.SourceState{Ref: srcB, ParserVersion: 1}
+)
+
+// Run checks the store contract. open must return a new, empty store.
+func Run(t *testing.T, open func(t *testing.T) store.Store) {
+	ctx := context.Background()
+
+	t.Run("every field round-trips, set and unknown", func(t *testing.T) {
+		st := open(t)
+		full, sparse := fullBatch("s1", srcA), sparseBatch("s2", srcA)
+		mustApply(t, st, stA, full)
+		mustApply(t, st, stA, sparse)
+		for _, b := range []model.Batch{full, sparse} {
+			got, err := st.GetSession(ctx, b.Sessions[0].Key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := store.SessionDetail{Session: b.Sessions[0], Turns: b.Turns, Items: b.Items, ToolCalls: b.ToolCalls, Usage: b.Usage}
+			equal(t, normTimes(got), normTimes(want))
+		}
+		got, ok, err := st.SourceState(ctx, srcA)
+		if err != nil || !ok {
+			t.Fatalf("source state: ok=%v err=%v", ok, err)
+		}
+		equal(t, got.Cursor, stA.Cursor)
+		equal(t, got.ParserVersion, stA.ParserVersion)
+		equal(t, got.Fingerprint.Size, stA.Fingerprint.Size)
+		equal(t, got.Fingerprint.ModTime.Equal(stA.Fingerprint.ModTime), true)
+	})
+
+	t.Run("apply with a cancelled context writes nothing", func(t *testing.T) {
+		st := open(t)
+		cctx, cancel := context.WithCancel(ctx)
+		cancel()
+		if err := st.Apply(cctx, stA, fullBatch("s1", srcA)); err == nil {
+			t.Fatal("Apply with a cancelled context succeeded")
+		}
+		equal(t, len(Dump(t, st).Sessions), 0)
+		if _, ok, _ := st.SourceState(ctx, srcA); ok {
+			t.Fatal("source state written despite cancelled context")
+		}
+	})
+
+	// Expected values come from a freshly built batch, never from data read
+	// back earlier, which would share pointers with an aliasing store.
+	t.Run("changing the input after Apply does not change stored data", func(t *testing.T) {
+		st := open(t)
+		b := fullBatch("s1", srcA)
+		state := stA
+		state.Cursor = append(model.Cursor(nil), stA.Cursor...)
+		mustApply(t, st, state, b)
+		*b.Sessions[0].Title = "changed"
+		*b.Turns[0].Model = "changed"
+		*b.Items[0].Text = "changed"
+		*b.ToolCalls[0].ArgSummary = "changed"
+		*b.ToolCalls[0].ResultItemSeq = 7
+		*b.Usage[0].InputTokens = 999
+		state.Cursor[0] = 'X'
+		assertStored(t, st, fullBatch("s1", srcA), stA.Cursor)
+	})
+
+	t.Run("changing a read result does not change stored data", func(t *testing.T) {
+		st := open(t)
+		mustApply(t, st, stA, fullBatch("s1", srcA))
+		got, err := st.GetSession(ctx, model.SessionKey{Agent: srcA.Agent, NativeID: "s1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		*got.Session.Title = "changed"
+		*got.Turns[0].Model = "changed"
+		*got.Items[0].Text = "changed"
+		*got.ToolCalls[0].ArgSummary = "changed"
+		*got.Usage[0].InputTokens = 999
+		list, _ := st.ListSessions(ctx, store.SessionFilter{})
+		*list[0].Session.Title = "changed"
+		gs, _, _ := st.SourceState(ctx, srcA)
+		gs.Cursor[0] = 'Y'
+		assertStored(t, st, fullBatch("s1", srcA), stA.Cursor)
+	})
+
+	t.Run("missing session is ErrNotFound", func(t *testing.T) {
+		st := open(t)
+		_, err := st.GetSession(ctx, model.SessionKey{Agent: "a", NativeID: "nope"})
+		if !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("err = %v, want store.ErrNotFound", err)
+		}
+		if _, ok, err := st.SourceState(ctx, srcA); ok || err != nil {
+			t.Fatalf("missing source state: ok=%v err=%v", ok, err)
+		}
+	})
+
+	t.Run("applying the same batch twice changes nothing", func(t *testing.T) {
+		st := open(t)
+		b := fullBatch("s1", srcA)
+		mustApply(t, st, stA, b)
+		first := Dump(t, st)
+		mustApply(t, st, stA, b)
+		equal(t, Dump(t, st), first)
+		equal(t, len(first.Diagnostics), 1)
+	})
+
+	t.Run("re-applied records replace stored ones", func(t *testing.T) {
+		st := open(t)
+		b := fullBatch("s1", srcA)
+		mustApply(t, st, stA, b)
+		b.Turns[0].End = model.TurnInterrupted
+		b.Usage[0].OutputTokens = ptr(int64(99))
+		mustApply(t, st, stA, model.Batch{Turns: b.Turns, Usage: b.Usage})
+		got, err := st.GetSession(ctx, b.Sessions[0].Key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		equal(t, got.Turns[0].End, model.TurnInterrupted)
+		equal(t, *got.Usage[0].OutputTokens, int64(99))
+		equal(t, len(got.Usage), 1)
+	})
+
+	t.Run("reset removes only that source", func(t *testing.T) {
+		st := open(t)
+		mustApply(t, st, stA, fullBatch("s1", srcA))
+		mustApply(t, st, stB, fullBatch("s2", srcB))
+		if err := st.ResetSource(ctx, srcA); err != nil {
+			t.Fatal(err)
+		}
+		snap := Dump(t, st)
+		equal(t, len(snap.Sessions), 1)
+		equal(t, snap.Sessions[0].Session.Key.NativeID, "s2")
+		equal(t, len(snap.Diagnostics), 1)
+		equal(t, snap.Diagnostics[0].Source, srcB)
+		if _, ok, _ := st.SourceState(ctx, srcA); ok {
+			t.Fatal("state of reset source still present")
+		}
+	})
+
+	t.Run("source error keeps position until next apply", func(t *testing.T) {
+		st := open(t)
+		mustApply(t, st, stA, fullBatch("s1", srcA))
+		if err := st.MarkSourceError(ctx, srcA, "busy"); err != nil {
+			t.Fatal(err)
+		}
+		got, _, _ := st.SourceState(ctx, srcA)
+		if got.LastError == nil || *got.LastError != "busy" {
+			t.Fatalf("last error = %v", got.LastError)
+		}
+		equal(t, got.Cursor, stA.Cursor)
+		equal(t, got.Fingerprint.Size, stA.Fingerprint.Size)
+		mustApply(t, st, stA, model.Batch{})
+		got, _, _ = st.SourceState(ctx, srcA)
+		if got.LastError != nil {
+			t.Fatal("last error not cleared by apply")
+		}
+	})
+
+	t.Run("diagnostics keep first-seen time; newest first; limit", func(t *testing.T) {
+		st := open(t)
+		d1 := model.Diagnostic{Source: srcA, Key: "1", Message: "bad", At: ts(1)}
+		d2 := model.Diagnostic{Source: srcA, Key: "2", Message: "bad", At: ts(5)}
+		mustApply(t, st, stA, model.Batch{Diagnostics: []model.Diagnostic{d1, d2}})
+		d1.At = ts(9)
+		mustApply(t, st, stA, model.Batch{Diagnostics: []model.Diagnostic{d1}})
+		got, err := st.Diagnostics(ctx, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		equal(t, keys(got), []string{"2", "1"})
+		equal(t, got[1].At.Equal(ts(1)), true)
+		got, _ = st.Diagnostics(ctx, 1)
+		equal(t, keys(got), []string{"2"})
+	})
+
+	t.Run("list filters, order and paging", func(t *testing.T) {
+		st := open(t)
+		add := func(src model.SourceRef, id string, at *time.Time, repo *string) {
+			key := model.SessionKey{Agent: src.Agent, NativeID: id}
+			mustApply(t, st, store.SourceState{Ref: src, ParserVersion: 1}, model.Batch{
+				Sessions: []model.Session{{Key: key, LastActiveAt: at, Repo: repo}},
+			})
+		}
+		add(srcA, "old", ptr(ts(10)), ptr("r1"))
+		add(srcA, "mid", ptr(ts(20)), ptr("r2"))
+		add(srcB, "mid", ptr(ts(20)), ptr("r1")) // same time: agent "a" before "b"
+		add(srcA, "new", ptr(ts(30)), nil)
+		add(srcA, "unknown", nil, ptr("r1"))
+
+		list := func(f store.SessionFilter) []string {
+			t.Helper()
+			got, err := st.ListSessions(ctx, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ids []string
+			for _, s := range got {
+				ids = append(ids, string(s.Session.Key.Agent)+"/"+s.Session.Key.NativeID)
+			}
+			return ids
+		}
+		equal(t, list(store.SessionFilter{}), []string{"a/new", "a/mid", "b/mid", "a/old", "a/unknown"})
+		equal(t, list(store.SessionFilter{Agents: []model.Agent{"b"}}), []string{"b/mid"})
+		equal(t, list(store.SessionFilter{Repo: ptr("r1")}), []string{"b/mid", "a/old", "a/unknown"})
+		equal(t, list(store.SessionFilter{Since: ptr(ts(20))}), []string{"a/new", "a/mid", "b/mid"})
+		equal(t, list(store.SessionFilter{Until: ptr(ts(20))}), []string{"a/old"})
+		equal(t, list(store.SessionFilter{Limit: 2}), []string{"a/new", "a/mid"})
+		equal(t, list(store.SessionFilter{Limit: 2, Offset: 2}), []string{"b/mid", "a/old"})
+		equal(t, list(store.SessionFilter{Offset: 99}), []string(nil))
+	})
+
+	t.Run("turn count in summaries", func(t *testing.T) {
+		st := open(t)
+		b := fullBatch("s1", srcA)
+		b.Turns = append(b.Turns, model.Turn{Session: b.Sessions[0].Key, Seq: 1, End: model.TurnOpen})
+		mustApply(t, st, stA, b)
+		got, err := st.ListSessions(ctx, store.SessionFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		equal(t, got[0].TurnCount, 2)
+	})
+}
+
+// fullBatch sets every optional field.
+func fullBatch(id string, src model.SourceRef) model.Batch {
+	key := model.SessionKey{Agent: src.Agent, NativeID: id}
+	dur := 1500 * time.Millisecond
+	return model.Batch{
+		Sessions: []model.Session{{
+			Key: key, ParentID: ptr("parent"), Cwd: ptr("/w"), Repo: ptr("repo"), Branch: ptr("main"),
+			AgentVersion: ptr("1.2.3"), Title: ptr("title"), StartedAt: ptr(ts(1)), LastActiveAt: ptr(ts(2)),
+		}},
+		Turns: []model.Turn{{
+			Session: key, Seq: 0, NativeID: ptr("t0"), StartedAt: ptr(ts(1)), EndedAt: ptr(ts(2)),
+			End: model.TurnCompleted, Model: ptr("m"),
+		}},
+		Items: []model.Item{
+			{Session: key, TurnSeq: 0, Seq: 0, Kind: model.ItemUserMessage, Text: ptr("hello"), Bytes: 5, At: ptr(ts(1))},
+			{Session: key, TurnSeq: 0, Seq: 1, Kind: model.ItemToolCall, Text: ptr("read a.go"), Bytes: 9, At: ptr(ts(2))},
+			{Session: key, TurnSeq: 0, Seq: 2, Kind: model.ItemToolResult, Text: ptr("no such file"), Bytes: 12, At: ptr(ts(2))},
+		},
+		ToolCalls: []model.ToolCall{{
+			Session: key, TurnSeq: 0, ItemSeq: 1, NativeID: ptr("call-1"), Name: "read", ArgSummary: ptr("a.go"),
+			ResultItemSeq: ptr(2), OK: ptr(false), Duration: &dur,
+		}},
+		Usage: []model.Usage{{
+			Session: key, TurnSeq: 0, Key: "m1", InputTokens: ptr(int64(3)), OutputTokens: ptr(int64(4)),
+			CacheRead: ptr(int64(5)), CacheWrite: ptr(int64(6)), CostUSD: ptr(0.25),
+		}},
+		Diagnostics: []model.Diagnostic{{Source: src, Key: "42", Message: "bad line", At: ts(1)}},
+	}
+}
+
+// sparseBatch leaves every optional field unknown.
+func sparseBatch(id string, src model.SourceRef) model.Batch {
+	key := model.SessionKey{Agent: src.Agent, NativeID: id}
+	return model.Batch{
+		Sessions:  []model.Session{{Key: key}},
+		Turns:     []model.Turn{{Session: key, Seq: 0, End: model.TurnUnknown}},
+		Items:     []model.Item{{Session: key, TurnSeq: 0, Seq: 0, Kind: model.ItemReasoning, Bytes: 40}},
+		ToolCalls: []model.ToolCall{{Session: key, TurnSeq: 0, ItemSeq: 0, Name: "x"}},
+		Usage:     []model.Usage{{Session: key, TurnSeq: 0, Key: "m1"}},
+	}
+}
+
+// assertStored checks the store holds exactly want's first session and srcA's cursor.
+func assertStored(t *testing.T, st store.Store, want model.Batch, cursor model.Cursor) {
+	t.Helper()
+	ctx := context.Background()
+	got, err := st.GetSession(ctx, want.Sessions[0].Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, normTimes(got), normTimes(store.SessionDetail{Session: want.Sessions[0], Turns: want.Turns, Items: want.Items, ToolCalls: want.ToolCalls, Usage: want.Usage}))
+	list, err := st.ListSessions(ctx, store.SessionFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, *list[0].Session.Title, *want.Sessions[0].Title)
+	gs, _, err := st.SourceState(ctx, srcA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, gs.Cursor, cursor)
+}
+
+func mustApply(t *testing.T, st store.Store, s store.SourceState, b model.Batch) {
+	t.Helper()
+	if err := st.Apply(context.Background(), s, b); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func keys(ds []model.Diagnostic) []string {
+	out := make([]string, len(ds))
+	for i, d := range ds {
+		out[i] = d.Key
+	}
+	return out
+}
+
+// normTimes makes time pointers comparable regardless of location.
+func normTimes(d store.SessionDetail) store.SessionDetail {
+	u := func(p *time.Time) *time.Time {
+		if p == nil {
+			return nil
+		}
+		v := p.UTC()
+		return &v
+	}
+	d.Session.StartedAt, d.Session.LastActiveAt = u(d.Session.StartedAt), u(d.Session.LastActiveAt)
+	for i := range d.Turns {
+		d.Turns[i].StartedAt, d.Turns[i].EndedAt = u(d.Turns[i].StartedAt), u(d.Turns[i].EndedAt)
+	}
+	for i := range d.Items {
+		d.Items[i].At = u(d.Items[i].At)
+	}
+	return d
+}
+
+func equal(t *testing.T, got, want any) {
+	t.Helper()
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got  %#v\nwant %#v", got, want)
+	}
+}
+
+func ts(sec int64) time.Time { return time.Unix(sec, 0).UTC() }
+
+func ptr[T any](v T) *T { return &v }

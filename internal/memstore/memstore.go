@@ -1,0 +1,358 @@
+// Package memstore is an in-memory store.Store: the reference semantics for
+// storetest and the store used by engine and provider tests.
+package memstore
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"sync"
+
+	"asx/internal/model"
+	"asx/internal/store"
+)
+
+type turnPK struct {
+	S   model.SessionKey
+	Seq int
+}
+
+type itemPK struct {
+	S       model.SessionKey
+	TurnSeq int
+	Seq     int
+}
+
+type usagePK struct {
+	S   model.SessionKey
+	Key string
+}
+
+type diagPK struct {
+	Src model.SourceRef
+	Key string
+}
+
+type row[T any] struct {
+	src model.SourceRef
+	v   T
+}
+
+type Store struct {
+	mu       sync.Mutex
+	sources  map[model.SourceRef]store.SourceState
+	sessions map[model.SessionKey]row[model.Session]
+	turns    map[turnPK]row[model.Turn]
+	items    map[itemPK]row[model.Item]
+	tools    map[itemPK]row[model.ToolCall]
+	usage    map[usagePK]row[model.Usage]
+	diags    map[diagPK]model.Diagnostic
+}
+
+var _ store.Store = (*Store)(nil)
+
+func New() *Store {
+	return &Store{
+		sources:  map[model.SourceRef]store.SourceState{},
+		sessions: map[model.SessionKey]row[model.Session]{},
+		turns:    map[turnPK]row[model.Turn]{},
+		items:    map[itemPK]row[model.Item]{},
+		tools:    map[itemPK]row[model.ToolCall]{},
+		usage:    map[usagePK]row[model.Usage]{},
+		diags:    map[diagPK]model.Diagnostic{},
+	}
+}
+
+func (s *Store) Close() error { return nil }
+
+// Apply copies everything it stores; a cancelled ctx writes nothing.
+func (s *Store) Apply(ctx context.Context, st store.SourceState, b model.Batch) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b = cloneBatch(b)
+	st = cloneState(st)
+	src := st.Ref
+	for _, v := range b.Sessions {
+		s.sessions[v.Key] = row[model.Session]{src, v}
+	}
+	for _, v := range b.Turns {
+		s.turns[turnPK{v.Session, v.Seq}] = row[model.Turn]{src, v}
+	}
+	for _, v := range b.Items {
+		s.items[itemPK{v.Session, v.TurnSeq, v.Seq}] = row[model.Item]{src, v}
+	}
+	for _, v := range b.ToolCalls {
+		s.tools[itemPK{v.Session, v.TurnSeq, v.ItemSeq}] = row[model.ToolCall]{src, v}
+	}
+	for _, v := range b.Usage {
+		s.usage[usagePK{v.Session, v.Key}] = row[model.Usage]{src, v}
+	}
+	for _, v := range b.Diagnostics {
+		k := diagPK{src, v.Key}
+		if _, ok := s.diags[k]; !ok {
+			v.Source = src
+			s.diags[k] = v
+		}
+	}
+	st.LastError = nil
+	s.sources[src] = st
+	return nil
+}
+
+func (s *Store) ResetSource(ctx context.Context, ref model.SourceRef) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	deleteFrom(s.sessions, ref)
+	deleteFrom(s.turns, ref)
+	deleteFrom(s.items, ref)
+	deleteFrom(s.tools, ref)
+	deleteFrom(s.usage, ref)
+	for k := range s.diags {
+		if k.Src == ref {
+			delete(s.diags, k)
+		}
+	}
+	delete(s.sources, ref)
+	return nil
+}
+
+func deleteFrom[K comparable, T any](m map[K]row[T], ref model.SourceRef) {
+	for k, r := range m {
+		if r.src == ref {
+			delete(m, k)
+		}
+	}
+}
+
+func (s *Store) MarkSourceError(ctx context.Context, ref model.SourceRef, msg string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st, ok := s.sources[ref]
+	if !ok {
+		st = store.SourceState{Ref: ref}
+	}
+	st.LastError = &msg
+	s.sources[ref] = st
+	return nil
+}
+
+func (s *Store) SourceState(_ context.Context, ref model.SourceRef) (store.SourceState, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st, ok := s.sources[ref]
+	return cloneState(st), ok, nil
+}
+
+func (s *Store) ListSources(context.Context) ([]store.SourceState, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]store.SourceState, 0, len(s.sources))
+	for _, st := range s.sources {
+		out = append(out, cloneState(st))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Ref.Path < out[j].Ref.Path })
+	return out, nil
+}
+
+func (s *Store) ListSessions(_ context.Context, f store.SessionFilter) ([]store.SessionSummary, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []store.SessionSummary
+	for _, r := range s.sessions {
+		if !matches(r.v, f) {
+			continue
+		}
+		n := 0
+		for k := range s.turns {
+			if k.S == r.v.Key {
+				n++
+			}
+		}
+		out = append(out, store.SessionSummary{Session: cloneSession(r.v), TurnCount: n})
+	}
+	sort.Slice(out, func(i, j int) bool { return newer(out[i].Session, out[j].Session) })
+	if f.Offset > 0 {
+		out = out[min(f.Offset, len(out)):]
+	}
+	if f.Limit > 0 && len(out) > f.Limit {
+		out = out[:f.Limit]
+	}
+	return out, nil
+}
+
+func matches(v model.Session, f store.SessionFilter) bool {
+	if len(f.Agents) > 0 {
+		ok := false
+		for _, a := range f.Agents {
+			ok = ok || a == v.Key.Agent
+		}
+		if !ok {
+			return false
+		}
+	}
+	if f.Repo != nil && (v.Repo == nil || *v.Repo != *f.Repo) {
+		return false
+	}
+	if f.Since != nil && (v.LastActiveAt == nil || v.LastActiveAt.Before(*f.Since)) {
+		return false
+	}
+	if f.Until != nil && (v.LastActiveAt == nil || !v.LastActiveAt.Before(*f.Until)) {
+		return false
+	}
+	return true
+}
+
+// newer orders by last activity descending, unknown last, then by key.
+func newer(a, b model.Session) bool {
+	switch {
+	case a.LastActiveAt != nil && b.LastActiveAt != nil && !a.LastActiveAt.Equal(*b.LastActiveAt):
+		return a.LastActiveAt.After(*b.LastActiveAt)
+	case (a.LastActiveAt == nil) != (b.LastActiveAt == nil):
+		return a.LastActiveAt != nil
+	}
+	if a.Key.Agent != b.Key.Agent {
+		return a.Key.Agent < b.Key.Agent
+	}
+	return a.Key.NativeID < b.Key.NativeID
+}
+
+func (s *Store) GetSession(_ context.Context, key model.SessionKey) (store.SessionDetail, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.sessions[key]
+	if !ok {
+		return store.SessionDetail{}, fmt.Errorf("memstore: session %v: %w", key, store.ErrNotFound)
+	}
+	d := store.SessionDetail{Session: r.v}
+	for k, r := range s.turns {
+		if k.S == key {
+			d.Turns = append(d.Turns, r.v)
+		}
+	}
+	for k, r := range s.items {
+		if k.S == key {
+			d.Items = append(d.Items, r.v)
+		}
+	}
+	for k, r := range s.tools {
+		if k.S == key {
+			d.ToolCalls = append(d.ToolCalls, r.v)
+		}
+	}
+	for k, r := range s.usage {
+		if k.S == key {
+			d.Usage = append(d.Usage, r.v)
+		}
+	}
+	sort.Slice(d.Turns, func(i, j int) bool { return d.Turns[i].Seq < d.Turns[j].Seq })
+	sort.Slice(d.Items, func(i, j int) bool {
+		return lessItem(d.Items[i].TurnSeq, d.Items[i].Seq, d.Items[j].TurnSeq, d.Items[j].Seq)
+	})
+	sort.Slice(d.ToolCalls, func(i, j int) bool {
+		return lessItem(d.ToolCalls[i].TurnSeq, d.ToolCalls[i].ItemSeq, d.ToolCalls[j].TurnSeq, d.ToolCalls[j].ItemSeq)
+	})
+	sort.Slice(d.Usage, func(i, j int) bool {
+		if d.Usage[i].TurnSeq != d.Usage[j].TurnSeq {
+			return d.Usage[i].TurnSeq < d.Usage[j].TurnSeq
+		}
+		return d.Usage[i].Key < d.Usage[j].Key
+	})
+	c := cloneBatch(model.Batch{Sessions: []model.Session{d.Session}, Turns: d.Turns, Items: d.Items, ToolCalls: d.ToolCalls, Usage: d.Usage})
+	return store.SessionDetail{Session: c.Sessions[0], Turns: c.Turns, Items: c.Items, ToolCalls: c.ToolCalls, Usage: c.Usage}, nil
+}
+
+func lessItem(t1, s1, t2, s2 int) bool {
+	if t1 != t2 {
+		return t1 < t2
+	}
+	return s1 < s2
+}
+
+func (s *Store) Diagnostics(_ context.Context, limit int) ([]model.Diagnostic, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]model.Diagnostic, 0, len(s.diags))
+	for _, d := range s.diags {
+		out = append(out, d)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].At.Equal(out[j].At) {
+			return out[i].At.After(out[j].At)
+		}
+		if out[i].Source.Path != out[j].Source.Path {
+			return out[i].Source.Path < out[j].Source.Path
+		}
+		return out[i].Key < out[j].Key
+	})
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (s *Store) Search(context.Context, store.SearchQuery) ([]store.SearchHit, error) {
+	return nil, fmt.Errorf("memstore: search: %w", errors.ErrUnsupported)
+}
+
+func (s *Store) Stats(context.Context, store.StatsQuery) ([]store.StatsRow, error) {
+	return nil, fmt.Errorf("memstore: stats: %w", errors.ErrUnsupported)
+}
+
+// Copies keep the store's state independent of callers, like a real database.
+
+func cp[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
+}
+
+func cloneSession(v model.Session) model.Session {
+	v.ParentID, v.Cwd, v.Repo, v.Branch = cp(v.ParentID), cp(v.Cwd), cp(v.Repo), cp(v.Branch)
+	v.AgentVersion, v.Title, v.StartedAt, v.LastActiveAt = cp(v.AgentVersion), cp(v.Title), cp(v.StartedAt), cp(v.LastActiveAt)
+	return v
+}
+
+func cloneState(st store.SourceState) store.SourceState {
+	if st.Cursor != nil {
+		st.Cursor = append(model.Cursor(nil), st.Cursor...)
+	}
+	st.LastError = cp(st.LastError)
+	return st
+}
+
+func cloneBatch(b model.Batch) model.Batch {
+	out := model.Batch{Diagnostics: append([]model.Diagnostic(nil), b.Diagnostics...)}
+	for _, v := range b.Sessions {
+		out.Sessions = append(out.Sessions, cloneSession(v))
+	}
+	for _, v := range b.Turns {
+		v.NativeID, v.StartedAt, v.EndedAt, v.Model = cp(v.NativeID), cp(v.StartedAt), cp(v.EndedAt), cp(v.Model)
+		out.Turns = append(out.Turns, v)
+	}
+	for _, v := range b.Items {
+		v.Text, v.At = cp(v.Text), cp(v.At)
+		out.Items = append(out.Items, v)
+	}
+	for _, v := range b.ToolCalls {
+		v.NativeID, v.ArgSummary, v.ResultItemSeq = cp(v.NativeID), cp(v.ArgSummary), cp(v.ResultItemSeq)
+		v.OK, v.Duration = cp(v.OK), cp(v.Duration)
+		out.ToolCalls = append(out.ToolCalls, v)
+	}
+	for _, v := range b.Usage {
+		v.InputTokens, v.OutputTokens, v.CacheRead, v.CacheWrite, v.CostUSD = cp(v.InputTokens), cp(v.OutputTokens), cp(v.CacheRead), cp(v.CacheWrite), cp(v.CostUSD)
+		out.Usage = append(out.Usage, v)
+	}
+	return out
+}

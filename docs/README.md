@@ -1,0 +1,20 @@
+# 文档索引
+
+每类事实只在一处写；其他地方只链接，不复述。
+
+| 来源 | 唯一负责 | 状态 |
+|---|---|---|
+| [overview.md](overview.md) | 目标、范围、约束、已定决策 | 待审核 |
+| [app.md](app.md) | App 的形态与面板 | 待审核 |
+| [plan-m0-m1.md](plan-m0-m1.md) | M0–M1 任务、顺序、待定项 | 待审核 |
+| [architecture.md](architecture.md) | 包的职责、契约在哪、依赖理由、编译 | 待审核 |
+| [data-model.md](data-model.md) | 建模规则：主键、未知、粒度、版本 | 待审核 |
+| [provider.md](provider.md) | 各 agent 原始数据的格式事实 | 待审核 |
+| [capture.md](capture.md) | 采集语义：何时解析、重置、续读；本地库的位置与访问 | 待审核 |
+| `AGENTS.md` | 实现者必须遵守的流程规则 | — |
+| [tasks/](tasks/README.md) | 当前一步的任务、负责路径、完成标准 | 待审核 |
+| `THIRD_PARTY_NOTICES.md` | 移植代码的来源与许可证 | — |
+| 代码 | 接口与类型（`internal/model`、`provider`、`store`）、默认值（`config`）、表结构（`store/sqlite`） | — |
+| 测试 | 行为契约（`storetest`、`providertest`）、分层与代码规则（`archtest`） | — |
+
+后续文档：client.md（M2）、sync.md（M3）、privacy.md、server.md（M4）。

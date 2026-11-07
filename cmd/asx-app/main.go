@@ -1,0 +1,84 @@
+// asx-app is the macOS desktop app. Single process: closing the window hides
+// it; Quit or Cmd+Q stops everything.
+package main
+
+import (
+	"context"
+	"io/fs"
+	"log"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/icons"
+
+	"asx/frontend"
+	"asx/internal/app"
+	"asx/internal/config"
+)
+
+func main() {
+	cfg, err := config.Default()
+	if err != nil {
+		log.Fatal(err)
+	}
+	core, err := app.New(cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+	dist, err := fs.Sub(frontend.Dist, "dist")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	wapp := application.New(application.Options{
+		Name: "asx",
+		Services: []application.Service{
+			application.NewService(&lifecycle{core: core}),
+			application.NewService(core.Sessions),
+			application.NewService(core.Control),
+		},
+		Assets: application.AssetOptions{Handler: application.BundledAssetFileServer(dist)},
+		Mac: application.MacOptions{
+			ApplicationShouldTerminateAfterLastWindowClosed: false,
+		},
+	})
+
+	win := wapp.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:  "asx",
+		Width:  1100,
+		Height: 720,
+		URL:    "/",
+	})
+	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		win.Hide()
+		e.Cancel()
+	})
+	wapp.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
+		win.Show()
+	})
+
+	// TODO: menu labels from i18n resources.
+	tray := wapp.SystemTray.New()
+	tray.SetTemplateIcon(icons.SystrayMacTemplate) // TODO: replace with own icon
+	menu := wapp.NewMenu()
+	menu.Add("Open").OnClick(func(*application.Context) { win.Show() })
+	menu.AddSeparator()
+	menu.Add("Pause capture").OnClick(func(*application.Context) { core.Control.Pause() }) // TODO: toggle label with state
+	menu.Add("Resume capture").OnClick(func(*application.Context) { core.Control.Resume() })
+	menu.AddSeparator()
+	menu.Add("Quit").OnClick(func(*application.Context) { wapp.Quit() })
+	tray.SetMenu(menu)
+
+	if err := wapp.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+type lifecycle struct{ core *app.Core }
+
+func (l *lifecycle) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
+	l.core.Start()
+	return nil
+}
+
+func (l *lifecycle) ServiceShutdown() error { return l.core.Stop() }
