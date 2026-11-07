@@ -1,0 +1,238 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "codex",
+          "NativeID": "session-main"
+        },
+        "ParentID": null,
+        "Cwd": "/workspace/demo",
+        "Repo": "local-demo",
+        "Branch": "main",
+        "AgentVersion": "0.167.0",
+        "Title": null,
+        "StartedAt": "2026-01-01T00:00:00Z",
+        "LastActiveAt": "2026-01-01T00:00:19Z"
+      },
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-main"
+          },
+          "Seq": 0,
+          "NativeID": "turn-1",
+          "StartedAt": "2026-01-01T00:00:01Z",
+          "EndedAt": "2026-01-01T00:00:15Z",
+          "End": "completed",
+          "Model": "model-test"
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-main"
+          },
+          "Seq": 1,
+          "NativeID": "turn-2",
+          "StartedAt": "2026-01-01T00:00:16Z",
+          "EndedAt": "2026-01-01T00:00:19Z",
+          "End": "interrupted",
+          "Model": "model-test"
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Explain this example",
+          "Bytes": 20,
+          "At": "2026-01-01T00:00:03Z"
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "I will inspect it.",
+          "Bytes": 18,
+          "At": "2026-01-01T00:00:05Z"
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 2,
+          "Kind": "reasoning",
+          "Text": "Check the result",
+          "Bytes": 30,
+          "At": "2026-01-01T00:00:06Z"
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 3,
+          "Kind": "tool_call",
+          "Text": "command [\"echo\",\"a\"]",
+          "Bytes": 20,
+          "At": "2026-01-01T00:00:07Z"
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 4,
+          "Kind": "tool_call",
+          "Text": "command [\"echo\",\"b\"]",
+          "Bytes": 20,
+          "At": "2026-01-01T00:00:08Z"
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 5,
+          "Kind": "tool_result",
+          "Text": "failed b",
+          "Bytes": 8,
+          "At": "2026-01-01T00:00:09Z"
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 6,
+          "Kind": "tool_result",
+          "Text": "success a",
+          "Bytes": 9,
+          "At": "2026-01-01T00:00:10Z"
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 7,
+          "Kind": "tool_call",
+          "Text": "demo/lookup {\"key\":\"fake\"}",
+          "Bytes": 26,
+          "At": "2026-01-01T00:00:11Z"
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 8,
+          "Kind": "compaction",
+          "Text": "Context compacted",
+          "Bytes": 17,
+          "At": "2026-01-01T00:00:14Z"
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 1,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Continue",
+          "Bytes": 8,
+          "At": "2026-01-01T00:00:18Z"
+        }
+      ],
+      "ToolCalls": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 3,
+          "NativeID": "call-a",
+          "Name": "command",
+          "ArgSummary": "[\"echo\",\"a\"]",
+          "ResultItemSeq": 6,
+          "OK": true,
+          "Duration": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 4,
+          "NativeID": "call-b",
+          "Name": "command",
+          "ArgSummary": "[\"echo\",\"b\"]",
+          "ResultItemSeq": 5,
+          "OK": false,
+          "Duration": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 7,
+          "NativeID": "call-pending",
+          "Name": "demo/lookup",
+          "ArgSummary": "{\"key\":\"fake\"}",
+          "ResultItemSeq": null,
+          "OK": null,
+          "Duration": null
+        }
+      ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Key": "response-1",
+          "InputTokens": 10,
+          "OutputTokens": 3,
+          "CacheRead": 2,
+          "CacheWrite": 0,
+          "CostUSD": null
+        }
+      ]
+    }
+  ],
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "codex",
+        "Path": ".codex/sessions/2026/01/01/rollout-recent.jsonl"
+      },
+      "Key": "4246",
+      "Message": "invalid rollout record",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

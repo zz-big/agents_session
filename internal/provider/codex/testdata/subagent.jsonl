@@ -1,0 +1,5 @@
+{"timestamp":"2026-01-01T00:00:00Z","type":"session_meta","payload":{"id":"session-child","cli_version":"0.167.0","source":{"subagent":{"thread_spawn":{"parent_thread_id":"session-main"}}}},"ordinal":0}
+{"timestamp":"2026-01-01T00:00:01Z","type":"event_msg","payload":{"type":"task_started","turn_id":"turn-1"},"ordinal":1}
+{"timestamp":"2026-01-01T00:00:02Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-1","item":{"type":"UserMessage","id":"child-user","content":[{"type":"text","text":"Child prompt"}]}},"ordinal":2}
+{"timestamp":"2026-01-01T00:00:03Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-1","item":{"type":"AgentMessage","id":"child-agent","content":[{"type":"text","text":"Child answer"}]}},"ordinal":3}
+{"timestamp":"2026-01-01T00:00:04Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-1"},"ordinal":4}

@@ -1,0 +1,73 @@
+# Step 1 实现与验收
+
+本轮实现 Codex 普通 / zstd 会话到本地 SQLite 的采集链路。所有数据库集成检查使用临时 Home、DataDir；本机原始会话仅只读抽样结构与用量关系。未修改 agent 配置，未提交或推送。
+
+| Acceptance item | Test name or manual steps | Result |
+|---|---|---|
+| Store 字段、覆盖、归属重置、过滤排序、数据隔离、取消写入 | `sqlite.TestContract` → `storetest.Run` 全部子测试 | pass |
+| Apply 中途失败，数据与游标一起回滚 | `sqlite.TestApplyRollsBack` | pass |
+| ReadOnly 缺库失败、拒绝写入、读取 RW 的提交 | `sqlite.TestReadOnlyAndReopen` | pass |
+| Schema 版本不匹配重建 | `sqlite.TestSchemaVersionRebuild` | pass |
+| FTS 替换与来源重置一致 | `sqlite.TestFTSReplacementAndSourceReset` | pass |
+| UTC 毫秒时间；指纹保留文件系统精度 | `sqlite.TestTimestampPrecision` | pass |
+| Provider 发现、分批、追加、半行、确定性、游标重置 | `codex.TestFileContract` → `providertest.RunFile` 全部子测试 | pass |
+| 手工语义：真实用户输入、轮次、助手文本、用量去重、工具反序关联、pending、父子关系、加密长度 | `codex.TestSemanticsAndGolden` | pass |
+| 普通与压缩结果相同、路径替换无重复 | `codex.TestCompressedAndPlainReplacement` | pass |
+| 超过 1 MB 的完整行 | `codex.TestLargeLine` | pass |
+| 任意损坏游标不 panic | `codex.FuzzCursor`；5 秒、2 workers，约 36 万次执行 | pass |
+| FSEvents 创建、追加、重命名、取消、重复周期 | `fswatch.TestWatchCreateAppendRenameAndCancel` | pass |
+| 根外变更不通知、原生丢失标记、消费者过慢 | `fswatch.TestOutsideRoot`、`TestNativeOverflowFlags`、`TestOverflowDoesNotBlock` | pass |
+| 首次补齐、不变来源不解析 | `capture.TestInitialCaptureAndUnchangedReconcile` | pass |
+| 退出等待已开始的提交；新引擎继续 | `capture.TestStopCommitsParkedBatchAndRestart` | pass |
+| 同源串行、全局并发上限、最近来源优先 | `capture.TestGlobalLimitAndSourceSerialization`、`TestMostRecentSourceFirst` | pass |
+| 暂停、恢复、去抖、Overflow、定时对账 | `capture.TestPauseAndResume`、`TestDebounceAndOverflow`、`TestPeriodicReconcile` | pass |
+| 重写 / 版本变化重建、删除保留 | `capture.TestResetRewriteVersionAndDeletedSource` | pass |
+| 来源错误隔离和重试、重复 Reset 报错、未安装重检、存储失败 | `capture.TestSourceErrorRetriesWithoutAffectingOtherSources`、`TestRepeatedResetBecomesSourceError`、`TestUninstalledProviderIsRechecked`、`TestStoreFailureStopsEngine` | pass |
+| 诊断记录首次观察时间且追加后保持不变 | `capture.TestDiagnosticFirstSeenTime` | pass |
+| 解析期间再次追加不会丢失通知 | `capture.TestAppendDuringParseIsReconciled` | pass |
+| E.1 主 / 子会话真实组件采集 | `app.TestInitialCaptureAndParentLink` | pass |
+| E.2 仅监听触发的实时追加、半行补全 | `app.TestLiveAppendAndPartialLine` | pass |
+| E.3 新 Core 接着读已停机时追加的内容 | `app.TestRestartResumes` | pass |
+| E.4 / E.8 中断补齐、Stop 等待提交、退出后只读 | `app.TestStopWaitsForCommitAndInterruptedBackfill`、`TestPauseResumeAndStopReadOnly` | pass |
+| E.5 / E.6 / E.9 重写、删除保留、诊断跨重启去重 | `app.TestRewriteDeletionAndDiagnosticDedup` | pass |
+| E.7 暂停 / 恢复集成 | `app.TestPauseResumeAndStopReadOnly` | pass |
+| E.10 子进程 SIGKILL 后重启，与干净采集内容和游标相同 | `app.TestCrashRecovery` | pass |
+| E.11 普通文件变为压缩文件后结果不变 | `app.TestCompressionReplacement` | pass |
+| 菜单栏图标、关闭窗口隐藏、菜单 Quit 退出 | 尚未进行人工 GUI 操作 | not verified |
+
+Commands run:
+
+- `make all`：vet、全仓库 race 测试、App / CLI 编译通过。
+- `go test ./internal/provider/codex -update`：首次生成三份 golden；对应语义断言独立验证。新建行为包含仅采集完成条目流、用量去重、工具关联与推理字节元数据。
+- `go test ./internal/provider/codex -run '^$' -fuzz FuzzCursor -fuzztime 5s -parallel 2`。
+- `git diff --check`。
+
+Interface changes: none。冻结的类型、契约套件和分层规则未修改。App 生命周期增加内部同步，重复 Start / Stop 不会重复运行或关闭。
+
+Open issues / verification limits:
+
+- 尚未进行菜单栏人工检查和本机全部历史的性能实测，不能据此宣称桌面体验或全量资源开销已经验收。
+- zstd 来源每批从解压流开头跳过已消费字节，内存有界，但大压缩文件的小批量补齐会重复解压；默认批量为 4 MiB，完整数据集的耗时应在计划任务 7 实测。
+- 原始推理流只为对应的完成条目补充加密长度；没有完成条目的原始推理不独立生成条目，遵守单一条目流策略。
+- 真实数据格式观察范围为本机 0.118–0.16x；以后 CLI 的格式变化需要补样例并升级解析器版本。
+
+## 审核后修复
+
+修复审核确认的五类缺陷，接口和冻结的契约套件保持不变。
+
+| Acceptance item | Test name or manual steps | Result |
+|---|---|---|
+| 继承元数据不提前生成父会话；分批 / 追加 / 压缩结果一致 | `codex.TestFileContract/header`、`TestSemanticsAndGolden/header`、`TestCompressedAndPlainReplacement/header` | pass |
+| 子文件不覆盖真实父会话；重启及整读结果一致 | `app.TestInheritedMetadataDoesNotOverwriteParent` | pass |
+| 秒级轮次时间和毫秒级条目时间分别转换 | `codex.TestSemanticsAndGolden/header` | pass |
+| 缺失 / null 保持 nil，已知的 0 保留 | `codex.TestSemanticsAndGolden/header` | pass |
+| 长助手正文和用户输入完整；工具输出有界且保留原长度 | `codex.TestLargeLine`、`TestLongPromptAndToolOutputPolicy` | pass |
+| 来源之间去抖互不延后 | `capture.TestDebounceSourcesHaveIndependentDeadlines` | pass |
+| 持续写入最迟在四个去抖周期后进入队列 | `capture.TestContinuousEventsHaveBoundedWait` | pass |
+| 无关文件持续通知期间仍能启动目标来源解析 | `capture.TestUnrelatedEventsDoNotDelayCapture` | pass |
+
+解析器版本及 cursor 编码版本由 1 升至 2。可读取的既有来源会按现有版本变化规则重建，修正已存储的错误结果；只有头部、没有轮次活动的文件暂不生成可列出的会话。原始文件已删除时仍遵循保留派生数据的既有规则。
+
+Golden 更新：新增 `header.golden.json`，覆盖继承头、两种时间单位及未知用量；`recent.golden.json` 的工具调用 `Bytes` 改为包含名称和参数的完整文本字节数，与其实际存储文本一致。其他既有 golden 行为未改。
+
+本轮验证：`make all`、provider 与 capture / app 的针对性测试、`git diff --check` 均通过；新版游标重新运行 5 秒 fuzz。人工 GUI 检查及完整数据集性能验证仍未执行。

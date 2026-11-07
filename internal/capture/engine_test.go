@@ -1,0 +1,401 @@
+package capture_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"asx/internal/capture"
+	"asx/internal/config"
+	"asx/internal/fswatch"
+	"asx/internal/memstore"
+	"asx/internal/model"
+	"asx/internal/provider"
+	"asx/internal/testkit"
+)
+
+const deadline = 3 * time.Second
+
+func wait(t *testing.T, condition func() bool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), deadline)
+	defer cancel()
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for {
+		if condition() {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("condition did not become true")
+		case <-tick.C:
+		}
+	}
+}
+func write(t *testing.T, path, value string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(value), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type rig struct {
+	e       *capture.Engine
+	p       *testkit.Provider
+	w       *testkit.Watcher
+	s       *testkit.Store
+	cancel  context.CancelFunc
+	done    chan error
+	ref     model.SourceRef
+	ctx     context.Context
+	started bool
+	stopped bool
+}
+
+func newRig(t *testing.T, files int) *rig {
+	t.Helper()
+	home := t.TempDir()
+	p := testkit.NewProvider(home)
+	ref := model.SourceRef{Agent: testkit.Agent, Path: filepath.Join(p.Root(), "a.log")}
+	for i := 0; i < files; i++ {
+		write(t, filepath.Join(p.Root(), string(rune('a'+i))+".log"), "first\nsecond\n")
+	}
+	s := testkit.NewStore(memstore.New())
+	w := testkit.NewWatcher()
+	e := capture.New(config.Config{ReconcileInterval: time.Hour, Debounce: 10 * time.Millisecond, MaxParallelParse: 2, MaxBatchBytes: 1}, []provider.Provider{p}, s, w)
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &rig{e: e, p: p, w: w, s: s, cancel: cancel, done: make(chan error, 1), ref: ref, ctx: ctx}
+	t.Cleanup(func() {
+		p.Gate.Open()
+		s.Gate.Open()
+		if r.started && !r.stopped {
+			r.stop(t)
+		} else {
+			cancel()
+		}
+	})
+	return r
+}
+func (r *rig) run() { r.started = true; go func() { r.done <- r.e.Run(r.ctx) }() }
+func (r *rig) stop(t *testing.T) {
+	t.Helper()
+	r.cancel()
+	err := testkit.Recv(t, r.done, deadline)
+	r.stopped = true
+	if err != nil && !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+func (r *rig) idle(t *testing.T) {
+	t.Helper()
+	wait(t, func() bool {
+		s := r.e.Status()
+		return s.State == capture.StateIdle && s.LastReconcile != nil && s.PendingParses == 0
+	})
+}
+func TestInitialCaptureAndUnchangedReconcile(t *testing.T) {
+	r := newRig(t, 1)
+	r.run()
+	r.idle(t)
+	if n := r.p.Parses(r.ref); n != 2 {
+		t.Fatalf("parses %d", n)
+	}
+	before := r.e.Status().LastReconcile
+	r.e.ReconcileNow()
+	wait(t, func() bool { return r.e.Status().LastReconcile.After(*before) })
+	r.idle(t)
+	if r.p.Parses(r.ref) != 2 {
+		t.Fatal("unchanged source parsed")
+	}
+}
+func TestStopCommitsParkedBatchAndRestart(t *testing.T) {
+	r := newRig(t, 1)
+	r.s.Gate.Close()
+	r.run()
+	r.s.Gate.AwaitArrival(t, deadline)
+	r.cancel()
+	select {
+	case <-r.done:
+		t.Fatal("returned before commit")
+	default:
+	}
+	r.s.Gate.Open()
+	if err := testkit.Recv(t, r.done, deadline); !errors.Is(err, context.Canceled) {
+		t.Fatalf("stop %v", err)
+	}
+	r.stopped = true
+	st, ok, err := r.s.SourceState(context.Background(), r.ref)
+	if err != nil || !ok || len(st.Cursor) == 0 {
+		t.Fatal("batch not committed")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	e := capture.New(config.Config{ReconcileInterval: time.Hour, MaxBatchBytes: 1}, []provider.Provider{r.p}, r.s, testkit.NewWatcher())
+	done := make(chan error, 1)
+	go func() { done <- e.Run(ctx) }()
+	wait(t, func() bool { return e.Status().State == capture.StateIdle && e.Status().LastReconcile != nil })
+	cancel()
+	testkit.Recv(t, done, deadline)
+	d, err := r.s.GetSession(context.Background(), model.SessionKey{Agent: testkit.Agent, NativeID: "a"})
+	if err != nil || len(d.Items) != 2 {
+		t.Fatalf("restart data: %+v %v", d, err)
+	}
+}
+func TestGlobalLimitAndSourceSerialization(t *testing.T) {
+	r := newRig(t, 4)
+	r.p.Gate.Close()
+	r.run()
+	r.p.Gate.AwaitArrival(t, deadline)
+	r.p.Gate.AwaitArrival(t, deadline)
+	if r.p.MaxInflight() != 2 {
+		t.Fatalf("limit %d", r.p.MaxInflight())
+	}
+	r.e.ReconcileNow()
+	r.w.Send(fswatch.Event{Path: r.ref.Path})
+	r.p.Gate.Open()
+	r.idle(t)
+	if r.p.Overlapped() || r.p.MaxInflight() > 2 {
+		t.Fatal("concurrency contract violated")
+	}
+}
+func TestPauseAndResume(t *testing.T) {
+	r := newRig(t, 1)
+	r.e.Pause()
+	r.run()
+	wait(t, func() bool { return r.e.Status().State == capture.StatePaused })
+	if r.p.Parses(r.ref) != 0 {
+		t.Fatal("parsed while paused")
+	}
+	r.e.Resume()
+	r.idle(t)
+	r.e.Pause()
+	wait(t, func() bool { return r.e.Status().State == capture.StatePaused })
+	write(t, r.ref.Path, "first\nsecond\nthird\n")
+	r.w.Send(fswatch.Event{Path: r.ref.Path})
+	r.e.Resume()
+	wait(t, func() bool { return r.p.Parses(r.ref) == 3 })
+	r.idle(t)
+}
+func TestDebounceAndOverflow(t *testing.T) {
+	r := newRig(t, 1)
+	r.run()
+	r.idle(t)
+	write(t, r.ref.Path, "first\nsecond\nthird\n")
+	for i := 0; i < 8; i++ {
+		r.w.Send(fswatch.Event{Path: r.ref.Path})
+	}
+	wait(t, func() bool { return r.p.Parses(r.ref) >= 3 })
+	r.idle(t)
+	if r.p.Parses(r.ref) != 3 {
+		t.Fatal("duplicate parses")
+	}
+	write(t, r.ref.Path, "first\nsecond\nthird\nfourth\n")
+	r.w.Send(fswatch.Event{Overflow: true})
+	wait(t, func() bool { return r.p.Parses(r.ref) == 4 })
+	r.idle(t)
+}
+func TestResetRewriteVersionAndDeletedSource(t *testing.T) {
+	r := newRig(t, 1)
+	r.run()
+	r.idle(t)
+	write(t, r.ref.Path, "replacement\n")
+	r.e.ReconcileNow()
+	wait(t, func() bool {
+		st, _, _ := r.s.SourceState(context.Background(), r.ref)
+		return st.Fingerprint.Size == 12
+	})
+	r.idle(t)
+	d, err := r.s.GetSession(context.Background(), model.SessionKey{Agent: testkit.Agent, NativeID: "a"})
+	if err != nil || len(d.Items) != 1 || *d.Items[0].Text != "replacement" {
+		t.Fatalf("rewrite %+v %v", d, err)
+	}
+	r.p.SetVersion(2)
+	r.e.ReconcileNow()
+	wait(t, func() bool { st, _, _ := r.s.SourceState(context.Background(), r.ref); return st.ParserVersion == 2 })
+	if err = os.Remove(r.ref.Path); err != nil {
+		t.Fatal(err)
+	}
+	before := r.e.Status().LastReconcile
+	r.e.ReconcileNow()
+	wait(t, func() bool { return r.e.Status().LastReconcile.After(*before) })
+	if _, err = r.s.GetSession(context.Background(), d.Session.Key); err != nil {
+		t.Fatal("deleted source lost data")
+	}
+}
+func TestSourceErrorRetriesWithoutAffectingOtherSources(t *testing.T) {
+	r := newRig(t, 2)
+	r.p.SetFail(func(ref model.SourceRef) error {
+		if ref == r.ref {
+			return errors.New("temporarily unreadable")
+		}
+		return nil
+	})
+	r.run()
+	r.idle(t)
+	st, _, err := r.s.SourceState(context.Background(), r.ref)
+	if err != nil || st.LastError == nil {
+		t.Fatal("missing error")
+	}
+	if _, err = r.s.GetSession(context.Background(), model.SessionKey{Agent: testkit.Agent, NativeID: "b"}); err != nil {
+		t.Fatal(err)
+	}
+	r.p.SetFail(nil)
+	r.e.ReconcileNow()
+	wait(t, func() bool {
+		st, ok, _ := r.s.SourceState(context.Background(), r.ref)
+		return ok && st.LastError == nil
+	})
+	r.idle(t)
+}
+func TestUninstalledProviderIsRechecked(t *testing.T) {
+	r := newRig(t, 1)
+	r.p.SetInstalled(false)
+	r.run()
+	r.idle(t)
+	if r.e.Status().Agents[0].Detection.Installed || r.p.Parses(r.ref) != 0 {
+		t.Fatal("uninstalled provider parsed")
+	}
+	r.p.SetInstalled(true)
+	r.e.ReconcileNow()
+	wait(t, func() bool { return r.p.Parses(r.ref) == 2 })
+	r.idle(t)
+}
+func TestStoreFailureStopsEngine(t *testing.T) {
+	r := newRig(t, 1)
+	r.s.SetFail(errors.New("disk full"))
+	r.run()
+	err := testkit.Recv(t, r.done, deadline)
+	r.stopped = true
+	if err == nil {
+		t.Fatal("store failure hidden")
+	}
+	if r.e.Status().State != capture.StateError {
+		t.Fatal("store error status lost")
+	}
+}
+func TestAppendDuringParseIsReconciled(t *testing.T) {
+	r := newRig(t, 1)
+	r.run()
+	r.idle(t)
+	r.s.Gate.Close()
+	write(t, r.ref.Path, "first\nsecond\nthird\n")
+	r.e.ReconcileNow()
+	r.s.Gate.AwaitArrival(t, deadline)
+	write(t, r.ref.Path, "first\nsecond\nthird\nfourth\n")
+	r.w.Send(fswatch.Event{Overflow: true})
+	r.s.Gate.Open()
+	wait(t, func() bool {
+		d, err := r.s.GetSession(context.Background(), model.SessionKey{Agent: testkit.Agent, NativeID: "a"})
+		return err == nil && len(d.Items) == 4
+	})
+	r.idle(t)
+}
+func TestMostRecentSourceFirst(t *testing.T) {
+	r := newRig(t, 3)
+	for i := 0; i < 3; i++ {
+		path := filepath.Join(r.p.Root(), string(rune('a'+i))+".log")
+		when := time.Unix(int64(100+i), 0)
+		if err := os.Chtimes(path, when, when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.p.Gate.Close()
+	r.run()
+	r.p.Gate.AwaitArrival(t, deadline)
+	r.p.Gate.AwaitArrival(t, deadline)
+	if r.p.Parses(r.ref) != 0 {
+		t.Fatal("oldest source dispatched before recent ones")
+	}
+	r.p.Gate.Open()
+	r.idle(t)
+}
+func TestPeriodicReconcile(t *testing.T) {
+	home := t.TempDir()
+	p := testkit.NewProvider(home)
+	path := filepath.Join(p.Root(), "a.log")
+	write(t, path, "first\n")
+	e := capture.New(config.Config{ReconcileInterval: 10 * time.Millisecond}, []provider.Provider{p}, memstore.New(), testkit.NewWatcher())
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- e.Run(ctx) }()
+	t.Cleanup(func() { cancel(); testkit.Recv(t, done, deadline) })
+	wait(t, func() bool { return p.Parses(model.SourceRef{Agent: testkit.Agent, Path: path}) == 1 })
+	write(t, path, "first\nsecond\n")
+	wait(t, func() bool { return p.Parses(model.SourceRef{Agent: testkit.Agent, Path: path}) >= 2 })
+}
+
+type resetting struct{ *testkit.Provider }
+
+func (p resetting) Parse(context.Context, model.SourceRef, model.Cursor, provider.Limits) (provider.ParseResult, error) {
+	return provider.ParseResult{Reset: true}, nil
+}
+func TestRepeatedResetBecomesSourceError(t *testing.T) {
+	r := newRig(t, 1)
+	r.e = capture.New(config.Config{ReconcileInterval: time.Hour}, []provider.Provider{resetting{r.p}}, r.s, r.w)
+	r.run()
+	r.idle(t)
+	st, ok, err := r.s.SourceState(context.Background(), r.ref)
+	if err != nil || !ok || st.LastError == nil {
+		t.Fatal("repeated reset not recorded")
+	}
+}
+
+func TestDiagnosticFirstSeenTime(t *testing.T) {
+	r := newRig(t, 1)
+	write(t, r.ref.Path, "!bad\n")
+	r.run()
+	r.idle(t)
+	first, err := r.s.Diagnostics(context.Background(), 0)
+	if err != nil || len(first) != 1 || first[0].At.IsZero() {
+		t.Fatal("missing first-seen timestamp")
+	}
+	write(t, r.ref.Path, "!bad\nnext\n")
+	r.e.ReconcileNow()
+	wait(t, func() bool {
+		d, err := r.s.GetSession(context.Background(), model.SessionKey{Agent: testkit.Agent, NativeID: "a"})
+		return err == nil && len(d.Items) == 1
+	})
+	r.idle(t)
+	next, err := r.s.Diagnostics(context.Background(), 0)
+	if err != nil || len(next) != 1 || !next[0].At.Equal(first[0].At) {
+		t.Fatal("diagnostic first-seen time changed")
+	}
+}
+
+func TestUnrelatedEventsDoNotDelayCapture(t *testing.T) {
+	r := newRig(t, 1)
+	r.run()
+	r.idle(t)
+	r.p.Gate.Close()
+	write(t, r.ref.Path, "first\nsecond\nthird\n")
+	r.w.Send(fswatch.Event{Path: r.ref.Path})
+	noiseCtx, stopNoise := context.WithCancel(context.Background())
+	noiseDone := make(chan struct{})
+	go func() {
+		defer close(noiseDone)
+		ticker := time.NewTicker(time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-noiseCtx.Done():
+				return
+			case <-ticker.C:
+				r.w.Send(fswatch.Event{Path: filepath.Join(r.p.Root(), "unrelated.txt")})
+			}
+		}
+	}()
+	t.Cleanup(func() { stopNoise(); testkit.Closed(t, noiseDone, deadline) })
+	// The gate proves a parse starts while unrelated events are still flowing.
+	r.p.Gate.AwaitArrival(t, deadline)
+	stopNoise()
+	testkit.Closed(t, noiseDone, deadline)
+	r.p.Gate.Open()
+	r.idle(t)
+}

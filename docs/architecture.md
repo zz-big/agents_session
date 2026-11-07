@@ -54,7 +54,10 @@ Go 1.26；macOS；Wails 需 cgo（Xcode 命令行工具）；最低 macOS 版本
 | 依赖 | 为什么 |
 |---|---|
 | github.com/wailsapp/wails/v3 | 桌面应用与菜单栏，Go 原生 |
-| modernc.org/sqlite（实现 store/sqlite 时引入） | 纯 Go，免 cgo，含 FTS5 |
+| modernc.org/sqlite | 纯 Go，免 cgo，含 FTS5 |
+| github.com/klauspost/compress/zstd | 流式读取 Codex 压缩会话，BSD-3-Clause |
+
+SQLite 当前采用显式主键、来源归属和 JSON 行数据；主键替换保持 rowid 稳定，FTS 与游标在同一事务维护。详情读取使用只读事务，避免跨批次混合快照。
 
 ## 扩展
 

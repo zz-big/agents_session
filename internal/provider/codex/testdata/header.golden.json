@@ -1,0 +1,77 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "codex",
+          "NativeID": "header-child"
+        },
+        "ParentID": "inherited-parent",
+        "Cwd": "/workspace/child",
+        "Repo": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "Title": null,
+        "StartedAt": "2026-01-02T00:00:00Z",
+        "LastActiveAt": "2026-01-02T00:00:00Z"
+      },
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "header-child"
+          },
+          "Seq": 0,
+          "NativeID": "header-turn",
+          "StartedAt": "2026-01-02T00:00:00Z",
+          "EndedAt": "2026-01-02T00:00:01Z",
+          "End": "completed",
+          "Model": "model-test"
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "header-child"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Child prompt",
+          "Bytes": 12,
+          "At": "2026-01-02T00:00:00.123Z"
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "header-child"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Child answer",
+          "Bytes": 12,
+          "At": "2026-01-02T00:00:00Z"
+        }
+      ],
+      "ToolCalls": null,
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "header-child"
+          },
+          "TurnSeq": 0,
+          "Key": "header-response",
+          "InputTokens": null,
+          "OutputTokens": 0,
+          "CacheRead": null,
+          "CacheWrite": null,
+          "CostUSD": null
+        }
+      ]
+    }
+  ],
+  "Diagnostics": null
+}

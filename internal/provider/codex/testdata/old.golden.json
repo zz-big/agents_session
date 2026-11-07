@@ -1,0 +1,77 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "codex",
+          "NativeID": "session-old"
+        },
+        "ParentID": null,
+        "Cwd": "/workspace/demo",
+        "Repo": null,
+        "Branch": null,
+        "AgentVersion": "0.118.0",
+        "Title": null,
+        "StartedAt": "2026-01-01T00:00:00Z",
+        "LastActiveAt": "2026-01-01T00:00:06Z"
+      },
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-old"
+          },
+          "Seq": 0,
+          "NativeID": "turn-1",
+          "StartedAt": "2026-01-01T00:00:01Z",
+          "EndedAt": "2026-01-01T00:00:06Z",
+          "End": "completed",
+          "Model": null
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-old"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Old prompt",
+          "Bytes": 10,
+          "At": "2026-01-01T00:00:02Z"
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-old"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Old answer",
+          "Bytes": 10,
+          "At": "2026-01-01T00:00:03Z"
+        }
+      ],
+      "ToolCalls": null,
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-old"
+          },
+          "TurnSeq": 0,
+          "Key": "ordinal:4",
+          "InputTokens": 10,
+          "OutputTokens": 3,
+          "CacheRead": 2,
+          "CacheWrite": 0,
+          "CostUSD": null
+        }
+      ]
+    }
+  ],
+  "Diagnostics": null
+}

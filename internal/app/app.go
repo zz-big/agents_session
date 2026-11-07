@@ -22,10 +22,15 @@ type Core struct {
 	Sessions *service.Sessions
 	Control  *service.Control
 
-	store  store.Store
-	engine *capture.Engine
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
+	store    store.Store
+	engine   *capture.Engine
+	cancel   context.CancelFunc
+	wg       sync.WaitGroup
+	mu       sync.Mutex
+	started  bool
+	stopped  bool
+	stopOnce sync.Once
+	stopErr  error
 }
 
 func New(cfg config.Config) (*Core, error) {
@@ -46,6 +51,12 @@ func New(cfg config.Config) (*Core, error) {
 }
 
 func (c *Core) Start() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.started || c.stopped {
+		return
+	}
+	c.started = true
 	ctx, cancel := context.WithCancel(context.Background())
 	c.cancel = cancel
 	c.wg.Add(1)
@@ -60,11 +71,17 @@ func (c *Core) Start() {
 // Stop waits for in-flight writes, then closes the database. A Core is
 // single-use: a restart is a new Core.
 func (c *Core) Stop() error {
-	if c.cancel != nil {
-		c.cancel()
-	}
-	c.wg.Wait()
-	return c.store.Close()
+	c.stopOnce.Do(func() {
+		c.mu.Lock()
+		c.stopped = true
+		if c.cancel != nil {
+			c.cancel()
+		}
+		c.mu.Unlock()
+		c.wg.Wait()
+		c.stopErr = c.store.Close()
+	})
+	return c.stopErr
 }
 
 // OpenReadOnly is for the CLI; it never starts capture.
