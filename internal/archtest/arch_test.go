@@ -39,6 +39,8 @@ var rules = map[string][]string{
 	"internal/testkit":         {"internal/model", "internal/provider", "internal/fswatch", "internal/store"},
 	"internal/store/sqlite":    {"internal/model", "internal/store", "internal/textindex"},
 	"internal/capture":         {"internal/model", "internal/config", "internal/fswatch", "internal/provider", "internal/store"},
+	"internal/redact":          {},
+	"internal/readview":        {"internal/model", "internal/store", "internal/export", "internal/redact"},
 	"internal/export":          {"internal/model", "internal/store"},
 	"internal/service":         {"internal/model", "internal/store", "internal/capture", "internal/export"},
 	"internal/app": {
@@ -46,7 +48,7 @@ var rules = map[string][]string{
 		"internal/service", "internal/store", "internal/store/sqlite",
 	},
 	"internal/archtest": {},
-	"cmd/asx":           {"internal/app", "internal/config", "internal/service", "internal/store", "internal/model", "internal/export"},
+	"cmd/asx":           {"internal/app", "internal/config", "internal/service", "internal/store", "internal/model", "internal/export", "internal/readview", "internal/redact"},
 	"cmd/asx-dev":       {"internal/app", "internal/capture", "internal/config", "internal/store"},
 	"cmd/asx-app":       {"internal/app", "internal/config", "internal/service", "frontend"},
 	"frontend":          {},

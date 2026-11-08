@@ -10,6 +10,7 @@ import (
 
 	"asx/internal/export"
 	"asx/internal/model"
+	"asx/internal/readview"
 	"asx/internal/store"
 )
 
@@ -36,6 +37,8 @@ type options struct {
 	sort        store.SearchSort
 	group       store.StatsGroup
 	format      export.Format
+	here        bool
+	readOptions readview.Options
 }
 
 func (o options) key() model.SessionKey {
@@ -49,14 +52,25 @@ func parseOptions(command string, args []string, loc *time.Location) (options, *
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	switch command {
-	case "list", "search", "show", "stats", "export", "status", "doctor":
+	case "list", "search", "show", "stats", "export", "status", "doctor", "read":
 	default:
 		return o, fs, fmt.Errorf("unknown command %q", command)
 	}
 	fs.BoolVar(&o.json, "json", false, "print one JSON document")
 	var filters filterOptions
 	var fields, sort, group, format string
-	if command == "list" || command == "search" || command == "stats" {
+	var replies string
+	if command == "read" || command == "list" || command == "search" {
+		fs.BoolVar(&o.here, "here", false, "sessions under the current working directory (latest for read)")
+	}
+	if command == "read" {
+		fs.BoolVar(&o.readOptions.Raw, "raw", false, "disable redaction")
+		fs.BoolVar(&o.readOptions.Tools, "tools", false, "include tool calls, never tool result bodies")
+		fs.StringVar(&replies, "replies", "final", "final or all")
+		fs.IntVar(&o.readOptions.ItemBytes, "item-bytes", readview.DefaultItemBytes, "body byte limit per item")
+		fs.IntVar(&o.readOptions.SessionBytes, "session-bytes", readview.DefaultSessionBytes, "body bytes plus 64 per turn")
+	}
+	if command == "list" || command == "search" || command == "stats" || command == "read" {
 		filters.bind(fs)
 	}
 	if command == "list" || command == "search" || command == "show" || command == "doctor" {
@@ -73,7 +87,7 @@ func parseOptions(command string, args []string, loc *time.Location) (options, *
 		fs.StringVar(&fields, "fields", "", "comma-separated search fields")
 		fs.StringVar(&sort, "sort", "time", "time or relevance")
 	}
-	if command == "show" {
+	if command == "show" || command == "read" {
 		fs.BoolVar(&o.full, "full", false, "show stored reasoning and tool result bodies")
 		fs.IntVar(&o.turn, "turn", -1, "one turn sequence")
 	}
@@ -95,6 +109,19 @@ func parseOptions(command string, args []string, loc *time.Location) (options, *
 	case "list", "stats", "status", "doctor":
 		if len(o.args) != 0 {
 			return o, fs, errors.New("unexpected positional arguments")
+		}
+	case "read":
+		if len(o.args) == 0 {
+			return o, fs, errors.New("read requires agent/ID or latest[~N]")
+		}
+		for _, ref := range o.args {
+			if _, isLatest, err := parseLatest(ref); err != nil {
+				return o, fs, err
+			} else if !isLatest {
+				if _, err := parseReference(ref); err != nil {
+					return o, fs, err
+				}
+			}
 		}
 	case "search":
 		if len(o.args) == 0 {
@@ -158,6 +185,22 @@ func parseOptions(command string, args []string, loc *time.Location) (options, *
 			return o, fs, errors.New("format must be markdown or json")
 		}
 	}
+	if command == "read" {
+		if replies != "final" && replies != "all" {
+			return o, fs, errors.New("replies must be final or all")
+		}
+		if o.full && !turnSet {
+			return o, fs, errors.New("--full requires --turn")
+		}
+		if o.readOptions.ItemBytes <= 0 || o.readOptions.SessionBytes <= 0 {
+			return o, fs, errors.New("byte limits must be positive")
+		}
+		o.readOptions.Turn = o.turn
+		o.readOptions.Full = o.full
+		o.readOptions.JSON = o.json
+		o.readOptions.AllReplies = replies == "all"
+	}
+
 	return o, fs, nil
 }
 

@@ -1,5 +1,5 @@
-{"type":"session_meta","payload":{"id":"inherited-parent","cwd":"/workspace/parent","timestamp":"2026-01-01T00:00:00Z"},"ordinal":0,"timestamp":"2026-01-02T00:00:00Z"}
 {"type":"session_meta","payload":{"id":"header-child","cwd":"/workspace/child","timestamp":"2026-01-02T00:00:00Z","source":{"subagent":{"thread_spawn":{"parent_thread_id":"inherited-parent"}}}},"ordinal":1,"timestamp":"2026-01-02T00:00:00Z"}
+{"type":"session_meta","payload":{"id":"inherited-parent","cwd":"/workspace/parent","timestamp":"2026-01-01T00:00:00Z"},"ordinal":0,"timestamp":"2026-01-02T00:00:00Z"}
 {"type":"event_msg","payload":{"type":"task_started","turn_id":"header-turn","started_at":1767312000},"ordinal":2,"timestamp":"2026-01-02T00:00:00Z"}
 {"type":"turn_context","payload":{"turn_id":"header-turn","model":"model-test"},"ordinal":3,"timestamp":"2026-01-02T00:00:00Z"}
 {"type":"event_msg","payload":{"type":"item_completed","turn_id":"header-turn","completed_at_ms":1767312000123,"item":{"type":"UserMessage","id":"header-user","content":[{"type":"text","text":"Child prompt"}]}},"ordinal":4,"timestamp":"2026-01-02T00:00:00Z"}

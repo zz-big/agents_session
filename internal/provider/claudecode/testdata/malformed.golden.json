@@ -4,7 +4,7 @@
       "Session": {
         "Key": {
           "Agent": "claudecode",
-          "NativeID": "session-main"
+          "NativeID": "session-partial"
         },
         "ParentID": null,
         "Cwd": "/Users/me/team/project",
@@ -20,7 +20,7 @@
         {
           "Session": {
             "Agent": "claudecode",
-            "NativeID": "session-main"
+            "NativeID": "session-partial"
           },
           "Seq": 0,
           "NativeID": null,
@@ -35,7 +35,7 @@
         {
           "Session": {
             "Agent": "claudecode",
-            "NativeID": "session-main"
+            "NativeID": "session-partial"
           },
           "TurnSeq": 0,
           "Seq": 0,

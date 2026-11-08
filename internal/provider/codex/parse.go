@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -58,6 +59,7 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cur
 	if !ok {
 		return provider.ParseResult{Reset: true}, nil
 	}
+	c.fileID = rolloutID(ref.Path)
 	var dec linefile.Decoder
 	if strings.HasSuffix(ref.Path, ".zst") {
 		dec = func(r io.Reader) (io.Reader, func(), error) {
@@ -96,6 +98,18 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cur
 		return provider.ParseResult{}, err
 	}
 	return provider.ParseResult{Batch: b, Next: next, More: res.More}, nil
+}
+
+var threadID = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+
+// rolloutID is the thread id Codex puts at the end of a rollout file name
+// (rollout-<time>-<id>.jsonl[.zst]), or "" when the name carries none.
+func rolloutID(path string) string {
+	ids := threadID.FindAllString(filepath.Base(path), -1)
+	if len(ids) == 0 {
+		return ""
+	}
+	return ids[len(ids)-1]
 }
 
 // indexEntry turns one session_index.jsonl line into a title; a later line

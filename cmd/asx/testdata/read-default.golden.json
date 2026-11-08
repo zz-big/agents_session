@@ -1,0 +1,115 @@
+{
+  "next": null,
+  "sessions": [
+    {
+      "agent": "claudecode",
+      "branch": "main",
+      "changed": false,
+      "cwd": "/Users/me/team/project",
+      "last_active_at": "2026-01-01T00:00:00Z",
+      "omitted": null,
+      "redactions": {},
+      "repo_id": null,
+      "session_id": "session-main",
+      "title": "Claude final name",
+      "turn_count": 4,
+      "turns": [
+        {
+          "end": "completed",
+          "items": [
+            {
+              "bytes": 18,
+              "kind": "user_message",
+              "original_bytes": 18,
+              "read_command": null,
+              "seq": 0,
+              "text": "Explain the parser",
+              "truncated": false
+            },
+            {
+              "bytes": 11,
+              "kind": "assistant_message",
+              "original_bytes": 11,
+              "read_command": null,
+              "seq": 8,
+              "text": "Same answer",
+              "truncated": false
+            }
+          ],
+          "model": "claude-example",
+          "no_reply": false,
+          "seq": 0
+        },
+        {
+          "end": null,
+          "items": [
+            {
+              "bytes": 21,
+              "kind": "user_message",
+              "original_bytes": 21,
+              "read_command": null,
+              "seq": 0,
+              "text": "Second prompt\n[image]",
+              "truncated": false
+            },
+            {
+              "bytes": 16,
+              "kind": "assistant_message",
+              "original_bytes": 16,
+              "read_command": null,
+              "seq": 1,
+              "text": "Work in progress",
+              "truncated": false
+            }
+          ],
+          "model": "claude-example",
+          "no_reply": false,
+          "seq": 1
+        },
+        {
+          "end": "interrupted",
+          "items": [
+            {
+              "bytes": 12,
+              "kind": "user_message",
+              "original_bytes": 12,
+              "read_command": null,
+              "seq": 0,
+              "text": "Third prompt",
+              "truncated": false
+            }
+          ],
+          "model": null,
+          "no_reply": true,
+          "seq": 2
+        },
+        {
+          "end": "completed",
+          "items": [
+            {
+              "bytes": 11,
+              "kind": "user_message",
+              "original_bytes": 11,
+              "read_command": null,
+              "seq": 0,
+              "text": "Last prompt",
+              "truncated": false
+            },
+            {
+              "bytes": 8,
+              "kind": "assistant_message",
+              "original_bytes": 8,
+              "read_command": null,
+              "seq": 3,
+              "text": "Finished",
+              "truncated": false
+            }
+          ],
+          "model": "claude-example",
+          "no_reply": false,
+          "seq": 3
+        }
+      ]
+    }
+  ]
+}

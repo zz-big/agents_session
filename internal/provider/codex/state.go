@@ -103,14 +103,28 @@ func (c *checkpoint) consume(r record, b *model.Batch) {
 	}
 }
 
+// metadata reads a session_meta header. Each rollout file is one session,
+// identified by the thread id in its file name: a forked subagent's file
+// starts with its own header and then copies its parent's, and a resumed
+// rollout repeats the original session's id in a new file. Taking any other
+// header's id would write one file's turns over another session's. The
+// session's metadata comes from the header for the file's own id; until that
+// appears, the first header is provisional, and copies after it are ignored.
 func (c *checkpoint) metadata(o object, t *time.Time) {
 	id := str(o["id"])
-	if id == "" {
+	if id == "" || c.OwnHeader {
 		return
 	}
-	// The header stays provisional until the first turn, including when a fork
-	// copies a parent's metadata before recording its own identity.
-	c.Session = model.Session{Key: model.SessionKey{Agent: Agent, NativeID: id}, Cwd: optional(o["cwd"]), AgentVersion: optional(o["cli_version"]), StartedAt: at(str(o["timestamp"]))}
+	own := c.fileID == "" || id == c.fileID
+	if !own && c.Session.Key.NativeID != "" {
+		return
+	}
+	key := id
+	if c.fileID != "" {
+		key = c.fileID
+	}
+	c.OwnHeader = own
+	c.Session = model.Session{Key: model.SessionKey{Agent: Agent, NativeID: key}, Cwd: optional(o["cwd"]), AgentVersion: optional(o["cli_version"]), StartedAt: at(str(o["timestamp"]))}
 	if c.Session.StartedAt == nil {
 		c.Session.StartedAt = t
 	}

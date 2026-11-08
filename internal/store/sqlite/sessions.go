@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -54,6 +55,19 @@ func sessionWhere(f store.SessionFilter) (string, []any) {
 		conds = append(conds, "s.agent IN ("+marks(len(f.Agents))+")")
 		for _, a := range f.Agents {
 			args = append(args, string(a))
+		}
+	}
+	if f.CwdUnder != nil {
+		path := filepath.Clean(*f.CwdUnder)
+		if path == "/" {
+			conds = append(conds, "s.cwd IS NOT NULL")
+		} else {
+			// LIKE is ASCII-case-insensitive by default. The exact prefix
+			// comparison enforces the same byte semantics as memstore.
+			prefix := path + "/"
+			escaped := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(prefix)
+			conds = append(conds, "(s.cwd = ? OR (s.cwd LIKE ? ESCAPE '\\' AND substr(s.cwd,1,length(?)) = ?))")
+			args = append(args, path, escaped+"%", prefix, prefix)
 		}
 	}
 	if f.RepoID != nil {

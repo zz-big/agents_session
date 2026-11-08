@@ -1,0 +1,19 @@
+claudecode/session-main  Claude final name
+repo=unknown branch=main cwd=/Users/me/team/project last_active=2026-01-01T00:00:00Z turns=4
+Turn 0 end=completed model=claude-example
+  [0] user_message: Explain the parser
+  [2] tool_call: Read {"path":"example.txt"} [OK]
+  [3] tool_call: Read {"path":"missing.txt"} [failed]
+  [4] tool_call: Read {"path":"pending.txt"} [pending]
+  [8] assistant_message: Same answer
+Turn 1 end=unknown model=claude-example
+  [0] user_message: Second prompt
+[image]
+  [1] assistant_message: Work in progress
+Turn 2 end=interrupted model=unknown
+  [0] user_message: Third prompt
+  no reply
+Turn 3 end=completed model=claude-example
+  [0] user_message: Last prompt
+  [3] assistant_message: Finished
+redactions: {}

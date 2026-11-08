@@ -15,6 +15,8 @@
 | `internal/store` | 存储接口 | — | `storetest.Run` |
 | `internal/store/sqlite` | SQLite 实现，拥有表结构及其版本 | 不调用 provider | 同上 |
 | `internal/capture` | 采集调度：对账、去抖、重置、重试、并发；暂停/恢复；状态 | 不认识任何 agent 格式 | [capture.md](capture.md)；用 `testkit` + `memstore` 测 |
+| `internal/readview` | agent 历史读取的选择、整轮预算窗口、脱敏与文本/JSON 展示 | 不解析命令引用、不打开数据库或 agent 文件 | 包内语义与并发变化测试 |
+| `internal/redact` | 高置信度凭据形式的纯文本匹配及替换位置 | 不访问文件或网络，不负责截断 | 每条规则正反例与重叠测试 |
 | `internal/export` | Markdown / JSON 流式导出、可移植输出类型与转换 | 不读 agent 文件、不拥有输出 writer | 包内语义与失败路径测试 |
 | `internal/service` | App 与命令行的唯一数据入口 | 不装配实现 | — |
 | `internal/app` | 组合根：唯一认识具体实现的地方；生命周期与进程一致；数据目录写锁 | 不含业务逻辑 | 集成测试 |

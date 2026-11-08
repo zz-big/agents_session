@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"time"
 
 	"asx/internal/app"
 	"asx/internal/config"
+	"asx/internal/redact"
 	"asx/internal/service"
 )
 
@@ -21,6 +23,8 @@ type dependencies struct {
 	detect   func(context.Context, config.Config) ([]app.AgentInfo, error)
 	stat     func(string) (os.FileInfo, error)
 	location *time.Location
+	cwd      string
+	cwdErr   error
 }
 
 func defaults() dependencies {
@@ -28,6 +32,8 @@ func defaults() dependencies {
 }
 
 const helpText = `usage: asx <command> [flags]
+  read       read <agent/ID|latest|latest~N>... [--here] [--tools]
+             inside an agent, latest is usually its own session; latest~1 is the one before
   list       list sessions
   search     search <text>
   show       show <agent> <session-id> [--turn N] [--full]
@@ -41,7 +47,17 @@ Use asx <command> --help for flags. Flags may follow positional arguments.
 // run validates usage before accessing configuration or the database. Only
 // main owns process exit and standard streams; every command writes to out.
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, deps dependencies) int {
-	fail := func(code int, err error) int { fmt.Fprintln(stderr, "asx:", err); return code }
+	// Usage failures always use the safe default. Only a successfully
+	// parsed request may opt into raw runtime diagnostics.
+	redactErrors := len(args) > 0 && args[0] == "read"
+	fail := func(code int, err error) int {
+		message := err.Error()
+		if redactErrors {
+			message, _ = redact.Apply(message)
+		}
+		fmt.Fprintln(stderr, "asx:", message)
+		return code
+	}
 	if len(args) == 0 {
 		return fail(2, errors.New("missing command; use --help"))
 	}
@@ -63,10 +79,24 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, deps depe
 		return 0
 	}
 	if err != nil {
+		if redactErrors {
+			err = redactUsageError(err, args[1:])
+		}
 		return fail(2, err)
 	}
+	redactErrors = options.command == "read" && !options.readOptions.Raw
 	if err := ctx.Err(); err != nil {
 		return fail(1, err)
+	}
+	if options.here {
+		if deps.cwdErr != nil {
+			return fail(1, deps.cwdErr)
+		}
+		if !filepath.IsAbs(deps.cwd) {
+			return fail(1, errors.New("working directory is unavailable"))
+		}
+		cwd := filepath.Clean(deps.cwd)
+		options.filter.CwdUnder = &cwd
 	}
 	cfg, err := deps.config()
 	if err != nil {
@@ -95,6 +125,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, deps depe
 }
 func execute(ctx context.Context, w io.Writer, s *service.Sessions, cfg config.Config, o options, d dependencies) error {
 	switch o.command {
+	case "read":
+		return read(ctx, w, s, o)
 	case "list":
 		return list(ctx, w, s, o, d.location)
 	case "search":

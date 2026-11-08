@@ -1,0 +1,5 @@
+{"timestamp":"2026-01-04T00:00:00Z","type":"session_meta","payload":{"id":"11111111-1111-4111-8111-111111111111","session_id":"11111111-1111-4111-8111-111111111111","history_base":{"ordinal":5},"cwd":"/workspace/project","cli_version":"0.167.0"},"ordinal":0}
+{"timestamp":"2026-01-04T00:00:01Z","type":"event_msg","payload":{"type":"task_started","turn_id":"resumed-turn"},"ordinal":1}
+{"timestamp":"2026-01-04T00:00:02Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"resumed-turn","item":{"type":"UserMessage","id":"resumed-user","content":[{"type":"text","text":"Resumed prompt"}]}},"ordinal":2}
+{"timestamp":"2026-01-04T00:00:03Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"resumed-turn","item":{"type":"AgentMessage","id":"resumed-agent","content":[{"type":"text","text":"Resumed answer"}]}},"ordinal":3}
+{"timestamp":"2026-01-04T00:00:04Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"resumed-turn"},"ordinal":4}

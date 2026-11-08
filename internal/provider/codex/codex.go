@@ -21,7 +21,7 @@ type Provider struct{ home string }
 
 func New(home string) *Provider      { return &Provider{home: home} }
 func (*Provider) Agent() model.Agent { return Agent }
-func (*Provider) ParserVersion() int { return 2 }
+func (*Provider) ParserVersion() int { return 3 }
 func (*Provider) Capabilities() provider.Capabilities {
 	return provider.Capabilities{Model: true, Tokens: true, GitBranch: true, Subagents: true}
 }

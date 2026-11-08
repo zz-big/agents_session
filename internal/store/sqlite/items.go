@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"math"
+	"strings"
 
 	"asx/internal/model"
 	"asx/internal/store"
@@ -34,8 +35,17 @@ func (s *database) ListItems(ctx context.Context, q store.ItemQuery) (store.Item
 	var out store.ItemPage
 	to := itemPos{math.MaxInt64, math.MaxInt64} // inclusive; the end unless the page is full
 	limit, size := store.PageSize(q.Limit), 0
-	if err = each(ctx, tx, "SELECT "+itemCols+" FROM items WHERE agent=? AND session=? AND (turn, seq) > (?, ?) ORDER BY turn, seq LIMIT ?",
-		[]any{k.Agent, k.NativeID, from.Turn, from.Seq, limit + 1}, func(r *sql.Rows) error {
+	where := "agent=? AND session=? AND (turn, seq) > (?, ?)"
+	args := []any{k.Agent, k.NativeID, from.Turn, from.Seq}
+	if len(q.Kinds) > 0 {
+		where += " AND kind IN (" + marks(len(q.Kinds)) + ")"
+		for _, kind := range q.Kinds {
+			args = append(args, string(kind))
+		}
+	}
+	args = append(args, limit+1)
+	if err = each(ctx, tx, "SELECT "+itemCols+" FROM items WHERE "+where+" ORDER BY turn, seq LIMIT ?",
+		args, func(r *sql.Rows) error {
 			v, err := scanItem(r, k)
 			if err != nil {
 				return err
@@ -56,9 +66,22 @@ func (s *database) ListItems(ctx context.Context, q store.ItemQuery) (store.Item
 		}); err != nil {
 		return store.ItemPage{}, err
 	}
+	toolWhere := ""
+	var toolArgs []any
+	if len(q.Kinds) > 0 {
+		if len(out.Items) == 0 {
+			return out, tx.Commit()
+		}
+		var positions []string
+		for _, item := range out.Items {
+			positions = append(positions, "(?, ?)")
+			toolArgs = append(toolArgs, item.TurnSeq, item.Seq)
+		}
+		toolWhere = " AND (turn, item_seq) IN (" + strings.Join(positions, ",") + ")"
+	}
 	if out.ToolCalls, err = collect(ctx, tx, "SELECT "+toolCols+` FROM tool_calls
-		WHERE agent=? AND session=? AND (turn, item_seq) > (?, ?) AND (turn, item_seq) <= (?, ?) ORDER BY turn, item_seq`,
-		[]any{k.Agent, k.NativeID, from.Turn, from.Seq, to.Turn, to.Seq},
+		WHERE agent=? AND session=? AND (turn, item_seq) > (?, ?) AND (turn, item_seq) <= (?, ?) `+toolWhere+` ORDER BY turn, item_seq`,
+		append([]any{k.Agent, k.NativeID, from.Turn, from.Seq, to.Turn, to.Seq}, toolArgs...),
 		func(r scanner) (model.ToolCall, error) { return scanToolCall(r, k) }); err != nil {
 		return store.ItemPage{}, err
 	}

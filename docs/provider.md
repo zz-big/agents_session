@@ -8,7 +8,7 @@
 
 **文件与身份**
 - 主会话：`~/.claude/projects/<编码后的 cwd>/<会话ID>.jsonl`；子 agent：`<父会话ID>/subagents/agent-<agentID>.jsonl`。只发现这两种路径，不递归读取附件目录。
-- 主会话键取记录的 `sessionId`，缺失时使用文件名；同一个主文件的记录属于同一会话。子文件的 `sessionId` 实际仍是父 ID：本机 603 条子记录均如此，`agentId` 均与文件名相符。
+- 主会话键取文件名，不取记录的 `sessionId`：恢复或继续的会话写到新文件时仍沿用原 `sessionId`，按它取键会让后一个文件覆盖前一个文件的轮次（本机曾有 1 个会话如此）。同一个主文件的记录属于同一会话。已知遗留：同名会话文件出现在两个项目目录下（在另一目录恢复会话时 Claude Code 写入的副本），两个文件仍共用一个键，本机 1 例。子文件的 `sessionId` 实际仍是父 ID：本机 603 条子记录均如此，`agentId` 均与文件名相符。
 - 子会话使用 `<父会话ID>/agent-<agentID>` 作稳定键，`ParentID` 为父 ID；不同父会话的同名 agent 不合并，避免不同来源覆盖彼此。主子文件不依赖采集顺序。不读取 `.meta.json` 或 `custom-title.json`。
 - `cwd`、`gitBranch`、`version`、`timestamp` 取自记录；没有 remote URL，仓库地址与规范标识保持未知，不调用 git。
 
@@ -44,7 +44,7 @@
 
 **记录**
 - 每行都有 `type`、`payload`、`timestamp`、`ordinal`（文件内递增，不重复）。
-- `session_meta`（头部）：`id`、`cwd`、`git`、`cli_version`；子 agent 的 `source.subagent.thread_spawn.parent_thread_id` 指向父会话。分叉文件的头部可能先包含继承的父元数据，再包含自己的元数据；在首个轮次活动前暂存最新头部，不提前写出继承会话。
+- `session_meta`（头部）：`id`、`cwd`、`git`、`cli_version`；子 agent 的 `source.subagent.thread_spawn.parent_thread_id` 指向父会话。一个 rollout 文件就是一个会话，键取文件名末尾的线程 ID（`rollout-<时间>-<id>.jsonl[.zst]`），元数据取 `id` 与之相同的头部。本机核实（`make dev-real-codex-audit`）：分叉的子 agent 文件（632 个）先写自己的头部（含 `forked_from_id`、`parent_thread_id`），再写一份父会话头部的副本；恢复会话的新文件（57 个）只有一个头部，`id` 与 `session_id` 都是原会话 ID，带 `history_base`。旧实现取首个轮次前的最后一个头部，使分叉文件的轮次写进父会话、恢复文件写进原会话，9,359 条工具调用指向了别的文件的条目；按文件取键后为 0，且没有两个文件共用一个键。恢复文件与原会话之间没有关联字段，作为独立会话保存。
 - 轮次：`event_msg` 的 `task_started` 开始，`task_complete` 或 `turn_aborted`（中断）结束，都带 `turn_id`。
 - 前一轮的 `item_completed` 可能在下一轮 `task_started` 之后才到（本机 16 个文件共 28 条），按 `turn_id` 归回原来那一轮；`turn_id` 与当前轮不同的结束事件不改当前轮。评审模式的条目带一个没有 `task_started` 的 `turn_id`，单独成一轮，因为没有结束事件，这一轮一直是 `open`。`started_at` / `completed_at` 使用 Unix 秒；条目的 `completed_at_ms` 使用 Unix 毫秒。
 - 条目有两套流，**只能取一套**，否则重复：

@@ -65,3 +65,15 @@ Report: [G-backfill-report.md](G-backfill-report.md).
 Shared paths, frozen contracts and the report format are as in Step 1.
 
 H 的实现与验收记录见 [H-report.md](H-report.md)。
+
+# Step 5
+
+**Goal:** any agent can read earlier sessions of any agent through `asx read` (M2 step 1, [client.md](../client.md)).
+
+| Task | Owns | Depends on |
+|---|---|---|
+| [I](I-read.md) session reading | `cmd/asx/` read command, `internal/readview/`, `internal/redact/`, the interface changes listed in I | Step 4 |
+
+Shared paths, frozen contracts and the report format are as in Step 1.
+
+I 的实现与验收记录见 [I-report.md](I-report.md)。恢复命令已移出 I，作为后续独立任务。

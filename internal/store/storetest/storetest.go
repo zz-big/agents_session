@@ -409,6 +409,8 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 
 	runSearch(t, open)
 	runStats(t, open)
+	runReadFilters(t, open)
+	runFilteredByteCap(t, open)
 	runPaging(t, open)
 
 	t.Run("turn count in summaries", func(t *testing.T) {

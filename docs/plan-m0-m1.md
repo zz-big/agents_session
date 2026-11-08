@@ -3,8 +3,8 @@
 ## 范围
 
 - **M0 采集**：Claude Code、Codex 的增量采集入库。OpenCode 暂缓，方案见 [architecture.md](architecture.md) 的“数据库型 provider”。
-- **M1 个人工具**：搜索、统计、导出、诊断；App 面板；命令行。按 [overview.md](overview.md) 的定位做薄：每个面板只做到可用，交互参考 agentsview，不追功能广度；为 M2 接力和 M3–M4 分享铺底的部分（会话详情、导出、诊断）优先。
-- **不含**：MCP、接力、恢复会话（M2）；上传和同步（M3）。
+- **M1 个人工具**：搜索、统计、导出、诊断；App 面板；命令行。按 [overview.md](overview.md) 的定位做薄：每个面板只做到可用，交互参考 agentsview，不追功能广度；为 M2 会话读取和 M3–M4 分享铺底的部分（会话详情、导出、诊断）优先。
+- **不含**：会话读取（`asx read`）、MCP、恢复会话（M2）；上传和同步（M3）。
 
 ## 任务
 

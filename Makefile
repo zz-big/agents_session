@@ -118,3 +118,8 @@ ASX_REAL_DATA_DIR ?= $(CURDIR)/.local/dev/data-real/backfill
 dev-real-asx:
 	@go build -o bin/asx ./cmd/asx
 	@ASX_DATA_DIR="$(ASX_REAL_DATA_DIR)" $(RUNNER) bin/asx $(ARGS)
+
+# Aggregate Codex rollout identity audit; never prints paths, ids or text.
+.PHONY: dev-real-codex-audit
+dev-real-codex-audit:
+	$(REAL_ENV) python3 scripts/codex-audit.py

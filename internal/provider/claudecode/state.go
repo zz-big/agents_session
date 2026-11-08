@@ -58,9 +58,10 @@ func (c *checkpoint) consume(r record, offset int64, b *model.Batch) {
 	}
 }
 func (c *checkpoint) metadata(r record, at *time.Time) {
-	if c.Session.ParentID == nil && r.SessionID != "" && c.Session.StartedAt == nil && len(c.Turns) == 0 {
-		c.Session.Key.NativeID = r.SessionID
-	}
+	// The session is named by its file (see transcriptPath), never by the
+	// records' sessionId: a resumed or continued conversation written to a
+	// new file repeats the original sessionId, and keying by it would let the
+	// second file overwrite the first one's turns.
 	if r.Cwd != "" {
 		c.Session.Cwd = pointer(r.Cwd)
 	}

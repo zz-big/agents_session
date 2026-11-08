@@ -23,7 +23,6 @@ type recordHeader struct {
 // neither retained in cursors nor read from sidecar files.
 type record struct {
 	recordHeader
-	SessionID                 string         `json:"sessionId"`
 	PromptID                  string         `json:"promptId"`
 	DeliveryID                string         `json:"deliveryId"`
 	Attachment                *queuedCommand `json:"attachment"`

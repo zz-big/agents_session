@@ -107,8 +107,11 @@ type SourceError struct {
 // Owners, Teams and Scope are evaluated by the server, which derives them from
 // authenticated identity and sharing records; local stores ignore them.
 type SessionFilter struct {
-	Agents   []model.Agent
-	RepoID   *string
+	Agents []model.Agent
+	RepoID *string
+	// CwdUnder matches a cleaned absolute path or its descendants, case-sensitive.
+	// Unknown cwd never matches; / matches every known cwd.
+	CwdUnder *string
 	Branch   *string
 	Models   []string
 	Subagent *bool
@@ -171,8 +174,11 @@ type SessionDetail struct {
 type ItemQuery struct {
 	Session  model.SessionKey
 	FromTurn int
-	Limit    int
-	Cursor   string
+	// Kinds limits items before paging; nil or empty means all. ToolCalls
+	// then contains only metadata keyed by returned items.
+	Kinds  []model.ItemKind
+	Limit  int
+	Cursor string
 }
 
 // ItemPage covers a span of (turn, item seq) positions: from just after the

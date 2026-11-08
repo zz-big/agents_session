@@ -1,0 +1,46 @@
+{
+  "next": null,
+  "sessions": [
+    {
+      "agent": "claudecode",
+      "branch": "main",
+      "changed": false,
+      "cwd": "/Users/me/team/project",
+      "last_active_at": "2026-01-01T00:00:00Z",
+      "omitted": null,
+      "redactions": {},
+      "repo_id": null,
+      "session_id": "session-main",
+      "title": "Claude final name",
+      "turn_count": 4,
+      "turns": [
+        {
+          "end": null,
+          "items": [
+            {
+              "bytes": 21,
+              "kind": "user_message",
+              "original_bytes": 21,
+              "read_command": null,
+              "seq": 0,
+              "text": "Second prompt\n[image]",
+              "truncated": false
+            },
+            {
+              "bytes": 16,
+              "kind": "assistant_message",
+              "original_bytes": 16,
+              "read_command": null,
+              "seq": 1,
+              "text": "Work in progress",
+              "truncated": false
+            }
+          ],
+          "model": "claude-example",
+          "no_reply": false,
+          "seq": 1
+        }
+      ]
+    }
+  ]
+}

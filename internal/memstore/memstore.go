@@ -6,7 +6,10 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -286,6 +289,12 @@ func (s *Store) matches(v model.Session, f store.SessionFilter) bool {
 			return false
 		}
 	}
+	if f.CwdUnder != nil {
+		path := filepath.Clean(*f.CwdUnder)
+		if v.Cwd == nil || (path != "/" && *v.Cwd != path && !strings.HasPrefix(*v.Cwd, path+"/")) {
+			return false
+		}
+	}
 	if f.RepoID != nil && (v.RepoID == nil || *v.RepoID != *f.RepoID) {
 		return false
 	}
@@ -379,7 +388,7 @@ func (s *Store) ListItems(_ context.Context, q store.ItemQuery) (store.ItemPage,
 	defer s.mu.Unlock()
 	var items []model.Item
 	for k, r := range s.items {
-		if k.S == q.Session && from.less(itemPos{k.TurnSeq, k.Seq}) {
+		if k.S == q.Session && from.less(itemPos{k.TurnSeq, k.Seq}) && (len(q.Kinds) == 0 || slices.Contains(q.Kinds, r.v.Kind)) {
 			items = append(items, r.v)
 		}
 	}
@@ -407,7 +416,7 @@ func (s *Store) ListItems(_ context.Context, q store.ItemQuery) (store.ItemPage,
 	items = items[:n]
 	for k, r := range s.tools {
 		p := itemPos{k.TurnSeq, k.Seq}
-		if k.S == q.Session && from.less(p) && !to.less(p) {
+		if k.S == q.Session && from.less(p) && !to.less(p) && (len(q.Kinds) == 0 || slices.ContainsFunc(items, func(item model.Item) bool { return item.TurnSeq == k.TurnSeq && item.Seq == k.Seq })) {
 			out.ToolCalls = append(out.ToolCalls, r.v)
 		}
 	}
