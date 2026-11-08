@@ -172,16 +172,23 @@ type StatsGroup string
 const (
 	GroupAgent StatsGroup = "agent"
 	GroupModel StatsGroup = "model"
-	GroupRepo  StatsGroup = "repo"
-	GroupDay   StatsGroup = "day"
+	GroupRepo  StatsGroup = "repo" // by RepoID
+	GroupDay   StatsGroup = "day"  // by turn start date in StatsQuery.Location
 )
 
+// StatsQuery aggregates over the turns of sessions matching Filter
+// (Limit/Offset ignored). Location is the time zone for GroupDay; nil = UTC.
 type StatsQuery struct {
-	GroupBy StatsGroup
-	Filter  SessionFilter
+	GroupBy  StatsGroup
+	Filter   SessionFilter
+	Location *time.Location
 }
 
-// StatsRow: Unknown* count turns missing the field, excluded from sums.
+// StatsRow is one group, ordered by Key; Key "" means the grouping value is
+// unknown. Sessions counts distinct sessions among the group's turns. Tokens
+// and cost are sums over the usage rows of those turns. UnknownTokens counts
+// turns with no usage row carrying input or output tokens; UnknownCost counts
+// turns with no usage row carrying a cost. Unknown values are never summed.
 type StatsRow struct {
 	Key           string
 	Sessions      int

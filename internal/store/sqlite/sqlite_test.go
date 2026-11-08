@@ -60,7 +60,7 @@ func TestApplyRollsBack(t *testing.T) {
 	if err = s.Apply(ctx, st, model.Batch{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.db.Exec("CREATE TRIGGER fail_item BEFORE INSERT ON records WHEN NEW.kind='item' BEGIN SELECT RAISE(ABORT,'injected'); END"); err != nil {
+	if _, err = db.db.Exec("CREATE TRIGGER fail_item BEFORE INSERT ON items BEGIN SELECT RAISE(ABORT,'injected'); END"); err != nil {
 		t.Fatal(err)
 	}
 	k := model.SessionKey{Agent: "codex", NativeID: "s"}

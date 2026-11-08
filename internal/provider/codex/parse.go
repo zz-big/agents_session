@@ -30,8 +30,11 @@ type checkpoint struct {
 	Items         int
 	Seen          map[string]int
 	Tools         map[string]model.ToolCall
-	LastTotal     string
 	LastReasoning *model.Item
+	// PrevTotal is the last cumulative total seen in token_count, including
+	// before this session's first turn (inherited history), so usage can follow
+	// total growth: token_count occasionally omits a response's own event.
+	PrevTotal *tokens
 	// Records: a token_usage_record was seen, so it is the only usage stream.
 	// token_count misses some responses; once totals diverge, deduplicating
 	// the two streams by total counts later responses twice.
@@ -319,8 +322,7 @@ func (c *checkpoint) consume(r record, b *model.Batch) {
 			if c.Records {
 				break
 			}
-			info := obj(o["info"])
-			c.usage(obj(info["last_token_usage"]), info["total_token_usage"], "", r.Ordinal, b)
+			c.tokenCount(obj(o["info"]), r.Ordinal, b)
 		}
 	case "response_item":
 		if str(o["type"]) == "reasoning" && c.LastReasoning != nil {
@@ -342,7 +344,12 @@ func (c *checkpoint) consume(r record, b *model.Batch) {
 	case "token_usage_record":
 		// Each record is one response with its own id; no total-based dedup.
 		c.Records = true
-		c.usage(obj(o["usage"]), nil, str(o["response_id"]), r.Ordinal, b)
+		if key := str(o["response_id"]); c.Turns > 0 {
+			if key == "" && len(r.Ordinal) > 0 && string(r.Ordinal) != "null" {
+				key = "ordinal:" + string(r.Ordinal)
+			}
+			c.emitUsage(readTokens(obj(o["usage"])), key, b)
+		}
 	}
 	if c.Turns > 0 {
 		b.Sessions = []model.Session{c.Session}
@@ -511,29 +518,72 @@ func number(o object, key string) *int64 {
 	}
 	return n
 }
-func (c *checkpoint) usage(o object, total json.RawMessage, id string, ordinal json.RawMessage, b *model.Batch) {
-	if c.Turns == 0 || len(o) == 0 {
+
+type tokens struct{ In, Out, CacheRead, CacheWrite *int64 }
+
+func readTokens(o object) tokens {
+	return tokens{number(o, "input_tokens"), number(o, "output_tokens"), number(o, "cached_input_tokens"), number(o, "cache_write_input_tokens")}
+}
+
+func (t tokens) fields() [4]*int64 { return [4]*int64{t.In, t.Out, t.CacheRead, t.CacheWrite} }
+
+func (t tokens) empty() bool {
+	return t.In == nil && t.Out == nil && t.CacheRead == nil && t.CacheWrite == nil
+}
+
+// tokenCount handles one token_count event. A total equal to the previous one
+// is a repeated notification. A total that grew is counted by its growth,
+// which also covers a response whose own event is missing; the first total,
+// or one that went down (reset), falls back to last_token_usage.
+func (c *checkpoint) tokenCount(info object, ordinal json.RawMessage, b *model.Batch) {
+	last := readTokens(obj(info["last_token_usage"]))
+	var total *tokens
+	if t := readTokens(obj(info["total_token_usage"])); !t.empty() {
+		total = &t
+	}
+	prev := c.PrevTotal
+	if total != nil {
+		c.PrevTotal = total
+	}
+	if c.Turns == 0 {
 		return
 	}
-	canonical := ""
-	if fields := obj(total); len(fields) > 0 {
-		data, _ := json.Marshal(fields)
-		canonical = string(data)
-	}
-	if canonical != "" && canonical != "null" {
-		if canonical == c.LastTotal {
+	amount := last
+	if total != nil && prev != nil {
+		cur, old := total.fields(), prev.fields()
+		same, grew := true, true
+		var diff [4]*int64
+		for i := range cur {
+			switch {
+			case cur[i] == nil || old[i] == nil:
+				same = same && cur[i] == old[i]
+				diff[i] = last.fields()[i]
+			case *cur[i] < *old[i]:
+				same, grew = false, false
+			default:
+				same = same && *cur[i] == *old[i]
+				d := *cur[i] - *old[i]
+				diff[i] = &d
+			}
+		}
+		if same {
 			return
 		}
-		c.LastTotal = canonical
-	}
-	if id == "" {
-		id = string(ordinal)
-		if id == "" || id == "null" {
-			return
+		if grew {
+			amount = tokens{diff[0], diff[1], diff[2], diff[3]}
 		}
-		id = "ordinal:" + id
 	}
-	b.Usage = append(b.Usage, model.Usage{Session: c.Session.Key, TurnSeq: c.Turn.Seq, Key: id, InputTokens: number(o, "input_tokens"), OutputTokens: number(o, "output_tokens"), CacheRead: number(o, "cached_input_tokens"), CacheWrite: number(o, "cache_write_input_tokens")})
+	if amount.empty() || len(ordinal) == 0 || string(ordinal) == "null" {
+		return
+	}
+	c.emitUsage(amount, "ordinal:"+string(ordinal), b)
+}
+
+func (c *checkpoint) emitUsage(t tokens, key string, b *model.Batch) {
+	if t.empty() || key == "" {
+		return
+	}
+	b.Usage = append(b.Usage, model.Usage{Session: c.Session.Key, TurnSeq: c.Turn.Seq, Key: key, InputTokens: t.In, OutputTokens: t.Out, CacheRead: t.CacheRead, CacheWrite: t.CacheWrite})
 }
 
 // Only tool text is bounded; prompts, answers and reasoning remain complete.

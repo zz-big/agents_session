@@ -348,3 +348,25 @@ func TestUsageStreamsAndLateItems(t *testing.T) {
 		t.Fatalf("tool calls = %+v, want the late call linked inside turn 0", d.ToolCalls)
 	}
 }
+
+// gap.jsonl: a token_count-only session where one response was never reported
+// on its own, so the cumulative total grows by more than the next event's
+// last_token_usage. Counting total growth keeps the session total right;
+// inherited totals before the first turn and duplicate notifications are not
+// counted, and a total that resets falls back to last_token_usage.
+func TestTokenCountGapsFollowTotalGrowth(t *testing.T) {
+	b, err := os.ReadFile("testdata/gap.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := providertest.FileCase{Name: "gap", Files: map[string]string{".codex/sessions/2026/01/03/rollout-gap.jsonl": string(b)}}
+	providertest.RunFile(t, factory, []providertest.FileCase{c})
+	d := providertest.Parse(t, factory, c).Sessions[0]
+	var out int64
+	for _, u := range d.Usage {
+		out += *u.OutputTokens
+	}
+	if want := int64(5 + 10 + 4 + 2); out != want || len(d.Usage) != 4 {
+		t.Fatalf("output tokens %d over %d rows, want %d over 4", out, len(d.Usage), want)
+	}
+}

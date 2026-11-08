@@ -36,7 +36,7 @@
 | GUI 启动 | 临时 App 包启动，窗口显示 `Frontend not built yet.` | pass |
 | 关闭窗口与重新打开 | Cmd+W 后无可见窗口；重新打开 App 后窗口恢复 | pass |
 | App 菜单 Quit 退出 | 点击 `asx → Quit asx`，随后检查目标进程已不存在 | pass |
-| 菜单栏托盘图标、托盘 Open / Quit | 桌面自动化未暴露托盘入口；SystemUIServer 访问超时，未实际操作 | not verified |
+| 菜单栏托盘图标、托盘 Open / Quit | 用户手动：`make dev-app` 启动后，在菜单栏托盘点 Open 打开窗口、点 Quit 退出 | pass |
 
 Commands run:
 
@@ -49,7 +49,7 @@ Interface changes: none。冻结的类型、契约套件和分层规则未修改
 
 Open issues / verification limits:
 
-- 桌面窗口启动、Cmd+W 关闭及 App 菜单退出已验收；托盘图标和托盘菜单仍未验收，本机全部历史性能未实测。
+- 桌面窗口、Cmd+W 关闭、App 菜单退出、托盘 Open / Quit 均已验收（托盘由用户手动验证）。本机全部历史的性能已在存储重做后实测，见 `docs/architecture.md`。
 - zstd 来源每批从解压流开头跳过已消费字节，内存有界，但大压缩文件的小批量补齐会重复解压；默认批量为 4 MiB，完整数据集的耗时应在计划任务 7 实测。
 - 原始推理流只为对应的完成条目补充加密长度；没有完成条目的原始推理不独立生成条目，遵守单一条目流策略。
 - 真实数据格式观察范围为本机 0.118–0.16x；以后 CLI 的格式变化需要补样例并升级解析器版本。
@@ -86,6 +86,6 @@ Golden 更新：新增 `header.golden.json`，覆盖继承头、两种时间单�
 - 退出后以 SQLite `mode=ro` 打开临时数据库：`integrity_check=ok`，1 个来源、1 个会话、1 个轮次、2 个条目、1 条用量，来源错误数为 0。
 - 托盘图标与托盘菜单未验证：当前自动化没有暴露托盘入口，尝试访问 SystemUIServer 超时。不能将 App 主菜单退出替代为托盘 Quit 已通过。
 
-本次只更新验收记录，没有提交或推送。E 仍需补齐托盘图标、托盘 Open 和 Quit 的实际操作证据。
+托盘图标、托盘 Open 和 Quit 随后由用户手动验证通过。
 
 验收库查看位置：按用户要求，通过 SQLite backup 将上述样例库复制到工程内 `.local/acceptance/asx.db`；完整性检查通过。`.local/` 只在本地的 `.git/info/exclude` 中忽略，不进仓库的 `.gitignore`。该文件是样例快照，尚非真实历史全量采集库。

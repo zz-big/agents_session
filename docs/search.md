@@ -51,7 +51,7 @@
 
 - **仓库标识**：`model.Session` 同时有原始地址 `Repo` 和规范化标识 `RepoID`（`internal/repoid`）。本机地址有 `git@host:org/repo.git` 与 `https://` 两种写法，主机名还可能是本机 SSH 别名；别名不解析，服务端授权时以服务端核实过的仓库为准。
 - **标题**：`model.SessionTitle`，独立记录，见 [data-model.md](data-model.md)。Codex 的标题来自 `session_index.jsonl`。
-- **索引**：每行索引记录来自哪个字段（`store.SearchField`），工具输出默认不搜。
+- **索引**：每行索引记录来自哪个字段（`store.SearchField`），工具输出默认不搜；工具结果只索引开头 2KB，详情里仍是完整内容。
 - **分词**：`internal/textindex` 是唯一的分词与匹配语义；SQLite 存切好的结果，用 FTS5 短语与前缀查询复现同一语义。
 - **查询参数**：`store.SearchQuery` 已是完整形态（文本、字段、筛选、范围、排序、游标）；本机忽略人、团队、组织、范围。
 - **契约**：`storetest` 的搜索用例约束所有存储实现。

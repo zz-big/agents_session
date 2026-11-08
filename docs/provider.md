@@ -31,7 +31,7 @@
   - `response_item`：模型原始输入输出（`message`、`reasoning`、`function_call` / `function_call_output`、`custom_tool_call` / `custom_tool_call_output`，调用与结果用 `call_id` 对应）。其中 `role=user` 的消息混有注入的上下文（如 AGENTS.md、应用列表），不能当作用户输入。
 - 用户输入、助手正文和推理文本保留完整内容；仅工具文本截断到 64 KiB，`Bytes` 保留截断前长度。token 字段缺失或为 `null` 时保持未知，与数值 0 区分。
 - 模型：`turn_context.model`。
-- 用量：较新的版本有 `token_usage_record`（每次响应一条，带 `response_id`）；多数版本只有 `event_msg` 的 `token_count`（`info.last_token_usage`）。**两者不能合并去重**：`token_count` 会漏报部分响应，两边的累计值一旦出现差异就不再一致；本机 172 个带 `token_usage_record` 的会话里，`token_count` 从不早于第一条 `token_usage_record` 出现。规则：会话里出现过 `token_usage_record` 就只用它（`Key` 为 `response_id`）；否则用 `token_count`，累计值与上一条相同的视为重复通知（`Key` 为 `ordinal`）。状态随 cursor 保存。
+- 用量：较新的版本有 `token_usage_record`（每次响应一条，带 `response_id`）；多数版本只有 `event_msg` 的 `token_count`（`info.last_token_usage`）。**两者不能合并去重**：`token_count` 会漏报部分响应，两边的累计值一旦出现差异就不再一致；本机 172 个带 `token_usage_record` 的会话里，`token_count` 从不早于第一条 `token_usage_record` 出现。规则：会话里出现过 `token_usage_record` 就只用它（`Key` 为 `response_id`）；否则用 `token_count`（`Key` 为 `ordinal`）：累计值与上一条相同是重复通知；累计值增长时按增长量计，因为较早格式也偶尔漏报某次响应自己的事件（本机抽查 3 个会话各有 1–2 处）；第一条或累计值下降（重置）时用 `last_token_usage`。首个轮次之前的累计值只作为起点，不计入。状态随 cursor 保存。
 - 累计值不能当作核对基准：分叉或接续的会话开头就带着继承的累计值，累计值也会被重置。
 - `Reasoning` 完成条目之后的原始推理记录用于补充同一条目的加密长度，不新增第二条条目；缺少对应完成条目的原始推理不单独生成条目。
 - 推理块的 `encrypted_content` 约占文件体积 20%，只记长度；`compacted` 记录含加密压缩块。

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"time"
 
 	"asx/internal/model"
 	"asx/internal/store"
@@ -424,8 +425,82 @@ func decodeCursor(c string) (int, error) {
 	return n, nil
 }
 
-func (s *Store) Stats(context.Context, store.StatsQuery) ([]store.StatsRow, error) {
-	return nil, fmt.Errorf("memstore: stats: %w", errors.ErrUnsupported)
+// Stats is the reference implementation of store.StatsQuery.
+func (s *Store) Stats(_ context.Context, q store.StatsQuery) ([]store.StatsRow, error) {
+	loc := q.Location
+	if loc == nil {
+		loc = time.UTC
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	type group struct {
+		row      store.StatsRow
+		sessions map[model.SessionKey]bool
+	}
+	groups := map[string]*group{}
+	for k, tr := range s.turns {
+		sess, ok := s.sessions[k.S]
+		if !ok || !s.matches(sess.v, q.Filter) {
+			continue
+		}
+		var key string
+		switch q.GroupBy {
+		case store.GroupAgent:
+			key = string(k.S.Agent)
+		case store.GroupModel:
+			if tr.v.Model != nil {
+				key = *tr.v.Model
+			}
+		case store.GroupRepo:
+			if sess.v.RepoID != nil {
+				key = *sess.v.RepoID
+			}
+		case store.GroupDay:
+			if tr.v.StartedAt != nil {
+				key = tr.v.StartedAt.In(loc).Format("2006-01-02")
+			}
+		default:
+			return nil, fmt.Errorf("memstore: stats: unknown group %q", q.GroupBy)
+		}
+		g := groups[key]
+		if g == nil {
+			g = &group{row: store.StatsRow{Key: key}, sessions: map[model.SessionKey]bool{}}
+			groups[key] = g
+		}
+		g.sessions[k.S] = true
+		g.row.Turns++
+		tokens, cost := false, false
+		for uk, u := range s.usage {
+			if uk.S != k.S || u.v.TurnSeq != k.Seq {
+				continue
+			}
+			if u.v.InputTokens != nil {
+				g.row.InputTokens += *u.v.InputTokens
+				tokens = true
+			}
+			if u.v.OutputTokens != nil {
+				g.row.OutputTokens += *u.v.OutputTokens
+				tokens = true
+			}
+			if u.v.CostUSD != nil {
+				g.row.CostUSD += *u.v.CostUSD
+				cost = true
+			}
+		}
+		if !tokens {
+			g.row.UnknownTokens++
+		}
+		if !cost {
+			g.row.UnknownCost++
+		}
+	}
+	out := make([]store.StatsRow, 0, len(groups))
+	for _, g := range groups {
+		g.row.Sessions = len(g.sessions)
+		out = append(out, g.row)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out, nil
 }
 
 // Copies keep the store's state independent of callers, like a real database.

@@ -60,7 +60,7 @@ Go 1.26；macOS；Wails 需 cgo（Xcode 命令行工具）；最低 macOS 版本
 | modernc.org/sqlite | 纯 Go，免 cgo，含 FTS5 |
 | github.com/klauspost/compress/zstd | 流式读取 Codex 压缩会话，BSD-3-Clause |
 
-SQLite 当前采用显式主键、来源归属和 JSON 行数据；主键替换保持 rowid 稳定，FTS 与游标在同一事务维护。详情读取使用只读事务，避免跨批次混合快照。
+SQLite：每类记录一张带真实列的表，行上记录产生它的来源的整数 ID（重置来源时按它删除）；过滤、排序、分页、统计汇总都在 SQL 里完成。搜索用不存副本的 FTS5 表（条目、标题各一张），文本只在记录表里存一份；工具结果只索引开头 2KB。实测本机全部 Codex 数据：库 1.5GB（其中条目原文 1.2GB），常用词搜索 60–250ms（不含进程启动）。
 
 ## 扩展
 

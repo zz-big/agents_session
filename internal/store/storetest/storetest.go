@@ -328,6 +328,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 	})
 
 	runSearch(t, open)
+	runStats(t, open)
 
 	t.Run("turn count in summaries", func(t *testing.T) {
 		st := open(t)
