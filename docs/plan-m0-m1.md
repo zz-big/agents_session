@@ -3,7 +3,7 @@
 ## 范围
 
 - **M0 采集**：Claude Code、Codex 的增量采集入库。OpenCode 暂缓，方案见 [architecture.md](architecture.md) 的“数据库型 provider”。
-- **M1 个人工具**：搜索、统计、导出、诊断；App 面板；命令行。
+- **M1 个人工具**：搜索、统计、导出、诊断；App 面板；命令行。按 [overview.md](overview.md) 的定位做薄：每个面板只做到可用，交互参考 agentsview，不追功能广度；为 M2 接力和 M3–M4 分享铺底的部分（会话详情、导出、诊断）优先。
 - **不含**：MCP、接力、恢复会话（M2）；上传和同步（M3）。
 
 ## 任务
@@ -28,5 +28,5 @@
 
 ## 待定
 
-1. 前端框架（建议 React + TypeScript）。
-2. 费用计算的价格表来源与更新方式（在此之前费用记为"未知"）。
+1. 前端框架：倾向 Svelte 5，以复用 agentsview（MIT）与 kit-ui（Apache-2.0）的会话详情、查找、统计组件；先做原型，确认组件能与其 REST/SSE 数据层拆开、改接 Wails 绑定。拆不开则用 React + TypeScript，只参考设计。
+2. 费用计算的价格表：随版本内置 LiteLLM 价格表快照（agentsview 的做法，但不在运行时联网获取）；在此之前费用记为"未知"。

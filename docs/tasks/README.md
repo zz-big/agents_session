@@ -53,3 +53,13 @@ F 的实现与验收记录见 [F-report.md](F-report.md)，其中记录了排队
 **Goal:** measure a full cold backfill of all local Codex and Claude Code history. Plan task 7. OpenCode is deferred.
 
 Report: [G-backfill-report.md](G-backfill-report.md).
+
+# Step 4
+
+**Goal:** a read-only `asx` CLI over the local database: list, search, show, stats, export, status, doctor. Plan task 13.
+
+| Task | Owns | Depends on |
+|---|---|---|
+| [H](H-cli.md) CLI | `cmd/asx/`, the paths listed in H | Step 2 |
+
+Shared paths, frozen contracts and the report format are as in Step 1.
