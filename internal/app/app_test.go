@@ -737,3 +737,45 @@ func TestClaudeReviewRegressionsAcrossRestart(t *testing.T) {
 		})
 	}
 }
+
+func TestDetectWithoutDatabaseOrCapture(t *testing.T) {
+	cfg := settings(t)
+	put(t, filepath.Join(cfg.Home, ".claude/projects/example/session-main.jsonl"), []byte(`{"type":"user","version":"2.1.0"}`+"\n"))
+	rows, err := Detect(context.Background(), cfg)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("detection %+v %v", rows, err)
+	}
+	found := false
+	for _, r := range rows {
+		if r.Agent == "claudecode" {
+			found = r.Installed && r.Version != nil && *r.Version == "2.1.0" && r.Capabilities.Tokens
+		}
+	}
+	if !found {
+		t.Fatal("Claude detection missing")
+	}
+	files, err := os.ReadDir(cfg.DataDir)
+	if err != nil || len(files) != 0 {
+		t.Fatal("detection created database or lock")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := Detect(ctx, cfg); !errors.Is(err, context.Canceled) {
+		t.Fatal("detection ignored cancellation")
+	}
+}
+
+func TestDetectReportsOneProviderFailure(t *testing.T) {
+	cfg := settings(t)
+	put(t, filepath.Join(cfg.Home, ".claude/projects/example/session-main/subagents"), []byte("not a directory"))
+	rows, err := Detect(context.Background(), cfg)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("detection stopped %+v %v", rows, err)
+	}
+	for _, r := range rows {
+		if r.Agent == "claudecode" && r.Error != nil {
+			return
+		}
+	}
+	t.Fatal("missing per-agent finding")
+}

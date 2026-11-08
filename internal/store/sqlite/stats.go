@@ -24,11 +24,11 @@ func (s *database) Stats(ctx context.Context, q store.StatsQuery) ([]store.Stats
 	}
 	where, args := sessionWhere(q.Filter)
 	query := `SELECT s.agent, s.native_id, s.repo_id, t.model, t.started_at,
-		u.input, u.output, u.cost, u.has_tokens, u.has_cost
+		u.input, u.output, u.cost, u.has_input, u.has_output, u.has_cost
 		FROM turns t JOIN sessions s ON s.agent=t.agent AND s.native_id=t.session
 		LEFT JOIN (SELECT agent, session, turn,
 			sum(input) AS input, sum(output) AS output, sum(cost_usd) AS cost,
-			max(input IS NOT NULL OR output IS NOT NULL) AS has_tokens, max(cost_usd IS NOT NULL) AS has_cost
+			max(input IS NOT NULL) AS has_input, max(output IS NOT NULL) AS has_output, max(cost_usd IS NOT NULL) AS has_cost
 			FROM usage GROUP BY agent, session, turn) u
 		  ON u.agent=t.agent AND u.session=t.session AND u.turn=t.seq
 		WHERE ` + where
@@ -45,9 +45,9 @@ func (s *database) Stats(ctx context.Context, q store.StatsQuery) ([]store.Stats
 	for rows.Next() {
 		var agent, session string
 		var repoID, mdl sql.NullString
-		var started, in, out, hasTokens, hasCost sql.NullInt64
+		var started, in, out, hasInput, hasOutput, hasCost sql.NullInt64
 		var cost sql.NullFloat64
-		if err = rows.Scan(&agent, &session, &repoID, &mdl, &started, &in, &out, &cost, &hasTokens, &hasCost); err != nil {
+		if err = rows.Scan(&agent, &session, &repoID, &mdl, &started, &in, &out, &cost, &hasInput, &hasOutput, &hasCost); err != nil {
 			return nil, err
 		}
 		var key string
@@ -73,8 +73,11 @@ func (s *database) Stats(ctx context.Context, q store.StatsQuery) ([]store.Stats
 		g.row.InputTokens += in.Int64
 		g.row.OutputTokens += out.Int64
 		g.row.CostUSD += cost.Float64
-		if hasTokens.Int64 == 0 {
-			g.row.UnknownTokens++
+		if hasInput.Int64 == 0 {
+			g.row.UnknownInputTokens++
+		}
+		if hasOutput.Int64 == 0 {
+			g.row.UnknownOutputTokens++
 		}
 		if hasCost.Int64 == 0 {
 			g.row.UnknownCost++

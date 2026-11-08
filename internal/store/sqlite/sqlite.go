@@ -66,6 +66,13 @@ func Open(path string, mode Mode) (store.Store, error) {
 	if err == nil {
 		s.r, err = open(abs, "ro", readConns, "query_only(1)")
 	}
+	if err == nil && mode == ReadOnly {
+		var version int
+		err = s.r.QueryRow("PRAGMA user_version").Scan(&version)
+		if err == nil && version != schemaVersion {
+			err = fmt.Errorf("schema version %d (expected %d); start the app to rebuild the database", version, schemaVersion)
+		}
+	}
 	if err != nil {
 		s.Close()
 		return nil, fmt.Errorf("sqlite: open %s: %w", path, err)

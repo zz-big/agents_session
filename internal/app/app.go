@@ -108,6 +108,12 @@ func (c *Core) Stop() error {
 
 // OpenReadOnly is for the CLI; it never starts capture.
 func OpenReadOnly(cfg config.Config) (*service.Sessions, func() error, error) {
+	if _, err := os.Stat(cfg.DBPath); err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil, fmt.Errorf("database not found at %s; start the app to create it: %w", cfg.DBPath, err)
+		}
+		return nil, nil, err
+	}
 	st, err := sqlite.Open(cfg.DBPath, sqlite.ReadOnly)
 	if err != nil {
 		return nil, nil, err

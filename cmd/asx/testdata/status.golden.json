@@ -1,0 +1,10 @@
+{
+  "data_dir": "/data",
+  "database_bytes": 123456,
+  "database_path": "/data/asx.db",
+  "diagnostics": 0,
+  "next": null,
+  "sessions": 3,
+  "sources": 3,
+  "sources_with_errors": 0
+}

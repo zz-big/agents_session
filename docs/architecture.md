@@ -15,14 +15,14 @@
 | `internal/store` | 存储接口 | — | `storetest.Run` |
 | `internal/store/sqlite` | SQLite 实现，拥有表结构及其版本 | 不调用 provider | 同上 |
 | `internal/capture` | 采集调度：对账、去抖、重置、重试、并发；暂停/恢复；状态 | 不认识任何 agent 格式 | [capture.md](capture.md)；用 `testkit` + `memstore` 测 |
-| `internal/export` | Markdown / JSON 导出 | — | — |
+| `internal/export` | Markdown / JSON 流式导出、可移植输出类型与转换 | 不读 agent 文件、不拥有输出 writer | 包内语义与失败路径测试 |
 | `internal/service` | App 与命令行的唯一数据入口 | 不装配实现 | — |
 | `internal/app` | 组合根：唯一认识具体实现的地方；生命周期与进程一致；数据目录写锁 | 不含业务逻辑 | 集成测试 |
 | `internal/config` | 路径与默认值 | — | — |
 | `internal/repoid` | 仓库地址 → 规范化标识 | 不解析 SSH 别名 | 包内测试 |
 | `internal/textindex` | 搜索唯一的分词与匹配语义（中文二元） | 不依赖数据库 | 包内测试；存储由 `storetest` 搜索用例约束 |
 | `cmd/asx-app` | 桌面应用入口（Wails） | — | — |
-| `cmd/asx` | 只读命令行 | — | — |
+| `cmd/asx` | 参数校验、命令调度、文本及 JSON 展示 | 不调用具体 store/provider、不启动采集 | 命令 golden 与集成测试 |
 | `cmd/asx-dev` | 开发工具：无界面采集、状态、搜索；不发布 | — | `make stack-test` |
 | `frontend` | 前端产物内嵌（React + TS，待初始化） | — | — |
 
@@ -66,6 +66,8 @@ SQLite：一个写连接加一组只读连接（WAL），界面查询不等采�
 采集引擎内部：`engine.go` 负责公开控制和并发安全的状态快照，`scheduler.go` 的私有 `runState` 由 `Run` 单独拥有，负责监听、对账、队列及完成处理；`batch.go` 负责单批解析与事务提交。并发数从活动任务表推导，避免重复计数。
 
 搜索摘要在 SQLite 行扫描时立即生成；一页仅保留命中元数据和摘要，不累积整页正文。单条正文仍需读入内存；这不是单条文本内存硬上限。
+
+CLI 通过 `app.OpenReadOnly` 装配 `service`，不获取写锁；SQLite 在只读打开时检查表结构版本，不匹配则提示由 App 重建。`doctor` 的 agent 探测通过独立的 `app.Detect`，即使没有库也能运行。`show` 复用 `export` 的输出类型转换并控制折叠，`export` 命令直接委托 `service.Export`。正文按条目页输出，元数据仍随轮次和用量条数增长；跨页不是事务快照。SQLite 自身的 WAL/SHM 协调文件可能因只读连接而变化，agent 文件仍严格只读；使用方式见 [dev.md](dev.md)。
 
 ## Provider 模块划分
 

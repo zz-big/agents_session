@@ -22,6 +22,12 @@ func (s *Sessions) Sources(ctx context.Context) ([]store.SourceState, error) {
 	return s.r.ListSources(ctx)
 }
 
+func (s *Sessions) Counts(ctx context.Context) (store.Counts, error) { return s.r.Counts(ctx) }
+
+func (s *Sessions) SourceErrors(ctx context.Context, limit int) ([]store.SourceError, error) {
+	return s.r.SourceErrors(ctx, limit)
+}
+
 func (s *Sessions) List(ctx context.Context, q store.SessionQuery) (store.SessionPage, error) {
 	return s.r.ListSessions(ctx, q)
 }

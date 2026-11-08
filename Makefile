@@ -111,3 +111,10 @@ stack-test: dev-seed dev-tool
 .PHONY: dev-real-claude-audit
 dev-real-claude-audit:
 	$(REAL_ENV) python3 scripts/claude-audit.py $(or $(MODE),inspect)
+
+# Product CLI against the full-backfill database. RUNNER can be /usr/bin/time -l.
+ASX_REAL_DATA_DIR ?= $(CURDIR)/.local/dev/data-real/backfill
+.PHONY: dev-real-asx
+dev-real-asx:
+	@go build -o bin/asx ./cmd/asx
+	@ASX_DATA_DIR="$(ASX_REAL_DATA_DIR)" $(RUNNER) bin/asx $(ARGS)

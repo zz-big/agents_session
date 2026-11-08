@@ -4,8 +4,11 @@ import (
 	"asx/internal/model"
 	"asx/internal/store"
 	"asx/internal/store/storetest"
+	"bytes"
 	"context"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -208,5 +211,37 @@ func TestReadsDoNotWaitForWriter(t *testing.T) {
 	}
 	if _, err = s.GetSession(ctx, k); err != nil {
 		t.Fatalf("read during a write: %v", err)
+	}
+}
+
+func TestReadOnlyRejectsSchemaMismatch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.db")
+	s, err := Open(path, ReadWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := s.(*database)
+	if _, err := db.w.Exec("PRAGMA user_version=999"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ro, err := Open(path, ReadOnly); err == nil {
+		ro.Close()
+		t.Fatal("accepted incompatible schema")
+	} else if !strings.Contains(err.Error(), "rebuild") {
+		t.Fatalf("schema error: %v", err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("read-only open modified the database")
 	}
 }

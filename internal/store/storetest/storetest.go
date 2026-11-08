@@ -252,6 +252,43 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		}
 	})
 
+	t.Run("counts and source errors match the stored records", func(t *testing.T) {
+		st := open(t)
+		empty, err := st.Counts(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		equal(t, empty, store.Counts{})
+		mustApply(t, st, stA, fullBatch("s1", srcA))
+		mustApply(t, st, stB, fullBatch("s2", srcB))
+		for _, e := range []struct {
+			ref model.SourceRef
+			msg string
+		}{{srcB, "locked"}, {srcA, "busy"}} {
+			if err := st.MarkSourceError(ctx, e.ref, e.msg); err != nil {
+				t.Fatal(err)
+			}
+		}
+		snap := Dump(t, st)
+		got, err := st.Counts(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		equal(t, got, store.Counts{Sources: 2, SourcesWithErrors: 2, Sessions: len(snap.Sessions), Diagnostics: len(snap.Diagnostics)})
+		errs, err := st.SourceErrors(ctx, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		equal(t, errs, []store.SourceError{{Ref: srcA, Error: "busy"}, {Ref: srcB, Error: "locked"}})
+		errs, _ = st.SourceErrors(ctx, 1)
+		equal(t, errs, []store.SourceError{{Ref: srcA, Error: "busy"}})
+		mustApply(t, st, stA, model.Batch{})
+		got, _ = st.Counts(ctx)
+		equal(t, got.SourcesWithErrors, 1)
+		errs, _ = st.SourceErrors(ctx, 0)
+		equal(t, errs, []store.SourceError{{Ref: srcB, Error: "locked"}})
+	})
+
 	t.Run("diagnostics keep first-seen time; newest first; limit", func(t *testing.T) {
 		st := open(t)
 		d1 := model.Diagnostic{Source: srcA, Key: "1", Message: "bad", At: ts(1)}

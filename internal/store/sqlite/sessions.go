@@ -24,6 +24,27 @@ func (s *database) ListSources(ctx context.Context) ([]store.SourceState, error)
 	return collect(ctx, s.r, "SELECT "+sourceCols+" FROM sources ORDER BY path, agent", nil, scanSource)
 }
 
+func (s *database) Counts(ctx context.Context) (store.Counts, error) {
+	var c store.Counts
+	err := s.r.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM sources), (SELECT count(*) FROM sources WHERE last_error IS NOT NULL),
+		(SELECT count(*) FROM sessions), (SELECT count(*) FROM diagnostics)`).Scan(&c.Sources, &c.SourcesWithErrors, &c.Sessions, &c.Diagnostics)
+	return c, err
+}
+
+func (s *database) SourceErrors(ctx context.Context, limit int) ([]store.SourceError, error) {
+	q, args := "SELECT agent, path, last_error FROM sources WHERE last_error IS NOT NULL ORDER BY path, agent", []any(nil)
+	if limit > 0 {
+		q, args = q+" LIMIT ?", []any{limit}
+	}
+	return collect(ctx, s.r, q, args, func(r scanner) (store.SourceError, error) {
+		var v store.SourceError
+		var agent string
+		err := r.Scan(&agent, &v.Ref.Path, &v.Error)
+		v.Ref.Agent = model.Agent(agent)
+		return v, err
+	})
+}
+
 // sessionWhere renders store.SessionFilter over sessions aliased "s".
 // Owners, Teams and Scope are server-side and ignored here.
 func sessionWhere(f store.SessionFilter) (string, []any) {

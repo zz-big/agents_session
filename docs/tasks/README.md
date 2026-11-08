@@ -63,3 +63,5 @@ Report: [G-backfill-report.md](G-backfill-report.md).
 | [H](H-cli.md) CLI | `cmd/asx/`, the paths listed in H | Step 2 |
 
 Shared paths, frozen contracts and the report format are as in Step 1.
+
+H 的实现与验收记录见 [H-report.md](H-report.md)。

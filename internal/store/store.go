@@ -64,7 +64,13 @@ type Writer interface {
 
 type Reader interface {
 	SourceState(ctx context.Context, ref model.SourceRef) (SourceState, bool, error)
+	// ListSources returns full states, cursors included; it is for capture.
+	// Status displays use Counts and SourceErrors, which read no cursors.
 	ListSources(ctx context.Context) ([]SourceState, error)
+	Counts(ctx context.Context) (Counts, error)
+	// SourceErrors: sources whose last parse failed, by path then agent;
+	// limit <= 0 = all. Not paged, for the same reason as Diagnostics.
+	SourceErrors(ctx context.Context, limit int) ([]SourceError, error)
 
 	ListSessions(ctx context.Context, q SessionQuery) (SessionPage, error)
 	// GetSession returns the session without its item contents; read those
@@ -76,6 +82,21 @@ type Reader interface {
 	// Diagnostics: newest first, then by source path and key; limit <= 0 = all.
 	// Not paged: it grows with distinct problems in agent files, not content.
 	Diagnostics(ctx context.Context, limit int) ([]model.Diagnostic, error)
+}
+
+// Counts summarizes the store for status displays.
+type Counts struct {
+	Sources           int
+	SourcesWithErrors int
+	Sessions          int
+	Diagnostics       int
+}
+
+// SourceError is a source whose last parse failed. It carries no cursor or
+// fingerprint, so listing errors never reads resume state.
+type SourceError struct {
+	Ref   model.SourceRef
+	Error string
 }
 
 // SessionFilter matches on LastActiveAt: Since inclusive, Until exclusive;
@@ -281,16 +302,18 @@ type StatsQuery struct {
 
 // StatsRow is one group, ordered by Key; Key "" means the grouping value is
 // unknown. Sessions counts distinct sessions among the group's turns. Tokens
-// and cost are sums over the usage rows of those turns. UnknownTokens counts
-// turns with no usage row carrying input or output tokens; UnknownCost counts
-// turns with no usage row carrying a cost. Unknown values are never summed.
+// and cost are sums over the usage rows of those turns. Each Unknown* counts
+// the turns with no usage row carrying that value, per field: a turn with
+// output but no input tokens is unknown for input only. Unknown values are
+// never summed, so a sum is complete only when its unknown count is 0.
 type StatsRow struct {
-	Key           string
-	Sessions      int
-	Turns         int
-	InputTokens   int64
-	OutputTokens  int64
-	CostUSD       float64
-	UnknownTokens int
-	UnknownCost   int
+	Key                 string
+	Sessions            int
+	Turns               int
+	InputTokens         int64
+	OutputTokens        int64
+	CostUSD             float64
+	UnknownInputTokens  int
+	UnknownOutputTokens int
+	UnknownCost         int
 }

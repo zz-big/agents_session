@@ -172,6 +172,39 @@ func (s *Store) ListSources(context.Context) ([]store.SourceState, error) {
 	return out, nil
 }
 
+func (s *Store) Counts(context.Context) (store.Counts, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := store.Counts{Sources: len(s.sources), Sessions: len(s.sessions), Diagnostics: len(s.diags)}
+	for _, st := range s.sources {
+		if st.LastError != nil {
+			c.SourcesWithErrors++
+		}
+	}
+	return c, nil
+}
+
+func (s *Store) SourceErrors(_ context.Context, limit int) ([]store.SourceError, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []store.SourceError
+	for _, st := range s.sources {
+		if st.LastError != nil {
+			out = append(out, store.SourceError{Ref: st.Ref, Error: *st.LastError})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Ref.Path != out[j].Ref.Path {
+			return out[i].Ref.Path < out[j].Ref.Path
+		}
+		return out[i].Ref.Agent < out[j].Ref.Agent
+	})
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
 // sessionPos is a position in session order; see store.SessionQuery.
 type sessionPos struct {
 	Unknown bool   `json:"u"`
@@ -566,26 +599,29 @@ func (s *Store) Stats(_ context.Context, q store.StatsQuery) ([]store.StatsRow, 
 		}
 		g.sessions[k.S] = true
 		g.row.Turns++
-		tokens, cost := false, false
+		input, output, cost := false, false, false
 		for uk, u := range s.usage {
 			if uk.S != k.S || u.v.TurnSeq != k.Seq {
 				continue
 			}
 			if u.v.InputTokens != nil {
 				g.row.InputTokens += *u.v.InputTokens
-				tokens = true
+				input = true
 			}
 			if u.v.OutputTokens != nil {
 				g.row.OutputTokens += *u.v.OutputTokens
-				tokens = true
+				output = true
 			}
 			if u.v.CostUSD != nil {
 				g.row.CostUSD += *u.v.CostUSD
 				cost = true
 			}
 		}
-		if !tokens {
-			g.row.UnknownTokens++
+		if !input {
+			g.row.UnknownInputTokens++
+		}
+		if !output {
+			g.row.UnknownOutputTokens++
 		}
 		if !cost {
 			g.row.UnknownCost++

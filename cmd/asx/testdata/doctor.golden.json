@@ -1,0 +1,38 @@
+{
+  "agents": [
+    {
+      "agent": "codex",
+      "capabilities": {
+        "git_branch": true,
+        "model": true,
+        "subagents": true,
+        "tokens": true
+      },
+      "data_dir": "/agent-home/.codex",
+      "error": null,
+      "installed": true,
+      "version": null
+    },
+    {
+      "agent": "claudecode",
+      "capabilities": {
+        "git_branch": true,
+        "model": true,
+        "subagents": true,
+        "tokens": true
+      },
+      "data_dir": "/agent-home/.claude",
+      "error": null,
+      "installed": true,
+      "version": "2.1.0"
+    }
+  ],
+  "database": {
+    "error": null,
+    "path": "/data/asx.db",
+    "readable": true
+  },
+  "diagnostics": [],
+  "next": null,
+  "source_errors": []
+}

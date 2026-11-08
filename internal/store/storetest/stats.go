@@ -52,7 +52,8 @@ func runStats(t *testing.T, open func(t *testing.T) store.Store) {
 	t.Run("stats: by agent sums known values and counts unknowns", func(t *testing.T) {
 		st := seed(t)
 		equal(t, stats(t, st, store.StatsQuery{GroupBy: store.GroupAgent}), []store.StatsRow{
-			{Key: "a", Sessions: 1, Turns: 3, InputTokens: 30, OutputTokens: 7, CostUSD: 0.5, UnknownTokens: 1, UnknownCost: 2},
+			// turn 1 has output but no input; turn 2 has no usage at all
+			{Key: "a", Sessions: 1, Turns: 3, InputTokens: 30, OutputTokens: 7, CostUSD: 0.5, UnknownInputTokens: 2, UnknownOutputTokens: 1, UnknownCost: 2},
 			{Key: "b", Sessions: 1, Turns: 1, InputTokens: 100, OutputTokens: 8, CostUSD: 1.0},
 		})
 	})
@@ -60,9 +61,9 @@ func runStats(t *testing.T, open func(t *testing.T) store.Store) {
 	t.Run("stats: by model groups turns and counts distinct sessions", func(t *testing.T) {
 		st := seed(t)
 		equal(t, stats(t, st, store.StatsQuery{GroupBy: store.GroupModel}), []store.StatsRow{
-			{Key: "", Sessions: 1, Turns: 1, UnknownTokens: 1, UnknownCost: 1},
+			{Key: "", Sessions: 1, Turns: 1, UnknownInputTokens: 1, UnknownOutputTokens: 1, UnknownCost: 1},
 			{Key: "m1", Sessions: 2, Turns: 2, InputTokens: 130, OutputTokens: 11, CostUSD: 1.5},
-			{Key: "m2", Sessions: 1, Turns: 1, OutputTokens: 4, UnknownCost: 1},
+			{Key: "m2", Sessions: 1, Turns: 1, OutputTokens: 4, UnknownInputTokens: 1, UnknownCost: 1}, // input unknown, not 0
 		})
 	})
 

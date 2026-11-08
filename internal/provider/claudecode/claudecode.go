@@ -66,6 +66,7 @@ func (p *Provider) Detect(ctx context.Context) (provider.Detection, error) {
 	}
 	return d, nil
 }
+
 // versionLines bounds how far Detect reads into one transcript: nearly every
 // record carries a version, so a file without one in its first lines is
 // skipped rather than read to the end.

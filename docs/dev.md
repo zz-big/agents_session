@@ -34,3 +34,32 @@ bin/                    asx-app、asx、asx-dev
 Claude Code 的只读格式与用量核对：`make dev-real-claude-audit` 只输出聚合格式事实；采集前运行 `MODE=before`，采集后运行 `MODE=verify`。后者核对递归权限/大小/修改时间与会话内容哈希，并独立按响应 ID 取最后用量，与 SQLite 的四类 token 逐条比较；还按原生身份去重后核对有序用户输入摘要，并从每个响应首条记录的原始父链独立核对归属。无法解析的父链单独计数，不当作已验证。清单只保存哈希化路径，位置为 `.local/dev/data-real/claude-before.json`，不读取设置和附件正文。核对期间 agent 自身写入也会使前后对比失败。`MODE=reach` 只统计解析器身份查找（记录、响应、块、调用、输入）回溯到距最新输入多少轮之前，用于决定 cursor 中身份表的保留窗口。
 
 需要冷启动验证 Claude 时，可在项目内创建只包含 `.claude` 只读访问别名的独立主目录，并通过 `REAL_ENV` 覆盖 `dev-real-*` 的 `ASX_AGENT_HOME` 和 `ASX_DATA_DIR`，将新库放在 `.local/dev/data-real/` 的独立子目录；不要删除或直接改写已有数据库的内部表来强制重采集。
+
+
+## 产品 CLI
+
+先用假主目录采集，再查询同一个库：
+
+```bash
+make dev-seed dev-capture cli
+ASX_AGENT_HOME="$PWD/.local/dev/home" ASX_DATA_DIR="$PWD/.local/dev/data" bin/asx list --json
+ASX_AGENT_HOME="$PWD/.local/dev/home" ASX_DATA_DIR="$PWD/.local/dev/data" bin/asx search prompt --limit 2
+ASX_AGENT_HOME="$PWD/.local/dev/home" ASX_DATA_DIR="$PWD/.local/dev/data" bin/asx show claudecode session-main --turn 1 --full
+ASX_AGENT_HOME="$PWD/.local/dev/home" ASX_DATA_DIR="$PWD/.local/dev/data" bin/asx export claudecode session-main --format json
+```
+
+真实库查询只通过下面的目标；默认库为冷回填验收库，覆盖 `ASX_REAL_DATA_DIR` 可选择另一个项目内真实采集库。目标会先编译，计时器只计 CLI 进程：
+
+```bash
+make dev-real-asx ARGS="list --json"
+make dev-real-asx ARGS="search 解析 --json"
+make dev-real-asx ARGS="stats --by day --json" RUNNER="/usr/bin/time -l"
+make dev-real-asx ARGS="status --json"
+make dev-real-asx ARGS="doctor --json"
+```
+
+`bin/asx --help` 及 `bin/asx <command> --help` 显示命令和参数，不要求数据库存在。各命令接受位置参数前后的选项，`--` 结束选项解析；`list/search/stats` 共用过滤参数。退出码：0 成功，1 运行失败，2 用法错误；错误写 stderr。`list/search` 的文本输出提供下一页命令，JSON 返回 `next`；`show/export` 自动读完条目页，导出只写 stdout，文件重定向由调用者负责。流式输出中途失败可能留下不完整文档，调用者需检查退出码。
+
+未知字段以 `unknown/null` 表示；`stats` 明确输出已知小计和未知轮次数，不把小计冒充完整用量。文本时间用本地时区，JSON 用 UTC。`show` 默认折叠推理和工具结果，`--full` 展示存储正文。`status.database_bytes` 仅计算主数据库文件。`doctor` 即使数据库缺失、损坏或版本不匹配仍报告探测结果并返回 0；查询命令返回 1，不建库，由 App 创建或重建。
+
+CLI 不获取写锁，可以与 App 同时查询已提交的 WAL 数据；跨页读取不是一致事务快照。需要静态导出时，先暂停采集并确认当前批次结束。CLI 不修改主数据库和应用文件，但 SQLite 只读连接可能创建或修改派生库自身的 `-wal/-shm` 协调文件；这不适用于 agent 源文件，后者始终只读。实现验收及内存边界见 [H-report.md](tasks/H-report.md)。
