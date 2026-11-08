@@ -35,3 +35,13 @@ Commands run: ...
 Interface changes: ... (none, or what and why)
 Open issues: ...
 ```
+
+# Step 2
+
+**Goal:** capture Claude Code sessions with the same guarantees as Codex. Plan task 4.
+
+| Task | Owns | Depends on |
+|---|---|---|
+| [F](F-provider-claudecode.md) Claude Code provider | `internal/provider/claudecode/`, the Claude Code section of `docs/provider.md` | Step 1 |
+
+Shared paths, frozen contracts and the report format are as in Step 1.

@@ -5,8 +5,10 @@ package providertest
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -153,8 +155,95 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 					wantReset(t, p, ref, model.Cursor("not a cursor"), "garbage cursor")
 				}
 			})
+
+			// Agent data is read-only (docs/overview.md). With every file and
+			// directory of the home made read-only, a provider that tries to
+			// write fails; one that changes anything another way (permissions,
+			// times, new files) shows up in the before/after state.
+			t.Run("agent files are only read", func(t *testing.T) {
+				home, p, refs := setup(t, newProvider, c)
+				freeze(t, home)
+				before := treeState(t, home)
+				ctx := context.Background()
+				if _, err := p.Detect(ctx); err != nil {
+					t.Fatalf("Detect on a read-only home: %v", err)
+				}
+				if _, err := p.WatchRoots(ctx); err != nil {
+					t.Fatalf("WatchRoots on a read-only home: %v", err)
+				}
+				if _, err := p.Discover(ctx); err != nil {
+					t.Fatalf("Discover on a read-only home: %v", err)
+				}
+				for _, ref := range refs {
+					if _, err := p.Fingerprint(ctx, ref); err != nil {
+						t.Fatalf("Fingerprint on a read-only home: %v", err)
+					}
+					drain(t, p, ref, nil, 0, memstore.New())
+				}
+				if after := treeState(t, home); !reflect.DeepEqual(after, before) {
+					t.Fatalf("agent home changed:\nbefore %v\nafter  %v", before, after)
+				}
+			})
 		})
 	}
+}
+
+// freeze makes every file and directory under home read-only, and restores
+// write permission at cleanup so the temp directory can be removed.
+func freeze(t *testing.T, home string) {
+	t.Helper()
+	var paths []string
+	err := filepath.WalkDir(home, func(path string, d os.DirEntry, err error) error {
+		paths = append(paths, path)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		for _, path := range paths {
+			os.Chmod(path, 0o755)
+		}
+	})
+	for i := len(paths) - 1; i >= 0; i-- { // children before their directories
+		mode := os.FileMode(0o444)
+		if fi, err := os.Lstat(paths[i]); err == nil && fi.IsDir() {
+			mode = 0o555
+		}
+		if err := os.Chmod(paths[i], mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// treeState records each path's mode, size, modification time and content
+// hash, so any change under home is visible.
+func treeState(t *testing.T, home string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(home, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		fi, err := d.Info()
+		if err != nil {
+			return err
+		}
+		state := fmt.Sprintf("%v %d %d", fi.Mode(), fi.Size(), fi.ModTime().UnixNano())
+		if fi.Mode().IsRegular() {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			state += fmt.Sprintf(" %x", sha256.Sum256(data))
+		}
+		out[rel(t, home, path)] = state
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 // MaxMutationPositions bounds how many byte positions EachMutation samples,
