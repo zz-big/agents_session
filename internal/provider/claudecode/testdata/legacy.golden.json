@@ -1,0 +1,202 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "claudecode",
+          "NativeID": "legacy"
+        },
+        "ParentID": null,
+        "Cwd": null,
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": null,
+        "LastActiveAt": null
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "legacy"
+          },
+          "Seq": 0,
+          "NativeID": null,
+          "StartedAt": null,
+          "EndedAt": null,
+          "End": "completed",
+          "Model": "claude-legacy"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "legacy"
+          },
+          "Seq": 1,
+          "NativeID": null,
+          "StartedAt": null,
+          "EndedAt": null,
+          "End": "completed",
+          "Model": "claude-legacy"
+        }
+      ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "legacy"
+          },
+          "TurnSeq": 0,
+          "Key": "m-a",
+          "InputTokens": null,
+          "OutputTokens": 3,
+          "CacheRead": null,
+          "CacheWrite": null,
+          "CostUSD": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "legacy"
+          },
+          "TurnSeq": 1,
+          "Key": "m-b",
+          "InputTokens": null,
+          "OutputTokens": 4,
+          "CacheRead": null,
+          "CacheWrite": null,
+          "CostUSD": null
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "legacy"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "First legacy prompt",
+          "Bytes": 19,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "legacy"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Repeated words",
+          "Bytes": 14,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "legacy"
+          },
+          "TurnSeq": 0,
+          "Seq": 2,
+          "Kind": "assistant_message",
+          "Text": "Repeated words",
+          "Bytes": 14,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "legacy"
+          },
+          "TurnSeq": 0,
+          "Seq": 3,
+          "Kind": "tool_call",
+          "Text": "Read {}",
+          "Bytes": 7,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "legacy"
+          },
+          "TurnSeq": 0,
+          "Seq": 4,
+          "Kind": "tool_result",
+          "Text": "Late result",
+          "Bytes": 11,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "legacy"
+          },
+          "TurnSeq": 0,
+          "Seq": 5,
+          "Kind": "assistant_message",
+          "Text": "Late answer",
+          "Bytes": 11,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "legacy"
+          },
+          "TurnSeq": 1,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Second legacy prompt",
+          "Bytes": 20,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "legacy"
+          },
+          "TurnSeq": 1,
+          "Seq": 1,
+          "Kind": "reasoning",
+          "Text": null,
+          "Bytes": 4,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "legacy"
+          },
+          "TurnSeq": 1,
+          "Seq": 2,
+          "Kind": "assistant_message",
+          "Text": "B answer",
+          "Bytes": 8,
+          "At": null
+        }
+      ],
+      "ToolCalls": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "legacy"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 3,
+          "NativeID": "late-call",
+          "Name": "Read",
+          "ArgSummary": "{}",
+          "ResultItemSeq": 4,
+          "OK": true,
+          "Duration": null
+        }
+      ]
+    }
+  ],
+  "Diagnostics": null
+}

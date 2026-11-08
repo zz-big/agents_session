@@ -7,6 +7,9 @@ Code ported from other projects. One entry per ported file, added in the same ch
 | `internal/fswatch/native_darwin.go` | `github.com/wesm/agentsview/internal/fsevents/fsevents_darwin.go` | `b133a6fce3d2c1f12fcc3144df61efdff6d16e70` | Copyright (c) 2026 Kenn Software LLC, MIT |
 | `internal/fswatch/bridge_darwin.c` | `github.com/wesm/agentsview/internal/fsevents/bridge_darwin.c` | `b133a6fce3d2c1f12fcc3144df61efdff6d16e70` | Copyright (c) 2026 Kenn Software LLC, MIT |
 | `internal/fswatch/bridge_darwin.h` | `github.com/wesm/agentsview/internal/fsevents/bridge_darwin.h` | `b133a6fce3d2c1f12fcc3144df61efdff6d16e70` | Copyright (c) 2026 Kenn Software LLC, MIT |
+| `internal/provider/claudecode/record.go` | `github.com/wesm/agentsview/internal/parser/claude.go` | `b133a6fce3d2c1f12fcc3144df61efdff6d16e70` | Copyright (c) 2026 Kenn Software LLC, MIT |
+| `internal/provider/claudecode/blocks.go` | `github.com/wesm/agentsview/internal/parser/claude.go` | `b133a6fce3d2c1f12fcc3144df61efdff6d16e70` | Copyright (c) 2026 Kenn Software LLC, MIT |
+| `internal/provider/claudecode/input.go` | `github.com/wesm/agentsview/internal/parser/claude.go` | `b133a6fce3d2c1f12fcc3144df61efdff6d16e70` | Copyright (c) 2026 Kenn Software LLC, MIT |
 
 ## agentsview
 

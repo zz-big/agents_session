@@ -1,0 +1,172 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "claudecode",
+          "NativeID": "session-input-images"
+        },
+        "ParentID": null,
+        "Cwd": "/Users/me/team/project",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T00:00:00Z",
+        "LastActiveAt": "2026-01-01T00:00:00Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-input-images"
+          },
+          "Seq": 0,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:00:00Z",
+          "EndedAt": null,
+          "End": "unknown",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-input-images"
+          },
+          "Seq": 1,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:00:00Z",
+          "EndedAt": null,
+          "End": "unknown",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-input-images"
+          },
+          "Seq": 2,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:00:00Z",
+          "EndedAt": null,
+          "End": "unknown",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-input-images"
+          },
+          "Seq": 3,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:00:00Z",
+          "EndedAt": null,
+          "End": "unknown",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-input-images"
+          },
+          "Seq": 4,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:00:00Z",
+          "EndedAt": null,
+          "End": "unknown",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-input-images"
+          },
+          "Seq": 5,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:00:00Z",
+          "EndedAt": null,
+          "End": "open",
+          "Model": null
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-input-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "A",
+          "Bytes": 1,
+          "At": "2026-01-01T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-input-images"
+          },
+          "TurnSeq": 1,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "[image]",
+          "Bytes": 7,
+          "At": "2026-01-01T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-input-images"
+          },
+          "TurnSeq": 2,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "[image]",
+          "Bytes": 7,
+          "At": "2026-01-01T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-input-images"
+          },
+          "TurnSeq": 3,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Describe this\n[image]",
+          "Bytes": 21,
+          "At": "2026-01-01T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-input-images"
+          },
+          "TurnSeq": 4,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Actual request\n[image]",
+          "Bytes": 22,
+          "At": "2026-01-01T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-input-images"
+          },
+          "TurnSeq": 5,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "[image]",
+          "Bytes": 7,
+          "At": "2026-01-01T00:00:00Z"
+        }
+      ],
+      "ToolCalls": null
+    }
+  ],
+  "Diagnostics": null
+}

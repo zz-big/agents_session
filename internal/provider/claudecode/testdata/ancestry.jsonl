@@ -1,0 +1,9 @@
+{"sessionId":"session-ancestry","timestamp":"2026-01-01T00:00:00Z","cwd":"/Users/me/team/project","type":"user","uuid":"u-a","message":{"content":"A"}}
+{"sessionId":"session-ancestry","timestamp":"2099-01-01T00:00:00Z","cwd":123,"type":"attachment","uuid":"meta-a","parentUuid":"u-a","attachment":{"type":"date","value":"fake"},"message":"opaque"}
+{"sessionId":"session-ancestry","timestamp":"2099-01-01T00:00:00Z","cwd":456,"type":"future-metadata","uuid":"future-a","parentUuid":"meta-a","message":"opaque"}
+{"sessionId":"session-ancestry","timestamp":"2026-01-01T00:00:00Z","cwd":"/Users/me/team/project","type":"attachment","uuid":"queue-b","attachment":{"type":"queued_command","prompt":"B"},"parentUuid":"future-a"}
+{"sessionId":"session-ancestry","timestamp":"2026-01-01T00:00:00Z","cwd":"/Users/me/team/project","type":"assistant","uuid":"a-1","parentUuid":"future-a","message":{"id":"response-a-1","content":[{"type":"text","text":"A part one"}],"stop_reason":"tool_use","usage":{"output_tokens":3}}}
+{"sessionId":"session-ancestry","timestamp":"2026-01-01T00:00:00Z","cwd":"/Users/me/team/project","type":"system","uuid":"system-a","parentUuid":"future-a","subtype":"informational"}
+{"sessionId":"session-ancestry","timestamp":"2026-01-01T00:00:00Z","cwd":"/Users/me/team/project","type":"assistant","uuid":"a-2","parentUuid":"system-a","message":{"id":"response-a-2","content":[{"type":"text","text":"A part two"}],"stop_reason":"end_turn","usage":{"output_tokens":4}}}
+{"sessionId":"session-ancestry","timestamp":"2026-01-01T00:00:00Z","cwd":"/Users/me/team/project","type":"future-metadata","uuid":"foreign-meta","parentUuid":"u-a","isSidechain":true}
+{"sessionId":"session-ancestry","timestamp":"2026-01-01T00:00:00Z","cwd":"/Users/me/team/project","type":"assistant","uuid":"b-1","parentUuid":"foreign-meta","message":{"id":"response-b","content":[{"type":"text","text":"B answer"}],"stop_reason":"tool_use","usage":{"output_tokens":5}}}

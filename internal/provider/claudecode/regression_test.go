@@ -1,0 +1,111 @@
+package claudecode_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"asx/internal/model"
+	"asx/internal/provider/providertest"
+)
+
+func regressionCase(t testing.TB, name string) providertest.FileCase {
+	t.Helper()
+	return providertest.FileCase{Name: name, Files: map[string]string{".claude/projects/example/session-" + name + ".jsonl": fixture(t, name)}}
+}
+
+func TestOpaqueMetadataPreservesAncestry(t *testing.T) {
+	c := regressionCase(t, "ancestry")
+	providertest.RunFile(t, factory, []providertest.FileCase{c})
+	snap := providertest.Parse(t, factory, c)
+	if len(snap.Diagnostics) != 0 || len(snap.Sessions) != 1 {
+		t.Fatalf("snapshot %+v", snap)
+	}
+	d := snap.Sessions[0]
+	if len(d.Turns) != 2 || len(d.Items) != 5 || len(d.Usage) != 3 {
+		t.Fatalf("counts %+v", d)
+	}
+	want := map[string]int{"response-a-1": 0, "response-a-2": 0, "response-b": 1}
+	for _, u := range d.Usage {
+		seq, ok := want[u.Key]
+		if !ok || u.TurnSeq != seq {
+			t.Fatalf("response %s belongs to %d, want %d", u.Key, u.TurnSeq, seq)
+		}
+	}
+	if d.Turns[0].End != model.TurnCompleted || d.Turns[1].End != model.TurnOpen {
+		t.Fatalf("ends %+v", d.Turns)
+	}
+	if d.Session.Cwd == nil || *d.Session.Cwd != "/Users/me/team/project" || d.Session.LastActiveAt == nil || d.Session.LastActiveAt.Year() != 2026 {
+		t.Fatal("opaque metadata altered session data")
+	}
+	providertest.Golden(t, "testdata/ancestry.golden.json", snap)
+}
+
+func TestLateInterruptionResolvesUnknown(t *testing.T) {
+	c := regressionCase(t, "late-interruption")
+	providertest.RunFile(t, factory, []providertest.FileCase{c})
+	snap := providertest.Parse(t, factory, c)
+	d := snap.Sessions[0]
+	if len(d.Turns) != 2 || len(d.Items) != 4 || len(d.Usage) != 2 {
+		t.Fatalf("counts %+v", d)
+	}
+	wantTime := time.Date(2026, 1, 1, 0, 0, 2, 0, time.UTC)
+	if d.Turns[0].End != model.TurnInterrupted || d.Turns[0].EndedAt == nil || !d.Turns[0].EndedAt.Equal(wantTime) {
+		t.Fatalf("late interruption %+v", d.Turns[0])
+	}
+	if d.Turns[1].End != model.TurnOpen || d.Turns[1].EndedAt != nil {
+		t.Fatalf("current turn changed %+v", d.Turns[1])
+	}
+	expected := map[string]int{"response-a": 0, "response-b": 1}
+	for _, u := range d.Usage {
+		want, ok := expected[u.Key]
+		if !ok || u.TurnSeq != want {
+			t.Fatalf("response %s moved to turn %d", u.Key, u.TurnSeq)
+		}
+	}
+	providertest.Golden(t, "testdata/late-interruption.golden.json", snap)
+}
+
+func TestInjectedImagesCannotOpenTurns(t *testing.T) {
+	c := regressionCase(t, "input-images")
+	providertest.RunFile(t, factory, []providertest.FileCase{c})
+	snap := providertest.Parse(t, factory, c)
+	d := snap.Sessions[0]
+	if len(d.Turns) != 6 || len(d.Items) != 6 {
+		t.Fatalf("counts turns=%d items=%d", len(d.Turns), len(d.Items))
+	}
+	var prompts []string
+	for _, item := range d.Items {
+		if item.Kind != model.ItemUserMessage || item.Text == nil {
+			t.Fatalf("item %+v", item)
+		}
+		prompts = append(prompts, *item.Text)
+	}
+	if strings.Join(prompts, "|") != "A|[image]|[image]|Describe this\n[image]|Actual request\n[image]|[image]" {
+		t.Fatalf("prompts %+v", prompts)
+	}
+	providertest.Golden(t, "testdata/input-images.golden.json", snap)
+}
+
+func TestLateInterruptionPreservesCompletedTurn(t *testing.T) {
+	content := `{"type":"user","uuid":"u-a","message":{"content":"A"}}
+{"type":"assistant","uuid":"a-a","parentUuid":"u-a","timestamp":"2026-01-01T00:00:01Z","message":{"id":"m-a","content":[{"type":"text","text":"Done"}],"stop_reason":"end_turn"}}
+{"type":"user","uuid":"u-b","message":{"content":"B"}}
+{"type":"user","uuid":"interrupt-a","parentUuid":"u-a","timestamp":"2026-01-01T00:00:02Z","message":{"content":"[Request interrupted by user]"}}
+{"type":"assistant","uuid":"after-control","parentUuid":"interrupt-a","message":{"id":"m-after","content":[{"type":"text","text":"Late output"}]}}
+`
+	c := providertest.FileCase{Name: "completed-interruption", Files: map[string]string{mainPath: content}}
+	providertest.RunFile(t, factory, []providertest.FileCase{c})
+	d := providertest.Parse(t, factory, c).Sessions[0]
+	if len(d.Turns) != 2 || len(d.Items) != 4 || len(d.Usage) != 2 {
+		t.Fatalf("counts %+v", d)
+	}
+	if d.Turns[0].End != model.TurnCompleted || d.Turns[0].EndedAt == nil || d.Turns[0].EndedAt.Second() != 1 || d.Turns[1].End != model.TurnOpen {
+		t.Fatalf("control changed terminal state or lost ancestry: %+v", d)
+	}
+	for _, item := range d.Items {
+		if item.Text != nil && *item.Text == "Late output" && item.TurnSeq != 0 {
+			t.Fatal("control event lost its parent context")
+		}
+	}
+}

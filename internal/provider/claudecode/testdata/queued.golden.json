@@ -1,0 +1,411 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "claudecode",
+          "NativeID": "session-queued"
+        },
+        "ParentID": null,
+        "Cwd": "/Users/me/team/project",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": "2.1.0",
+        "StartedAt": "2026-01-01T23:59:00Z",
+        "LastActiveAt": "2026-01-02T00:00:00Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "Seq": 0,
+          "NativeID": "p0",
+          "StartedAt": "2026-01-02T00:00:00Z",
+          "EndedAt": "2026-01-02T00:00:00Z",
+          "End": "completed",
+          "Model": "claude-example"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "Seq": 1,
+          "NativeID": "p1",
+          "StartedAt": "2026-01-02T00:00:00Z",
+          "EndedAt": "2026-01-02T00:00:00Z",
+          "End": "completed",
+          "Model": "claude-example"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "Seq": 2,
+          "NativeID": null,
+          "StartedAt": "2026-01-02T00:00:00Z",
+          "EndedAt": "2026-01-02T00:00:00Z",
+          "End": "completed",
+          "Model": "claude-example"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "Seq": 3,
+          "NativeID": null,
+          "StartedAt": "2026-01-02T00:00:00Z",
+          "EndedAt": "2026-01-02T00:00:00Z",
+          "End": "completed",
+          "Model": "claude-example"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "Seq": 4,
+          "NativeID": "p4",
+          "StartedAt": "2026-01-02T00:00:00Z",
+          "EndedAt": "2026-01-02T00:00:00Z",
+          "End": "completed",
+          "Model": "claude-example"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "Seq": 5,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T23:59:00Z",
+          "EndedAt": "2026-01-02T00:00:00Z",
+          "End": "completed",
+          "Model": "claude-example"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "Seq": 6,
+          "NativeID": null,
+          "StartedAt": "2026-01-02T00:00:00Z",
+          "EndedAt": null,
+          "End": "open",
+          "Model": "claude-example"
+        }
+      ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 0,
+          "Key": "m0",
+          "InputTokens": 10,
+          "OutputTokens": 3,
+          "CacheRead": null,
+          "CacheWrite": null,
+          "CostUSD": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 1,
+          "Key": "m1",
+          "InputTokens": 10,
+          "OutputTokens": 5,
+          "CacheRead": null,
+          "CacheWrite": null,
+          "CostUSD": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 2,
+          "Key": "m2",
+          "InputTokens": 10,
+          "OutputTokens": 6,
+          "CacheRead": null,
+          "CacheWrite": null,
+          "CostUSD": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 3,
+          "Key": "m3",
+          "InputTokens": 10,
+          "OutputTokens": 7,
+          "CacheRead": null,
+          "CacheWrite": null,
+          "CostUSD": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 4,
+          "Key": "m4",
+          "InputTokens": 10,
+          "OutputTokens": 8,
+          "CacheRead": null,
+          "CacheWrite": null,
+          "CostUSD": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 5,
+          "Key": "m5",
+          "InputTokens": 10,
+          "OutputTokens": 9,
+          "CacheRead": null,
+          "CacheWrite": null,
+          "CostUSD": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 6,
+          "Key": "m6",
+          "InputTokens": 10,
+          "OutputTokens": 2,
+          "CacheRead": null,
+          "CacheWrite": null,
+          "CostUSD": null
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "First prompt",
+          "Bytes": 12,
+          "At": "2026-01-02T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "tool_call",
+          "Text": "Read {\"path\":\"example.txt\"}",
+          "Bytes": 27,
+          "At": "2026-01-02T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 0,
+          "Seq": 2,
+          "Kind": "assistant_message",
+          "Text": "Late initial answer",
+          "Bytes": 19,
+          "At": "2026-01-02T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 0,
+          "Seq": 3,
+          "Kind": "tool_result",
+          "Text": "Initial result",
+          "Bytes": 14,
+          "At": "2026-01-02T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 1,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "First queued prompt",
+          "Bytes": 19,
+          "At": "2026-01-02T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 1,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Queued answer",
+          "Bytes": 13,
+          "At": "2026-01-02T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 2,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Same queued text",
+          "Bytes": 16,
+          "At": "2026-01-02T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 2,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Late second queue answer",
+          "Bytes": 24,
+          "At": "2026-01-02T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 3,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Same queued text",
+          "Bytes": 16,
+          "At": "2026-01-02T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 3,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Third queue answer",
+          "Bytes": 18,
+          "At": "2026-01-02T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 4,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "User before queued mirror",
+          "Bytes": 25,
+          "At": "2026-01-02T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 4,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "User-first answer",
+          "Bytes": 17,
+          "At": "2026-01-02T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 5,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Legacy queued prompt",
+          "Bytes": 20,
+          "At": "2026-01-01T23:59:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 5,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Legacy queue answer",
+          "Bytes": 19,
+          "At": "2026-01-02T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 6,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Final real prompt",
+          "Bytes": 17,
+          "At": "2026-01-02T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 6,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Final work",
+          "Bytes": 10,
+          "At": "2026-01-02T00:00:00Z"
+        }
+      ],
+      "ToolCalls": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-queued"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 1,
+          "NativeID": "call-initial",
+          "Name": "Read",
+          "ArgSummary": "{\"path\":\"example.txt\"}",
+          "ResultItemSeq": 3,
+          "OK": true,
+          "Duration": null
+        }
+      ]
+    }
+  ],
+  "Diagnostics": null
+}

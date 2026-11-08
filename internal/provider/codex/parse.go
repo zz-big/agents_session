@@ -1,13 +1,9 @@
 package codex
 
 import (
-	"bufio"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"io"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -15,6 +11,7 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/linefile"
 	"github.com/klauspost/compress/zstd"
 )
 
@@ -61,106 +58,44 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cur
 	if !ok {
 		return provider.ParseResult{Reset: true}, nil
 	}
-	f, err := os.Open(ref.Path)
-	if err != nil {
-		return provider.ParseResult{}, err
-	}
-	defer f.Close()
-	var input io.Reader = f
+	var dec linefile.Decoder
 	if strings.HasSuffix(ref.Path, ".zst") {
-		dec, err := zstd.NewReader(f, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(128<<20))
-		if err != nil {
-			return provider.ParseResult{}, err
-		}
-		defer dec.Close()
-		input = dec
-	}
-	prefix := make([]byte, min(c.Offset, 4096))
-	if _, err = io.ReadFull(input, prefix); err != nil {
-		if err == io.EOF || err == io.ErrUnexpectedEOF {
-			return provider.ParseResult{Reset: true}, nil
-		}
-		return provider.ParseResult{}, err
-	}
-	h := sha256.Sum256(prefix)
-	if len(cur) > 0 && hex.EncodeToString(h[:]) != c.Prefix {
-		return provider.ParseResult{Reset: true}, nil
-	}
-	if skip := c.Offset - int64(len(prefix)); skip > 0 {
-		if input == f {
-			fi, err := f.Stat()
+		dec = func(r io.Reader) (io.Reader, func(), error) {
+			d, err := zstd.NewReader(r, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(128<<20))
 			if err != nil {
-				return provider.ParseResult{}, err
+				return nil, nil, err
 			}
-			if fi.Size() < c.Offset {
-				return provider.ParseResult{Reset: true}, nil
-			}
-			_, err = f.Seek(c.Offset, io.SeekStart)
-			if err != nil {
-				return provider.ParseResult{}, err
-			}
-		} else {
-			if _, err = io.CopyN(io.Discard, input, skip); err != nil {
-				if err == io.EOF {
-					return provider.ParseResult{Reset: true}, nil
-				}
-				return provider.ParseResult{}, err
-			}
+			return d, d.Close, nil
 		}
 	}
 	index := filepath.Base(ref.Path) == "session_index.jsonl"
-	reader := bufio.NewReaderSize(input, 64<<10)
 	var b model.Batch
-	start := c.Offset
-	for {
-		if err = ctx.Err(); err != nil {
-			return provider.ParseResult{}, err
-		}
-		line, readErr := reader.ReadBytes('\n')
-		if readErr != nil {
-			if readErr != io.EOF {
-				return provider.ParseResult{}, readErr
-			}
-			break
-		}
-		offset := c.Offset
-		c.Offset += int64(len(line))
-		if len(prefix) < 4096 {
-			prefix = append(prefix, line[:min(4096-len(prefix), len(line))]...)
-		}
+	res, err := linefile.Read(ctx, ref.Path, c.Position, lim.MaxBytes, dec, func(offset int64, line []byte) {
 		if index {
 			if !indexEntry(line, &b) {
 				b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: strconv.FormatInt(offset, 10), Message: "invalid session index entry"})
 			}
-		} else {
-			var r record
-			if json.Unmarshal(line, &r) != nil || r.Type == "" {
-				b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: strconv.FormatInt(offset, 10), Message: "invalid rollout record"})
-			} else {
-				c.consume(r, &b)
-			}
+			return
 		}
-		if lim.MaxBytes > 0 && c.Offset-start >= lim.MaxBytes {
-			break
+		var r record
+		if json.Unmarshal(line, &r) != nil || r.Type == "" {
+			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: strconv.FormatInt(offset, 10), Message: "invalid rollout record"})
+			return
 		}
+		c.consume(r, &b)
+	})
+	if err != nil || res.Reset {
+		return provider.ParseResult{Reset: res.Reset}, err
 	}
-	if c.Offset == start {
+	if res.Next == c.Position {
 		return provider.ParseResult{Next: cur}, nil
 	}
-	// Peek for another complete record without consuming it. ReadBytes permits
-	// arbitrarily long lines; an incomplete suffix is left for a later append.
-	tail, readErr := reader.ReadBytes('\n')
-	if readErr != nil && readErr != io.EOF {
-		return provider.ParseResult{}, readErr
-	}
-	more := len(tail) > 0 && tail[len(tail)-1] == '\n'
-	sum := sha256.Sum256(prefix)
-	c.Prefix = hex.EncodeToString(sum[:])
+	c.Position = res.Next
 	next, err := c.encode()
 	if err != nil {
 		return provider.ParseResult{}, err
 	}
-	return provider.ParseResult{Batch: b, Next: next, More: more}, nil
+	return provider.ParseResult{Batch: b, Next: next, More: res.More}, nil
 }
 
 // indexEntry turns one session_index.jsonl line into a title; a later line

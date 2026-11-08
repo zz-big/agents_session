@@ -42,6 +42,8 @@ Open issues: ...
 
 | Task | Owns | Depends on |
 |---|---|---|
-| [F](F-provider-claudecode.md) Claude Code provider | `internal/provider/claudecode/`, the Claude Code section of `docs/provider.md` | Step 1 |
+| [F](F-provider-claudecode.md) Claude Code provider | `internal/provider/claudecode/`, Claude section of `docs/provider.md`, and the integration paths listed in F | Step 1 |
 
 Shared paths, frozen contracts and the report format are as in Step 1.
+
+F 的实现与验收记录见 [F-report.md](F-report.md)，其中记录了排队输入的轮次归属、去重规则及验收边界。

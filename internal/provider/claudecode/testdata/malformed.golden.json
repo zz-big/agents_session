@@ -1,0 +1,62 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "claudecode",
+          "NativeID": "session-main"
+        },
+        "ParentID": null,
+        "Cwd": "/Users/me/team/project",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": "main",
+        "AgentVersion": "2.1.0",
+        "StartedAt": "2026-01-01T00:00:00Z",
+        "LastActiveAt": "2026-01-01T00:00:00Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-main"
+          },
+          "Seq": 0,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:00:00Z",
+          "EndedAt": null,
+          "End": "open",
+          "Model": null
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "A valid prompt",
+          "Bytes": 14,
+          "At": "2026-01-01T00:00:00Z"
+        }
+      ],
+      "ToolCalls": null
+    }
+  ],
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "claudecode",
+        "Path": ".claude/projects/example/session-partial.jsonl"
+      },
+      "Key": "0",
+      "Message": "invalid Claude transcript record",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

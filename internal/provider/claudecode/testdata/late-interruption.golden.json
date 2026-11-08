@@ -1,0 +1,127 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "claudecode",
+          "NativeID": "session-late-interruption"
+        },
+        "ParentID": null,
+        "Cwd": "/Users/me/team/project",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T00:00:00Z",
+        "LastActiveAt": "2026-01-01T00:00:03Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-late-interruption"
+          },
+          "Seq": 0,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:00:00Z",
+          "EndedAt": "2026-01-01T00:00:02Z",
+          "End": "interrupted",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-late-interruption"
+          },
+          "Seq": 1,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:00:00Z",
+          "EndedAt": null,
+          "End": "open",
+          "Model": null
+        }
+      ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-late-interruption"
+          },
+          "TurnSeq": 0,
+          "Key": "response-a",
+          "InputTokens": null,
+          "OutputTokens": 3,
+          "CacheRead": null,
+          "CacheWrite": null,
+          "CostUSD": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-late-interruption"
+          },
+          "TurnSeq": 1,
+          "Key": "response-b",
+          "InputTokens": null,
+          "OutputTokens": 4,
+          "CacheRead": null,
+          "CacheWrite": null,
+          "CostUSD": null
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-late-interruption"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "A",
+          "Bytes": 1,
+          "At": "2026-01-01T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-late-interruption"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Late A output",
+          "Bytes": 13,
+          "At": "2026-01-01T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-late-interruption"
+          },
+          "TurnSeq": 1,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "B",
+          "Bytes": 1,
+          "At": "2026-01-01T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-late-interruption"
+          },
+          "TurnSeq": 1,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Current B output",
+          "Bytes": 16,
+          "At": "2026-01-01T00:00:00Z"
+        }
+      ],
+      "ToolCalls": null
+    }
+  ],
+  "Diagnostics": null
+}

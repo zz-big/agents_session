@@ -1,0 +1,152 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "claudecode",
+          "NativeID": "session-ancestry"
+        },
+        "ParentID": null,
+        "Cwd": "/Users/me/team/project",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T00:00:00Z",
+        "LastActiveAt": "2026-01-01T00:00:00Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-ancestry"
+          },
+          "Seq": 0,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:00:00Z",
+          "EndedAt": "2026-01-01T00:00:00Z",
+          "End": "completed",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-ancestry"
+          },
+          "Seq": 1,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:00:00Z",
+          "EndedAt": null,
+          "End": "open",
+          "Model": null
+        }
+      ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-ancestry"
+          },
+          "TurnSeq": 0,
+          "Key": "response-a-1",
+          "InputTokens": null,
+          "OutputTokens": 3,
+          "CacheRead": null,
+          "CacheWrite": null,
+          "CostUSD": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-ancestry"
+          },
+          "TurnSeq": 0,
+          "Key": "response-a-2",
+          "InputTokens": null,
+          "OutputTokens": 4,
+          "CacheRead": null,
+          "CacheWrite": null,
+          "CostUSD": null
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-ancestry"
+          },
+          "TurnSeq": 1,
+          "Key": "response-b",
+          "InputTokens": null,
+          "OutputTokens": 5,
+          "CacheRead": null,
+          "CacheWrite": null,
+          "CostUSD": null
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-ancestry"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "A",
+          "Bytes": 1,
+          "At": "2026-01-01T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-ancestry"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "A part one",
+          "Bytes": 10,
+          "At": "2026-01-01T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-ancestry"
+          },
+          "TurnSeq": 0,
+          "Seq": 2,
+          "Kind": "assistant_message",
+          "Text": "A part two",
+          "Bytes": 10,
+          "At": "2026-01-01T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-ancestry"
+          },
+          "TurnSeq": 1,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "B",
+          "Bytes": 1,
+          "At": "2026-01-01T00:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-ancestry"
+          },
+          "TurnSeq": 1,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "B answer",
+          "Bytes": 8,
+          "At": "2026-01-01T00:00:00Z"
+        }
+      ],
+      "ToolCalls": null
+    }
+  ],
+  "Diagnostics": null
+}

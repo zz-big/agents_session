@@ -121,11 +121,15 @@ func runStatus(cfg config.Config) error {
 	if err != nil {
 		return err
 	}
-	failed := 0
+	// Cursor bytes are rewritten on every batch, so their size is the per-
+	// append cost of resuming a source; it is shown to keep that visible.
+	failed, cursorBytes, cursorMax := 0, 0, 0
 	for _, src := range sources {
 		if src.LastError != nil {
 			failed++
 		}
+		cursorBytes += len(src.Cursor)
+		cursorMax = max(cursorMax, len(src.Cursor))
 	}
 	sessions := 0
 	for q := (store.SessionQuery{Limit: store.MaxPageSize}); ; {
@@ -142,7 +146,8 @@ func runStatus(cfg config.Config) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("sources=%d with_errors=%d sessions=%d diagnostics=%d\n", len(sources), failed, sessions, len(diags))
+	fmt.Printf("sources=%d with_errors=%d sessions=%d diagnostics=%d cursor_bytes=%d cursor_max=%d\n",
+		len(sources), failed, sessions, len(diags), cursorBytes, cursorMax)
 	return nil
 }
 

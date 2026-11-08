@@ -1,0 +1,8 @@
+{"type":"user","sessionId":"legacy","uuid":"u-a","message":{"content":"First legacy prompt"}}
+{"type":"assistant","sessionId":"legacy","uuid":"a-a","message":{"id":"m-a","model":"claude-legacy","content":[{"type":"text","text":"Repeated words"},{"type":"text","text":"Repeated words"},{"type":"tool_use","id":"late-call","name":"Read","input":{}}],"usage":{"output_tokens":1}}}
+{"type":"assistant","sessionId":"legacy","uuid":"a-a","message":{"id":"m-a","model":"claude-legacy","content":[{"type":"text","text":"Repeated words"},{"type":"text","text":"Repeated words"},{"type":"tool_use","id":"late-call","name":"Read","input":{}}],"usage":{"output_tokens":2}}}
+{"type":"user","sessionId":"legacy","uuid":"u-b","message":{"content":"Second legacy prompt"}}
+{"type":"user","sessionId":"legacy","uuid":"late-result","message":{"content":[{"type":"tool_result","tool_use_id":"late-call","content":"Late result"}]},"parentUuid":"a-a"}
+{"type":"assistant","sessionId":"legacy","uuid":"late-a","message":{"id":"m-a","model":"claude-legacy","content":[{"type":"text","text":"Late answer"}],"usage":{"output_tokens":3},"stop_reason":"end_turn"}}
+{"type":"assistant","sessionId":"legacy","uuid":"b-a","message":{"id":"m-b","model":"claude-legacy","content":[{"type":"redacted_thinking","data":"FAKE"},{"type":"text","text":"B answer"}],"usage":{"output_tokens":4},"stop_reason":"end_turn"}}
+{"type":"future-metadata","message":"Not the user/assistant message schema"}

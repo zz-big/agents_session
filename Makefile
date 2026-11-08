@@ -36,6 +36,8 @@ clean:
 DEV_ENV  := ASX_AGENT_HOME=$(CURDIR)/.local/dev/home ASX_DATA_DIR=$(CURDIR)/.local/dev/data
 REAL_ENV := ASX_DATA_DIR=$(CURDIR)/.local/dev/data-real
 FIXTURES := internal/provider/codex/testdata
+CLAUDE_FIXTURES := internal/provider/claudecode/testdata
+SEED_CLAUDE := .local/dev/home/.claude/projects/example
 SEED_DAY := .local/dev/home/.codex/sessions/2026/01/01
 
 .PHONY: dev-tool dev-seed dev-capture dev-watch dev-status dev-sessions dev-search dev-app \
@@ -50,6 +52,10 @@ dev-seed:
 	mkdir -p $(SEED_DAY)
 	for f in recent old subagent header diverge; do cp $(FIXTURES)/$$f.jsonl $(SEED_DAY)/rollout-$$f.jsonl; done
 	cp $(FIXTURES)/session_index.jsonl .local/dev/home/.codex/session_index.jsonl
+	mkdir -p $(SEED_CLAUDE)/session-main/subagents
+	cp $(CLAUDE_FIXTURES)/main.jsonl $(SEED_CLAUDE)/session-main.jsonl
+	cp $(CLAUDE_FIXTURES)/child.jsonl $(SEED_CLAUDE)/session-main/subagents/agent-worker.jsonl
+	cp $(CLAUDE_FIXTURES)/queued.jsonl $(SEED_CLAUDE)/session-queued.jsonl
 
 dev-capture: dev-tool
 	$(DEV_ENV) bin/asx-dev capture
@@ -93,7 +99,15 @@ stack-test: dev-seed dev-tool
 	  if echo "$$out" | grep -q 'sessions=0 '; then echo "stack-test: nothing captured"; exit 1; fi
 	@$(DEV_ENV) bin/asx-dev search Explain 2>/dev/null | grep -q 'user_input' || { echo "stack-test: prompt search failed"; exit 1; }
 	@$(DEV_ENV) bin/asx-dev search 'Final name' 2>/dev/null | grep -q 'title' || { echo "stack-test: title search failed"; exit 1; }
+	@$(DEV_ENV) bin/asx-dev search 'Claude final name' 2>/dev/null | grep -q 'claudecode/session-main' || { echo "stack-test: Claude title search failed"; exit 1; }
+	@$(DEV_ENV) bin/asx-dev search 'Inspect the helper' 2>/dev/null | grep -q 'claudecode/session-main/agent-worker' || { echo "stack-test: Claude child search failed"; exit 1; }
+	@$(DEV_ENV) bin/asx-dev search 'First queued prompt' 2>/dev/null | grep -q 'claudecode/session-queued' || { echo "stack-test: queued prompt search failed"; exit 1; }
 	@$(DEV_ENV) bin/asx-dev capture -watch >/dev/null 2>&1 & pid=$$!; sleep 1; \
 	  if $(DEV_ENV) bin/asx-dev capture -timeout 5s >/dev/null 2>&1; then kill $$pid; echo "stack-test: second writer was not refused"; exit 1; fi; \
 	  kill -INT $$pid; wait $$pid
 	@echo "stack-test: ok"
+
+# Aggregate format audit; never prints transcript text or native identities.
+.PHONY: dev-real-claude-audit
+dev-real-claude-audit:
+	$(REAL_ENV) python3 scripts/claude-audit.py $(or $(MODE),inspect)

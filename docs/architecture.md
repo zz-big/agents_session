@@ -10,6 +10,7 @@
 | `internal/provider` | 适配器接口 | — | 文件型：`providertest.RunFile` |
 | `internal/provider/<agent>` | 发现来源，从 cursor 增量解析为 `model.Batch` | 不写库、不监听 | 同上 + golden 文件 |
 | `internal/provider/all` | 已启用的 provider 清单 | — | — |
+| `internal/provider/linefile` | 文件型 provider 共用的续读机制：偏移 + 前 4 KiB 哈希、只交付完整行、批次上限、`More` 探测、带校验的 cursor 外壳 | 不解释行内容、不定义 cursor 内容 | `linefile_test.go` + 各 provider 的 `RunFile` |
 | `internal/fswatch` | 报告目录变更，事件丢失时报 Overflow | 不解析、不过滤 agent | 实现自测 |
 | `internal/store` | 存储接口 | — | `storetest.Run` |
 | `internal/store/sqlite` | SQLite 实现，拥有表结构及其版本 | 不调用 provider | 同上 |
@@ -64,12 +65,42 @@ SQLite：一个写连接加一组只读连接（WAL），界面查询不等采�
 
 采集引擎内部：`engine.go` 负责公开控制和并发安全的状态快照，`scheduler.go` 的私有 `runState` 由 `Run` 单独拥有，负责监听、对账、队列及完成处理；`batch.go` 负责单批解析与事务提交。并发数从活动任务表推导，避免重复计数。
 
-Codex 内部：`parse.go` 负责只读流和批次边界，`cursor.go` 负责持久化状态编码，`state.go` 按轮次 ID 路由事件，`turn.go` 负责轮次内条目与工具关联，`usage.go` 负责两种用量流。结束事件、模型和用量与条目使用同一套轮次身份。
-
 搜索摘要在 SQLite 行扫描时立即生成；一页仅保留命中元数据和摘要，不累积整页正文。单条正文仍需读入内存；这不是单条文本内存硬上限。
+
+## Provider 模块划分
+
+原则：机制相同且能用契约测试固定的，放公共模块；语义解释（轮次如何划分、用量如何计、输入如何分类）留在各自适配器。依赖单向：`model` ← `provider` ← 公共机制（`linefile`）← 各适配器 ← `provider/all` ← `app`；`capture` 只依赖 `provider` 接口；适配器之间不互相导入（`archtest` 检查）。
+
+公共部分：`provider`（接口）、`linefile`（文件续读与 cursor 外壳）、`providertest`（契约）、`all`（登记），职责见上方包表。刻意不共享：
+
+- 轮次状态机：Codex 有显式轮次 ID，Claude Code 靠父链与输入身份推断，合并只会增加分支开关。
+- 指针、时间解析等几行的小函数：至少三个适配器以相同行为使用时再抽取。
+
+适配器内部约定（Codex、Claude Code 已按此划分）：
+
+| 文件 | 负责 |
+|---|---|
+| `<agent>.go` | 发现、监听根目录、路径到会话身份的唯一解释（`SourceFor` 与 `Discover` 共用）、版本探测（读数据，不调用程序） |
+| `parse.go` | 把 `linefile` 交出的行送入状态机，收尾批次 |
+| `cursor.go` | cursor 内容（内嵌 `linefile.Position`）与解码校验 |
+| `record.go` | 原始格式解码；未知类型不透明忽略（Codex 的记录类型较少，放在 `parse.go`） |
+| 状态文件 | 该 agent 独有的语义 |
+| `testdata/` 与测试 | 脱敏样例、golden、手写语义断言 |
+
+Codex 状态文件：`state.go` 按轮次 ID 路由事件，`turn.go` 负责轮次内条目与工具关联，`usage.go` 负责两种用量流；结束事件、模型和用量与条目使用同一套轮次身份。zstd 解码作为 `linefile.Decoder` 传入。
+
+Claude Code 状态文件：`record.go` 另负责公共记录头与正文分类；`state.go` 的入口先统一继承父链上下文，再解释载荷，使忽略正文不丢失父链；`input.go` 负责普通/排队输入归一化、原生身份去重和建轮次，`state.go` 分开维护响应存储归属与父链输入上下文并产生用量，`blocks.go` 负责块身份及工具关联。版本探测每个文件只读前 64 行；每个批次只带每个会话和轮次的最终状态。
+
+### 数据库型 provider（计划，OpenCode 实现前确定）
+
+OpenCode 的数据是 SQLite 库。即使以只读模式打开，WAL 模式下读者也会写 `-shm` 中的读标记，这违反“agent 数据只读”；且 `archtest` 禁止 provider 导入 `database/sql`。计划：
+
+- 新增 `internal/provider/sqliteread`，是唯一允许导入 SQLite 驱动的 provider 包，在 `archtest` 中作为显式登记的例外；其他 provider 包仍禁止。
+- 先用 `os.Open` 把库文件及 `-wal` 复制为本项目数据目录下的快照，再打开快照读取；agent 文件只被读取，`providertest` 的只读冻结检查照常适用。两个文件不是原子复制，agent 可能在中途检查点：复制前后比较两者的大小与修改时间，不一致则重试，快照打不开按暂时不可读处理。
+- cursor 记录行级水位（如 `time_updated`、行版本），不用字节偏移；契约另写 `providertest.RunDB`，覆盖原地更新、删除、快照落后于 WAL。
 
 ## 扩展
 
-- **新增 agent**：实现 `provider.Provider`，按 `AGENTS.md` 的 provider 规则测试（文件型通过 `providertest.RunFile`）；在 `provider/all` 登记；在 `archtest` 的 `provider/all` 规则中加入。
+- **新增 agent**：实现 `provider.Provider`，包内按上文“Provider 模块划分”的约定分文件，按 `AGENTS.md` 的 provider 规则测试（文件型通过 `providertest.RunFile`）；在 `provider/all` 登记；在 `archtest` 的 `provider/all` 规则中加入。
 - **新增界面功能**：在 `service` 加方法，Wails 绑定和命令行共用。
 - **改表结构**：在 `store/sqlite` 升版本；派生数据重建，不做原地迁移。

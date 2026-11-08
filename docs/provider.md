@@ -4,13 +4,34 @@
 
 ## Claude Code
 
-- 主会话：`~/.claude/projects/<编码后的 cwd>/<会话ID>.jsonl`；子 agent：`<会话ID>/subagents/agent-<id>.jsonl`。JSONL，只追加。
-- 每条记录带 `sessionId`、`cwd`、`gitBranch`、`version`、`timestamp`、`uuid`、`parentUuid`、`isSidechain`。
-- 相关 `type`：`user`、`assistant`、`system`；`custom-title` 给出标题；其余（`attachment`、`queue-operation`、`file-history-snapshot` 等）是元数据，忽略。
-- `user` 记录多数是工具结果（`tool_result` 块，抽样约 5700 / 6100）；只有字符串或 text/image 块才是真实输入，才开新轮次。
-- 一条助手消息拆成多条记录，共享 `message.id`，每条都重复带 `message.usage`（抽样 10716 条记录对应 5443 个 ID）。用量按 `message.id` 取最后一条，不能累加。
-- 轮次结束：`message.stop_reason == "end_turn"`。模型：`message.model`。Token：`input_tokens`、`output_tokens`、`cache_read_input_tokens`、`cache_creation_input_tokens`。
-- 会话文件默认 30 天后被 Claude Code 清理。
+以下格式事实来自本机只读扫描的 13 个主文件和 5 个子 agent 文件，记录版本由文件提供，不调用 CLI。实现与语义断言见 `internal/provider/claudecode/`；增量契约见 `providertest.RunFile`。
+
+**文件与身份**
+- 主会话：`~/.claude/projects/<编码后的 cwd>/<会话ID>.jsonl`；子 agent：`<父会话ID>/subagents/agent-<agentID>.jsonl`。只发现这两种路径，不递归读取附件目录。
+- 主会话键取记录的 `sessionId`，缺失时使用文件名；同一个主文件的记录属于同一会话。子文件的 `sessionId` 实际仍是父 ID：本机 603 条子记录均如此，`agentId` 均与文件名相符。
+- 子会话使用 `<父会话ID>/agent-<agentID>` 作稳定键，`ParentID` 为父 ID；不同父会话的同名 agent 不合并，避免不同来源覆盖彼此。主子文件不依赖采集顺序。不读取 `.meta.json` 或 `custom-title.json`。
+- `cwd`、`gitBranch`、`version`、`timestamp` 取自记录；没有 remote URL，仓库地址与规范标识保持未知，不调用 git。
+
+**轮次与条目**
+- `user` 记录或合格排队投递中的真实文本或 image 开始轮次；`promptId` 为轮次原生 ID，缺失保持未知。图片只记 `[image]`，不保存图片内容。
+- 工具结果、`isMeta`、仅供显示的注入记录、纯系统提醒、本地命令输出、任务通知、接续提醒、其他会话消息不作为用户输入。开头完整的 `<system-reminder>` 可剥离，后面真实输入仍保留。正文分类区分空文本、有效文本和明确注入：图片独立输入、提醒后的真实图片可以建轮；明确任务通知或命令输出即使带图片也不建轮。
+- 主文件排除 `isSidechain`；独立子文件接受自己的 sidechain 输入。本机子文件有 117 条 sidechain 用户记录，直接全局排除会丢失子 agent 轮次。
+- `message.stop_reason == "end_turn"` 表示完成；`[Request interrupted…` 用户控制记录表示明确中断。新输入到来时，上轮仍未结束则为 `unknown`，不猜测为中断。可重试的 `system/api_error` 不直接结束轮次。明确中断事件迟到时，可以将 `open` 或 `unknown` 修正为 `interrupted` 并记录事件时间；不切换当前输入，也不覆盖已确定的 completed/error/interrupted 终态。
+- 没有前置输入的残缺文件仍保留助手响应，放入起点未知的轮次，不伪造用户条目。条目归属与输入上下文分别维护：已知 `message.id` 或助手记录 UUID 固定响应的存储轮次；工具结果固定到调用轮次。`parentUuid` 则传递后续新响应的输入上下文。旧响应续块、旧工具结果可能在新输入后到达，它们自身不搬轮次，但后续新响应仍可沿原始父链回到新输入。未知父链回退到当前输入，迟到条目不改变当前输入。
+- 助手 API 响应拆成共享 `message.id` 的多条记录；本机所有 24788 条助手记录均只有一个块，并提供 `apiBlockIndex`。块身份为响应 ID + API 块索引 + 记录内位置；老记录退回 UUID + 记录内位置，缺失 UUID 才使用行偏移。同一块重复不新增条目；同文不同块分别保留，同一文本块更新覆盖原条目。
+- `text` 为助手正文，`thinking` 为推理，`redacted_thinking` 仅记隐藏数据长度，`tool_use` 为工具调用。工具文本限制 64 KiB，`Bytes` 记截断前文本长度；其他文本完整保存。签名、图片与工具附件不保留。
+- `tool_use.id` 对应 `tool_result.tool_use_id`；结果可逆序、跨下一轮迟到或缺失。关联回调用轮次，`OK` 为 `!is_error`，缺失结果保持未知。
+- `system/compact_boundary` 与 `isCompactSummary` 作为压缩条目，不开新用户轮次。
+
+**用量、标题与忽略项**
+- 每次响应仅一条用量，键为 `message.id`；分块反复携带 `message.usage`，最后一条整条覆盖，不能累加。字段为 `input_tokens`、`output_tokens`、`cache_read_input_tokens`、`cache_creation_input_tokens`；缺失/null 保持未知，成本未知。模型取 `message.model`。
+- `custom-title.customTitle` 按文件顺序最后一次覆盖，归该会话来源所有。
+- 本机共 20 种记录类型。处理 `user`、`assistant`、`system`、`custom-title` 及 `attachment/queued_command`；其他 attachment 子类型与以下类型忽略：`agent-name`、`api-request`、`api-request-blob`、`api-request-shape`、`atis-latch`、`cost-state`、`file-history-delta`、`file-history-snapshot`、`last-prompt`、`mode`、`pr-link`、`queue-operation`、`relocated`、`tools-used`、`worktree-state`。其他新类型也作为不透明元数据忽略，不因其内部结构不同产生诊断。所有记录先解码公共头（type、uuid、parentUuid、isSidechain）：主文件排除 sidechain 后统一保留父链上下文，再按类型解释载荷。被忽略的正文不产生条目，也不更新会话元数据；普通附件、未知类型和控制事件仍可连接后续响应的父链。
+- `attachment.type=queued_command` 是内嵌排队投递，正文在 `attachment.prompt`，不是附件文件路径。本机 110 条投递中，30 条 `origin.kind=human`，78 条 `task-notification`，2 条 `peer`；有一条通知重复投递，没有真实排队输入的同文 user 副本。
+- 排队输入复用普通 user 的正文分类和轮次建立。嵌套 `isMeta`、peer、任务通知及其他明确非 human 来源不作为输入；老格式缺少 origin 时按正文标记判断，系统提醒后有真实输入则保留，空输入忽略。被忽略的 queued 记录仍保留父链上下文，供后续响应引用其 UUID，但不生成用户条目或新轮次。
+- 逻辑输入通过 `source_uuid` 与记录 UUID、`delivery_id` 与 user 的 `deliveryId`、`promptId` 关联；跨载体或重复投递只开一个轮次。无身份字段时使用完整行的字节偏移；不按文本去重，相同文本的不同输入各自保留。重投递旧输入不切换当前输入；身份别名互相矛盾时记录诊断，不合并既有轮次。
+- 使用投递记录的 timestamp，缺失或无效时回退到 attachment.timestamp；轮次序号按首次有效输入的文件顺序产生。不能按较早的排队时间回插已写出的轮次，否则批次/重启会改变主键。
+- 完整坏行以字节偏移记录诊断；未写完的末行等待追加。历史默认清理周期不能作为本地数据完整性的保证。
 
 ## Codex
 
@@ -45,3 +66,4 @@
 - 消息在生成过程中原地更新，按 `time_updated` 增量读。
 - 轮次边界、token 字段：尚未核实消息数据内容。
 - 同库有 `credential`、`account` 等表，**不读**。
+- 只读读取方式（快照、行级水位）见 [architecture.md](architecture.md) 的“数据库型 provider”。

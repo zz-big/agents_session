@@ -24,7 +24,9 @@ var rules = map[string][]string{
 	"internal/provider":   {"internal/model"},
 	"internal/repoid":     {},
 	"internal/textindex":  {},
-	"internal/provider/*": {"internal/model", "internal/provider", "internal/repoid"},
+	"internal/provider/*": {"internal/model", "internal/provider", "internal/provider/linefile", "internal/repoid"},
+	// linefile is the shared resume mechanism of file-based providers.
+	"internal/provider/linefile": {"internal/model"},
 	"internal/provider/all": {
 		"internal/provider", "internal/provider/claudecode", "internal/provider/codex", "internal/provider/opencode",
 	},
