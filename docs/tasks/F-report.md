@@ -97,7 +97,7 @@ Open issues / verification limits:
 - Claude Code 批次去重：会话每批一行（此前每条记录一行），轮次每批只留最终状态（此前每条 assistant 记录一份）。Batch 本就按键替换，结果不变，只减少写入；golden 未变。
 - `Detect` 每个文件只读前 64 行。
 - 块哈希截为 64 位，cursor 版本升为 2：旧 cursor 返回 Reset 并重新解析，不做兼容。
-- 未做：回收已结束轮次的锚点和块身份。迟到的重复块、旧调用的结果和父链上下文都依赖这些表，回收前需先有覆盖这些情形的测试和真实数据的命中统计。
+- 不回收已结束轮次的锚点和块身份：真实数据中身份查找会回溯 10–49 轮，按轮次回收几乎省不下空间，统计见 [G-backfill-report.md](G-backfill-report.md)。
 
 | Acceptance item | Test name or manual steps | Result |
 |---|---|---|

@@ -47,3 +47,9 @@ Open issues: ...
 Shared paths, frozen contracts and the report format are as in Step 1.
 
 F 的实现与验收记录见 [F-report.md](F-report.md)，其中记录了排队输入的轮次归属、去重规则及验收边界。
+
+# Step 3
+
+**Goal:** measure a full cold backfill of all local Codex and Claude Code history. Plan task 7. OpenCode is deferred.
+
+Report: [G-backfill-report.md](G-backfill-report.md).

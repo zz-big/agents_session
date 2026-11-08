@@ -133,6 +133,7 @@ class InputAudit:
                 self.input_owners[key[1]] = seq
         if queued:
             self.queue_turns.add(seq)
+        return seq
 
     def owners(self):
         result = {}
@@ -149,7 +150,7 @@ class InputAudit:
 
 def scan(root):
     counts, types, origins = (collections.Counter() for _ in range(3))
-    usage, hashes, inputs = {}, {}, {}
+    usage, hashes, inputs, mtimes = {}, {}, {}, {}
     for path in sources(root):
         child = len(path.relative_to(root / 'projects').parts) == 4
         counts['child_files' if child else 'main_files'] += 1
@@ -183,14 +184,93 @@ def scan(root):
         hashes[key] = file_hash.hexdigest()
         session = identity(root, path)
         usage[session], inputs[session] = responses, audit
+        mtimes[session] = path.stat().st_mtime_ns
         origins.update(audit.origins)
     summary = dict(counts=counts, record_types=types, queued_origins=origins,
                    expected_inputs=sum(len(a.prompts) for a in inputs.values()),
                    inputs_with_queued_delivery=sum(len(a.queue_turns) for a in inputs.values()))
-    return summary, usage, hashes, inputs
+    return summary, usage, hashes, inputs, mtimes
 
 
-def verify_database(database, expected_usage, expected_inputs):
+REACH_BUCKETS = ((0, '0'), (1, '1'), (2, '2'), (4, '3-4'), (9, '5-9'), (49, '10-49'))
+
+
+def reach(root):
+    """How many turns back the parser's identity lookups reach.
+
+    The cursor keeps record, response, block, call and input identities for
+    every turn. For each record this replays the lookups the parser makes and
+    counts how far behind the latest input the referenced turn is, so a
+    retention window for those maps can be chosen from data rather than guessed.
+    A record's turn is the turn of its parent when known, else the latest input.
+    """
+    hist = collections.defaultdict(collections.Counter)
+    for path in sources(root):
+        child = len(path.relative_to(root / 'projects').parts) == 4
+        audit, current = InputAudit(), -1
+        turns = {kind: {} for kind in ('record', 'response', 'block', 'call', 'input')}
+
+        def look(kind, key):
+            if key and key in turns[kind] and current >= 0:
+                d = current - turns[kind][key]
+                hist[kind][next((label for limit, label in REACH_BUCKETS if d <= limit), '50+')] += 1
+                return turns[kind][key]
+            return None
+        offset = 0
+        with path.open('rb') as source:
+            for line in source:
+                position, offset = offset, offset + len(line)
+                try:
+                    r = json.loads(line)
+                except (ValueError, UnicodeError):
+                    continue
+                if not isinstance(r, dict) or (not child and r.get('isSidechain')):
+                    continue
+                uid, message = r.get('uuid'), r.get('message') if isinstance(r.get('message'), dict) else {}
+                attachment = r.get('attachment') if isinstance(r.get('attachment'), dict) else {}
+                for key in (uid, r.get('promptId'), attachment.get('source_uuid')):
+                    look('input', key)
+                parent_turn = look('record', r.get('parentUuid'))
+                seq = audit.observe(r, child, position)
+                if seq is not None:
+                    current = max(current, seq)
+                turn = seq if seq is not None else parent_turn if parent_turn is not None else current
+                if r.get('type') == 'assistant':
+                    mid = message.get('id')
+                    owner = look('response', mid)
+                    turn = owner if owner is not None else turn
+                    turns['response'].setdefault(mid, turn) if mid else None
+                    content = message.get('content') if isinstance(message.get('content'), list) else []
+                    for i, b in enumerate(content):
+                        if not isinstance(b, dict):
+                            continue
+                        key = (mid, r.get('apiBlockIndex'), i) if mid else (uid, i)
+                        look('block', key)
+                        turns['block'].setdefault(key, turn)
+                        if b.get('type') == 'tool_use' and b.get('id'):
+                            turns['call'].setdefault(b['id'], turn)
+                elif isinstance(message.get('content'), list):
+                    for b in message['content']:
+                        if isinstance(b, dict) and b.get('type') == 'tool_result':
+                            look('call', b.get('tool_use_id'))
+                if uid:
+                    turns['record'].setdefault(uid, turn)
+                if seq is not None:
+                    for key in (uid, r.get('promptId'), attachment.get('source_uuid')):
+                        if key:
+                            turns['input'].setdefault(key, seq)
+    order = [label for _, label in REACH_BUCKETS] + ['50+']
+    print(json.dumps({kind: {label: c[label] for label in order} for kind, c in sorted(hist.items())}, indent=2))
+
+
+def verify_database(database, expected_usage, expected_inputs, mtimes):
+    # A transcript written after the last database commit (an agent still
+    # running, such as the one driving this audit) cannot match yet. Such
+    # sessions are counted separately instead of as mismatches.
+    committed = max(p.stat().st_mtime_ns for p in (database, database.with_name(database.name + '-wal')) if p.exists())
+    live = {s for s, m in mtimes.items() if m > committed}
+    expected_usage = {s: v for s, v in expected_usage.items() if s not in live}
+    expected_inputs = {s: v for s, v in expected_inputs.items() if s not in live}
     # URI mode=ro cannot create or modify the derived database.
     with sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True) as db:
         rows = db.execute('SELECT session,key,input,output,cache_read,cache_write,turn FROM usage WHERE agent=?', ('claudecode',)).fetchall()
@@ -212,12 +292,13 @@ def verify_database(database, expected_usage, expected_inputs):
         ownership_resolved += len(owners)
         ownership_bad += sum(index >= len(input_turns[session]) or actual_turns[session].get(key) != input_turns[session][index]
                              for key, index in owners.items())
-    extra = len((set(actual_usage) | set(actual_inputs)) - set(expected_usage))
+    extra = len((set(actual_usage) | set(actual_inputs)) - set(expected_usage) - live)
     print(json.dumps(dict(database_bytes=database.stat().st_size, usage_sessions=len(expected_usage),
+        sessions_written_after_capture=len(live),
         usage_rows=sum(map(len, expected_usage.values())),
         output_tokens=sum(v[1] or 0 for s in expected_usage.values() for v in s.values()),
         mismatched_usage_sessions=usage_bad, mismatched_input_sessions=input_bad,
-        actual_inputs=len(prompts), ownership_resolved=ownership_resolved,
+        actual_inputs=sum(len(actual_inputs[s]) for s in expected_inputs), ownership_resolved=ownership_resolved,
         ownership_unresolved=sum(len(a.responses) for a in expected_inputs.values()) - ownership_resolved,
         ownership_mismatches=ownership_bad, extra_sessions=extra), sort_keys=True))
     return usage_bad == input_bad == ownership_bad == extra == 0
@@ -225,11 +306,14 @@ def verify_database(database, expected_usage, expected_inputs):
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else 'inspect'
-    if mode not in ('inspect', 'before', 'verify'):
-        raise SystemExit('expected inspect, before or verify')
+    if mode not in ('inspect', 'before', 'verify', 'reach'):
+        raise SystemExit('expected inspect, before, verify or reach')
     root = Path(os.environ.get('ASX_AGENT_HOME', str(Path.home()))) / '.claude'
+    if mode == 'reach':
+        reach(root)
+        return
     data = Path(os.environ.get('ASX_DATA_DIR', '.local/dev/data-real'))
-    summary, usage, hashes, inputs = scan(root)
+    summary, usage, hashes, inputs, mtimes = scan(root)
     print(json.dumps(summary, indent=2, sort_keys=True))
     snapshot = dict(metadata=metadata(root), transcripts=hashes)
     baseline = data / 'claude-before.json'
@@ -238,9 +322,17 @@ def main():
         baseline.write_text(json.dumps(snapshot, sort_keys=True))
         print('agent snapshot saved (hashed paths only)')
     elif mode == 'verify':
-        same = json.loads(baseline.read_text()) == snapshot
+        before = json.loads(baseline.read_text())
+        same = before == snapshot
         print('agent_metadata_and_transcripts_unchanged=' + str(same).lower())
-        matched = verify_database(data / 'asx.db', usage, inputs)
+        if not same:
+            # A running agent changes its own files; print how many changed so
+            # the report can attribute them, without naming any path.
+            def changed(old, new):
+                return sum(old.get(k) != new.get(k) for k in set(old) | set(new))
+            print(json.dumps(dict(changed_paths=changed(before['metadata'], snapshot['metadata']),
+                                  changed_transcripts=changed(before['transcripts'], snapshot['transcripts']))))
+        matched = verify_database(data / 'asx.db', usage, inputs, mtimes)
         if not same or not matched:
             raise SystemExit(1)
 
