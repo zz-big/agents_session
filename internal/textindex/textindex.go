@@ -9,12 +9,15 @@
 //
 // Query semantics: every query group must match (AND). A CJK group matches its
 // tokens as a consecutive phrase; a single CJK character matches any token
-// starting with it. A word group matches any token it is a prefix of.
+// starting with it. A word group matches any token it is a prefix of, except
+// a one-character word, which matches only itself: as a prefix it would match
+// most of the corpus and cost every store a full sort of those hits.
 package textindex
 
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 func isCJK(r rune) bool {
@@ -101,7 +104,7 @@ func Query(text string) []Group {
 		case r.cjk:
 			out = append(out, Group{Tokens: bigrams(r.text)})
 		default:
-			out = append(out, Group{Tokens: []string{string(r.text)}, Prefix: true})
+			out = append(out, Group{Tokens: []string{string(r.text)}, Prefix: len(r.text) > 1})
 		}
 	}
 	return out
@@ -146,44 +149,53 @@ func matchGroup(tokens []string, g Group) bool {
 }
 
 // Snippet returns up to width runes of text around the first occurrence of a
-// query group, from the original text rather than the tokens.
+// query group, from the original text rather than the tokens. It scans text
+// once per group without converting it to runes, since texts can be large.
 func Snippet(text string, groups []Group, width int) string {
-	lower := []rune(strings.ToLower(text))
-	orig := []rune(text)
-	at := -1
+	lower := strings.ToLower(text)
+	at := -1 // byte offset in lower
 	for _, g := range groups {
-		needle := []rune(strings.Join(g.Tokens, ""))
+		needle := strings.Join(g.Tokens, "")
 		if !g.Prefix && len(g.Tokens) > 1 {
 			// Rebuild the phrase from overlapping bigrams.
-			needle = []rune(g.Tokens[0])
+			var b strings.Builder
+			b.WriteString(g.Tokens[0])
 			for _, t := range g.Tokens[1:] {
-				needle = append(needle, []rune(t)[1])
+				_, n := utf8.DecodeRuneInString(t)
+				b.WriteString(t[n:])
 			}
+			needle = b.String()
 		}
-		if i := indexRunes(lower, needle); i >= 0 && (at < 0 || i < at) {
+		if i := strings.Index(lower, needle); i >= 0 && (at < 0 || i < at) {
 			at = i
 		}
 	}
-	if at < 0 {
-		at = 0
+	// strings.ToLower maps rune by rune, so rune offsets in lower and text
+	// agree even where byte offsets do not.
+	first := 0
+	if at > 0 {
+		first = utf8.RuneCountInString(lower[:at])
 	}
-	start := max(0, at-width/3)
-	end := min(len(orig), start+width)
-	s := string(orig[start:end])
+	first = max(0, first-width/3)
+	start := runeOffset(text, 0, first)
+	end := runeOffset(text, start, width)
+	out := strings.ToValidUTF8(text[start:end], "\uFFFD")
 	if start > 0 {
-		s = "..." + s
+		out = "..." + out
 	}
-	if end < len(orig) {
-		s += "..."
+	if end < len(text) {
+		out += "..."
 	}
-	return s
+	return out
 }
 
-func indexRunes(s, sub []rune) int {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if string(s[i:i+len(sub)]) == string(sub) {
-			return i
-		}
+// runeOffset returns the byte offset n runes after byte offset from, or
+// len(s) if s ends first.
+func runeOffset(s string, from, n int) int {
+	i := from
+	for ; n > 0 && i < len(s); n-- {
+		_, w := utf8.DecodeRuneInString(s[i:])
+		i += w
 	}
-	return -1
+	return i
 }

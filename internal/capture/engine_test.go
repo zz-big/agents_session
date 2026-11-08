@@ -14,6 +14,7 @@ import (
 	"asx/internal/memstore"
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/store/storetest"
 	"asx/internal/testkit"
 )
 
@@ -143,7 +144,7 @@ func TestStopCommitsParkedBatchAndRestart(t *testing.T) {
 	wait(t, func() bool { return e.Status().State == capture.StateIdle && e.Status().LastReconcile != nil })
 	cancel()
 	testkit.Recv(t, done, deadline)
-	d, err := r.s.GetSession(context.Background(), model.SessionKey{Agent: testkit.Agent, NativeID: "a"})
+	d, err := storetest.ReadSession(context.Background(), r.s, model.SessionKey{Agent: testkit.Agent, NativeID: "a"})
 	if err != nil || len(d.Items) != 2 {
 		t.Fatalf("restart data: %+v %v", d, err)
 	}
@@ -212,7 +213,7 @@ func TestResetRewriteVersionAndDeletedSource(t *testing.T) {
 		return st.Fingerprint.Size == 12
 	})
 	r.idle(t)
-	d, err := r.s.GetSession(context.Background(), model.SessionKey{Agent: testkit.Agent, NativeID: "a"})
+	d, err := storetest.ReadSession(context.Background(), r.s, model.SessionKey{Agent: testkit.Agent, NativeID: "a"})
 	if err != nil || len(d.Items) != 1 || *d.Items[0].Text != "replacement" {
 		t.Fatalf("rewrite %+v %v", d, err)
 	}
@@ -292,7 +293,7 @@ func TestAppendDuringParseIsReconciled(t *testing.T) {
 	r.w.Send(fswatch.Event{Overflow: true})
 	r.s.Gate.Open()
 	wait(t, func() bool {
-		d, err := r.s.GetSession(context.Background(), model.SessionKey{Agent: testkit.Agent, NativeID: "a"})
+		d, err := storetest.ReadSession(context.Background(), r.s, model.SessionKey{Agent: testkit.Agent, NativeID: "a"})
 		return err == nil && len(d.Items) == 4
 	})
 	r.idle(t)
@@ -359,7 +360,7 @@ func TestDiagnosticFirstSeenTime(t *testing.T) {
 	write(t, r.ref.Path, "!bad\nnext\n")
 	r.e.ReconcileNow()
 	wait(t, func() bool {
-		d, err := r.s.GetSession(context.Background(), model.SessionKey{Agent: testkit.Agent, NativeID: "a"})
+		d, err := storetest.ReadSession(context.Background(), r.s, model.SessionKey{Agent: testkit.Agent, NativeID: "a"})
 		return err == nil && len(d.Items) == 1
 	})
 	r.idle(t)

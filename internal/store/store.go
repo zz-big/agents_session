@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"asx/internal/model"
@@ -12,6 +13,29 @@ import (
 
 // ErrNotFound is wrapped by reads of a missing record.
 var ErrNotFound = errors.New("store: not found")
+
+// ErrInvalidCursor is wrapped when a cursor is malformed or was issued for a
+// different query.
+var ErrInvalidCursor = errors.New("store: invalid cursor")
+
+// Reads whose size grows with captured content (sessions, items, search hits)
+// are paged so that no single call is unbounded. A Limit <= 0
+// means DefaultPageSize; a larger Limit is capped at MaxPageSize. Item pages
+// also stop before their texts would exceed MaxItemPageBytes; a page always
+// holds at least one item, so one oversized item still makes progress.
+const (
+	DefaultPageSize  = 100
+	MaxPageSize      = 1000
+	MaxItemPageBytes = 4 << 20
+)
+
+// PageSize applies the Limit rules above.
+func PageSize(limit int) int {
+	if limit <= 0 {
+		return DefaultPageSize
+	}
+	return min(limit, MaxPageSize)
+}
 
 type Store interface {
 	Reader
@@ -42,11 +66,15 @@ type Reader interface {
 	SourceState(ctx context.Context, ref model.SourceRef) (SourceState, bool, error)
 	ListSources(ctx context.Context) ([]SourceState, error)
 
-	ListSessions(ctx context.Context, f SessionFilter) ([]SessionSummary, error)
+	ListSessions(ctx context.Context, q SessionQuery) (SessionPage, error)
+	// GetSession returns the session without its item contents; read those
+	// with ListItems.
 	GetSession(ctx context.Context, key model.SessionKey) (SessionDetail, error)
+	ListItems(ctx context.Context, q ItemQuery) (ItemPage, error)
 	Search(ctx context.Context, q SearchQuery) (SearchPage, error)
 	Stats(ctx context.Context, q StatsQuery) ([]StatsRow, error)
 	// Diagnostics: newest first, then by source path and key; limit <= 0 = all.
+	// Not paged: it grows with distinct problems in agent files, not content.
 	Diagnostics(ctx context.Context, limit int) ([]model.Diagnostic, error)
 }
 
@@ -54,8 +82,6 @@ type Reader interface {
 // a session with unknown LastActiveAt never matches a time bound. Empty or nil
 // fields match all. Models matches a session if any of its turns used one of
 // them. Subagent: nil = all, false = main sessions only, true = subagents only.
-// Limit <= 0 means no limit. Results are ordered by LastActiveAt descending,
-// unknown last, then by agent and native ID ascending.
 //
 // Owners, Teams and Scope are evaluated by the server, which derives them from
 // authenticated identity and sharing records; local stores ignore them.
@@ -67,8 +93,6 @@ type SessionFilter struct {
 	Subagent *bool
 	Since    *time.Time
 	Until    *time.Time
-	Limit    int
-	Offset   int
 
 	Owners []string
 	Teams  []string
@@ -85,19 +109,59 @@ const (
 	ScopeOrg     Scope = "org"
 )
 
+// Paging (SessionQuery, SearchQuery, ItemQuery): Limit follows PageSize;
+// Cursor is empty for the first page, then the previous page's Next, which is
+// empty on the last page. A cursor marks a position in the order, not an
+// offset: records written between pages that sort before it are not returned
+// and none is returned twice. A cursor is valid only for the query that issued
+// it (Limit may change); anything else is ErrInvalidCursor.
+
+// SessionQuery lists sessions ordered by LastActiveAt descending, unknown
+// last, then by agent and native ID ascending.
+type SessionQuery struct {
+	Filter SessionFilter
+	Limit  int
+	Cursor string
+}
+
+type SessionPage struct {
+	Sessions []SessionSummary
+	Next     string
+}
+
 type SessionSummary struct {
 	Session   model.Session
 	Title     *string
 	TurnCount int
 }
 
+// SessionDetail holds everything but item contents, which can be large (one
+// session may hold tens of megabytes of text); it is bounded by the number of
+// turns and usage rows. Turns are ordered by Seq; usage by turn, then key.
 type SessionDetail struct {
-	Session   model.Session
-	Title     *string
-	Turns     []model.Turn
+	Session model.Session
+	Title   *string
+	Turns   []model.Turn
+	Usage   []model.Usage
+}
+
+// ItemQuery reads one session's items ordered by turn, then item seq,
+// starting at the first item of turn FromTurn.
+type ItemQuery struct {
+	Session  model.SessionKey
+	FromTurn int
+	Limit    int
+	Cursor   string
+}
+
+// ItemPage covers a span of (turn, item seq) positions: from just after the
+// cursor (or FromTurn) through its last item, or to the end on the last page.
+// ToolCalls are the tool calls keyed within that span, so paging through a
+// session returns each item and tool call exactly once.
+type ItemPage struct {
 	Items     []model.Item
 	ToolCalls []model.ToolCall
-	Usage     []model.Usage
+	Next      string
 }
 
 // SearchField is the kind of text a hit came from.
@@ -129,6 +193,38 @@ func FieldOf(k model.ItemKind) SearchField {
 	return ""
 }
 
+// ToolResultIndexBytes bounds how much of a tool result search matches: tool
+// output is most of the text and rarely what people search for. Reads still
+// return the full text.
+const ToolResultIndexBytes = 2 << 10
+
+// SnippetRunes is the width of SearchHit.Snippet.
+const SnippetRunes = 120
+
+// SearchableText is the part of v's text that search matches, and whether v
+// is searchable at all.
+func SearchableText(v model.Item) (string, bool) {
+	if FieldOf(v.Kind) == "" || v.Text == nil {
+		return "", false
+	}
+	text := *v.Text
+	if v.Kind == model.ItemToolResult && len(text) > ToolResultIndexBytes {
+		text = strings.ToValidUTF8(text[:ToolResultIndexBytes], "")
+	}
+	return text, true
+}
+
+// KindsOf is the inverse of FieldOf.
+func KindsOf(f SearchField) []model.ItemKind {
+	var out []model.ItemKind
+	for _, k := range model.ItemKinds {
+		if FieldOf(k) == f {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 type SearchSort string
 
 const (
@@ -136,12 +232,13 @@ const (
 	// then the title hit first, then by turn and item.
 	SortTime SearchSort = "time"
 	// SortRelevance returns the same hits in an implementation-defined order.
+	// Relevance can change as the store changes, so across pages the
+	// no-repeat guarantee holds only while the ranking of seen hits does not.
 	SortRelevance SearchSort = "relevance"
 )
 
 // SearchQuery matches Text with textindex semantics (shared tokenizer, AND of
-// groups). Text without tokens returns no hits. Filter.Limit and Filter.Offset
-// are ignored; page with Limit (<= 0 = all) and Cursor from SearchPage.Next.
+// groups). Text without tokens returns no hits. Paged as described above.
 type SearchQuery struct {
 	Text   string
 	Fields []SearchField
@@ -151,7 +248,6 @@ type SearchQuery struct {
 	Cursor string
 }
 
-// SearchPage.Next is empty on the last page. An invalid Cursor is an error.
 type SearchPage struct {
 	Hits []SearchHit
 	Next string
@@ -176,8 +272,7 @@ const (
 	GroupDay   StatsGroup = "day"  // by turn start date in StatsQuery.Location
 )
 
-// StatsQuery aggregates over the turns of sessions matching Filter
-// (Limit/Offset ignored). Location is the time zone for GroupDay; nil = UTC.
+// StatsQuery aggregates over the turns of sessions matching Filter. Location is the time zone for GroupDay; nil = UTC.
 type StatsQuery struct {
 	GroupBy  StatsGroup
 	Filter   SessionFilter

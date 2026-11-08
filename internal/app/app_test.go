@@ -95,11 +95,10 @@ func idle(t *testing.T, c *Core) {
 		return s.LastReconcile != nil && s.State == capture.StateIdle && s.PendingParses == 0
 	})
 }
-func detail(c *Core, id string) (store.SessionDetail, error) {
-	var d store.SessionDetail
-	d.Session.Key.Agent = "codex"
-	d.Session.Key.NativeID = id
-	return c.Sessions.Get(context.Background(), d.Session.Key)
+func detail(c *Core, id string) (storetest.Content, error) {
+	var d store.SessionDetail // names the key without importing model
+	d.Session.Key.Agent, d.Session.Key.NativeID = "codex", id
+	return storetest.ReadSession(context.Background(), c.store, d.Session.Key)
 }
 func ref(cfg config.Config) store.SourceState {
 	var st store.SourceState

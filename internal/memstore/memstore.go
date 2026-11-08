@@ -4,10 +4,9 @@ package memstore
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"math"
 	"sort"
-	"strconv"
 	"sync"
 	"time"
 
@@ -173,28 +172,62 @@ func (s *Store) ListSources(context.Context) ([]store.SourceState, error) {
 	return out, nil
 }
 
-func (s *Store) ListSessions(_ context.Context, f store.SessionFilter) ([]store.SessionSummary, error) {
+// sessionPos is a position in session order; see store.SessionQuery.
+type sessionPos struct {
+	Unknown bool   `json:"u"`
+	At      int64  `json:"t"` // UnixNano
+	Agent   string `json:"a"`
+	ID      string `json:"i"`
+}
+
+func posOf(v model.Session) sessionPos {
+	p := sessionPos{Unknown: v.LastActiveAt == nil, Agent: string(v.Key.Agent), ID: v.Key.NativeID}
+	if v.LastActiveAt != nil {
+		p.At = v.LastActiveAt.UnixNano()
+	}
+	return p
+}
+
+// session rebuilds the fields of a session that order it.
+func (p sessionPos) session() model.Session {
+	v := model.Session{Key: model.SessionKey{Agent: model.Agent(p.Agent), NativeID: p.ID}}
+	if !p.Unknown {
+		t := time.Unix(0, p.At)
+		v.LastActiveAt = &t
+	}
+	return v
+}
+
+func (s *Store) ListSessions(_ context.Context, q store.SessionQuery) (store.SessionPage, error) {
+	var after *sessionPos
+	if q.Cursor != "" {
+		after = &sessionPos{}
+		if err := store.DecodeCursor(q, q.Cursor, after); err != nil {
+			return store.SessionPage{}, err
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var out []store.SessionSummary
+	var all []model.Session
 	for _, r := range s.sessions {
-		if !s.matches(r.v, f) {
-			continue
+		if s.matches(r.v, q.Filter) && (after == nil || newer(after.session(), r.v)) {
+			all = append(all, r.v)
 		}
+	}
+	sort.Slice(all, func(i, j int) bool { return newer(all[i], all[j]) })
+	var out store.SessionPage
+	if n := store.PageSize(q.Limit); len(all) > n {
+		all = all[:n]
+		out.Next = store.EncodeCursor(q, posOf(all[n-1]))
+	}
+	for _, v := range all {
 		n := 0
 		for k := range s.turns {
-			if k.S == r.v.Key {
+			if k.S == v.Key {
 				n++
 			}
 		}
-		out = append(out, store.SessionSummary{Session: cloneSession(r.v), Title: s.title(r.v.Key), TurnCount: n})
-	}
-	sort.Slice(out, func(i, j int) bool { return newer(out[i].Session, out[j].Session) })
-	if f.Offset > 0 {
-		out = out[min(f.Offset, len(out)):]
-	}
-	if f.Limit > 0 && len(out) > f.Limit {
-		out = out[:f.Limit]
+		out.Sessions = append(out.Sessions, store.SessionSummary{Session: cloneSession(v), Title: s.title(v.Key), TurnCount: n})
 	}
 	return out, nil
 }
@@ -278,36 +311,80 @@ func (s *Store) GetSession(_ context.Context, key model.SessionKey) (store.Sessi
 			d.Turns = append(d.Turns, r.v)
 		}
 	}
-	for k, r := range s.items {
-		if k.S == key {
-			d.Items = append(d.Items, r.v)
-		}
-	}
-	for k, r := range s.tools {
-		if k.S == key {
-			d.ToolCalls = append(d.ToolCalls, r.v)
-		}
-	}
 	for k, r := range s.usage {
 		if k.S == key {
 			d.Usage = append(d.Usage, r.v)
 		}
 	}
 	sort.Slice(d.Turns, func(i, j int) bool { return d.Turns[i].Seq < d.Turns[j].Seq })
-	sort.Slice(d.Items, func(i, j int) bool {
-		return lessItem(d.Items[i].TurnSeq, d.Items[i].Seq, d.Items[j].TurnSeq, d.Items[j].Seq)
-	})
-	sort.Slice(d.ToolCalls, func(i, j int) bool {
-		return lessItem(d.ToolCalls[i].TurnSeq, d.ToolCalls[i].ItemSeq, d.ToolCalls[j].TurnSeq, d.ToolCalls[j].ItemSeq)
-	})
 	sort.Slice(d.Usage, func(i, j int) bool {
 		if d.Usage[i].TurnSeq != d.Usage[j].TurnSeq {
 			return d.Usage[i].TurnSeq < d.Usage[j].TurnSeq
 		}
 		return d.Usage[i].Key < d.Usage[j].Key
 	})
-	c := cloneBatch(model.Batch{Sessions: []model.Session{d.Session}, Turns: d.Turns, Items: d.Items, ToolCalls: d.ToolCalls, Usage: d.Usage})
-	return store.SessionDetail{Session: c.Sessions[0], Title: d.Title, Turns: c.Turns, Items: c.Items, ToolCalls: c.ToolCalls, Usage: c.Usage}, nil
+	c := cloneBatch(model.Batch{Sessions: []model.Session{d.Session}, Turns: d.Turns, Usage: d.Usage})
+	return store.SessionDetail{Session: c.Sessions[0], Title: d.Title, Turns: c.Turns, Usage: c.Usage}, nil
+}
+
+// itemPos is a (turn, item seq) position; see store.ItemPage.
+type itemPos struct {
+	Turn int `json:"t"`
+	Seq  int `json:"s"`
+}
+
+func (p itemPos) less(o itemPos) bool { return lessItem(p.Turn, p.Seq, o.Turn, o.Seq) }
+
+func (s *Store) ListItems(_ context.Context, q store.ItemQuery) (store.ItemPage, error) {
+	from := itemPos{q.FromTurn, math.MinInt} // exclusive lower bound of the span
+	if q.Cursor != "" {
+		if err := store.DecodeCursor(q, q.Cursor, &from); err != nil {
+			return store.ItemPage{}, err
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var items []model.Item
+	for k, r := range s.items {
+		if k.S == q.Session && from.less(itemPos{k.TurnSeq, k.Seq}) {
+			items = append(items, r.v)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool {
+		return lessItem(items[i].TurnSeq, items[i].Seq, items[j].TurnSeq, items[j].Seq)
+	})
+	var out store.ItemPage
+	limit, size, n := store.PageSize(q.Limit), 0, 0
+	for ; n < len(items); n++ {
+		text := 0
+		if items[n].Text != nil {
+			text = len(*items[n].Text)
+		}
+		if n == limit || (n > 0 && size+text > store.MaxItemPageBytes) {
+			break
+		}
+		size += text
+	}
+	to := itemPos{math.MaxInt, math.MaxInt} // inclusive upper bound of the span
+	if n < len(items) {
+		last := items[n-1]
+		to = itemPos{last.TurnSeq, last.Seq}
+		out.Next = store.EncodeCursor(q, to)
+	}
+	items = items[:n]
+	for k, r := range s.tools {
+		p := itemPos{k.TurnSeq, k.Seq}
+		if k.S == q.Session && from.less(p) && !to.less(p) {
+			out.ToolCalls = append(out.ToolCalls, r.v)
+		}
+	}
+	sort.Slice(out.ToolCalls, func(i, j int) bool {
+		a, b := out.ToolCalls[i], out.ToolCalls[j]
+		return lessItem(a.TurnSeq, a.ItemSeq, b.TurnSeq, b.ItemSeq)
+	})
+	c := cloneBatch(model.Batch{Items: items, ToolCalls: out.ToolCalls})
+	out.Items, out.ToolCalls = c.Items, c.ToolCalls
+	return out, nil
 }
 
 func lessItem(t1, s1, t2, s2 int) bool {
@@ -341,9 +418,12 @@ func (s *Store) Diagnostics(_ context.Context, limit int) ([]model.Diagnostic, e
 
 // Search is the reference implementation of store.SearchQuery.
 func (s *Store) Search(_ context.Context, q store.SearchQuery) (store.SearchPage, error) {
-	offset, err := decodeCursor(q.Cursor)
-	if err != nil {
-		return store.SearchPage{}, err
+	var after *hitPos
+	if q.Cursor != "" {
+		after = &hitPos{}
+		if err := store.DecodeCursor(q, q.Cursor, after); err != nil {
+			return store.SearchPage{}, err
+		}
 	}
 	groups := textindex.Query(q.Text)
 	if len(groups) == 0 {
@@ -359,70 +439,87 @@ func (s *Store) Search(_ context.Context, q store.SearchQuery) (store.SearchPage
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	type hit struct {
-		sess model.Session
-		h    store.SearchHit
-	}
 	var hits []hit
 	for _, r := range s.sessions {
 		if !s.matches(r.v, q.Filter) {
 			continue
 		}
 		if t, ok := s.titles[r.v.Key]; ok && want[store.FieldTitle] && textindex.Match(textindex.Tokens(t.v.Title), groups) {
-			hits = append(hits, hit{r.v, store.SearchHit{Session: r.v.Key, Field: store.FieldTitle, Snippet: textindex.Snippet(t.v.Title, groups, snippetWidth)}})
+			hits = append(hits, hit{r.v, store.SearchHit{Session: r.v.Key, Field: store.FieldTitle, Snippet: textindex.Snippet(t.v.Title, groups, store.SnippetRunes)}})
 		}
 	}
 	for _, r := range s.items {
 		sess, ok := s.sessions[r.v.Session]
 		f := store.FieldOf(r.v.Kind)
-		if !ok || f == "" || !want[f] || r.v.Text == nil || !s.matches(sess.v, q.Filter) {
+		text, searchable := store.SearchableText(r.v)
+		if !ok || !searchable || !want[f] || !s.matches(sess.v, q.Filter) {
 			continue
 		}
-		if textindex.Match(textindex.Tokens(*r.v.Text), groups) {
-			hits = append(hits, hit{sess.v, store.SearchHit{Session: r.v.Session, Field: f, TurnSeq: cp(&r.v.TurnSeq), ItemSeq: cp(&r.v.Seq), Snippet: textindex.Snippet(*r.v.Text, groups, snippetWidth)}})
+		if textindex.Match(textindex.Tokens(text), groups) {
+			hits = append(hits, hit{sess.v, store.SearchHit{Session: r.v.Session, Field: f, TurnSeq: cp(&r.v.TurnSeq), ItemSeq: cp(&r.v.Seq), Snippet: textindex.Snippet(*r.v.Text, groups, store.SnippetRunes)}})
 		}
 	}
-	sort.Slice(hits, func(i, j int) bool {
-		a, b := hits[i], hits[j]
-		if a.sess.Key != b.sess.Key {
-			return newer(a.sess, b.sess)
+	if after != nil {
+		kept := hits[:0]
+		for _, h := range hits {
+			if after.hit().less(h) {
+				kept = append(kept, h)
+			}
 		}
-		if (a.h.TurnSeq == nil) != (b.h.TurnSeq == nil) {
-			return a.h.TurnSeq == nil // title hit first
-		}
-		if a.h.TurnSeq == nil {
-			return false
-		}
-		return lessItem(*a.h.TurnSeq, *a.h.ItemSeq, *b.h.TurnSeq, *b.h.ItemSeq)
-	})
+		hits = kept
+	}
+	// Relevance is implementation-defined; here it is the time order.
+	sort.Slice(hits, func(i, j int) bool { return hits[i].less(hits[j]) })
 	out := store.SearchPage{}
-	if offset > len(hits) {
-		offset = len(hits)
+	if n := store.PageSize(q.Limit); len(hits) > n {
+		hits = hits[:n]
+		out.Next = store.EncodeCursor(q, hits[n-1].pos())
 	}
-	end := len(hits)
-	if q.Limit > 0 && offset+q.Limit < end {
-		end = offset + q.Limit
-		out.Next = strconv.Itoa(end)
-	}
-	for _, h := range hits[offset:end] {
+	for _, h := range hits {
 		out.Hits = append(out.Hits, h.h)
 	}
 	return out, nil
 }
 
-const snippetWidth = 120
+type hit struct {
+	sess model.Session
+	h    store.SearchHit
+}
 
-var errBadCursor = errors.New("memstore: invalid search cursor")
+// less is store.SortTime: session order, the title hit first, then items.
+func (a hit) less(b hit) bool {
+	if a.sess.Key != b.sess.Key {
+		return newer(a.sess, b.sess)
+	}
+	if (a.h.TurnSeq == nil) != (b.h.TurnSeq == nil) {
+		return a.h.TurnSeq == nil
+	}
+	if a.h.TurnSeq == nil {
+		return false
+	}
+	return lessItem(*a.h.TurnSeq, *a.h.ItemSeq, *b.h.TurnSeq, *b.h.ItemSeq)
+}
 
-func decodeCursor(c string) (int, error) {
-	if c == "" {
-		return 0, nil
+// hitPos is a position in hit order.
+type hitPos struct {
+	Session sessionPos `json:"s"`
+	Item    *itemPos   `json:"i,omitempty"` // nil for a title hit
+}
+
+func (h hit) pos() hitPos {
+	p := hitPos{Session: posOf(h.sess)}
+	if h.h.TurnSeq != nil {
+		p.Item = &itemPos{*h.h.TurnSeq, *h.h.ItemSeq}
 	}
-	n, err := strconv.Atoi(c)
-	if err != nil || n < 0 {
-		return 0, errBadCursor
+	return p
+}
+
+func (p hitPos) hit() hit {
+	h := hit{sess: p.Session.session()}
+	if p.Item != nil {
+		h.h.TurnSeq, h.h.ItemSeq = &p.Item.Turn, &p.Item.Seq
 	}
-	return n, nil
+	return h
 }
 
 // Stats is the reference implementation of store.StatsQuery.

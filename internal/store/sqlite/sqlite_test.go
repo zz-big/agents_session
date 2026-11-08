@@ -60,7 +60,7 @@ func TestApplyRollsBack(t *testing.T) {
 	if err = s.Apply(ctx, st, model.Batch{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.db.Exec("CREATE TRIGGER fail_item BEFORE INSERT ON items BEGIN SELECT RAISE(ABORT,'injected'); END"); err != nil {
+	if _, err = db.w.Exec("CREATE TRIGGER fail_item BEFORE INSERT ON items BEGIN SELECT RAISE(ABORT,'injected'); END"); err != nil {
 		t.Fatal(err)
 	}
 	k := model.SessionKey{Agent: "codex", NativeID: "s"}
@@ -83,7 +83,7 @@ func TestSchemaVersionRebuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	db := s.(*database)
-	if _, err = db.db.Exec("PRAGMA user_version=999; CREATE TABLE obsolete(x)"); err != nil {
+	if _, err = db.w.Exec("PRAGMA user_version=999; CREATE TABLE obsolete(x)"); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -93,7 +93,7 @@ func TestSchemaVersionRebuild(t *testing.T) {
 	}
 	defer s.Close()
 	var n int
-	if err = s.(*database).db.QueryRow("PRAGMA user_version").Scan(&n); err != nil || n != schemaVersion {
+	if err = s.(*database).w.QueryRow("PRAGMA user_version").Scan(&n); err != nil || n != schemaVersion {
 		t.Fatalf("version %d %v", n, err)
 	}
 }
@@ -174,5 +174,39 @@ func TestTimestampPrecision(t *testing.T) {
 	saved, _, err := s.SourceState(ctx, st.Ref)
 	if err != nil || !saved.Fingerprint.ModTime.Equal(instant) {
 		t.Fatal("filesystem precision lost")
+	}
+}
+
+// Reads use their own connections: an open write transaction (capture in the
+// middle of a batch) must not block them.
+func TestReadsDoNotWaitForWriter(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "test.db"), ReadWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	k := model.SessionKey{Agent: "codex", NativeID: "s"}
+	text := "committed words"
+	st := store.SourceState{Ref: model.SourceRef{Agent: "codex", Path: "/a"}}
+	if err = s.Apply(context.Background(), st, model.Batch{Sessions: []model.Session{{Key: k}},
+		Items: []model.Item{{Session: k, Kind: model.ItemUserMessage, Text: &text}}}); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := s.(*database).w.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err = tx.Exec("DELETE FROM sessions"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	page, err := s.Search(ctx, store.SearchQuery{Text: "committed"})
+	if err != nil || len(page.Hits) != 1 {
+		t.Fatalf("search during a write: %+v %v", page, err)
+	}
+	if _, err = s.GetSession(ctx, k); err != nil {
+		t.Fatalf("read during a write: %v", err)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // Chinese test text is written as escapes: code must not contain CJK text.
@@ -57,5 +58,38 @@ func TestSnippetUsesOriginalText(t *testing.T) {
 	}
 	if s := Snippet("Capture Engine", Query("engine"), 40); s != "Capture Engine" {
 		t.Fatalf("snippet keeps original case: %q", s)
+	}
+}
+
+func TestOneCharacterWordIsExact(t *testing.T) {
+	doc := Tokens("a apple x2")
+	if !Match(doc, Query("a")) || !Match(Tokens("apple"), Query("ap")) {
+		t.Fatal("exact and two-character prefix must match")
+	}
+	if Match(Tokens("apple"), Query("a")) || Match(doc, Query("x")) {
+		t.Fatal("a one-character word matched as a prefix")
+	}
+	if g := Query("a"); g[0].Prefix {
+		t.Fatalf("Query(a) = %+v, want an exact group", g)
+	}
+}
+
+// U+0130 lowercases to one byte from two, so byte offsets in the lowered text
+// differ from the original; the snippet must still land on the match.
+func TestSnippetAlignsAfterCaseMapping(t *testing.T) {
+	text := strings.Repeat("\u0130", 300) + " needle tail"
+	if s := Snippet(text, Query("needle"), 30); !strings.Contains(s, "needle tail") {
+		t.Fatalf("snippet %q", s)
+	}
+	if s := Snippet("ok \xff needle", Query("needle"), 30); !strings.Contains(s, "needle") || !utf8.ValidString(s) {
+		t.Fatalf("snippet over invalid UTF-8 %q", s)
+	}
+}
+
+func BenchmarkSnippetLarge(b *testing.B) {
+	text := strings.Repeat("lorem ipsum dolor ", 300000) + " needle"
+	g := Query("needle")
+	for b.Loop() {
+		Snippet(text, g, 120)
 	}
 }

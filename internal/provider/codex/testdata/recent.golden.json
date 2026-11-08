@@ -42,6 +42,21 @@
           "Model": "model-test"
         }
       ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Key": "response-1",
+          "InputTokens": 10,
+          "OutputTokens": 3,
+          "CacheRead": 2,
+          "CacheWrite": 0,
+          "CostUSD": null
+        }
+      ],
       "Items": [
         {
           "Session": {
@@ -206,21 +221,6 @@
           "ResultItemSeq": null,
           "OK": null,
           "Duration": null
-        }
-      ],
-      "Usage": [
-        {
-          "Session": {
-            "Agent": "codex",
-            "NativeID": "session-main"
-          },
-          "TurnSeq": 0,
-          "Key": "response-1",
-          "InputTokens": 10,
-          "OutputTokens": 3,
-          "CacheRead": 2,
-          "CacheWrite": 0,
-          "CostUSD": null
         }
       ]
     }

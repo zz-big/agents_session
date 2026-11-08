@@ -16,25 +16,71 @@ import (
 
 // Snapshot is the comparable content of a store; diagnostic times are zeroed.
 type Snapshot struct {
-	Sessions    []store.SessionDetail
+	Sessions    []Content
 	Diagnostics []model.Diagnostic
+}
+
+// Content is one whole session: its detail plus every item and tool call.
+type Content struct {
+	store.SessionDetail
+	Items     []model.Item
+	ToolCalls []model.ToolCall
+}
+
+// ReadSession reads a whole session, following item pages to the end.
+func ReadSession(ctx context.Context, r store.Reader, key model.SessionKey) (Content, error) {
+	d, err := r.GetSession(ctx, key)
+	if err != nil {
+		return Content{}, err
+	}
+	c := Content{SessionDetail: d}
+	q := store.ItemQuery{Session: key, Limit: store.MaxPageSize}
+	for {
+		page, err := r.ListItems(ctx, q)
+		if err != nil {
+			return Content{}, err
+		}
+		c.Items = append(c.Items, page.Items...)
+		c.ToolCalls = append(c.ToolCalls, page.ToolCalls...)
+		if page.Next == "" {
+			return c, nil
+		}
+		q.Cursor = page.Next
+	}
+}
+
+// ListAll follows session pages to the end.
+func ListAll(ctx context.Context, r store.Reader, f store.SessionFilter) ([]store.SessionSummary, error) {
+	var out []store.SessionSummary
+	q := store.SessionQuery{Filter: f, Limit: store.MaxPageSize}
+	for {
+		page, err := r.ListSessions(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, page.Sessions...)
+		if page.Next == "" {
+			return out, nil
+		}
+		q.Cursor = page.Next
+	}
 }
 
 // Dump reads every session and diagnostic from r.
 func Dump(t testing.TB, r store.Reader) Snapshot {
 	t.Helper()
 	ctx := context.Background()
-	list, err := r.ListSessions(ctx, store.SessionFilter{})
+	list, err := ListAll(ctx, r, store.SessionFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var snap Snapshot
 	for _, s := range list {
-		d, err := r.GetSession(ctx, s.Session.Key)
+		c, err := ReadSession(ctx, r, s.Session.Key)
 		if err != nil {
 			t.Fatal(err)
 		}
-		snap.Sessions = append(snap.Sessions, d)
+		snap.Sessions = append(snap.Sessions, c)
 	}
 	diags, err := r.Diagnostics(ctx, 0)
 	if err != nil {
@@ -64,7 +110,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		mustApply(t, st, stA, full)
 		mustApply(t, st, stA, sparse)
 		for _, b := range []model.Batch{full, sparse} {
-			got, err := st.GetSession(ctx, b.Sessions[0].Key)
+			got, err := ReadSession(ctx, st, b.Sessions[0].Key)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -115,7 +161,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 	t.Run("changing a read result does not change stored data", func(t *testing.T) {
 		st := open(t)
 		mustApply(t, st, stA, fullBatch("s1", srcA))
-		got, err := st.GetSession(ctx, model.SessionKey{Agent: srcA.Agent, NativeID: "s1"})
+		got, err := ReadSession(ctx, st, model.SessionKey{Agent: srcA.Agent, NativeID: "s1"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -125,7 +171,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		*got.Items[0].Text = "changed"
 		*got.ToolCalls[0].ArgSummary = "changed"
 		*got.Usage[0].InputTokens = 999
-		list, _ := st.ListSessions(ctx, store.SessionFilter{})
+		list, _ := ListAll(ctx, st, store.SessionFilter{})
 		*list[0].Session.Cwd = "changed"
 		*list[0].Title = "changed"
 		gs, _, _ := st.SourceState(ctx, srcA)
@@ -223,7 +269,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		equal(t, keys(got), []string{"2"})
 	})
 
-	t.Run("list filters, order and paging", func(t *testing.T) {
+	t.Run("list filters and order", func(t *testing.T) {
 		st := open(t)
 		add := func(src model.SourceRef, id string, at *time.Time, repo *string) {
 			key := model.SessionKey{Agent: src.Agent, NativeID: id}
@@ -239,7 +285,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 
 		list := func(f store.SessionFilter) []string {
 			t.Helper()
-			got, err := st.ListSessions(ctx, f)
+			got, err := ListAll(ctx, st, f)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -254,9 +300,6 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		equal(t, list(store.SessionFilter{RepoID: ptr("r1")}), []string{"b/mid", "a/old", "a/unknown"})
 		equal(t, list(store.SessionFilter{Since: ptr(ts(20))}), []string{"a/new", "a/mid", "b/mid"})
 		equal(t, list(store.SessionFilter{Until: ptr(ts(20))}), []string{"a/old"})
-		equal(t, list(store.SessionFilter{Limit: 2}), []string{"a/new", "a/mid"})
-		equal(t, list(store.SessionFilter{Limit: 2, Offset: 2}), []string{"b/mid", "a/old"})
-		equal(t, list(store.SessionFilter{Offset: 99}), []string(nil))
 	})
 
 	t.Run("list filters by branch, model and subagent", func(t *testing.T) {
@@ -277,7 +320,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		})
 		ids := func(f store.SessionFilter) []string {
 			t.Helper()
-			got, err := st.ListSessions(ctx, f)
+			got, err := ListAll(ctx, st, f)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -308,7 +351,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			list, _ := st.ListSessions(ctx, store.SessionFilter{})
+			list, _ := ListAll(ctx, st, store.SessionFilter{})
 			if (d.Title == nil) != (list[0].Title == nil) || (d.Title != nil && *d.Title != *list[0].Title) {
 				t.Fatalf("detail title %v and summary title %v differ", d.Title, list[0].Title)
 			}
@@ -329,13 +372,14 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 
 	runSearch(t, open)
 	runStats(t, open)
+	runPaging(t, open)
 
 	t.Run("turn count in summaries", func(t *testing.T) {
 		st := open(t)
 		b := fullBatch("s1", srcA)
 		b.Turns = append(b.Turns, model.Turn{Session: b.Sessions[0].Key, Seq: 1, End: model.TurnOpen})
 		mustApply(t, st, stA, b)
-		got, err := st.ListSessions(ctx, store.SessionFilter{})
+		got, err := ListAll(ctx, st, store.SessionFilter{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -391,12 +435,12 @@ func sparseBatch(id string, src model.SourceRef) model.Batch {
 func assertStored(t *testing.T, st store.Store, want model.Batch, cursor model.Cursor) {
 	t.Helper()
 	ctx := context.Background()
-	got, err := st.GetSession(ctx, want.Sessions[0].Key)
+	got, err := ReadSession(ctx, st, want.Sessions[0].Key)
 	if err != nil {
 		t.Fatal(err)
 	}
 	equal(t, normTimes(got), normTimes(detailOf(want)))
-	list, err := st.ListSessions(ctx, store.SessionFilter{})
+	list, err := ListAll(ctx, st, store.SessionFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -409,13 +453,13 @@ func assertStored(t *testing.T, st store.Store, want model.Batch, cursor model.C
 	equal(t, gs.Cursor, cursor)
 }
 
-// detailOf is what GetSession must return for a batch holding one session.
-func detailOf(b model.Batch) store.SessionDetail {
-	d := store.SessionDetail{Session: b.Sessions[0], Turns: b.Turns, Items: b.Items, ToolCalls: b.ToolCalls, Usage: b.Usage}
+// detailOf is what ReadSession must return for a batch holding one session.
+func detailOf(b model.Batch) Content {
+	d := store.SessionDetail{Session: b.Sessions[0], Turns: b.Turns, Usage: b.Usage}
 	if len(b.Titles) > 0 {
 		d.Title = ptr(b.Titles[0].Title)
 	}
-	return d
+	return Content{SessionDetail: d, Items: b.Items, ToolCalls: b.ToolCalls}
 }
 
 func mustApply(t *testing.T, st store.Store, s store.SourceState, b model.Batch) {
@@ -434,7 +478,8 @@ func keys(ds []model.Diagnostic) []string {
 }
 
 // normTimes makes time pointers comparable regardless of location.
-func normTimes(d store.SessionDetail) store.SessionDetail {
+func normTimes(c Content) Content {
+	d := &c.SessionDetail
 	u := func(p *time.Time) *time.Time {
 		if p == nil {
 			return nil
@@ -446,10 +491,10 @@ func normTimes(d store.SessionDetail) store.SessionDetail {
 	for i := range d.Turns {
 		d.Turns[i].StartedAt, d.Turns[i].EndedAt = u(d.Turns[i].StartedAt), u(d.Turns[i].EndedAt)
 	}
-	for i := range d.Items {
-		d.Items[i].At = u(d.Items[i].At)
+	for i := range c.Items {
+		c.Items[i].At = u(c.Items[i].At)
 	}
-	return d
+	return c
 }
 
 func equal(t *testing.T, got, want any) {

@@ -22,12 +22,16 @@ func (s *Sessions) Sources(ctx context.Context) ([]store.SourceState, error) {
 	return s.r.ListSources(ctx)
 }
 
-func (s *Sessions) List(ctx context.Context, f store.SessionFilter) ([]store.SessionSummary, error) {
-	return s.r.ListSessions(ctx, f)
+func (s *Sessions) List(ctx context.Context, q store.SessionQuery) (store.SessionPage, error) {
+	return s.r.ListSessions(ctx, q)
 }
 
 func (s *Sessions) Get(ctx context.Context, key model.SessionKey) (store.SessionDetail, error) {
 	return s.r.GetSession(ctx, key)
+}
+
+func (s *Sessions) Items(ctx context.Context, q store.ItemQuery) (store.ItemPage, error) {
+	return s.r.ListItems(ctx, q)
 }
 
 func (s *Sessions) Search(ctx context.Context, q store.SearchQuery) (store.SearchPage, error) {
@@ -43,11 +47,7 @@ func (s *Sessions) Diagnostics(ctx context.Context, limit int) ([]model.Diagnost
 }
 
 func (s *Sessions) Export(ctx context.Context, w io.Writer, key model.SessionKey, f export.Format) error {
-	d, err := s.r.GetSession(ctx, key)
-	if err != nil {
-		return err
-	}
-	return export.Write(w, d, f)
+	return export.Write(ctx, w, s.r, key, f)
 }
 
 // Control is available in the app process only.

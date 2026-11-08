@@ -30,6 +30,7 @@
           "Model": null
         }
       ],
+      "Usage": null,
       "Items": [
         {
           "Session": {
@@ -56,8 +57,7 @@
           "At": "2026-01-01T00:00:03Z"
         }
       ],
-      "ToolCalls": null,
-      "Usage": null
+      "ToolCalls": null
     }
   ],
   "Diagnostics": null

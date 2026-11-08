@@ -30,6 +30,21 @@
           "Model": "model-test"
         }
       ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "header-child"
+          },
+          "TurnSeq": 0,
+          "Key": "header-response",
+          "InputTokens": null,
+          "OutputTokens": 0,
+          "CacheRead": null,
+          "CacheWrite": null,
+          "CostUSD": null
+        }
+      ],
       "Items": [
         {
           "Session": {
@@ -56,22 +71,7 @@
           "At": "2026-01-02T00:00:00Z"
         }
       ],
-      "ToolCalls": null,
-      "Usage": [
-        {
-          "Session": {
-            "Agent": "codex",
-            "NativeID": "header-child"
-          },
-          "TurnSeq": 0,
-          "Key": "header-response",
-          "InputTokens": null,
-          "OutputTokens": 0,
-          "CacheRead": null,
-          "CacheWrite": null,
-          "CostUSD": null
-        }
-      ]
+      "ToolCalls": null
     }
   ],
   "Diagnostics": null

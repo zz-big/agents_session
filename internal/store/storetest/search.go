@@ -128,9 +128,6 @@ func runSearch(t *testing.T, open func(t *testing.T) store.Store) {
 			cursor = page.Next
 		}
 		equal(t, paged, all)
-		if _, err := st.Search(ctx, store.SearchQuery{Text: cnInterface, Cursor: "not-a-cursor"}); err == nil {
-			t.Fatal("invalid cursor accepted")
-		}
 	})
 
 	t.Run("search: relevance returns the same hits", func(t *testing.T) {
@@ -147,6 +144,22 @@ func runSearch(t *testing.T, open func(t *testing.T) store.Store) {
 		page := search(t, st, store.SearchQuery{Text: "capture"})
 		equal(t, strings.Contains(page.Hits[0].Snippet, "Capture engine"), true)
 		equal(t, strings.Contains(page.Hits[1].Snippet, "Done with Capture"), true)
+	})
+
+	t.Run("search: tool results match on their first ToolResultIndexBytes only", func(t *testing.T) {
+		st := open(t)
+		pad := strings.Repeat("x ", store.ToolResultIndexBytes/2)
+		long := "early " + pad + " late"
+		mustApply(t, st, stA, model.Batch{
+			Sessions: []model.Session{{Key: a}},
+			Items: []model.Item{
+				{Session: a, TurnSeq: 0, Seq: 0, Kind: model.ItemToolResult, Text: &long},
+				{Session: a, TurnSeq: 0, Seq: 1, Kind: model.ItemAssistantMessage, Text: &long},
+			},
+		})
+		tool := []store.SearchField{store.FieldTool, store.FieldAssistant}
+		equal(t, hitIDs(search(t, st, store.SearchQuery{Text: "early", Fields: tool}).Hits), []string{"a/tool/0.0", "a/assistant/0.1"})
+		equal(t, hitIDs(search(t, st, store.SearchQuery{Text: "late", Fields: tool}).Hits), []string{"a/assistant/0.1"})
 	})
 
 	t.Run("search: empty query finds nothing", func(t *testing.T) {

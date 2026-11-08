@@ -127,15 +127,22 @@ func runStatus(cfg config.Config) error {
 			failed++
 		}
 	}
-	sessions, err := s.List(ctx, store.SessionFilter{})
-	if err != nil {
-		return err
+	sessions := 0
+	for q := (store.SessionQuery{Limit: store.MaxPageSize}); ; {
+		page, err := s.List(ctx, q)
+		if err != nil {
+			return err
+		}
+		sessions += len(page.Sessions)
+		if q.Cursor = page.Next; q.Cursor == "" {
+			break
+		}
 	}
 	diags, err := s.Diagnostics(ctx, 0)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("sources=%d with_errors=%d sessions=%d diagnostics=%d\n", len(sources), failed, len(sessions), len(diags))
+	fmt.Printf("sources=%d with_errors=%d sessions=%d diagnostics=%d\n", len(sources), failed, sessions, len(diags))
 	return nil
 }
 
@@ -148,11 +155,11 @@ func runSessions(cfg config.Config, args []string) error {
 		return err
 	}
 	defer closeFn()
-	list, err := s.List(context.Background(), store.SessionFilter{Limit: *limit})
+	page, err := s.List(context.Background(), store.SessionQuery{Limit: *limit})
 	if err != nil {
 		return err
 	}
-	for _, v := range list {
+	for _, v := range page.Sessions {
 		title, last := "-", "-"
 		if v.Title != nil {
 			title = *v.Title
@@ -196,7 +203,7 @@ func runSearch(cfg config.Config, args []string) error {
 		fmt.Printf("%s/%s  [%s, %s]  %s\n", h.Session.Agent, h.Session.NativeID, h.Field, pos, strings.ReplaceAll(h.Snippet, "\n", " "))
 	}
 	if page.Next != "" {
-		fmt.Printf("(more results; raise -limit)\n")
+		fmt.Printf("(more results; raise -limit, at most %d)\n", store.MaxPageSize)
 	}
 	return nil
 }

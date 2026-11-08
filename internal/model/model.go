@@ -69,6 +69,9 @@ const (
 	ItemCompaction       ItemKind = "compaction"
 )
 
+// ItemKinds lists every kind above.
+var ItemKinds = []ItemKind{ItemUserMessage, ItemAssistantMessage, ItemReasoning, ItemToolCall, ItemToolResult, ItemCompaction}
+
 type Item struct {
 	Session SessionKey
 	TurnSeq int
