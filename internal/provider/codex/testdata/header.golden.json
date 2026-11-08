@@ -9,12 +9,13 @@
         "ParentID": "inherited-parent",
         "Cwd": "/workspace/child",
         "Repo": null,
+        "RepoID": null,
         "Branch": null,
         "AgentVersion": null,
-        "Title": null,
         "StartedAt": "2026-01-02T00:00:00Z",
         "LastActiveAt": "2026-01-02T00:00:00Z"
       },
+      "Title": null,
       "Turns": [
         {
           "Session": {

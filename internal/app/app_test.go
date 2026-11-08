@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -425,4 +426,23 @@ func TestInheritedMetadataDoesNotOverwriteParent(t *testing.T) {
 	if !reflect.DeepEqual(batched, storetest.Dump(t, other.store)) {
 		t.Fatal("batch size changed sessions")
 	}
+}
+
+func TestSecondWriterOnSameDataDirIsRefused(t *testing.T) {
+	cfg := settings(t)
+	first, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(cfg); !errors.Is(err, ErrInUse) {
+		t.Fatalf("second New = %v, want ErrInUse", err)
+	}
+	if err := first.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := New(cfg)
+	if err != nil {
+		t.Fatalf("New after Stop = %v", err)
+	}
+	again.Stop()
 }

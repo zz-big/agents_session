@@ -16,10 +16,13 @@
 | `internal/capture` | 采集调度：对账、去抖、重置、重试、并发；暂停/恢复；状态 | 不认识任何 agent 格式 | [capture.md](capture.md)；用 `testkit` + `memstore` 测 |
 | `internal/export` | Markdown / JSON 导出 | — | — |
 | `internal/service` | App 与命令行的唯一数据入口 | 不装配实现 | — |
-| `internal/app` | 组合根：唯一认识具体实现的地方；生命周期与进程一致 | 不含业务逻辑 | 集成测试 |
+| `internal/app` | 组合根：唯一认识具体实现的地方；生命周期与进程一致；数据目录写锁 | 不含业务逻辑 | 集成测试 |
 | `internal/config` | 路径与默认值 | — | — |
+| `internal/repoid` | 仓库地址 → 规范化标识 | 不解析 SSH 别名 | 包内测试 |
+| `internal/textindex` | 搜索唯一的分词与匹配语义（中文二元） | 不依赖数据库 | 包内测试；存储由 `storetest` 搜索用例约束 |
 | `cmd/asx-app` | 桌面应用入口（Wails） | — | — |
 | `cmd/asx` | 只读命令行 | — | — |
+| `cmd/asx-dev` | 开发工具：无界面采集、状态、搜索；不发布 | — | `make stack-test` |
 | `frontend` | 前端产物内嵌（React + TS，待初始化） | — | — |
 
 **测试支撑（只能被测试文件导入）**

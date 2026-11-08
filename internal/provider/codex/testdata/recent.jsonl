@@ -1,4 +1,4 @@
-{"timestamp":"2026-01-01T00:00:00Z","type":"session_meta","payload":{"id":"session-main","cwd":"/workspace/demo","timestamp":"2026-01-01T00:00:00Z","cli_version":"0.167.0","git":{"branch":"main","repository_url":"local-demo"}},"ordinal":0}
+{"timestamp":"2026-01-01T00:00:00Z","type":"session_meta","payload":{"id":"session-main","cwd":"/workspace/demo","timestamp":"2026-01-01T00:00:00Z","cli_version":"0.167.0","git":{"branch":"main","repository_url":"git@example.com:Team/Project.git"}},"ordinal":0}
 {"timestamp":"2026-01-01T00:00:01Z","type":"event_msg","payload":{"type":"task_started","turn_id":"turn-1"},"ordinal":1}
 {"timestamp":"2026-01-01T00:00:02Z","type":"turn_context","payload":{"turn_id":"turn-1","model":"model-test"},"ordinal":2}
 {"timestamp":"2026-01-01T00:00:03Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-1","item":{"type":"UserMessage","id":"user-1","content":[{"type":"text","text":"Explain this example"}]}},"ordinal":3}

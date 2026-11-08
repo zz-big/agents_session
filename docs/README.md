@@ -11,6 +11,8 @@
 | [data-model.md](data-model.md) | 建模规则：主键、未知、粒度、版本 | 待审核 |
 | [provider.md](provider.md) | 各 agent 原始数据的格式事实 | 待审核 |
 | [capture.md](capture.md) | 采集语义：何时解析、重置、续读；本地库的位置与访问 | 待审核 |
+| [search.md](search.md) | 搜索：范围、字段、筛选、权限、中文分词 | 待审核 |
+| [dev.md](dev.md) | 本地开发环境：目录、命令、隔离原则 | 待审核 |
 | `AGENTS.md` | 实现者必须遵守的流程规则 | — |
 | [tasks/](tasks/README.md) | 当前一步的任务、负责路径、完成标准 | 待审核 |
 | `THIRD_PARTY_NOTICES.md` | 移植代码的来源与许可证 | — |

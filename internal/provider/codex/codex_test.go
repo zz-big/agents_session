@@ -31,7 +31,49 @@ func cases(t testing.TB) []providertest.FileCase {
 	return cases
 }
 func factory(home string) provider.Provider { return codex.New(home) }
-func TestFileContract(t *testing.T)         { providertest.RunFile(t, factory, cases(t)) }
+
+func indexCase(t testing.TB) providertest.FileCase {
+	t.Helper()
+	b, err := os.ReadFile("testdata/session_index.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return providertest.FileCase{Name: "index", Files: map[string]string{".codex/session_index.jsonl": string(b)}}
+}
+
+func TestFileContract(t *testing.T) {
+	providertest.RunFile(t, factory, append(cases(t), indexCase(t)))
+}
+
+// Titles come from session_index.jsonl, a separate source: the latest entry
+// per session wins, entries for unknown sessions stay invisible, and bad
+// lines become diagnostics. The session itself still comes from its rollout.
+func TestSessionIndexTitles(t *testing.T) {
+	c := cases(t)[0] // recent: session-main
+	for path, content := range indexCase(t).Files {
+		c.Files[path] = content
+	}
+	snap := providertest.Parse(t, factory, c)
+	if len(snap.Sessions) != 1 || snap.Sessions[0].Session.Key.NativeID != "session-main" {
+		t.Fatalf("sessions %+v", snap.Sessions)
+	}
+	if got := snap.Sessions[0].Title; got == nil || *got != "Final name" {
+		t.Fatalf("title = %v, want the latest entry", got)
+	}
+	var indexDiags int
+	for _, d := range snap.Diagnostics {
+		if strings.HasSuffix(d.Source.Path, "session_index.jsonl") {
+			indexDiags++
+		}
+	}
+	if indexDiags != 2 {
+		t.Fatalf("index diagnostics = %d, want 2 (invalid JSON, empty id)", indexDiags)
+	}
+	p := codex.New(t.TempDir())
+	if _, ok := p.SourceFor(filepath.Join(t.TempDir(), "session_index.jsonl")); ok {
+		t.Fatal("an index outside the Codex root was accepted")
+	}
+}
 func TestSemanticsAndGolden(t *testing.T) {
 	for _, c := range cases(t) {
 		t.Run(c.Name, func(t *testing.T) {
@@ -62,6 +104,12 @@ func TestSemanticsAndGolden(t *testing.T) {
 			}
 			switch c.Name {
 			case "recent":
+				if d.Session.RepoID == nil || *d.Session.RepoID != "example.com/team/project" {
+					t.Fatalf("repo id = %v, want the canonical identifier", d.Session.RepoID)
+				}
+				if d.Session.Repo == nil || *d.Session.Repo != "git@example.com:Team/Project.git" {
+					t.Fatalf("raw repo = %v, want the recorded URL", d.Session.Repo)
+				}
 				for _, turn := range d.Turns {
 					found := false
 					for _, item := range d.Items {
@@ -252,5 +300,51 @@ func TestLongPromptAndToolOutputPolicy(t *testing.T) {
 	}
 	if !promptFound || !resultFound {
 		t.Fatal("expected long records missing")
+	}
+}
+
+// diverge.jsonl mirrors two defects found on real data: the two usage streams
+// stop agreeing once token_count misses a response, and an item of an earlier
+// turn can complete after the next turn has started.
+func TestUsageStreamsAndLateItems(t *testing.T) {
+	b, err := os.ReadFile("testdata/diverge.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := providertest.FileCase{Name: "diverge", Files: map[string]string{".codex/sessions/2026/01/02/rollout-diverge.jsonl": string(b)}}
+	providertest.RunFile(t, factory, []providertest.FileCase{c})
+	d := providertest.Parse(t, factory, c).Sessions[0]
+
+	var out int64
+	keys := map[string]bool{}
+	for _, u := range d.Usage {
+		out += *u.OutputTokens
+		keys[u.Key] = true
+	}
+	// Once token_usage_record appears, it is the only usage stream: 10+5+7.
+	if out != 22 || len(d.Usage) != 3 || !keys["resp-1"] || !keys["resp-2"] || !keys["resp-3"] {
+		t.Fatalf("usage: output %d over %d rows %v, want 22 over resp-1..3", out, len(d.Usage), keys)
+	}
+
+	if len(d.Turns) != 2 {
+		t.Fatalf("turns = %d, want 2 (a late item must not open a turn)", len(d.Turns))
+	}
+	if d.Turns[1].End != model.TurnCompleted || *d.Turns[1].NativeID != "turn-b" {
+		t.Fatalf("second turn = %+v, want turn-b completed (a stray end for turn-a must not end it)", d.Turns[1])
+	}
+	byTurn := map[int][]model.ItemKind{}
+	for _, it := range d.Items {
+		if it.Seq != len(byTurn[it.TurnSeq]) {
+			t.Fatalf("item seqs in turn %d are not contiguous: %+v", it.TurnSeq, it)
+		}
+		byTurn[it.TurnSeq] = append(byTurn[it.TurnSeq], it.Kind)
+	}
+	want0 := []model.ItemKind{model.ItemUserMessage, model.ItemAssistantMessage, model.ItemToolCall, model.ItemToolResult}
+	want1 := []model.ItemKind{model.ItemUserMessage, model.ItemAssistantMessage}
+	if !reflect.DeepEqual(byTurn[0], want0) || !reflect.DeepEqual(byTurn[1], want1) {
+		t.Fatalf("items by turn = %v, want late command in turn 0", byTurn)
+	}
+	if len(d.ToolCalls) != 1 || d.ToolCalls[0].TurnSeq != 0 || d.ToolCalls[0].ResultItemSeq == nil || *d.ToolCalls[0].ResultItemSeq != 3 {
+		t.Fatalf("tool calls = %+v, want the late call linked inside turn 0", d.ToolCalls)
 	}
 }

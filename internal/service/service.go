@@ -18,6 +18,10 @@ type Sessions struct {
 
 func NewSessions(r store.Reader) *Sessions { return &Sessions{r: r} }
 
+func (s *Sessions) Sources(ctx context.Context) ([]store.SourceState, error) {
+	return s.r.ListSources(ctx)
+}
+
 func (s *Sessions) List(ctx context.Context, f store.SessionFilter) ([]store.SessionSummary, error) {
 	return s.r.ListSessions(ctx, f)
 }
@@ -26,7 +30,7 @@ func (s *Sessions) Get(ctx context.Context, key model.SessionKey) (store.Session
 	return s.r.GetSession(ctx, key)
 }
 
-func (s *Sessions) Search(ctx context.Context, q store.SearchQuery) ([]store.SearchHit, error) {
+func (s *Sessions) Search(ctx context.Context, q store.SearchQuery) (store.SearchPage, error) {
 	return s.r.Search(ctx, q)
 }
 

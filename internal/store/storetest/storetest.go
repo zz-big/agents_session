@@ -68,8 +68,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := store.SessionDetail{Session: b.Sessions[0], Turns: b.Turns, Items: b.Items, ToolCalls: b.ToolCalls, Usage: b.Usage}
-			equal(t, normTimes(got), normTimes(want))
+			equal(t, normTimes(got), normTimes(detailOf(b)))
 		}
 		got, ok, err := st.SourceState(ctx, srcA)
 		if err != nil || !ok {
@@ -102,7 +101,8 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		state := stA
 		state.Cursor = append(model.Cursor(nil), stA.Cursor...)
 		mustApply(t, st, state, b)
-		*b.Sessions[0].Title = "changed"
+		*b.Sessions[0].Cwd = "changed"
+		b.Titles[0].Title = "changed"
 		*b.Turns[0].Model = "changed"
 		*b.Items[0].Text = "changed"
 		*b.ToolCalls[0].ArgSummary = "changed"
@@ -119,13 +119,15 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		*got.Session.Title = "changed"
+		*got.Session.Cwd = "changed"
+		*got.Title = "changed"
 		*got.Turns[0].Model = "changed"
 		*got.Items[0].Text = "changed"
 		*got.ToolCalls[0].ArgSummary = "changed"
 		*got.Usage[0].InputTokens = 999
 		list, _ := st.ListSessions(ctx, store.SessionFilter{})
-		*list[0].Session.Title = "changed"
+		*list[0].Session.Cwd = "changed"
+		*list[0].Title = "changed"
 		gs, _, _ := st.SourceState(ctx, srcA)
 		gs.Cursor[0] = 'Y'
 		assertStored(t, st, fullBatch("s1", srcA), stA.Cursor)
@@ -226,7 +228,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		add := func(src model.SourceRef, id string, at *time.Time, repo *string) {
 			key := model.SessionKey{Agent: src.Agent, NativeID: id}
 			mustApply(t, st, store.SourceState{Ref: src, ParserVersion: 1}, model.Batch{
-				Sessions: []model.Session{{Key: key, LastActiveAt: at, Repo: repo}},
+				Sessions: []model.Session{{Key: key, LastActiveAt: at, RepoID: repo}},
 			})
 		}
 		add(srcA, "old", ptr(ts(10)), ptr("r1"))
@@ -249,13 +251,83 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		}
 		equal(t, list(store.SessionFilter{}), []string{"a/new", "a/mid", "b/mid", "a/old", "a/unknown"})
 		equal(t, list(store.SessionFilter{Agents: []model.Agent{"b"}}), []string{"b/mid"})
-		equal(t, list(store.SessionFilter{Repo: ptr("r1")}), []string{"b/mid", "a/old", "a/unknown"})
+		equal(t, list(store.SessionFilter{RepoID: ptr("r1")}), []string{"b/mid", "a/old", "a/unknown"})
 		equal(t, list(store.SessionFilter{Since: ptr(ts(20))}), []string{"a/new", "a/mid", "b/mid"})
 		equal(t, list(store.SessionFilter{Until: ptr(ts(20))}), []string{"a/old"})
 		equal(t, list(store.SessionFilter{Limit: 2}), []string{"a/new", "a/mid"})
 		equal(t, list(store.SessionFilter{Limit: 2, Offset: 2}), []string{"b/mid", "a/old"})
 		equal(t, list(store.SessionFilter{Offset: 99}), []string(nil))
 	})
+
+	t.Run("list filters by branch, model and subagent", func(t *testing.T) {
+		st := open(t)
+		k := func(id string) model.SessionKey { return model.SessionKey{Agent: "a", NativeID: id} }
+		mustApply(t, st, stA, model.Batch{
+			Sessions: []model.Session{
+				{Key: k("main"), Branch: ptr("main"), LastActiveAt: ptr(ts(3))},
+				{Key: k("child"), Branch: ptr("dev"), ParentID: ptr("main"), LastActiveAt: ptr(ts(2))},
+				{Key: k("bare"), LastActiveAt: ptr(ts(1))},
+			},
+			Turns: []model.Turn{
+				{Session: k("main"), Seq: 0, Model: ptr("m1"), End: model.TurnCompleted},
+				{Session: k("main"), Seq: 1, Model: ptr("m2"), End: model.TurnCompleted},
+				{Session: k("child"), Seq: 0, Model: ptr("m3"), End: model.TurnCompleted},
+				{Session: k("bare"), Seq: 0, End: model.TurnCompleted},
+			},
+		})
+		ids := func(f store.SessionFilter) []string {
+			t.Helper()
+			got, err := st.ListSessions(ctx, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out []string
+			for _, s := range got {
+				out = append(out, s.Session.Key.NativeID)
+			}
+			return out
+		}
+		equal(t, ids(store.SessionFilter{Branch: ptr("dev")}), []string{"child"})
+		equal(t, ids(store.SessionFilter{Models: []string{"m2"}}), []string{"main"})
+		equal(t, ids(store.SessionFilter{Models: []string{"m3", "m1"}}), []string{"main", "child"})
+		equal(t, ids(store.SessionFilter{Subagent: ptr(true)}), []string{"child"})
+		equal(t, ids(store.SessionFilter{Subagent: ptr(false)}), []string{"main", "bare"})
+		equal(t, ids(store.SessionFilter{Owners: []string{"x"}, Teams: []string{"y"}, Scope: store.ScopeTeam}), []string{"main", "child", "bare"})
+	})
+
+	t.Run("titles belong to their own source", func(t *testing.T) {
+		st := open(t)
+		b := fullBatch("s1", srcA)
+		b.Titles = nil
+		mustApply(t, st, stA, b)
+		key := b.Sessions[0].Key
+		mustApply(t, st, stB, model.Batch{Titles: []model.SessionTitle{{Session: key, Title: "From index", UpdatedAt: ptr(ts(5))}}})
+		title := func() *string {
+			t.Helper()
+			d, err := st.GetSession(ctx, key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			list, _ := st.ListSessions(ctx, store.SessionFilter{})
+			if (d.Title == nil) != (list[0].Title == nil) || (d.Title != nil && *d.Title != *list[0].Title) {
+				t.Fatalf("detail title %v and summary title %v differ", d.Title, list[0].Title)
+			}
+			return d.Title
+		}
+		equal(t, *title(), "From index")
+		mustApply(t, st, stA, b) // the session source re-emits its session without a title
+		equal(t, *title(), "From index")
+		mustApply(t, st, stB, model.Batch{Titles: []model.SessionTitle{{Session: key, Title: "Renamed"}}})
+		equal(t, *title(), "Renamed")
+		if err := st.ResetSource(ctx, srcB); err != nil {
+			t.Fatal(err)
+		}
+		if got := title(); got != nil {
+			t.Fatalf("title after resetting its source = %q", *got)
+		}
+	})
+
+	runSearch(t, open)
 
 	t.Run("turn count in summaries", func(t *testing.T) {
 		st := open(t)
@@ -276,8 +348,9 @@ func fullBatch(id string, src model.SourceRef) model.Batch {
 	dur := 1500 * time.Millisecond
 	return model.Batch{
 		Sessions: []model.Session{{
-			Key: key, ParentID: ptr("parent"), Cwd: ptr("/w"), Repo: ptr("repo"), Branch: ptr("main"),
-			AgentVersion: ptr("1.2.3"), Title: ptr("title"), StartedAt: ptr(ts(1)), LastActiveAt: ptr(ts(2)),
+			Key: key, ParentID: ptr("parent"), Cwd: ptr("/w"), Repo: ptr("git@example.com:team/project.git"),
+			RepoID: ptr("example.com/team/project"), Branch: ptr("main"),
+			AgentVersion: ptr("1.2.3"), StartedAt: ptr(ts(1)), LastActiveAt: ptr(ts(2)),
 		}},
 		Turns: []model.Turn{{
 			Session: key, Seq: 0, NativeID: ptr("t0"), StartedAt: ptr(ts(1)), EndedAt: ptr(ts(2)),
@@ -296,6 +369,7 @@ func fullBatch(id string, src model.SourceRef) model.Batch {
 			Session: key, TurnSeq: 0, Key: "m1", InputTokens: ptr(int64(3)), OutputTokens: ptr(int64(4)),
 			CacheRead: ptr(int64(5)), CacheWrite: ptr(int64(6)), CostUSD: ptr(0.25),
 		}},
+		Titles:      []model.SessionTitle{{Session: key, Title: "title", UpdatedAt: ptr(ts(2))}},
 		Diagnostics: []model.Diagnostic{{Source: src, Key: "42", Message: "bad line", At: ts(1)}},
 	}
 }
@@ -320,17 +394,27 @@ func assertStored(t *testing.T, st store.Store, want model.Batch, cursor model.C
 	if err != nil {
 		t.Fatal(err)
 	}
-	equal(t, normTimes(got), normTimes(store.SessionDetail{Session: want.Sessions[0], Turns: want.Turns, Items: want.Items, ToolCalls: want.ToolCalls, Usage: want.Usage}))
+	equal(t, normTimes(got), normTimes(detailOf(want)))
 	list, err := st.ListSessions(ctx, store.SessionFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	equal(t, *list[0].Session.Title, *want.Sessions[0].Title)
+	equal(t, *list[0].Session.Cwd, *want.Sessions[0].Cwd)
+	equal(t, *list[0].Title, want.Titles[0].Title)
 	gs, _, err := st.SourceState(ctx, srcA)
 	if err != nil {
 		t.Fatal(err)
 	}
 	equal(t, gs.Cursor, cursor)
+}
+
+// detailOf is what GetSession must return for a batch holding one session.
+func detailOf(b model.Batch) store.SessionDetail {
+	d := store.SessionDetail{Session: b.Sessions[0], Turns: b.Turns, Items: b.Items, ToolCalls: b.ToolCalls, Usage: b.Usage}
+	if len(b.Titles) > 0 {
+		d.Title = ptr(b.Titles[0].Title)
+	}
+	return d
 }
 
 func mustApply(t *testing.T, st store.Store, s store.SourceState, b model.Batch) {

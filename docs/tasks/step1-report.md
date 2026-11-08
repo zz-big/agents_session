@@ -33,7 +33,10 @@
 | E.7 暂停 / 恢复集成 | `app.TestPauseResumeAndStopReadOnly` | pass |
 | E.10 子进程 SIGKILL 后重启，与干净采集内容和游标相同 | `app.TestCrashRecovery` | pass |
 | E.11 普通文件变为压缩文件后结果不变 | `app.TestCompressionReplacement` | pass |
-| 菜单栏图标、关闭窗口隐藏、菜单 Quit 退出 | 尚未进行人工 GUI 操作 | not verified |
+| GUI 启动 | 临时 App 包启动，窗口显示 `Frontend not built yet.` | pass |
+| 关闭窗口与重新打开 | Cmd+W 后无可见窗口；重新打开 App 后窗口恢复 | pass |
+| App 菜单 Quit 退出 | 点击 `asx → Quit asx`，随后检查目标进程已不存在 | pass |
+| 菜单栏托盘图标、托盘 Open / Quit | 桌面自动化未暴露托盘入口；SystemUIServer 访问超时，未实际操作 | not verified |
 
 Commands run:
 
@@ -46,7 +49,7 @@ Interface changes: none。冻结的类型、契约套件和分层规则未修改
 
 Open issues / verification limits:
 
-- 尚未进行菜单栏人工检查和本机全部历史的性能实测，不能据此宣称桌面体验或全量资源开销已经验收。
+- 桌面窗口启动、Cmd+W 关闭及 App 菜单退出已验收；托盘图标和托盘菜单仍未验收，本机全部历史性能未实测。
 - zstd 来源每批从解压流开头跳过已消费字节，内存有界，但大压缩文件的小批量补齐会重复解压；默认批量为 4 MiB，完整数据集的耗时应在计划任务 7 实测。
 - 原始推理流只为对应的完成条目补充加密长度；没有完成条目的原始推理不独立生成条目，遵守单一条目流策略。
 - 真实数据格式观察范围为本机 0.118–0.16x；以后 CLI 的格式变化需要补样例并升级解析器版本。
@@ -70,4 +73,19 @@ Open issues / verification limits:
 
 Golden 更新：新增 `header.golden.json`，覆盖继承头、两种时间单位及未知用量；`recent.golden.json` 的工具调用 `Bytes` 改为包含名称和参数的完整文本字节数，与其实际存储文本一致。其他既有 golden 行为未改。
 
-本轮验证：`make all`、provider 与 capture / app 的针对性测试、`git diff --check` 均通过；新版游标重新运行 5 秒 fuzz。人工 GUI 检查及完整数据集性能验证仍未执行。
+本轮验证：`make all`、provider 与 capture / app 的针对性测试、`git diff --check` 均通过；新版游标重新运行 5 秒 fuzz。GUI 验收进展见下文；完整数据集性能验证仍未执行。
+
+
+## GUI 验收记录
+
+使用本地提交 `50e00ea` 的桌面入口，在临时目录构建 `.app` 包。Go overlay 仅将 `config.Default` 的 Home 指向临时目录；产品源码、Wails 窗口和菜单代码未改，未使用真实 Home 或现有采集库。该方式验证当前桌面入口，不等同于正式发行包验收。
+
+- 临时 Home 写入脱敏 `old.jsonl` 样例；启动窗口可见，当前内容为前端占位页。
+- Cmd+W 后自动化报告没有可见窗口；重新打开 App 后窗口恢复。
+- 点击 App 菜单 `asx → Quit asx`，随后按临时可执行文件路径检查进程，确认已经退出。
+- 退出后以 SQLite `mode=ro` 打开临时数据库：`integrity_check=ok`，1 个来源、1 个会话、1 个轮次、2 个条目、1 条用量，来源错误数为 0。
+- 托盘图标与托盘菜单未验证：当前自动化没有暴露托盘入口，尝试访问 SystemUIServer 超时。不能将 App 主菜单退出替代为托盘 Quit 已通过。
+
+本次只更新验收记录，没有提交或推送。E 仍需补齐托盘图标、托盘 Open 和 Quit 的实际操作证据。
+
+验收库查看位置：按用户要求，通过 SQLite backup 将上述样例库复制到工程内 `.local/acceptance/asx.db`；完整性检查通过。`.local/` 只在本地的 `.git/info/exclude` 中忽略，不进仓库的 `.gitignore`。该文件是样例快照，尚非真实历史全量采集库。

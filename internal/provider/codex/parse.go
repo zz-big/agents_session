@@ -9,12 +9,14 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/repoid"
 	"github.com/klauspost/compress/zstd"
 )
 
@@ -30,6 +32,15 @@ type checkpoint struct {
 	Tools         map[string]model.ToolCall
 	LastTotal     string
 	LastReasoning *model.Item
+	// Records: a token_usage_record was seen, so it is the only usage stream.
+	// token_count misses some responses; once totals diverge, deduplicating
+	// the two streams by total counts later responses twice.
+	Records bool
+	// TurnSeqs maps every turn_id to its seq, and NextItem holds the next item
+	// seq of turns other than the current one, so an item that completes after
+	// the next turn started is filed under its own turn.
+	TurnSeqs map[string]int
+	NextItem map[int]int
 }
 type envelope struct {
 	State json.RawMessage
@@ -150,6 +161,7 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cur
 			}
 		}
 	}
+	index := filepath.Base(ref.Path) == "session_index.jsonl"
 	reader := bufio.NewReaderSize(input, 64<<10)
 	var b model.Batch
 	start := c.Offset
@@ -169,11 +181,17 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cur
 		if len(prefix) < 4096 {
 			prefix = append(prefix, line[:min(4096-len(prefix), len(line))]...)
 		}
-		var r record
-		if json.Unmarshal(line, &r) != nil || r.Type == "" {
-			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: strconv.FormatInt(offset, 10), Message: "invalid rollout record"})
+		if index {
+			if !indexEntry(line, &b) {
+				b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: strconv.FormatInt(offset, 10), Message: "invalid session index entry"})
+			}
 		} else {
-			c.consume(r, &b)
+			var r record
+			if json.Unmarshal(line, &r) != nil || r.Type == "" {
+				b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: strconv.FormatInt(offset, 10), Message: "invalid rollout record"})
+			} else {
+				c.consume(r, &b)
+			}
 		}
 		if lim.MaxBytes > 0 && c.Offset-start >= lim.MaxBytes {
 			break
@@ -197,10 +215,35 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cur
 	}
 	return provider.ParseResult{Batch: b, Next: next, More: more}, nil
 }
+
+// indexEntry turns one session_index.jsonl line into a title; a later line
+// for the same session replaces the earlier title.
+func indexEntry(line []byte, b *model.Batch) bool {
+	var e struct {
+		ID         string `json:"id"`
+		ThreadName string `json:"thread_name"`
+		UpdatedAt  string `json:"updated_at"`
+	}
+	if json.Unmarshal(line, &e) != nil || e.ID == "" {
+		return false
+	}
+	if e.ThreadName != "" {
+		b.Titles = append(b.Titles, model.SessionTitle{Session: model.SessionKey{Agent: Agent, NativeID: e.ID}, Title: e.ThreadName, UpdatedAt: at(e.UpdatedAt)})
+	}
+	return true
+}
+
 func (c *checkpoint) open(id string, t *time.Time, b *model.Batch) {
 	if c.Turn.NativeID != nil && *c.Turn.NativeID == id {
 		return
 	}
+	if c.TurnSeqs == nil {
+		c.TurnSeqs, c.NextItem = map[string]int{}, map[int]int{}
+	}
+	if c.Turns > 0 {
+		c.NextItem[c.Turn.Seq] = c.Items
+	}
+	c.TurnSeqs[id] = c.Turns
 	c.Turn = model.Turn{Session: c.Session.Key, Seq: c.Turns, NativeID: ptr(id), StartedAt: t, End: model.TurnOpen}
 	c.Turns++
 	c.Items = 0
@@ -224,6 +267,11 @@ func (c *checkpoint) consume(r record, b *model.Batch) {
 		git := obj(o["git"])
 		c.Session.Branch = optional(git["branch"])
 		c.Session.Repo = optional(git["repository_url"])
+		if c.Session.Repo != nil {
+			if id, ok := repoid.Canonical(*c.Session.Repo); ok {
+				c.Session.RepoID = &id
+			}
+		}
 		c.Session.ParentID = optional(obj(obj(obj(o["source"])["subagent"])["thread_spawn"])["parent_thread_id"])
 		if c.Session.ParentID == nil {
 			c.Session.ParentID = optional(o["parent_thread_id"])
@@ -244,7 +292,8 @@ func (c *checkpoint) consume(r record, b *model.Batch) {
 		case "task_started":
 			c.open(str(o["turn_id"]), timestamp(o, "started_at", time.Second, t), b)
 		case "task_complete", "turn_aborted":
-			if c.Turns > 0 {
+			// An end event for another turn must not end the current one.
+			if c.Turns > 0 && (c.Turn.NativeID == nil || *c.Turn.NativeID == str(o["turn_id"])) {
 				c.Turn.End = model.TurnCompleted
 				if str(o["type"]) == "turn_aborted" {
 					c.Turn.End = model.TurnInterrupted
@@ -256,11 +305,20 @@ func (c *checkpoint) consume(r record, b *model.Batch) {
 				b.Turns = append(b.Turns, c.Turn)
 			}
 		case "item_completed":
-			if c.Turns == 0 || c.Turn.NativeID == nil || *c.Turn.NativeID != str(o["turn_id"]) {
-				c.open(str(o["turn_id"]), t, b)
+			tid, when := str(o["turn_id"]), timestamp(o, "completed_at_ms", time.Millisecond, t)
+			current := c.Turns > 0 && c.Turn.NativeID != nil && *c.Turn.NativeID == tid
+			if seq, known := c.TurnSeqs[tid]; !current && known {
+				c.late(tid, seq, obj(o["item"]), when, b)
+				break
 			}
-			c.item(obj(o["item"]), timestamp(o, "completed_at_ms", time.Millisecond, t), b)
+			if !current {
+				c.open(tid, t, b)
+			}
+			c.item(obj(o["item"]), when, b)
 		case "token_count":
+			if c.Records {
+				break
+			}
 			info := obj(o["info"])
 			c.usage(obj(info["last_token_usage"]), info["total_token_usage"], "", r.Ordinal, b)
 		}
@@ -282,12 +340,26 @@ func (c *checkpoint) consume(r record, b *model.Batch) {
 			b.Turns = append(b.Turns, c.Turn)
 		}
 	case "token_usage_record":
-		c.usage(obj(o["usage"]), o["thread_token_usage"], str(o["response_id"]), r.Ordinal, b)
+		// Each record is one response with its own id; no total-based dedup.
+		c.Records = true
+		c.usage(obj(o["usage"]), nil, str(o["response_id"]), r.Ordinal, b)
 	}
 	if c.Turns > 0 {
 		b.Sessions = []model.Session{c.Session}
 	}
 }
+
+// late files an item of an earlier turn under that turn, continuing its item
+// seqs, without disturbing the current turn's state.
+func (c *checkpoint) late(tid string, seq int, item object, t *time.Time, b *model.Batch) {
+	turn, items, seen, tools, reasoning := c.Turn, c.Items, c.Seen, c.Tools, c.LastReasoning
+	c.Turn = model.Turn{Session: c.Session.Key, Seq: seq, NativeID: &tid}
+	c.Items, c.Seen, c.Tools = c.NextItem[seq], map[string]int{}, map[string]model.ToolCall{}
+	c.item(item, t, b)
+	c.NextItem[seq] = c.Items
+	c.Turn, c.Items, c.Seen, c.Tools, c.LastReasoning = turn, items, seen, tools, reasoning
+}
+
 func text(v json.RawMessage) string {
 	if len(v) == 0 {
 		return ""

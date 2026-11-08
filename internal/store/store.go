@@ -44,49 +44,126 @@ type Reader interface {
 
 	ListSessions(ctx context.Context, f SessionFilter) ([]SessionSummary, error)
 	GetSession(ctx context.Context, key model.SessionKey) (SessionDetail, error)
-	Search(ctx context.Context, q SearchQuery) ([]SearchHit, error)
+	Search(ctx context.Context, q SearchQuery) (SearchPage, error)
 	Stats(ctx context.Context, q StatsQuery) ([]StatsRow, error)
 	// Diagnostics: newest first, then by source path and key; limit <= 0 = all.
 	Diagnostics(ctx context.Context, limit int) ([]model.Diagnostic, error)
 }
 
 // SessionFilter matches on LastActiveAt: Since inclusive, Until exclusive;
-// a session with unknown LastActiveAt never matches a time bound. Empty
-// Agents and nil Repo match all. Limit <= 0 means no limit.
-// Results are ordered by LastActiveAt descending, unknown last, then by
-// agent and native ID ascending.
+// a session with unknown LastActiveAt never matches a time bound. Empty or nil
+// fields match all. Models matches a session if any of its turns used one of
+// them. Subagent: nil = all, false = main sessions only, true = subagents only.
+// Limit <= 0 means no limit. Results are ordered by LastActiveAt descending,
+// unknown last, then by agent and native ID ascending.
+//
+// Owners, Teams and Scope are evaluated by the server, which derives them from
+// authenticated identity and sharing records; local stores ignore them.
 type SessionFilter struct {
-	Agents []model.Agent
-	Repo   *string
-	Since  *time.Time
-	Until  *time.Time
-	Limit  int
-	Offset int
+	Agents   []model.Agent
+	RepoID   *string
+	Branch   *string
+	Models   []string
+	Subagent *bool
+	Since    *time.Time
+	Until    *time.Time
+	Limit    int
+	Offset   int
+
+	Owners []string
+	Teams  []string
+	Scope  Scope
 }
+
+// Scope is how widely a search reaches; see docs/search.md.
+type Scope string
+
+const (
+	ScopeMine    Scope = "mine"
+	ScopeDevices Scope = "devices"
+	ScopeTeam    Scope = "team"
+	ScopeOrg     Scope = "org"
+)
 
 type SessionSummary struct {
 	Session   model.Session
+	Title     *string
 	TurnCount int
 }
 
 type SessionDetail struct {
 	Session   model.Session
+	Title     *string
 	Turns     []model.Turn
 	Items     []model.Item
 	ToolCalls []model.ToolCall
 	Usage     []model.Usage
 }
 
-// SearchQuery: Text under 3 characters returns no hits.
-type SearchQuery struct {
-	Text   string
-	Filter SessionFilter
+// SearchField is the kind of text a hit came from.
+type SearchField string
+
+const (
+	FieldUserInput SearchField = "user_input"
+	FieldTitle     SearchField = "title"
+	FieldAssistant SearchField = "assistant"
+	FieldReasoning SearchField = "reasoning"
+	FieldTool      SearchField = "tool"
+)
+
+// DefaultSearchFields are searched when SearchQuery.Fields is empty.
+var DefaultSearchFields = []SearchField{FieldUserInput, FieldTitle, FieldAssistant}
+
+// FieldOf maps an item kind to its search field; "" means not searchable.
+func FieldOf(k model.ItemKind) SearchField {
+	switch k {
+	case model.ItemUserMessage:
+		return FieldUserInput
+	case model.ItemAssistantMessage:
+		return FieldAssistant
+	case model.ItemReasoning:
+		return FieldReasoning
+	case model.ItemToolCall, model.ItemToolResult:
+		return FieldTool
+	}
+	return ""
 }
 
+type SearchSort string
+
+const (
+	// SortTime (the default) orders hits by their session as in SessionFilter,
+	// then the title hit first, then by turn and item.
+	SortTime SearchSort = "time"
+	// SortRelevance returns the same hits in an implementation-defined order.
+	SortRelevance SearchSort = "relevance"
+)
+
+// SearchQuery matches Text with textindex semantics (shared tokenizer, AND of
+// groups). Text without tokens returns no hits. Filter.Limit and Filter.Offset
+// are ignored; page with Limit (<= 0 = all) and Cursor from SearchPage.Next.
+type SearchQuery struct {
+	Text   string
+	Fields []SearchField
+	Filter SessionFilter
+	Sort   SearchSort
+	Limit  int
+	Cursor string
+}
+
+// SearchPage.Next is empty on the last page. An invalid Cursor is an error.
+type SearchPage struct {
+	Hits []SearchHit
+	Next string
+}
+
+// SearchHit is one matching title or item. TurnSeq and ItemSeq are nil for
+// title hits. Snippet comes from the original text.
 type SearchHit struct {
 	Session model.SessionKey
-	TurnSeq int
-	ItemSeq int
+	Field   SearchField
+	TurnSeq *int
+	ItemSeq *int
 	Snippet string
 }
 

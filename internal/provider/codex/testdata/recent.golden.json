@@ -8,13 +8,14 @@
         },
         "ParentID": null,
         "Cwd": "/workspace/demo",
-        "Repo": "local-demo",
+        "Repo": "git@example.com:Team/Project.git",
+        "RepoID": "example.com/team/project",
         "Branch": "main",
         "AgentVersion": "0.167.0",
-        "Title": null,
         "StartedAt": "2026-01-01T00:00:00Z",
         "LastActiveAt": "2026-01-01T00:00:19Z"
       },
+      "Title": null,
       "Turns": [
         {
           "Session": {
@@ -230,7 +231,7 @@
         "Agent": "codex",
         "Path": ".codex/sessions/2026/01/01/rollout-recent.jsonl"
       },
-      "Key": "4246",
+      "Key": "4268",
       "Message": "invalid rollout record",
       "At": "0001-01-01T00:00:00Z"
     }

@@ -30,10 +30,10 @@ type Session struct {
 	Key          SessionKey
 	ParentID     *string // parent session's native ID, for subagents
 	Cwd          *string
-	Repo         *string
+	Repo         *string // remote URL as recorded by the agent
+	RepoID       *string // repoid.Canonical(Repo): the identity used for filters and permissions
 	Branch       *string
 	AgentVersion *string
-	Title        *string
 	StartedAt    *time.Time
 	LastActiveAt *time.Time
 }
@@ -115,6 +115,16 @@ type Diagnostic struct {
 	At      time.Time
 }
 
+// SessionTitle is a session's display name, kept apart from Session because
+// an agent may store titles outside the session file (Codex keeps them in
+// session_index.jsonl) and each source replaces only its own records. One
+// title per session; the latest write wins and its source owns it.
+type SessionTitle struct {
+	Session   SessionKey
+	Title     string
+	UpdatedAt *time.Time
+}
+
 // Batch is written in one transaction; each record replaces the stored one
 // with the same key, so re-emitted records must be complete.
 type Batch struct {
@@ -123,5 +133,6 @@ type Batch struct {
 	Items       []Item
 	ToolCalls   []ToolCall
 	Usage       []Usage
+	Titles      []SessionTitle
 	Diagnostics []Diagnostic
 }

@@ -9,7 +9,7 @@
 - ReadWrite: WAL, busy timeout, foreign keys; creates the schema. ReadOnly: `mode=ro` + `query_only`; never creates or migrates; fails clearly if the file is missing.
 - Each derived row records the source that produced it, so `ResetSource` is exact.
 - Schema version mismatch in ReadWrite: drop and recreate everything.
-- Create `items_fts` (FTS5, `trigram`) and keep it in sync; `Search` and `Stats` stay `ErrUnsupported` in this step.
+- Keep the search index in sync with records (design: `docs/search.md`); `Stats` stays `ErrUnsupported`.
 
 **Acceptance**
 - `storetest.Run` passes.

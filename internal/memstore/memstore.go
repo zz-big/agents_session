@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"sync"
 
 	"asx/internal/model"
 	"asx/internal/store"
+	"asx/internal/textindex"
 )
 
 type turnPK struct {
@@ -47,6 +49,7 @@ type Store struct {
 	items    map[itemPK]row[model.Item]
 	tools    map[itemPK]row[model.ToolCall]
 	usage    map[usagePK]row[model.Usage]
+	titles   map[model.SessionKey]row[model.SessionTitle]
 	diags    map[diagPK]model.Diagnostic
 }
 
@@ -60,6 +63,7 @@ func New() *Store {
 		items:    map[itemPK]row[model.Item]{},
 		tools:    map[itemPK]row[model.ToolCall]{},
 		usage:    map[usagePK]row[model.Usage]{},
+		titles:   map[model.SessionKey]row[model.SessionTitle]{},
 		diags:    map[diagPK]model.Diagnostic{},
 	}
 }
@@ -91,6 +95,9 @@ func (s *Store) Apply(ctx context.Context, st store.SourceState, b model.Batch) 
 	for _, v := range b.Usage {
 		s.usage[usagePK{v.Session, v.Key}] = row[model.Usage]{src, v}
 	}
+	for _, v := range b.Titles {
+		s.titles[v.Session] = row[model.SessionTitle]{src, v}
+	}
 	for _, v := range b.Diagnostics {
 		k := diagPK{src, v.Key}
 		if _, ok := s.diags[k]; !ok {
@@ -114,6 +121,7 @@ func (s *Store) ResetSource(ctx context.Context, ref model.SourceRef) error {
 	deleteFrom(s.items, ref)
 	deleteFrom(s.tools, ref)
 	deleteFrom(s.usage, ref)
+	deleteFrom(s.titles, ref)
 	for k := range s.diags {
 		if k.Src == ref {
 			delete(s.diags, k)
@@ -169,7 +177,7 @@ func (s *Store) ListSessions(_ context.Context, f store.SessionFilter) ([]store.
 	defer s.mu.Unlock()
 	var out []store.SessionSummary
 	for _, r := range s.sessions {
-		if !matches(r.v, f) {
+		if !s.matches(r.v, f) {
 			continue
 		}
 		n := 0
@@ -178,7 +186,7 @@ func (s *Store) ListSessions(_ context.Context, f store.SessionFilter) ([]store.
 				n++
 			}
 		}
-		out = append(out, store.SessionSummary{Session: cloneSession(r.v), TurnCount: n})
+		out = append(out, store.SessionSummary{Session: cloneSession(r.v), Title: s.title(r.v.Key), TurnCount: n})
 	}
 	sort.Slice(out, func(i, j int) bool { return newer(out[i].Session, out[j].Session) })
 	if f.Offset > 0 {
@@ -190,7 +198,18 @@ func (s *Store) ListSessions(_ context.Context, f store.SessionFilter) ([]store.
 	return out, nil
 }
 
-func matches(v model.Session, f store.SessionFilter) bool {
+// title returns a copy of the session's title, if any.
+func (s *Store) title(k model.SessionKey) *string {
+	if r, ok := s.titles[k]; ok {
+		t := r.v.Title
+		return &t
+	}
+	return nil
+}
+
+// matches implements store.SessionFilter; Owners, Teams and Scope are
+// server-side and ignored here.
+func (s *Store) matches(v model.Session, f store.SessionFilter) bool {
 	if len(f.Agents) > 0 {
 		ok := false
 		for _, a := range f.Agents {
@@ -200,8 +219,27 @@ func matches(v model.Session, f store.SessionFilter) bool {
 			return false
 		}
 	}
-	if f.Repo != nil && (v.Repo == nil || *v.Repo != *f.Repo) {
+	if f.RepoID != nil && (v.RepoID == nil || *v.RepoID != *f.RepoID) {
 		return false
+	}
+	if f.Branch != nil && (v.Branch == nil || *v.Branch != *f.Branch) {
+		return false
+	}
+	if f.Subagent != nil && (v.ParentID != nil) != *f.Subagent {
+		return false
+	}
+	if len(f.Models) > 0 {
+		found := false
+		for k, r := range s.turns {
+			if k.S == v.Key && r.v.Model != nil {
+				for _, m := range f.Models {
+					found = found || m == *r.v.Model
+				}
+			}
+		}
+		if !found {
+			return false
+		}
 	}
 	if f.Since != nil && (v.LastActiveAt == nil || v.LastActiveAt.Before(*f.Since)) {
 		return false
@@ -233,7 +271,7 @@ func (s *Store) GetSession(_ context.Context, key model.SessionKey) (store.Sessi
 	if !ok {
 		return store.SessionDetail{}, fmt.Errorf("memstore: session %v: %w", key, store.ErrNotFound)
 	}
-	d := store.SessionDetail{Session: r.v}
+	d := store.SessionDetail{Session: r.v, Title: s.title(key)}
 	for k, r := range s.turns {
 		if k.S == key {
 			d.Turns = append(d.Turns, r.v)
@@ -268,7 +306,7 @@ func (s *Store) GetSession(_ context.Context, key model.SessionKey) (store.Sessi
 		return d.Usage[i].Key < d.Usage[j].Key
 	})
 	c := cloneBatch(model.Batch{Sessions: []model.Session{d.Session}, Turns: d.Turns, Items: d.Items, ToolCalls: d.ToolCalls, Usage: d.Usage})
-	return store.SessionDetail{Session: c.Sessions[0], Turns: c.Turns, Items: c.Items, ToolCalls: c.ToolCalls, Usage: c.Usage}, nil
+	return store.SessionDetail{Session: c.Sessions[0], Title: d.Title, Turns: c.Turns, Items: c.Items, ToolCalls: c.ToolCalls, Usage: c.Usage}, nil
 }
 
 func lessItem(t1, s1, t2, s2 int) bool {
@@ -300,8 +338,90 @@ func (s *Store) Diagnostics(_ context.Context, limit int) ([]model.Diagnostic, e
 	return out, nil
 }
 
-func (s *Store) Search(context.Context, store.SearchQuery) ([]store.SearchHit, error) {
-	return nil, fmt.Errorf("memstore: search: %w", errors.ErrUnsupported)
+// Search is the reference implementation of store.SearchQuery.
+func (s *Store) Search(_ context.Context, q store.SearchQuery) (store.SearchPage, error) {
+	offset, err := decodeCursor(q.Cursor)
+	if err != nil {
+		return store.SearchPage{}, err
+	}
+	groups := textindex.Query(q.Text)
+	if len(groups) == 0 {
+		return store.SearchPage{}, nil
+	}
+	fields := q.Fields
+	if len(fields) == 0 {
+		fields = store.DefaultSearchFields
+	}
+	want := map[store.SearchField]bool{}
+	for _, f := range fields {
+		want[f] = true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	type hit struct {
+		sess model.Session
+		h    store.SearchHit
+	}
+	var hits []hit
+	for _, r := range s.sessions {
+		if !s.matches(r.v, q.Filter) {
+			continue
+		}
+		if t, ok := s.titles[r.v.Key]; ok && want[store.FieldTitle] && textindex.Match(textindex.Tokens(t.v.Title), groups) {
+			hits = append(hits, hit{r.v, store.SearchHit{Session: r.v.Key, Field: store.FieldTitle, Snippet: textindex.Snippet(t.v.Title, groups, snippetWidth)}})
+		}
+	}
+	for _, r := range s.items {
+		sess, ok := s.sessions[r.v.Session]
+		f := store.FieldOf(r.v.Kind)
+		if !ok || f == "" || !want[f] || r.v.Text == nil || !s.matches(sess.v, q.Filter) {
+			continue
+		}
+		if textindex.Match(textindex.Tokens(*r.v.Text), groups) {
+			hits = append(hits, hit{sess.v, store.SearchHit{Session: r.v.Session, Field: f, TurnSeq: cp(&r.v.TurnSeq), ItemSeq: cp(&r.v.Seq), Snippet: textindex.Snippet(*r.v.Text, groups, snippetWidth)}})
+		}
+	}
+	sort.Slice(hits, func(i, j int) bool {
+		a, b := hits[i], hits[j]
+		if a.sess.Key != b.sess.Key {
+			return newer(a.sess, b.sess)
+		}
+		if (a.h.TurnSeq == nil) != (b.h.TurnSeq == nil) {
+			return a.h.TurnSeq == nil // title hit first
+		}
+		if a.h.TurnSeq == nil {
+			return false
+		}
+		return lessItem(*a.h.TurnSeq, *a.h.ItemSeq, *b.h.TurnSeq, *b.h.ItemSeq)
+	})
+	out := store.SearchPage{}
+	if offset > len(hits) {
+		offset = len(hits)
+	}
+	end := len(hits)
+	if q.Limit > 0 && offset+q.Limit < end {
+		end = offset + q.Limit
+		out.Next = strconv.Itoa(end)
+	}
+	for _, h := range hits[offset:end] {
+		out.Hits = append(out.Hits, h.h)
+	}
+	return out, nil
+}
+
+const snippetWidth = 120
+
+var errBadCursor = errors.New("memstore: invalid search cursor")
+
+func decodeCursor(c string) (int, error) {
+	if c == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(c)
+	if err != nil || n < 0 {
+		return 0, errBadCursor
+	}
+	return n, nil
 }
 
 func (s *Store) Stats(context.Context, store.StatsQuery) ([]store.StatsRow, error) {
@@ -319,8 +439,8 @@ func cp[T any](p *T) *T {
 }
 
 func cloneSession(v model.Session) model.Session {
-	v.ParentID, v.Cwd, v.Repo, v.Branch = cp(v.ParentID), cp(v.Cwd), cp(v.Repo), cp(v.Branch)
-	v.AgentVersion, v.Title, v.StartedAt, v.LastActiveAt = cp(v.AgentVersion), cp(v.Title), cp(v.StartedAt), cp(v.LastActiveAt)
+	v.ParentID, v.Cwd, v.Repo, v.RepoID, v.Branch = cp(v.ParentID), cp(v.Cwd), cp(v.Repo), cp(v.RepoID), cp(v.Branch)
+	v.AgentVersion, v.StartedAt, v.LastActiveAt = cp(v.AgentVersion), cp(v.StartedAt), cp(v.LastActiveAt)
 	return v
 }
 
@@ -349,6 +469,10 @@ func cloneBatch(b model.Batch) model.Batch {
 		v.NativeID, v.ArgSummary, v.ResultItemSeq = cp(v.NativeID), cp(v.ArgSummary), cp(v.ResultItemSeq)
 		v.OK, v.Duration = cp(v.OK), cp(v.Duration)
 		out.ToolCalls = append(out.ToolCalls, v)
+	}
+	for _, v := range b.Titles {
+		v.UpdatedAt = cp(v.UpdatedAt)
+		out.Titles = append(out.Titles, v)
 	}
 	for _, v := range b.Usage {
 		v.InputTokens, v.OutputTokens, v.CacheRead, v.CacheWrite, v.CostUSD = cp(v.InputTokens), cp(v.OutputTokens), cp(v.CacheRead), cp(v.CacheWrite), cp(v.CostUSD)

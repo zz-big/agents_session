@@ -97,7 +97,10 @@ func TestSchemaVersionRebuild(t *testing.T) {
 		t.Fatalf("version %d %v", n, err)
 	}
 }
-func TestFTSReplacementAndSourceReset(t *testing.T) {
+
+// The search index follows record replacement and source reset, observed
+// through Search so the test does not depend on index table names.
+func TestSearchIndexFollowsReplacementAndReset(t *testing.T) {
 	ctx := context.Background()
 	s, err := Open(filepath.Join(t.TempDir(), "fts.db"), ReadWrite)
 	if err != nil {
@@ -107,7 +110,7 @@ func TestFTSReplacementAndSourceReset(t *testing.T) {
 	st := store.SourceState{Ref: model.SourceRef{Agent: "codex", Path: "/a"}}
 	k := model.SessionKey{Agent: "codex", NativeID: "s"}
 	text := "original text"
-	b := model.Batch{Sessions: []model.Session{{Key: k}}, Items: []model.Item{{Session: k, Text: &text}}}
+	b := model.Batch{Sessions: []model.Session{{Key: k}}, Items: []model.Item{{Session: k, Kind: model.ItemUserMessage, Text: &text}}}
 	if err = s.Apply(ctx, st, b); err != nil {
 		t.Fatal(err)
 	}
@@ -115,19 +118,36 @@ func TestFTSReplacementAndSourceReset(t *testing.T) {
 	if err = s.Apply(ctx, st, b); err != nil {
 		t.Fatal(err)
 	}
-	db := s.(*database)
-	var count int
-	if err = db.db.QueryRow("SELECT count(*) FROM items_fts WHERE items_fts MATCH 'original'").Scan(&count); err != nil || count != 0 {
-		t.Fatalf("stale FTS %d %v", count, err)
+	hits := func(q string) int {
+		t.Helper()
+		page, err := s.Search(ctx, store.SearchQuery{Text: q})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(page.Hits)
 	}
-	if err = db.db.QueryRow("SELECT count(*) FROM items_fts WHERE items_fts MATCH 'replacement'").Scan(&count); err != nil || count != 1 {
-		t.Fatalf("new FTS %d %v", count, err)
+	if n := hits("original"); n != 0 {
+		t.Fatalf("stale index: %d hits for replaced text", n)
+	}
+	if n := hits("replacement"); n != 1 {
+		t.Fatalf("new text: %d hits, want 1", n)
+	}
+	b.Items[0].Kind = model.ItemCompaction // no longer searchable
+	if err = s.Apply(ctx, st, b); err != nil {
+		t.Fatal(err)
+	}
+	if n := hits("replacement"); n != 0 {
+		t.Fatalf("unsearchable kind still indexed: %d hits", n)
+	}
+	b.Items[0].Kind = model.ItemUserMessage
+	if err = s.Apply(ctx, st, b); err != nil {
+		t.Fatal(err)
 	}
 	if err = s.ResetSource(ctx, st.Ref); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.db.QueryRow("SELECT count(*) FROM items_fts").Scan(&count); err != nil || count != 0 {
-		t.Fatal("FTS survived reset")
+	if n := hits("replacement"); n != 0 {
+		t.Fatalf("index survived reset: %d hits", n)
 	}
 }
 

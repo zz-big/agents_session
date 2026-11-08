@@ -9,6 +9,7 @@ Start with `docs/README.md`: it says which document or code owns each kind of fa
 - `make all` must pass. Register every new package in `archtest`.
 - Every file-based provider (append-only, newline-delimited) passes `providertest.RunFile`; database-backed providers such as OpenCode get their own contract when implemented. Every provider ships redacted fixtures, hand-written semantic assertions, and golden files (`providertest.Golden`, `-update` to rewrite). When you rewrite golden files, state in your report which behavior changed and why.
 - Fixture redaction: short excerpts only; replace paths, prompts, file contents and IDs with fakes; no secrets, tokens, emails or hostnames.
+- No personal data anywhere in code, fixtures or docs: no real names, account names, host aliases, home paths, emails or real session IDs. Use placeholders (`/Users/me`, `example.com`, `team/project`). `archtest` checks generic patterns, plus the terms in your local, untracked `.git/info/asx-private-terms` (one per line).
 - New dependencies: mature, permissively licensed (MIT, BSD, Apache), pinned in `go.mod`; add the reason to the dependency table in `docs/architecture.md`.
 - Ported code keeps its upstream notice (agentsview: `Copyright (c) 2026 Kenn Software LLC, MIT License`) and gets a row in `THIRD_PARTY_NOTICES.md` with upstream path and commit.
 - Comments explain intent and constraints; use the length needed for clarity.
@@ -19,5 +20,8 @@ Start with `docs/README.md`: it says which document or code owns each kind of fa
 ## Commands
 
 ```bash
-make all
+make all          # vet + test + build
+make stack-test   # end-to-end on a fake agent home; see docs/dev.md
 ```
+
+Never point a test or dev command at real data except through the `dev-real-*` targets, which only read it.

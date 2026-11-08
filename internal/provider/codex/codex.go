@@ -71,11 +71,23 @@ func (p *Provider) Discover(ctx context.Context) ([]model.SourceRef, error) {
 			return nil, err
 		}
 	}
+	if _, err := os.Stat(p.index()); err == nil {
+		refs = append(refs, model.SourceRef{Agent: Agent, Path: p.index()})
+	} else if !os.IsNotExist(err) {
+		return nil, err
+	}
 	sort.Slice(refs, func(i, j int) bool { return refs[i].Path < refs[j].Path })
 	return refs, nil
 }
+
+// index is the title list Codex keeps beside the rollouts; it is its own
+// source and produces only model.SessionTitle records.
+func (p *Provider) index() string { return filepath.Join(p.root(), "session_index.jsonl") }
 func (p *Provider) SourceFor(path string) (model.SourceRef, bool) {
 	path = filepath.Clean(path)
+	if path == p.index() {
+		return model.SourceRef{Agent: Agent, Path: path}, true
+	}
 	for _, dir := range []string{"sessions", "archived_sessions"} {
 		rel, err := filepath.Rel(filepath.Join(p.root(), dir), path)
 		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) && strings.HasPrefix(filepath.Base(path), "rollout-") && (strings.HasSuffix(path, ".jsonl") || strings.HasSuffix(path, ".jsonl.zst")) {
