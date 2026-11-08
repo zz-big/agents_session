@@ -445,3 +445,47 @@ func TestSecondWriterOnSameDataDirIsRefused(t *testing.T) {
 	}
 	again.Stop()
 }
+
+func TestLateTurnEventsAcrossRestart(t *testing.T) {
+	cfg := settings(t)
+	lines := bytes.SplitAfter(fixture(t, "late"), []byte("\n"))
+	// The first six records end with two pending calls in turn-a.
+	put(t, source(cfg), bytes.Join(lines[:6], nil))
+	c := start(t, cfg)
+	idle(t, c)
+	var expected store.SessionDetail
+	expected.Session.Key.Agent = "codex"
+	expected.Session.Key.NativeID = "session-late"
+	before, err := storetest.ReadSession(context.Background(), c.store, expected.Session.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(before.ToolCalls) != 2 || before.ToolCalls[0].ResultItemSeq != nil || before.ToolCalls[1].ResultItemSeq != nil {
+		t.Fatal("fixture did not stop with pending calls")
+	}
+	if err = c.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	appendData(t, source(cfg), bytes.Join(lines[6:], nil))
+	c = start(t, cfg)
+	idle(t, c)
+	after, err := storetest.ReadSession(context.Background(), c.store, before.Session.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after.Items) != 8 || len(after.ToolCalls) != 2 || len(after.Turns) != 2 || string(after.Turns[0].End) != "completed" || string(after.Turns[1].End) != "completed" {
+		t.Fatalf("late events after restart: %+v", after)
+	}
+	for _, call := range after.ToolCalls {
+		if call.TurnSeq != 0 || call.ResultItemSeq == nil {
+			t.Fatalf("pending call not completed: %+v", call)
+		}
+	}
+	rows, err := c.Sessions.Stats(context.Background(), store.StatsQuery{GroupBy: store.GroupModel})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0].Key != "model-a-final" || rows[0].OutputTokens != 3 || rows[1].Key != "model-b" || rows[1].OutputTokens != 5 {
+		t.Fatalf("late usage attributed incorrectly: %+v", rows)
+	}
+}

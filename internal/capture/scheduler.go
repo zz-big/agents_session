@@ -1,0 +1,321 @@
+package capture
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"reflect"
+	"sort"
+	"time"
+
+	"asx/internal/fswatch"
+	"asx/internal/model"
+	"asx/internal/provider"
+)
+
+// runState has one owner: Engine.Run. active is also the worker count, so
+// dispatch, completion and shutdown cannot disagree about in-flight work.
+type runState struct {
+	engine        *Engine
+	ctx           context.Context
+	pending       map[model.SourceRef]job
+	active        map[model.SourceRef]struct{}
+	recheck       map[model.SourceRef]provider.Provider
+	done          chan result
+	dirty         *sourceDebouncer
+	timer         *time.Timer
+	debounce      <-chan time.Time
+	events        <-chan fswatch.Event
+	watchCancel   context.CancelFunc
+	watched       []string
+	needReconcile bool
+	initial       bool
+	fatal         error
+}
+
+func newRunState(e *Engine, ctx context.Context) *runState {
+	timer := time.NewTimer(time.Hour)
+	timer.Stop()
+	return &runState{
+		engine: e, ctx: ctx,
+		pending: make(map[model.SourceRef]job), active: make(map[model.SourceRef]struct{}),
+		recheck: make(map[model.SourceRef]provider.Provider), done: make(chan result, e.cfg.MaxParallelParse),
+		dirty: newSourceDebouncer(e.cfg.Debounce), timer: timer, needReconcile: true, initial: true,
+	}
+}
+
+func (s *runState) run(cancel context.CancelFunc) error {
+	ticker := time.NewTicker(s.engine.cfg.ReconcileInterval)
+	defer ticker.Stop()
+	for {
+		if s.ctx.Err() != nil || s.fatal != nil {
+			cancel()
+			s.drainWorkers()
+			if s.fatal != nil {
+				return s.fatal
+			}
+			return s.ctx.Err()
+		}
+		if s.needReconcile && !s.engine.isPaused() {
+			if err := s.reconcile(); err != nil && s.ctx.Err() == nil {
+				s.fatal = err
+			}
+			s.needReconcile = false
+		}
+		if s.fatal == nil {
+			s.dispatch()
+		}
+		s.publishStatus()
+		if s.fatal != nil {
+			continue
+		}
+		select {
+		case <-s.ctx.Done():
+		case r := <-s.done:
+			s.handleResult(r)
+		case <-s.engine.wake:
+			s.needReconcile = true
+		case <-ticker.C:
+			s.needReconcile = true
+		case ev, ok := <-s.events:
+			s.handleEvent(ev, ok)
+		case <-s.debounce:
+			s.flushDirty()
+		}
+	}
+}
+
+func (s *runState) close() { s.timer.Stop(); s.stopWatch() }
+func (s *runState) stopWatch() {
+	if s.watchCancel == nil {
+		return
+	}
+	s.watchCancel()
+	if s.events != nil {
+		for range s.events {
+		}
+	}
+	s.watchCancel = nil
+	s.events = nil
+}
+func (s *runState) watch(roots []string) error {
+	if reflect.DeepEqual(roots, s.watched) {
+		return nil
+	}
+	s.stopWatch()
+	ctx, stop := context.WithCancel(s.ctx)
+	events, err := s.engine.watcher.Watch(ctx, roots)
+	if err != nil {
+		stop()
+		return fmt.Errorf("capture: watch: %w", err)
+	}
+	s.events, s.watchCancel = events, stop
+	s.watched = append([]string(nil), roots...)
+	return nil
+}
+func (s *runState) isActive(ref model.SourceRef) bool { _, ok := s.active[ref]; return ok }
+
+func (s *runState) enqueue(p provider.Provider, ref model.SourceRef) error {
+	fp, err := p.Fingerprint(s.ctx, ref)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return s.engine.store.MarkSourceError(s.ctx, ref, err.Error())
+	}
+	st, ok, err := s.engine.store.SourceState(s.ctx, ref)
+	if err != nil {
+		return err
+	}
+	if !ok || st.LastError != nil || st.ParserVersion != p.ParserVersion() || fp.Size != st.Fingerprint.Size || !fp.ModTime.Equal(st.Fingerprint.ModTime) {
+		s.pending[ref] = job{p: p, ref: ref, fingerprint: fp, state: st}
+	}
+	return nil
+}
+
+func (s *runState) reconcile() error {
+	var agents []AgentStatus
+	var roots []string
+	for _, p := range s.engine.providers {
+		detection, err := p.Detect(s.ctx)
+		a := AgentStatus{Agent: p.Agent(), Detection: detection}
+		if err != nil {
+			a.Errors++
+		} else if detection.Installed {
+			r, err := p.WatchRoots(s.ctx)
+			if err != nil {
+				a.Errors++
+			} else {
+				roots = append(roots, r...)
+			}
+		}
+		agents = append(agents, a)
+	}
+	sort.Strings(roots)
+	if err := s.watch(roots); err != nil {
+		return err
+	}
+	for i, p := range s.engine.providers {
+		if !agents[i].Detection.Installed {
+			continue
+		}
+		refs, err := p.Discover(s.ctx)
+		if err != nil {
+			agents[i].Errors++
+			continue
+		}
+		agents[i].Sources = len(refs)
+		for _, ref := range refs {
+			if s.isActive(ref) {
+				s.recheck[ref] = p
+				continue
+			}
+			if err = s.enqueue(p, ref); err != nil {
+				return err
+			}
+		}
+	}
+	now := time.Now()
+	s.engine.mu.Lock()
+	s.engine.status.Agents = agents
+	s.engine.status.LastReconcile = &now
+	s.engine.mu.Unlock()
+	return nil
+}
+
+func (s *runState) nextJob() (job, bool) {
+	var selected job
+	found := false
+	for ref, j := range s.pending {
+		if s.isActive(ref) {
+			continue
+		}
+		if !found || j.fingerprint.ModTime.After(selected.fingerprint.ModTime) || (j.fingerprint.ModTime.Equal(selected.fingerprint.ModTime) && ref.Path < selected.ref.Path) {
+			selected, found = j, true
+		}
+	}
+	return selected, found
+}
+
+func (s *runState) dispatch() {
+	for len(s.active) < s.engine.cfg.MaxParallelParse {
+		j, ok := s.nextJob()
+		if !ok {
+			return
+		}
+		// Pause and dispatch share this lock: after Pause returns no new worker
+		// can start. File I/O and queue selection never hold the public mutex.
+		s.engine.mu.Lock()
+		if s.engine.paused || s.ctx.Err() != nil {
+			s.engine.mu.Unlock()
+			return
+		}
+		delete(s.pending, j.ref)
+		s.active[j.ref] = struct{}{}
+		go func() { s.done <- s.engine.runBatch(s.ctx, j) }()
+		s.engine.mu.Unlock()
+	}
+}
+
+func (s *runState) handleResult(r result) {
+	delete(s.active, r.job.ref)
+	if r.err != nil {
+		s.engine.mu.Lock()
+		for i := range s.engine.status.Agents {
+			if s.engine.status.Agents[i].Agent == r.job.ref.Agent {
+				s.engine.status.Agents[i].Errors++
+			}
+		}
+		s.engine.mu.Unlock()
+	}
+	if r.storeFailure {
+		s.fatal = r.err
+		return
+	}
+	if r.more {
+		if _, exists := s.pending[r.job.ref]; !exists {
+			s.pending[r.job.ref] = r.job
+		}
+		return
+	}
+	if p, ok := s.recheck[r.job.ref]; ok {
+		delete(s.recheck, r.job.ref)
+		if err := s.enqueue(p, r.job.ref); err != nil {
+			s.fatal = err
+		}
+	}
+}
+
+// On shutdown, commits finish with their detached context. No more jobs or
+// follow-up source reads are scheduled while their results are drained.
+func (s *runState) drainWorkers() {
+	for len(s.active) > 0 {
+		r := <-s.done
+		delete(s.active, r.job.ref)
+		if r.storeFailure && s.fatal == nil {
+			s.fatal = r.err
+		}
+	}
+}
+
+func (s *runState) publishStatus() {
+	e := s.engine
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.status.PendingParses = len(s.pending) + len(s.active)
+	switch {
+	case s.fatal != nil:
+		e.status.State = StateError
+	case e.paused:
+		e.status.State = StatePaused
+	case s.initial && e.status.PendingParses > 0:
+		e.status.State = StateBackfill
+	default:
+		s.initial = false
+		e.status.State = StateIdle
+	}
+}
+
+func (s *runState) armDebounce() {
+	if due, ok := s.dirty.next(); ok {
+		s.timer.Reset(time.Until(due))
+		s.debounce = s.timer.C
+	} else {
+		s.timer.Stop()
+		s.debounce = nil
+	}
+}
+func (s *runState) handleEvent(ev fswatch.Event, ok bool) {
+	if !ok {
+		s.events = nil
+		s.watched = nil
+		s.needReconcile = true
+		return
+	}
+	if ev.Overflow {
+		s.needReconcile = true
+		return
+	}
+	now := time.Now()
+	for _, p := range s.engine.providers {
+		if ref, ok := p.SourceFor(ev.Path); ok {
+			s.dirty.add(now, p, ref)
+		}
+	}
+	s.armDebounce()
+}
+func (s *runState) flushDirty() {
+	ready := s.dirty.ready(time.Now())
+	s.armDebounce()
+	if s.engine.isPaused() {
+		s.needReconcile = true
+		return
+	}
+	for _, source := range ready {
+		if s.isActive(source.ref) {
+			s.recheck[source.ref] = source.provider
+		} else if err := s.enqueue(source.provider, source.ref); err != nil {
+			s.fatal = err
+		}
+	}
+}

@@ -1,0 +1,199 @@
+{
+  "Session": {
+    "Key": {
+      "Agent": "codex",
+      "NativeID": "session-late"
+    },
+    "ParentID": null,
+    "Cwd": null,
+    "Repo": null,
+    "RepoID": null,
+    "Branch": null,
+    "AgentVersion": null,
+    "StartedAt": "2026-01-04T00:00:00Z",
+    "LastActiveAt": "2026-01-04T00:00:20Z"
+  },
+  "Title": null,
+  "Turns": [
+    {
+      "Session": {
+        "Agent": "codex",
+        "NativeID": "session-late"
+      },
+      "Seq": 0,
+      "NativeID": "turn-a",
+      "StartedAt": "2026-01-04T00:00:01Z",
+      "EndedAt": "2026-01-04T00:00:16Z",
+      "End": "completed",
+      "Model": "model-a-final"
+    },
+    {
+      "Session": {
+        "Agent": "codex",
+        "NativeID": "session-late"
+      },
+      "Seq": 1,
+      "NativeID": "turn-b",
+      "StartedAt": "2026-01-04T00:00:06Z",
+      "EndedAt": "2026-01-04T00:00:20Z",
+      "End": "completed",
+      "Model": "model-b"
+    }
+  ],
+  "Usage": [
+    {
+      "Session": {
+        "Agent": "codex",
+        "NativeID": "session-late"
+      },
+      "TurnSeq": 0,
+      "Key": "response-a",
+      "InputTokens": 10,
+      "OutputTokens": 3,
+      "CacheRead": null,
+      "CacheWrite": null,
+      "CostUSD": null
+    },
+    {
+      "Session": {
+        "Agent": "codex",
+        "NativeID": "session-late"
+      },
+      "TurnSeq": 1,
+      "Key": "response-b",
+      "InputTokens": 20,
+      "OutputTokens": 5,
+      "CacheRead": null,
+      "CacheWrite": null,
+      "CostUSD": null
+    }
+  ],
+  "Items": [
+    {
+      "Session": {
+        "Agent": "codex",
+        "NativeID": "session-late"
+      },
+      "TurnSeq": 0,
+      "Seq": 0,
+      "Kind": "user_message",
+      "Text": "First prompt",
+      "Bytes": 12,
+      "At": "2026-01-04T00:00:03Z"
+    },
+    {
+      "Session": {
+        "Agent": "codex",
+        "NativeID": "session-late"
+      },
+      "TurnSeq": 0,
+      "Seq": 1,
+      "Kind": "tool_call",
+      "Text": "command [\"echo\",\"x\"]",
+      "Bytes": 20,
+      "At": "2026-01-04T00:00:04Z"
+    },
+    {
+      "Session": {
+        "Agent": "codex",
+        "NativeID": "session-late"
+      },
+      "TurnSeq": 0,
+      "Seq": 2,
+      "Kind": "tool_call",
+      "Text": "command [\"echo\",\"y\"]",
+      "Bytes": 20,
+      "At": "2026-01-04T00:00:05Z"
+    },
+    {
+      "Session": {
+        "Agent": "codex",
+        "NativeID": "session-late"
+      },
+      "TurnSeq": 0,
+      "Seq": 3,
+      "Kind": "tool_result",
+      "Text": "failure y",
+      "Bytes": 9,
+      "At": "2026-01-04T00:00:09Z"
+    },
+    {
+      "Session": {
+        "Agent": "codex",
+        "NativeID": "session-late"
+      },
+      "TurnSeq": 0,
+      "Seq": 4,
+      "Kind": "tool_result",
+      "Text": "success x",
+      "Bytes": 9,
+      "At": "2026-01-04T00:00:11Z"
+    },
+    {
+      "Session": {
+        "Agent": "codex",
+        "NativeID": "session-late"
+      },
+      "TurnSeq": 0,
+      "Seq": 5,
+      "Kind": "reasoning",
+      "Text": "Late thought",
+      "Bytes": 16,
+      "At": "2026-01-04T00:00:14Z"
+    },
+    {
+      "Session": {
+        "Agent": "codex",
+        "NativeID": "session-late"
+      },
+      "TurnSeq": 1,
+      "Seq": 0,
+      "Kind": "user_message",
+      "Text": "Second prompt",
+      "Bytes": 13,
+      "At": "2026-01-04T00:00:08Z"
+    },
+    {
+      "Session": {
+        "Agent": "codex",
+        "NativeID": "session-late"
+      },
+      "TurnSeq": 1,
+      "Seq": 1,
+      "Kind": "assistant_message",
+      "Text": "Second answer",
+      "Bytes": 13,
+      "At": "2026-01-04T00:00:18Z"
+    }
+  ],
+  "ToolCalls": [
+    {
+      "Session": {
+        "Agent": "codex",
+        "NativeID": "session-late"
+      },
+      "TurnSeq": 0,
+      "ItemSeq": 1,
+      "NativeID": "call-x",
+      "Name": "command",
+      "ArgSummary": "[\"echo\",\"x\"]",
+      "ResultItemSeq": 4,
+      "OK": true,
+      "Duration": null
+    },
+    {
+      "Session": {
+        "Agent": "codex",
+        "NativeID": "session-late"
+      },
+      "TurnSeq": 0,
+      "ItemSeq": 2,
+      "NativeID": "call-y",
+      "Name": "command",
+      "ArgSummary": "[\"echo\",\"y\"]",
+      "ResultItemSeq": 3,
+      "OK": false,
+      "Duration": null
+    }
+  ]
+}

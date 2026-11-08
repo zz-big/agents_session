@@ -1,0 +1,21 @@
+{"timestamp":"2026-01-04T00:00:00Z","type":"session_meta","payload":{"id":"session-late","timestamp":"2026-01-04T00:00:00Z"},"ordinal":0}
+{"timestamp":"2026-01-04T00:00:01Z","type":"event_msg","payload":{"type":"task_started","turn_id":"turn-a"},"ordinal":1}
+{"timestamp":"2026-01-04T00:00:02Z","type":"turn_context","payload":{"turn_id":"turn-a","model":"model-a"},"ordinal":2}
+{"timestamp":"2026-01-04T00:00:03Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-a","item":{"type":"UserMessage","id":"user-a","content":[{"type":"text","text":"First prompt"}]}},"ordinal":3}
+{"timestamp":"2026-01-04T00:00:04Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-a","item":{"type":"CommandExecution","id":"call-x","command":["echo","x"],"status":"in_progress"}},"ordinal":4}
+{"timestamp":"2026-01-04T00:00:05Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-a","item":{"type":"CommandExecution","id":"call-y","command":["echo","y"],"status":"in_progress"}},"ordinal":5}
+{"timestamp":"2026-01-04T00:00:06Z","type":"event_msg","payload":{"type":"task_started","turn_id":"turn-b"},"ordinal":6}
+{"timestamp":"2026-01-04T00:00:07Z","type":"turn_context","payload":{"turn_id":"turn-b","model":"model-b"},"ordinal":7}
+{"timestamp":"2026-01-04T00:00:08Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-b","item":{"type":"UserMessage","id":"user-b","content":[{"type":"text","text":"Second prompt"}]}},"ordinal":8}
+{"timestamp":"2026-01-04T00:00:09Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-a","item":{"type":"CommandExecution","id":"call-y","command":["echo","y"],"status":"failed","exit_code":1,"aggregated_output":"failure y"}},"ordinal":9}
+{"timestamp":"2026-01-04T00:00:10Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-a","item":{"type":"CommandExecution","id":"call-y","command":["echo","y"],"status":"failed","exit_code":1,"aggregated_output":"failure y"}},"ordinal":10}
+{"timestamp":"2026-01-04T00:00:11Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-a","item":{"type":"CommandExecution","id":"call-x","command":["echo","x"],"status":"completed","exit_code":0,"aggregated_output":"success x"}},"ordinal":11}
+{"timestamp":"2026-01-04T00:00:12Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-a","item":{"type":"UserMessage","id":"user-a","content":[{"type":"text","text":"First prompt"}]}},"ordinal":12}
+{"timestamp":"2026-01-04T00:00:13Z","type":"turn_context","payload":{"turn_id":"turn-a","model":"model-a-final"},"ordinal":13}
+{"timestamp":"2026-01-04T00:00:14Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-a","item":{"type":"Reasoning","id":"reason-a","summary_text":["Late thought"]}},"ordinal":14}
+{"timestamp":"2026-01-04T00:00:15Z","type":"response_item","payload":{"type":"reasoning","encrypted_content":"FAKE","summary":[]},"ordinal":15}
+{"timestamp":"2026-01-04T00:00:16Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-a"},"ordinal":16}
+{"timestamp":"2026-01-04T00:00:17Z","type":"token_usage_record","payload":{"turn_id":"turn-a","response_id":"response-a","usage":{"input_tokens":10,"output_tokens":3}},"ordinal":17}
+{"timestamp":"2026-01-04T00:00:18Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-b","item":{"type":"AgentMessage","id":"answer-b","content":[{"type":"text","text":"Second answer"}]}},"ordinal":18}
+{"timestamp":"2026-01-04T00:00:19Z","type":"token_usage_record","payload":{"response_id":"response-b","usage":{"input_tokens":20,"output_tokens":5}},"ordinal":19}
+{"timestamp":"2026-01-04T00:00:20Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-b"},"ordinal":20}

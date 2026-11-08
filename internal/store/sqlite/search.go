@@ -191,13 +191,19 @@ func (p searchPlan) run(ctx context.Context, tx *sql.Tx) (rows []hitRow, next *h
 }
 
 // withSnippets reads the text of each hit, one query per table, and returns
-// the hits with their snippets.
+// the hits with their snippets. Each full text is discarded before reading
+// the next row, so a page never retains all of its source texts.
 func withSnippets(ctx context.Context, tx *sql.Tx, rows []hitRow, groups []textindex.Group) ([]store.SearchHit, error) {
 	type key struct {
 		title bool
 		id    int64
 	}
-	texts := map[key]string{}
+	hits := make([]store.SearchHit, len(rows))
+	positions := make(map[key]int, len(rows))
+	for i, x := range rows {
+		hits[i] = x.hit
+		positions[key{x.isTitle(), x.rid}] = i
+	}
 	for _, table := range []struct {
 		title bool
 		query string
@@ -217,16 +223,11 @@ func withSnippets(ctx context.Context, tx *sql.Tx, rows []hitRow, groups []texti
 			if err := r.Scan(&id, &text); err != nil {
 				return err
 			}
-			texts[key{table.title, id}] = text.V
+			hits[positions[key{table.title, id}]].Snippet = textindex.Snippet(text.V, groups, store.SnippetRunes)
 			return nil
 		}); err != nil {
 			return nil, err
 		}
-	}
-	hits := make([]store.SearchHit, len(rows))
-	for i, x := range rows {
-		hits[i] = x.hit
-		hits[i].Snippet = textindex.Snippet(texts[key{x.isTitle(), x.rid}], groups, store.SnippetRunes)
 	}
 	return hits, nil
 }

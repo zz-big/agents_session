@@ -89,3 +89,25 @@ Golden 更新：新增 `header.golden.json`，覆盖继承头、两种时间单�
 托盘图标、托盘 Open 和 Quit 随后由用户手动验证通过。
 
 验收库查看位置：按用户要求，通过 SQLite backup 将上述样例库复制到工程内 `.local/acceptance/asx.db`；完整性检查通过。`.local/` 只在本地的 `.git/info/exclude` 中忽略，不进仓库的 `.gitignore`。该文件是样例快照，尚非真实历史全量采集库。
+
+
+## 轮次状态与读取内存整理
+
+本轮不变更公共接口、不新增依赖；按开发阶段策略，不做旧库或旧游标兼容。未重置现有开发库。
+
+| Acceptance item | Test name or manual steps | Result |
+|---|---|---|
+| 迟到结果仍关联原 pending 调用，重复通知不新增条目 | `codex.TestLateTurnEvents` | pass |
+| 结束、模型、用量和推理元数据按各自轮次更新 | `codex.TestLateTurnEvents` | pass |
+| 迟到场景的分批、逐步追加、损坏游标和只读来源 | `codex.TestLateTurnEvents` 中的 `providertest.RunFile` | pass |
+| pending 工具跨 SQLite 持久化 / 重启完成；按模型统计正确 | `app.TestLateTurnEventsAcrossRestart` | pass |
+| 长正文搜索摘要保持顺序和长度限制 | `sqlite.TestSearchSnippetsFromLargeTexts`；既有搜索 / 分页契约 | pass |
+| 引擎运行状态重构保持暂停、并发上限和退出提交行为 | 既有 `capture` Gate 测试及 `app.TestCrashRecovery` | pass |
+
+结构调整：按 `turn_id` 聚合轮次状态，删除 `late()` 的临时状态替换；完成的工具不再保留参数状态，只保留去重 ID。引擎队列和监听生命周期由私有 `runState` 拥有，活动任务表兼作唯一并发计数。搜索扫描逐条生成摘要，保持每个表一次批量查询。
+
+Golden：仅新增 `late.golden.json`，记录修正后的迟到事件行为；既有 golden 未改变。测试先复现了旧轮次保持 open 的失败，再通过修复转为通过。
+
+验证范围不含真实 agent 数据；未执行 GUI 或全量数据性能验收。搜索内存验证为结构检查和长文本功能测试，未测严格峰值；单条超大文本和大量轮次状态仍有各自的内存成本。
+
+本轮命令结果：`make all` 通过（含 race 与新增只读检查）；当前源码的隔离副本中 `make stack-test` 通过；`go test ./internal/provider/codex -run '^$' -fuzz FuzzCursor -fuzztime 5s -parallel 2` 通过，约 31 万次执行；`git diff --check` 通过。并行新增的只读规范、Provider 契约和任务 F 文件均未由本轮修改。
