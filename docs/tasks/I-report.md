@@ -44,6 +44,14 @@
 | 全部脱敏规则的伪造正例、普通代码/路径/hash 反例，重叠匹配 | `TestRulesAndNegatives`、`TestOverlapUsesOriginalText` | 通过 |
 | 常见凭据写法：字母数字令牌、env 复合键（`*_TOKEN`、`*_PASSWORD`、`*_SECRET_*`）、JSON/YAML 冒号、`--token=`、Bearer、Google/Stripe 密钥 | `TestCommonCredentialFormsAreRedacted` | 通过 |
 | 计数、类型、占位符、代码引用、元数据键（`*_FILE`、`*Source`）与路径值不误伤 | `TestCredentialKeysWithOrdinaryValues` | 通过 |
+| 像变量名的裸值（含数字）默认按代码保留；env 大写键、export、`--flag`、带连字符的 header 键按字面量脱敏 | `TestDigitReferencesAndExplicitLiteralContexts` | 通过 |
+| URL 查询参数（`?token=`、`&access_token=`）、YAML 映射（行首键、`:`、值到行尾）、整体加引号的参数（`"token=…"`）按字面量脱敏；`token: value,`、`{"token": var2}`、`:=`、成员路径，以及带协议版本或编码名的变量（`oauth2ClientForV1AndV2`）不误伤：值的形态不会推翻代码读法。每条语境单独去掉时测试失败 | `TestQueryYAMLQuotedArgumentsAndGeneratedValues` | 通过 |
+| URL 查询值含百分号编码（`%2F`、`%3D`）时整段替换，编码前的部分不足 8 字符也不跳过；后续参数与 fragment 保持原样 | `TestQueryValuesAreReplacedWhole` | 通过 |
+| 引号参数（`"token=…"`、`'token=…'`）按匹配的引号闭合，百分号编码、转义引号、内部 `&`/`#` 都属于同一个值；空值与占位符不脱敏 | `TestQuotedArgumentValuesAreReplacedWhole`、`TestQuotedArgumentsStayOpaque` | 通过 |
+| 引号命令中的 env 赋值（`sh -c "API_TOKEN=v ./run.sh --flag"`）只替换赋值的那个词，后续命令保持可读；`*_ENABLED`、`*_DISABLED` 开关键不当作凭据 | `TestEnvAssignmentsInQuotedCommands`（分别去掉两项修复时失败） | 通过 |
+| YAML 普通标量：紧邻的 `#` 属于值，空白后的 `#` 为注释；嵌套、大写、列表键与多词值；流式集合、调用与代码引用反例 | `TestYAMLValuesDistinguishHashesFromComments` | 通过 |
+| 缩写开头的凭据键（`DBPassword`、`APIToken`）与元数据后缀排除 | `TestAcronymCredentialKeysAndMetadata` | 通过 |
+| 同一命令中的 `latest` / `latest~N` 共用一次列表查询，查询后新增或重排会话不改变结果；全为显式引用时不查询 | `TestReadRelativeReferencesShareOneAnchor` | 通过 |
 | 私钥跨截断位置、UTF-8、可见替换计数、raw、头部脱敏、隐藏敏感展开命令 | `TestRedactionBeforeCutAndHeaderCoverage` | 通过 |
 | 元数据变化只重试一次，完整模式不重试，JSON 合法且 changed 标记 | `TestVisibleChangeRetriesAndFullDoesNot` | 通过 |
 | 新旧轮追加、来源重置且 Seq 复用，预算内保持整轮和时间正序 | `TestWindowAndFullMutationBoundaries` | 通过 |
@@ -72,7 +80,9 @@
 | 最大 Claude（存储正文 13,741,479 字节） | 0.06 s | 30.2 MiB | 34,958 | 15 / 288 | 各规则 0 |
 | 最大 Codex（存储正文 40,533,614 字节） | 0.03 s | 24.1 MiB | 31,711 | 7 / 74 | 各规则 0 |
 
-上表的“输出中脱敏数”是旧规则下的结果。旧的赋值规则把字母数字值当作代码引用跳过，且 `GITHUB_TOKEN=` 这类复合键、冒号写法与 Bearer 都不匹配，因此计数为 0 不代表没有机密。修正后在同一库上重测（只统计次数）：最近 20 个会话默认读取各规则 0 次；最近 50 个会话加 `--tools --replies all` 且放宽预算后，赋值 22 次、Bearer 1 次。修正前的第一版规则在同一范围内有 7 次误伤（`*_FILE` 键的路径值、`*Source` 元数据键），已加入反例并排除；剩余命中按值形态抽查（只统计形态，不输出值）为长字母数字串，符合凭据特征。
+上表的“输出中脱敏数”是旧规则下的结果：旧的赋值规则把字母数字值一律当作代码引用跳过，复合键、冒号写法与 Bearer 也不匹配，因此计数为 0 不代表没有机密。本轮值边界修复前在同一库上重测（只统计次数）：最近 20 个会话默认读取各规则 0 次；最近 50 个会话加 `--tools --replies all` 且放宽预算后，赋值 22 次、Bearer 1 次。规则演进中曾出现 7 次误伤（`*_FILE` 键的路径值、`*Source` 元数据键），已加入反例并排除；补充查询参数、YAML 与引号参数语境、按完整值替换查询参数后计数不变。随后引号参数改为取到闭合引号时，计数升为 26，新增的命中全是误伤：引号包住的整条 shell 命令被当成一个值（3 次 `*_ENABLED=1 make …`，2 次 `grep "…_TOKEN = \"" …` 这类命令）；引号命令中的 env 赋值改为只取一个词、开关键排除后回到 21 次，逐项比对确认减少的 5 次都是上述误伤。剩余命中按值形态抽查（只统计形态，不输出值）为长字母数字串，符合凭据特征。
+
+裸值策略：像变量名的值（字母开头、可含数字）本身无法区分变量与凭据，默认按代码保留（`token=access_token2`）；只在语境表明是数据时脱敏（env 大写键、export、`--flag`、header 键、URL 查询参数、YAML 映射、整体加引号的参数）；值的形态（如字母数字交替）不推翻代码读法，因为协议版本、编码名称会让变量名看起来像生成值。键识别在 `assignment.go`，语境分类与外层引号范围在 `context.go`（`contextOf`），值区间提取在 `value.go`（`bareValueEnd`：查询参数包含百分号编码，引号参数到闭合引号，引号命令中的 env 赋值到第一个空白，YAML 标量到行尾或注释），`Apply` 只做重叠消解与替换。这是词法启发式，不保证识别任意语言中的所有机密。
 
 三次均 changed=false，JSON 可解析，均不含 resume 字段。脱敏数只指最终展示内容，不表示整段历史没有匹配；所有规则另用伪造正例验证。
 
@@ -98,3 +108,12 @@
 针对审核问题的赋值、参数错误和轮内取消回归均已在修复前复现失败，修复后通过；另外补充了私钥规则重叠和输出前取消测试。未改变默认窗口、完整轮次、只读或 resume 排除范围。赋值脱敏仍是保守启发式：歧义裸标识符/成员引用不判为凭据，未闭合或多行字符串交给私钥/API key 等独立强格式规则，而不推断任意语言的值域。
 
 本轮运行无缓存定向 race 测试、`make all` 和 `git diff --check`。本轮未重复真实库人工验收及 stack-test；上文真实库数字为这三项修复前的记录，不是修复后重新测量。取消发生后仍可能写出已有缓冲内容，返回错误且不保证完整 JSON；测试验证停止生成后续条目，而非回滚已写字节。未执行 commit/push。
+
+
+## 2026-11-09：引号外层语境修复
+
+修复两处值边界错误：大写字段名不再单独触发 shell 单词截断；引号字段参数内普通字段后的凭据不再误用 URL fragment 边界。`context.go` 负责识别外层字段参数和明确 shell 命令，`value.go` 只按已确定的语境扫描边界，移除 `bareValueEnd` 的 envKey 布尔参数。仅明确的 sh/bash/dash/zsh/ksh `-c`（可与 i/l 组合）命令开头的大写 env 赋值使用单词边界，其余引号字段参数取到闭合引号；实际引号 URL 保留 query/fragment 边界。这仍是单行词法子集，不解析任意 shell 程序。
+
+回归测试：`TestQuotedFieldContextBoundaries` 覆盖大写多词字段、短前缀、单双引号、普通字段后的凭据、内部 &/#/百分号编码、实际 URL、非 shell 的 -c 参数以及 shell 命令保持可读；修复前六个用例失败。`TestQuotedFieldScopesStayIndependent` 验证同一文本里的 URL 与字段参数各自使用独立边界。原有 `TestEnvAssignmentsInQuotedCommands` 继续通过。
+
+验证：`go test ./internal/redact -count=1`、`make all`、`git diff --check`。输出边界核对通过上述伪造文本断言完成，结果完整替换凭据值且保留参数外的命令文本；未另做人工 CLI 验收。不读取真实 agent 数据，不重测历史真实数据计数；未运行 stack-test。无公共接口、依赖或 golden 变化；未提交。

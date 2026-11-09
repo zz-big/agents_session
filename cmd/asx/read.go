@@ -14,32 +14,44 @@ import (
 )
 
 func read(ctx context.Context, w io.Writer, s *service.Sessions, o options) error {
-	keys := make([]model.SessionKey, 0, len(o.args))
-	var recent []model.SessionKey // most recent first, fetched once for every latest~N
-	for _, ref := range o.args {
-		if n, isLatest, _ := parseLatest(ref); isLatest {
-			if n >= len(recent) {
-				page, err := s.List(ctx, store.SessionQuery{Filter: o.filter, Limit: n + 1})
-				if err != nil {
-					return err
-				}
-				recent = recent[:0]
-				for _, v := range page.Sessions {
-					recent = append(recent, v.Session.Key)
-				}
-			}
-			if n >= len(recent) {
-				return fmt.Errorf("%s: %w", ref, store.ErrNotFound)
-			}
-			keys = append(keys, recent[n])
+	keys := make([]model.SessionKey, len(o.args))
+	offsets := make([]int, len(o.args))
+	largest := -1
+	// Parse all references before querying. Every relative reference is then
+	// resolved against the same list page, even if capture changes its order.
+	for i, ref := range o.args {
+		n, isLatest, err := parseLatest(ref)
+		if err != nil {
+			return err
+		}
+		offsets[i] = -1
+		if isLatest {
+			offsets[i] = n
+			largest = max(largest, n)
 		} else {
 			key, err := parseReference(ref)
 			if err != nil {
 				return err
 			}
-			keys = append(keys, key)
+			keys[i] = key
 		}
 	}
+	if largest >= 0 {
+		page, err := s.List(ctx, store.SessionQuery{Filter: o.filter, Limit: largest + 1})
+		if err != nil {
+			return err
+		}
+		for i, n := range offsets {
+			if n < 0 {
+				continue
+			}
+			if n >= len(page.Sessions) {
+				return fmt.Errorf("%s: %w", o.args[i], store.ErrNotFound)
+			}
+			keys[i] = page.Sessions[n].Session.Key
+		}
+	}
+
 	return readview.Write(ctx, w, s, keys, o.readOptions)
 }
 

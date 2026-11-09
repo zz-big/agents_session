@@ -10,9 +10,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"asx/internal/config"
+	"asx/internal/memstore"
+	"asx/internal/model"
 	"asx/internal/readview"
+	"asx/internal/service"
+	"asx/internal/store"
 )
 
 func textGolden(t *testing.T, name string, data []byte, cfg config.Config) {
@@ -248,5 +253,70 @@ func TestReadLatestOffsets(t *testing.T) {
 		if code, out, _ := invoke(t, d, "read", ref); code != 2 || len(out) != 0 {
 			t.Fatalf("%s: code=%d", ref, code)
 		}
+	}
+}
+
+type latestAnchorReader struct {
+	store.Store
+	listCalls int
+	limits    []int
+	mutate    func() error
+}
+
+func (r *latestAnchorReader) ListSessions(ctx context.Context, q store.SessionQuery) (store.SessionPage, error) {
+	page, err := r.Store.ListSessions(ctx, q)
+	r.listCalls++
+	r.limits = append(r.limits, q.Limit)
+	if err == nil && r.listCalls == 1 && r.mutate != nil {
+		err = r.mutate()
+	}
+	return page, err
+}
+func TestReadRelativeReferencesShareOneAnchor(t *testing.T) {
+	for _, change := range []string{"append", "reorder"} {
+		t.Run(change, func(t *testing.T) {
+			s := memstore.New()
+			defer s.Close()
+			ctx := context.Background()
+			for i, id := range []string{"a", "b", "c"} {
+				at := time.Unix(int64(30-i), 0)
+				if err := s.Apply(ctx, store.SourceState{}, model.Batch{Sessions: []model.Session{{Key: model.SessionKey{Agent: "example", NativeID: id}, LastActiveAt: &at}}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := &latestAnchorReader{Store: s}
+			r.mutate = func() error {
+				id := "new"
+				if change == "reorder" {
+					id = "c"
+				}
+				at := time.Unix(40, 0)
+				return s.Apply(ctx, store.SourceState{}, model.Batch{Sessions: []model.Session{{Key: model.SessionKey{Agent: "example", NativeID: id}, LastActiveAt: &at}}})
+			}
+			d := depsFor(config.Config{})
+			d.open = func(config.Config) (*service.Sessions, func() error, error) {
+				return service.NewSessions(r), func() error { return nil }, nil
+			}
+			got := decode[struct {
+				Sessions []readview.Header `json:"sessions"`
+			}](t, successful(t, d, "read", "latest", "latest~1", "latest~2", "latest~0", "example/b", "--json"))
+			if len(got.Sessions) != 3 {
+				t.Fatalf("shifted relative references: %+v", got)
+			}
+			for i, id := range []string{"a", "b", "c"} {
+				if got.Sessions[i].SessionID != id {
+					t.Errorf("session %d=%s, want %s", i, got.Sessions[i].SessionID, id)
+				}
+			}
+			if r.listCalls != 1 || len(r.limits) != 1 || r.limits[0] != 3 {
+				t.Fatalf("list calls=%d limits=%v", r.listCalls, r.limits)
+			}
+			r.listCalls = 0
+			r.limits = nil
+			successful(t, d, "read", "example/a", "--json")
+			if r.listCalls != 0 {
+				t.Fatal("explicit reference queried latest")
+			}
+		})
 	}
 }
