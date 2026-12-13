@@ -10,9 +10,9 @@ import (
 )
 
 type Scope interface {
-	Observe(ctx context.Context, p provider.Provider, refs []model.SourceRef) error
-	Admit(ctx context.Context, p provider.Provider, ref model.SourceRef) (*projects.Lease, error)
-	Parse(ctx context.Context, l *projects.Lease, p provider.Provider, cursor model.Cursor, lim provider.Limits) (provider.ParseResult, error)
+	Observe(ctx context.Context, p projects.Source, refs []model.SourceRef) error
+	Admit(ctx context.Context, p projects.Source, ref model.SourceRef) (*projects.Lease, error)
+	Parse(ctx context.Context, l *projects.Lease, p provider.Parser, cursor model.Cursor, lim provider.Limits) (provider.ParseResult, error)
 	Write(l *projects.Lease, write func() error) error
 	Apply(l *projects.Lease, b model.Batch, write func(model.Batch) error) error
 }

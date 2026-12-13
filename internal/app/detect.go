@@ -9,6 +9,7 @@ import (
 
 type AgentInfo struct {
 	Agent        string            `json:"agent"`
+	DisplayName  string            `json:"display_name"`
 	Installed    bool              `json:"installed"`
 	DataDir      string            `json:"data_dir"`
 	Version      *string           `json:"version"`
@@ -29,8 +30,9 @@ func Detect(ctx context.Context, cfg config.Config) ([]AgentInfo, error) {
 			return nil, err
 		}
 		d, err := p.Detect(ctx)
-		caps := p.Capabilities()
-		row := AgentInfo{Agent: string(p.Agent()), Installed: d.Installed, DataDir: d.DataDir, Version: d.Version,
+		info := p.Info()
+		caps := info.Capabilities
+		row := AgentInfo{Agent: string(info.Agent), DisplayName: info.DisplayName, Installed: d.Installed, DataDir: d.DataDir, Version: d.Version,
 			Capabilities: AgentCapabilities{Model: caps.Model, Tokens: caps.Tokens, GitBranch: caps.GitBranch, Subagents: caps.Subagents}}
 		if err != nil {
 			message := err.Error()

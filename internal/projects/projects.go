@@ -30,6 +30,13 @@ type Snapshot struct {
 	Selected []string  `json:"selected"`
 	Issues   []Issue   `json:"issues"`
 }
+type Source interface {
+	provider.Identity
+	provider.Locator
+	provider.Changes
+	provider.Owner
+}
+
 type source struct {
 	description provider.SourceProject
 	fingerprint model.Fingerprint
@@ -46,7 +53,7 @@ func (l *Lease) Shared() bool       { return l.description.Kind == provider.Proj
 func (l *Lease) Generation() uint64 { return l.generation }
 
 type Manager struct {
-	providers  []provider.Provider
+	providers  []Source
 	path       string
 	mu         sync.RWMutex
 	selected   map[string]bool
@@ -67,9 +74,13 @@ func New(dataDir string, ps []provider.Provider) (*Manager, error) {
 	for _, path := range paths {
 		selected[path] = true
 	}
-	return &Manager{providers: append([]provider.Provider(nil), ps...), path: path, selected: selected, generation: 1, sources: make(map[model.SourceRef]source), discovery: make(map[model.Agent]error)}, nil
+	sources := make([]Source, len(ps))
+	for i, p := range ps {
+		sources[i] = p
+	}
+	return &Manager{providers: sources, path: path, selected: selected, generation: 1, sources: make(map[model.SourceRef]source), discovery: make(map[model.Agent]error)}, nil
 }
-func (m *Manager) inspect(ctx context.Context, p provider.Provider, ref model.SourceRef) (source, error) {
+func (m *Manager) inspect(ctx context.Context, p Source, ref model.SourceRef) (source, error) {
 	fp, err := p.Fingerprint(ctx, ref)
 	if err != nil {
 		return source{}, err
@@ -80,13 +91,7 @@ func (m *Manager) inspect(ctx context.Context, p provider.Provider, ref model.So
 	if exists && previous.err == nil && (previous.fingerprint.Size == fp.Size && previous.fingerprint.ModTime.Equal(fp.ModTime)) {
 		return previous, nil
 	}
-	pp, ok := p.(provider.ProjectProvider)
-	var description provider.SourceProject
-	if !ok {
-		err = fmt.Errorf("%w: provider has no project metadata inspector", provider.ErrProjectUnknown)
-	} else {
-		description, err = pp.DescribeProject(ctx, ref)
-	}
+	description, err := p.DescribeProject(ctx, ref)
 	if err == nil && description.Kind == provider.ProjectSession {
 		if description.Session.Agent != ref.Agent || description.Session.NativeID == "" || (description.Cwd != "" && !filepath.IsAbs(description.Cwd)) || (description.Cwd == "" && description.ParentID == "") {
 			err = fmt.Errorf("%w: invalid session ownership", provider.ErrProjectUnknown)
@@ -106,7 +111,7 @@ func (m *Manager) inspect(ctx context.Context, p provider.Provider, ref model.So
 	return out, err
 }
 
-func (m *Manager) Observe(ctx context.Context, p provider.Provider, refs []model.SourceRef) error {
+func (m *Manager) Observe(ctx context.Context, p Source, refs []model.SourceRef) error {
 	present := make(map[model.SourceRef]bool)
 	for _, ref := range refs {
 		if err := ctx.Err(); err != nil {
@@ -127,12 +132,12 @@ func (m *Manager) Observe(ctx context.Context, p provider.Provider, refs []model
 	}
 	m.catalogMu.Lock()
 	for ref := range m.sources {
-		if ref.Agent == p.Agent() && !present[ref] {
+		if ref.Agent == p.Info().Agent && !present[ref] {
 			delete(m.sources, ref)
 			m.resolved = nil
 		}
 	}
-	delete(m.discovery, p.Agent())
+	delete(m.discovery, p.Info().Agent)
 	m.catalogMu.Unlock()
 	return nil
 }
@@ -144,7 +149,7 @@ func (m *Manager) Refresh(ctx context.Context) (Snapshot, error) {
 				return Snapshot{}, ctx.Err()
 			}
 			m.catalogMu.Lock()
-			m.discovery[p.Agent()] = err
+			m.discovery[p.Info().Agent] = err
 			m.catalogMu.Unlock()
 			continue
 		}
@@ -245,7 +250,7 @@ func (m *Manager) Select(ctx context.Context, paths []string) (Snapshot, error) 
 	m.mu.Unlock()
 	return m.Snapshot(), nil
 }
-func (m *Manager) Admit(ctx context.Context, p provider.Provider, ref model.SourceRef) (*Lease, error) {
+func (m *Manager) Admit(ctx context.Context, p Source, ref model.SourceRef) (*Lease, error) {
 	src, err := m.inspect(ctx, p, ref)
 	if err != nil {
 		return nil, errors.Join(ErrExcluded, err)
@@ -267,7 +272,7 @@ func (m *Manager) Admit(ctx context.Context, p provider.Provider, ref model.Sour
 func (m *Manager) allowed(l *Lease) bool {
 	return l != nil && l.generation == m.generation && ((l.Shared() && len(m.selected) > 0) || (!l.Shared() && m.coveringLocked(l.description.Cwd) != ""))
 }
-func (m *Manager) Parse(ctx context.Context, l *Lease, p provider.Provider, cursor model.Cursor, limits provider.Limits) (provider.ParseResult, error) {
+func (m *Manager) Parse(ctx context.Context, l *Lease, p provider.Parser, cursor model.Cursor, limits provider.Limits) (provider.ParseResult, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if !m.allowed(l) {

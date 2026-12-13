@@ -17,11 +17,9 @@ type Provider struct{ home string }
 
 func New(home string) *Provider { return &Provider{home: home} }
 
-func (*Provider) Agent() model.Agent { return Agent }
-
-func (*Provider) ParserVersion() int { return 1 }
-
-func (*Provider) Capabilities() provider.Capabilities { return provider.Capabilities{} }
+func (*Provider) Info() provider.Info {
+	return provider.Info{Agent: Agent, DisplayName: "OpenCode", ParserVersion: 1}
+}
 
 func (*Provider) Detect(ctx context.Context) (provider.Detection, error) {
 	return provider.Detection{}, errNotImplemented
@@ -37,6 +35,10 @@ func (*Provider) SourceFor(path string) (model.SourceRef, bool) { return model.S
 
 func (*Provider) Fingerprint(ctx context.Context, ref model.SourceRef) (model.Fingerprint, error) {
 	return model.Fingerprint{}, errNotImplemented
+}
+
+func (*Provider) DescribeProject(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+	return provider.SourceProject{}, errNotImplemented
 }
 
 func (*Provider) Parse(ctx context.Context, ref model.SourceRef, cursor model.Cursor, lim provider.Limits) (provider.ParseResult, error) {

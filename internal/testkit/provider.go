@@ -70,15 +70,20 @@ func (p *Provider) Overlapped() bool {
 	return p.overlap
 }
 
-func (p *Provider) Agent() model.Agent { return Agent }
-
-func (p *Provider) ParserVersion() int {
+func (p *Provider) Info() provider.Info {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.version
+	return provider.Info{Agent: Agent, DisplayName: "Fake", ParserVersion: p.version}
 }
 
-func (p *Provider) Capabilities() provider.Capabilities { return provider.Capabilities{} }
+func (p *Provider) DescribeProject(_ context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+	if _, ok := p.SourceFor(ref.Path); !ok {
+		return provider.SourceProject{}, fmt.Errorf("%w: not a fake source", provider.ErrProjectUnknown)
+	}
+	return provider.SourceProject{Kind: provider.ProjectSession, Session: model.SessionKey{Agent: Agent, NativeID: sessionID(ref.Path)}, Cwd: p.root}, nil
+}
+
+func sessionID(path string) string { return strings.TrimSuffix(filepath.Base(path), ".log") }
 
 func (p *Provider) Detect(context.Context) (provider.Detection, error) {
 	p.mu.Lock()
@@ -171,7 +176,7 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cur
 		return provider.ParseResult{Reset: true}, nil
 	}
 
-	key := model.SessionKey{Agent: Agent, NativeID: strings.TrimSuffix(filepath.Base(ref.Path), ".log")}
+	key := model.SessionKey{Agent: Agent, NativeID: sessionID(ref.Path)}
 	var b model.Batch
 	start, off := c.offset, c.offset
 	for {

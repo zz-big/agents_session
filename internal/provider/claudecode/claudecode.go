@@ -21,11 +21,14 @@ var _ provider.Provider = (*Provider)(nil)
 
 type Provider struct{ home string }
 
-func New(home string) *Provider      { return &Provider{home: home} }
-func (*Provider) Agent() model.Agent { return Agent }
-func (*Provider) ParserVersion() int { return 5 }
-func (*Provider) Capabilities() provider.Capabilities {
-	return provider.Capabilities{Model: true, Tokens: true, GitBranch: true, Subagents: true}
+func New(home string) *Provider { return &Provider{home: home} }
+func (*Provider) Info() provider.Info {
+	return provider.Info{
+		Agent:         Agent,
+		DisplayName:   "Claude Code",
+		ParserVersion: 5,
+		Capabilities:  provider.Capabilities{Model: true, Tokens: true, GitBranch: true, Subagents: true},
+	}
 }
 func (p *Provider) root() string { return filepath.Join(p.home, ".claude", "projects") }
 

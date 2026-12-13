@@ -51,14 +51,14 @@ func (f *fakeScope) stale(l *projects.Lease) (model.SourceRef, bool) {
 	return ref, !ok || f.revoked[name(ref)]
 }
 
-func (f *fakeScope) Observe(_ context.Context, _ provider.Provider, refs []model.SourceRef) error {
+func (f *fakeScope) Observe(_ context.Context, _ projects.Source, refs []model.SourceRef) error {
 	f.mu.Lock()
 	f.observed = append(f.observed, refs...)
 	f.mu.Unlock()
 	return nil
 }
 
-func (f *fakeScope) Admit(_ context.Context, _ provider.Provider, ref model.SourceRef) (*projects.Lease, error) {
+func (f *fakeScope) Admit(_ context.Context, _ projects.Source, ref model.SourceRef) (*projects.Lease, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !f.allowed[name(ref)] {
@@ -69,7 +69,7 @@ func (f *fakeScope) Admit(_ context.Context, _ provider.Provider, ref model.Sour
 	return l, nil
 }
 
-func (f *fakeScope) Parse(ctx context.Context, l *projects.Lease, p provider.Provider, cursor model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
+func (f *fakeScope) Parse(ctx context.Context, l *projects.Lease, p provider.Parser, cursor model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
 	ref, stale := f.stale(l)
 	if stale {
 		return provider.ParseResult{}, projects.ErrExcluded

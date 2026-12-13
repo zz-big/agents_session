@@ -51,7 +51,7 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 		j.state = store.SourceState{Ref: j.ref}
 		return nil
 	}
-	if j.state.ParserVersion != 0 && j.state.ParserVersion != j.p.ParserVersion() {
+	if j.state.ParserVersion != 0 && j.state.ParserVersion != j.p.Info().ParserVersion {
 		if err := reset(); err != nil {
 			if errors.Is(err, projects.ErrExcluded) {
 				return out
@@ -93,7 +93,7 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 		}
 		j.state.Ref = j.ref
 		j.state.Cursor = res.Next
-		j.state.ParserVersion = j.p.ParserVersion()
+		j.state.ParserVersion = j.p.Info().ParserVersion
 		j.state.LastError = nil
 		if !res.More {
 			j.state.Fingerprint = j.fingerprint

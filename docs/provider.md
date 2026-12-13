@@ -5,14 +5,16 @@
 ## 接口语义
 
 **`provider.Provider`**
+- 由五个角色接口组成，每个 provider 都要全部实现：`Identity`（`Info`）、`Locator`（`Detect`、`WatchRoots`、`Discover`、`SourceFor`）、`Changes`（`Fingerprint`）、`Owner`（`DescribeProject`）、`Parser`（`Parse`）。消费方只依赖用到的角色：`projects.Source` 是 `Identity`、`Locator`、`Changes`、`Owner`，其解析入口只收 `Parser`；`capture` 持有完整 `Provider`，因为它把同一个 provider 交给范围与解析两边。
 - 只读：解析 agent 数据为统一模型，不写、不调用 agent 程序。
+- `Info` 给出 agent 标识、展示名、解析器版本与能力，取值固定；`asx status` 输出展示名（`display_name`）。`provider/all` 的测试要求已登记的 agent 互不重复、展示名非空、解析器版本至少为 1。
 - `Detect` 读取记录里的版本，不调用 agent；没装不是错误。空安装仍算已安装，有会话文件前版本可能未知。
-- `ParserVersion` 在解析逻辑变化时递增，引擎随之重建该 agent 的来源。
+- `Info().ParserVersion` 在解析逻辑变化时递增，引擎随之重建该 agent 的来源。
 - `Parse` 从 cursor（nil 为开头）读一批完整记录。返回错误表示暂时不可读，调用方之后重试。`MaxBytes` 是每批的软上限，至少一条记录，`<= 0` 不限。`More` 表示还有完整记录，用 `Next` 继续调用；`Reset` 表示 cursor 不再适合这个来源，此时其他字段都不设置。每次调用都满足：`Reset` 单独出现，`More` 要求 cursor 前进（`providertest` 每次调用都检查）。
 - 每批只带每个会话和轮次的最终状态：批次按主键整条替换，同一批里较早的副本只是多余写入。
 
-**项目归属（`provider.ProjectProvider`）**
-- 生产中按项目采集需要它；原有解析契约仍能被 provider 测试单独使用。
+**项目归属（`provider.Owner`）**
+- 必须实现：生产中按项目采集，归属未知的来源不采集。`providertest.RunFile` 对每个来源调用 `DescribeProject`，只接受成功或 `ErrProjectUnknown`。
 - `SourceProject` 描述来源归属，不产生采集数据；元数据来源包含共享事实，按会话身份过滤。
 - `ProbeMetadata` 最多读 64 条完整记录、1 MiB 解码后输入。超限、残缺和缺失的元数据保持未知，不退回到“全部项目”。调用方负责只读文件和压缩流解码器。
 - `ErrProjectUnknown` 表示有界的元数据检查无法确定来源的项目；它从不等于允许无限制解析该来源。

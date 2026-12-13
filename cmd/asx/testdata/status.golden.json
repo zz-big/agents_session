@@ -9,6 +9,7 @@
         "tokens": true
       },
       "data_dir": "/agent-home/.codex",
+      "display_name": "Codex",
       "error": null,
       "installed": true,
       "version": null
@@ -22,6 +23,7 @@
         "tokens": true
       },
       "data_dir": "/agent-home/.claude",
+      "display_name": "Claude Code",
       "error": null,
       "installed": true,
       "version": "2.1.0"

@@ -27,10 +27,6 @@ type SourceProject struct {
 	ParentID string
 }
 
-type ProjectProvider interface {
-	DescribeProject(context.Context, model.SourceRef) (SourceProject, error)
-}
-
 func ProbeMetadata(ctx context.Context, r io.Reader, visit func([]byte) (bool, error)) error {
 	input := &metadataReader{ctx: ctx, reader: io.LimitReader(r, (1<<20)+1)}
 	scan := bufio.NewScanner(input)

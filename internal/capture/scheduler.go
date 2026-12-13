@@ -152,7 +152,7 @@ func (s *runState) enqueue(p provider.Provider, ref model.SourceRef) error {
 	if replay {
 		st.Cursor = nil
 	}
-	if replay || !ok || st.LastError != nil || st.ParserVersion != p.ParserVersion() || fp.Size != st.Fingerprint.Size || !fp.ModTime.Equal(st.Fingerprint.ModTime) {
+	if replay || !ok || st.LastError != nil || st.ParserVersion != p.Info().ParserVersion || fp.Size != st.Fingerprint.Size || !fp.ModTime.Equal(st.Fingerprint.ModTime) {
 		s.pending[ref] = job{p: p, ref: ref, fingerprint: fp, state: st, lease: lease}
 	}
 	return nil
@@ -163,7 +163,7 @@ func (s *runState) reconcile() error {
 	var roots []string
 	for _, p := range s.engine.providers {
 		detection, err := p.Detect(s.ctx)
-		a := AgentStatus{Agent: p.Agent(), Detection: detection}
+		a := AgentStatus{Agent: p.Info().Agent, Detection: detection}
 		if err != nil {
 			a.Errors++
 		} else if detection.Installed {

@@ -168,10 +168,8 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 					if _, err := p.Fingerprint(ctx, ref); err != nil {
 						t.Fatalf("Fingerprint on a read-only home: %v", err)
 					}
-					if inspector, ok := p.(provider.ProjectProvider); ok {
-						if _, err := inspector.DescribeProject(ctx, ref); err != nil && !errors.Is(err, provider.ErrProjectUnknown) {
-							t.Fatalf("DescribeProject on a read-only home: %v", err)
-						}
+					if _, err := p.DescribeProject(ctx, ref); err != nil && !errors.Is(err, provider.ErrProjectUnknown) {
+						t.Fatalf("DescribeProject on a read-only home: %v", err)
 					}
 					drain(t, p, ref, nil, 0, memstore.New())
 				}
@@ -430,7 +428,7 @@ func drain(t *testing.T, p provider.Provider, ref model.SourceRef, cur model.Cur
 		if res.Reset {
 			t.Fatalf("unexpected Reset for %s", ref.Path)
 		}
-		if err := st.Apply(context.Background(), store.SourceState{Ref: ref, Cursor: res.Next, ParserVersion: p.ParserVersion()}, res.Batch); err != nil {
+		if err := st.Apply(context.Background(), store.SourceState{Ref: ref, Cursor: res.Next, ParserVersion: p.Info().ParserVersion}, res.Batch); err != nil {
 			t.Fatal(err)
 		}
 		cur = res.Next

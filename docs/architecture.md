@@ -89,7 +89,7 @@ Go 版本以 `go.mod` 为准；前端精确版本与解析结果以 `frontend/pa
 
 ### provider
 
-原则：机制相同且能用契约测试固定的，放公共模块；语义解释（轮次如何划分、用量如何计、输入如何分类）留在各自适配器。依赖单向：`model` ← `provider` ← 公共机制（`linefile`）← 各适配器 ← `provider/all` ← `app`；`capture` 依赖 `provider` 接口和自己定义的 `Scope` 接口（`projects.Manager` 实现；capture 只借用 `projects.Lease` 与错误值），`projects` 只依赖 `provider/model`；适配器之间不互相导入（`archtest` 检查）。
+原则：机制相同且能用契约测试固定的，放公共模块；语义解释（轮次如何划分、用量如何计、输入如何分类）留在各自适配器。依赖单向：`model` ← `provider` ← 公共机制（`linefile`）← 各适配器 ← `provider/all` ← `app`；`capture` 依赖 `provider` 接口和自己定义的 `Scope` 接口（`projects.Manager` 实现；capture 只借用 `projects.Lease`、`projects.Source` 与错误值），`projects` 只依赖 `provider/model`，并只通过角色接口使用 provider（见 [provider.md](provider.md#接口语义)）；适配器之间不互相导入（`archtest` 检查）。
 
 公共部分：`provider`（接口）、`linefile`（文件续读与 cursor 外壳）、`providertest`（契约）、`all`（登记），职责见上方包表。刻意不共享：
 
@@ -113,7 +113,7 @@ Claude Code 状态文件：`record.go` 另负责公共记录头与正文分类�
 
 ## 扩展
 
-- **新增 agent**：实现 `provider.Provider`，包内按上文“包内划分”中 provider 的约定分文件，按 `AGENTS.md` 的 provider 规则测试（文件型通过 `providertest.RunFile`）；在 `provider/all` 登记；在 `archtest` 的 `provider/all` 规则中加入。
+- **新增 agent**：实现 `provider.Provider`，包内按上文“包内划分”中 provider 的约定分文件，按 `AGENTS.md` 的 provider 规则测试（文件型通过 `providertest.RunFile`）；在 `provider/all` 登记；在 `archtest` 的 `provider/all` 规则中加入。桌面前端目前按 agent 标识写死展示名与图标（`ProviderIcon`、会话与搜索的 agent 映射），未登记的 agent 显示为未知；改为使用 `Info().DisplayName` 需要把它加入 `Desktop` 传输类型并替换这些映射，第一个新 agent 接入时一并做。
 - **新增界面功能**：在 `service` 加方法；桌面用的在 `Desktop` 上加，并给出 camelCase 传输类型，命令行继续用 `Sessions` 与 `export` 类型。
 - **改表结构**：在 `store/sqlite` 升版本；派生数据重建，不做原地迁移。
 
