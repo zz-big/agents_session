@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -462,5 +463,68 @@ func TestTransientErrorRetriesOnTheNextReconcile(t *testing.T) {
 	st, ok, err := r.s.SourceState(context.Background(), r.ref)
 	if err != nil || !ok || st.LastError != nil {
 		t.Fatalf("transient error not retried: %+v ok=%v err=%v", st, ok, err)
+	}
+}
+
+func reconcileOnce(t *testing.T, r *rig) {
+	t.Helper()
+	before := r.e.Status().LastReconcile
+	r.e.ReconcileNow()
+	wait(t, func() bool { return r.e.Status().LastReconcile.After(*before) })
+	r.idle(t)
+}
+
+func TestFailuresNameBrokenAndTransientSourcesUntilTheyRecover(t *testing.T) {
+	r := newRig(t, 1)
+	r.p.SetFail(func(model.SourceRef) error { return fmt.Errorf("fake: unusable: %w", provider.ErrBroken) })
+	r.run()
+	r.idle(t)
+	if f := r.e.Status().Failures; len(f) != 1 || f[0].Ref != r.ref || !f[0].Broken || !strings.Contains(f[0].Error, "unusable") {
+		t.Fatalf("broken failures %+v", f)
+	}
+	r.p.SetFail(func(model.SourceRef) error { return errors.New("fake: busy") })
+	write(t, r.ref.Path, "first\nsecond\nthird\n")
+	reconcileOnce(t, r)
+	if f := r.e.Status().Failures; len(f) != 1 || f[0].Broken || !strings.Contains(f[0].Error, "busy") {
+		t.Fatalf("transient failures %+v", f)
+	}
+	r.p.SetFail(nil)
+	reconcileOnce(t, r)
+	if f := r.e.Status().Failures; len(f) != 0 {
+		t.Fatalf("recovered source still failing: %+v", f)
+	}
+}
+
+func TestFailuresForgetSourcesThatVanish(t *testing.T) {
+	r := newRig(t, 1)
+	r.p.SetFail(func(model.SourceRef) error { return errors.New("fake: busy") })
+	r.run()
+	r.idle(t)
+	if len(r.e.Status().Failures) != 1 {
+		t.Fatalf("failures %+v", r.e.Status().Failures)
+	}
+	if err := os.Remove(r.ref.Path); err != nil {
+		t.Fatal(err)
+	}
+	reconcileOnce(t, r)
+	if f := r.e.Status().Failures; len(f) != 0 {
+		t.Fatalf("vanished source still failing: %+v", f)
+	}
+}
+
+func TestChangesSignalCommittedBatches(t *testing.T) {
+	r := newRig(t, 1)
+	changes := r.e.Changes(r.ctx)
+	r.run()
+	r.idle(t)
+	testkit.Recv(t, changes, deadline)
+	commits := r.e.Status().Commits
+	if commits != 2 {
+		t.Fatalf("commits %d, want one per line", commits)
+	}
+	write(t, r.ref.Path, "first\nsecond\nthird\n")
+	r.e.ReconcileNow()
+	for r.e.Status().Commits == commits {
+		testkit.Recv(t, changes, deadline)
 	}
 }

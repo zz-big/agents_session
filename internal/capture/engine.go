@@ -24,6 +24,8 @@ type Engine struct {
 	paused    bool
 	running   bool
 	wake      chan struct{}
+	subs      map[chan struct{}]struct{}
+	dirty     bool
 }
 
 func New(cfg Options, providers []provider.Provider, st store.Store, w fswatch.Watcher) *Engine {
@@ -36,7 +38,7 @@ func New(cfg Options, providers []provider.Provider, st store.Store, w fswatch.W
 	if cfg.MaxParallelParse <= 0 {
 		cfg.MaxParallelParse = 1
 	}
-	return &Engine{cfg: cfg, providers: providers, store: st, watcher: w, wake: make(chan struct{}, 1), status: Status{State: StateStopped}}
+	return &Engine{cfg: cfg, providers: providers, store: st, watcher: w, wake: make(chan struct{}, 1), subs: map[chan struct{}]struct{}{}, status: Status{State: StateStopped}}
 }
 
 func NewScoped(cfg Options, ps []provider.Provider, st store.Store, w fswatch.Watcher, scope Scope) *Engine {
@@ -71,7 +73,32 @@ func (e *Engine) Status() Status {
 		x := *s.LastReconcile
 		s.LastReconcile = &x
 	}
+	s.Failures = append([]SourceFailure(nil), s.Failures...)
 	return s
+}
+
+func (e *Engine) Changes(ctx context.Context) <-chan struct{} {
+	ch := make(chan struct{}, 1)
+	e.mu.Lock()
+	e.subs[ch] = struct{}{}
+	e.mu.Unlock()
+	go func() {
+		<-ctx.Done()
+		e.mu.Lock()
+		delete(e.subs, ch)
+		e.mu.Unlock()
+	}()
+	return ch
+}
+
+func (e *Engine) notifyLocked() {
+	e.dirty = false
+	for ch := range e.subs {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
 }
 
 type job struct {
@@ -85,6 +112,7 @@ type job struct {
 type result struct {
 	job          job
 	more         bool
+	committed    bool
 	err          error
 	storeFailure bool
 }
@@ -106,6 +134,7 @@ func (e *Engine) Run(ctx context.Context) (runErr error) {
 			e.status.State = StateStopped
 		}
 		e.status.PendingParses = 0
+		e.notifyLocked()
 		e.mu.Unlock()
 	}()
 	runCtx, cancel := context.WithCancel(ctx)
@@ -132,6 +161,15 @@ type Status struct {
 	Agents        []AgentStatus
 	PendingParses int
 	LastReconcile *time.Time
+	Commits       uint64
+	Failures      []SourceFailure
+}
+
+type SourceFailure struct {
+	Ref    model.SourceRef
+	Error  string
+	Broken bool
+	At     time.Time
 }
 type AgentStatus struct {
 	Agent     model.Agent

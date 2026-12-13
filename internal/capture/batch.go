@@ -124,6 +124,7 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 		}
 		out.job = j
 		out.more = res.More
+		out.committed = true
 		return out
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	"asx/internal/capture"
 	"asx/internal/projects"
@@ -30,11 +29,10 @@ func (p *Projects) Selected() []string { return p.scope.Snapshot().Selected }
 type Capture struct {
 	desktop *Desktop
 	start   func()
-	poll    time.Duration
 }
 
 func NewCapture(d *Desktop, start func()) *Capture {
-	return &Capture{desktop: d, start: start, poll: 50 * time.Millisecond}
+	return &Capture{desktop: d, start: start}
 }
 
 func (c *Capture) Include(ctx context.Context, paths []string) (projects.Snapshot, error) {
@@ -69,9 +67,10 @@ func (c *Capture) UntilIdle(ctx context.Context) (capture.Status, error) {
 	if len(c.desktop.scope.Snapshot().Selected) == 0 {
 		return capture.Status{}, ErrNoProjects
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	changes := c.desktop.control.Changes(ctx)
 	c.start()
-	ticker := time.NewTicker(c.poll)
-	defer ticker.Stop()
 	for {
 		s := c.desktop.control.Status()
 		switch {
@@ -83,7 +82,7 @@ func (c *Capture) UntilIdle(ctx context.Context) (capture.Status, error) {
 		select {
 		case <-ctx.Done():
 			return s, ctx.Err()
-		case <-ticker.C:
+		case <-changes:
 		}
 	}
 }

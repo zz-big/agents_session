@@ -33,6 +33,7 @@ type runState struct {
 	initial       bool
 	fatal         error
 	broken        map[model.SourceRef]brokenAt
+	failures      map[model.SourceRef]SourceFailure
 }
 
 type brokenAt struct {
@@ -49,7 +50,7 @@ func newRunState(e *Engine, ctx context.Context) *runState {
 	timer.Stop()
 	return &runState{
 		engine: e, ctx: ctx,
-		metadataEpoch: make(map[model.SourceRef]uint64), broken: make(map[model.SourceRef]brokenAt), pending: make(map[model.SourceRef]job), active: make(map[model.SourceRef]struct{}),
+		metadataEpoch: make(map[model.SourceRef]uint64), broken: make(map[model.SourceRef]brokenAt), failures: make(map[model.SourceRef]SourceFailure), pending: make(map[model.SourceRef]job), active: make(map[model.SourceRef]struct{}),
 		recheck: make(map[model.SourceRef]provider.Provider), done: make(chan result, e.cfg.MaxParallelParse),
 		dirty: newSourceDebouncer(e.cfg.Debounce), timer: timer, needReconcile: true, initial: true,
 	}
@@ -133,6 +134,7 @@ func (s *runState) enqueue(p provider.Provider, ref model.SourceRef) error {
 		lease, err = s.engine.projects.Admit(s.ctx, p, ref)
 		if errors.Is(err, projects.ErrExcluded) {
 			delete(s.pending, ref)
+			s.forget(ref)
 			return nil
 		}
 		if err != nil {
@@ -142,6 +144,7 @@ func (s *runState) enqueue(p provider.Provider, ref model.SourceRef) error {
 
 	fp, err := p.Fingerprint(s.ctx, ref)
 	if errors.Is(err, fs.ErrNotExist) {
+		s.forget(ref)
 		return nil
 	}
 	if err != nil {
@@ -211,6 +214,7 @@ func (s *runState) reconcile() error {
 			}
 		}
 		agents[i].Sources = len(refs)
+		s.forgetUndiscovered(agents[i].Agent, refs)
 		for _, ref := range refs {
 			if s.isActive(ref) {
 				s.recheck[ref] = p
@@ -225,6 +229,7 @@ func (s *runState) reconcile() error {
 	s.engine.mu.Lock()
 	s.engine.status.Agents = agents
 	s.engine.status.LastReconcile = &now
+	s.engine.dirty = true
 	s.engine.mu.Unlock()
 	return nil
 }
@@ -263,15 +268,25 @@ func (s *runState) dispatch() {
 
 func (s *runState) handleResult(r result) {
 	delete(s.active, r.job.ref)
+	s.engine.mu.Lock()
 	if r.err != nil {
-		s.engine.mu.Lock()
 		for i := range s.engine.status.Agents {
 			if s.engine.status.Agents[i].Agent == r.job.ref.Agent {
 				s.engine.status.Agents[i].Errors++
 			}
 		}
-		s.engine.mu.Unlock()
 	}
+	if r.committed {
+		s.engine.status.Commits++
+	}
+	if r.err != nil && !r.storeFailure {
+		s.failures[r.job.ref] = SourceFailure{Ref: r.job.ref, Error: r.err.Error(), Broken: isBroken(r.err), At: time.Now().UTC()}
+	} else if r.err == nil {
+		delete(s.failures, r.job.ref)
+	}
+	s.engine.status.Failures = sortedFailures(s.failures)
+	s.engine.dirty = true
+	s.engine.mu.Unlock()
 	if r.storeFailure {
 		s.fatal = r.err
 		return
@@ -312,6 +327,13 @@ func (s *runState) publishStatus() {
 	e := s.engine
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	before := e.status.State
+	pending := e.status.PendingParses
+	defer func() {
+		if e.dirty || e.status.State != before || e.status.PendingParses != pending {
+			e.notifyLocked()
+		}
+	}()
 	e.status.PendingParses = len(s.pending) + len(s.active)
 	switch {
 	case s.fatal != nil:
@@ -368,4 +390,47 @@ func (s *runState) flushDirty() {
 			s.fatal = err
 		}
 	}
+}
+
+func (s *runState) forget(ref model.SourceRef) {
+	delete(s.broken, ref)
+	if _, ok := s.failures[ref]; !ok {
+		return
+	}
+	delete(s.failures, ref)
+	s.engine.mu.Lock()
+	s.engine.status.Failures = sortedFailures(s.failures)
+	s.engine.dirty = true
+	s.engine.mu.Unlock()
+}
+
+func (s *runState) forgetUndiscovered(agent model.Agent, refs []model.SourceRef) {
+	found := make(map[model.SourceRef]bool, len(refs))
+	for _, ref := range refs {
+		found[ref] = true
+	}
+	for ref := range s.failures {
+		if ref.Agent == agent && !found[ref] {
+			s.forget(ref)
+		}
+	}
+	for ref := range s.broken {
+		if ref.Agent == agent && !found[ref] {
+			delete(s.broken, ref)
+		}
+	}
+}
+
+func sortedFailures(m map[model.SourceRef]SourceFailure) []SourceFailure {
+	out := make([]SourceFailure, 0, len(m))
+	for _, f := range m {
+		out = append(out, f)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Ref.Agent != out[j].Ref.Agent {
+			return out[i].Ref.Agent < out[j].Ref.Agent
+		}
+		return out[i].Ref.Path < out[j].Ref.Path
+	})
+	return out
 }
