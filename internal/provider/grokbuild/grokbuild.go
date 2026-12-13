@@ -39,7 +39,6 @@ func New(home string) *Provider {
 		Roots:   []string{p.projects, p.sessions},
 		Descend: p.descend,
 		Match:   p.match,
-		Mode:    modeOf,
 	}
 	p.legacy = filesource.Layout{
 		Agent:   Agent,
@@ -49,9 +48,9 @@ func New(home string) *Provider {
 		Descend: p.descend,
 		Match:   p.match,
 	}
-	transcript := linefile.NewSource(transcripts{p}, linefile.Options{Catalog: Catalog})
-	p.native.Sources = map[filesource.Kind]linefile.Source{transcriptSource: transcript, metaSource: filesource.WholeFile(p.parseMeta)}
-	p.legacy.Sources = map[filesource.Kind]linefile.Source{transcriptSource: transcript}
+	transcript := filesource.Source{Parser: linefile.NewSource(transcripts{p}, linefile.Options{Catalog: Catalog})}
+	p.native.Sources = map[filesource.Kind]filesource.Source{transcriptSource: transcript, metaSource: {Mode: provider.Annotation, Parser: filesource.WholeFile(p.parseMeta)}}
+	p.legacy.Sources = map[filesource.Kind]filesource.Source{transcriptSource: transcript}
 	return p
 }
 
@@ -69,13 +68,6 @@ func (p *Provider) match(root, rel string) (filesource.Kind, bool) {
 	}
 	_, ok := transcriptFrom(rel)
 	return transcriptSource, ok
-}
-
-func modeOf(kind filesource.Kind) provider.Mode {
-	if kind == metaSource {
-		return provider.Annotation
-	}
-	return provider.Incremental
 }
 
 func metaFrom(rel string) (string, bool) {

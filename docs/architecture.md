@@ -9,7 +9,7 @@
 | `internal/model` | 统一数据模型，各层共享的唯一类型来源 | 不依赖任何项目内包 | [store.md](store.md#建模规则) |
 | `internal/provider` | 适配器接口：来源单元与模式、清单、事件路由、归属、解析 | — | [provider.md](provider.md#接口语义)；文件型跑 `providertest.Suite` |
 | `internal/provider/<agent>` | 发现来源，把一个单元解析为 `model.Batch` | 不写库、不监听、不写任何文件 | 同上 + golden；数据库型见 [provider.md](provider.md#opencode) |
-| `internal/provider/linefile` | 文件型续读：cursor 外壳、`Parse` 与 `Identify` 驱动、有界前缀读取、记录目录 | 不解释行内容、不定义 cursor 内容 | `linefile_test.go` + 各 provider 的 `RunFile` |
+| `internal/provider/linefile` | 文件型续读：cursor 外壳、`Parse` 与 `Identify` 驱动、有界前缀读取、记录目录 | 不解释行内容、不定义 cursor 内容 | `read_test.go`、`parse_test.go` + 各 provider 的 `Suite` |
 | `internal/provider/filesource` | 文件型路径布局：安装检测、清单、事件路由、单元状态 | 不打开会话文件内容 | `filesource_test.go` |
 | `internal/provider/assemble` | 组装模型行的共用规则：时间、条目、工具配对、会话时间线、附件 | 不决定轮次划分与条目种类 | `assemble_test.go`、`timeline_test.go` + 各 provider 的 golden |
 | `internal/provider/all` | 已启用的 provider 清单（依赖经 `all.Deps` 注入）；panic 保护层；记录类型统计 `Census` | — | `guard_test.go`、`census_test.go` |
@@ -122,7 +122,7 @@ Go 版本以 `go.mod` 为准；前端精确版本与解析结果以 `frontend/pa
 
 **放哪里**：机制相同、能用契约测试固定的放公共模块；语义解释（轮次如何划分、用量如何计、输入如何分类）留在各适配器。公共模块的职责见上方包表，语义见 [provider.md](provider.md#接口语义)。
 
-**标准组合**：文件型 provider 嵌入 `filesource.Layout`，在 `Sources` 里为每种来源登记一个 `linefile.NewSource(machine, options)`（整文件读取的用 `filesource.WholeFile`），`Layout` 据此统一实现 `Parse`、`Identify` 与记录目录；provider 自己只写路径规则、`Machine` 和记录目录。归属由 `Machine.Identity` 从同一个状态读出。需要特殊处理的方法由 provider 覆盖；不适合的 agent 直接实现 `provider.Provider`。
+**标准组合**：文件型 provider 嵌入 `filesource.Layout`，在 `Sources` 里为每种来源登记模式与 `linefile.NewSource(machine, options)`（整文件读取的用 `filesource.WholeFile`），`Layout` 据此统一实现 `Parse`、`Identify` 与记录目录；provider 自己只写路径规则、`Machine` 和记录目录。归属由 `Machine.Identity` 从同一个状态读出。需要特殊处理的方法由 provider 覆盖；不适合的 agent 直接实现 `provider.Provider`。
 
 **刻意不共享**
 - 轮次划分：Codex 有显式轮次 ID，Claude Code 靠父链与输入身份推断，合并只会增加分支开关，两者只共用轮次内的组装（`assemble.Turn`）。DeepSeek、Kimi、Grok Build 按开始与结束记录顺序划分，共用 `assemble.Timeline`，何时开始、结束仍由各自决定。OpenCode 整读一个会话，不需要续读状态，不用它。

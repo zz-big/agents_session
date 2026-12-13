@@ -32,7 +32,7 @@ func (transcripts) Line(_ model.SourceRef, c *checkpoint, offset int64, line []b
 	if !valid {
 		return errRecord
 	}
-	Catalog.Report(kind, b)
+	Catalog.Check(kind, b)
 	c.consume(r, offset, b)
 	return nil
 }

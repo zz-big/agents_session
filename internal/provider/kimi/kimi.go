@@ -36,24 +36,16 @@ func New(home string) *Provider {
 		Roots:   []string{p.sessions},
 		Descend: func(_, rel string) bool { return descend(rel) },
 		Match:   func(_, rel string) (filesource.Kind, bool) { s, ok := sourceFrom(rel); return s.kind, ok },
-		Mode:    modeOf,
 	}
-	p.Sources = map[filesource.Kind]linefile.Source{
-		wireSource:  linefile.NewSource(transcripts{p}, linefile.Options{Catalog: Catalog}),
-		stateSource: filesource.WholeFile(p.parseState),
+	p.Sources = map[filesource.Kind]filesource.Source{
+		wireSource:  {Parser: linefile.NewSource(transcripts{p}, linefile.Options{Catalog: Catalog})},
+		stateSource: {Mode: provider.Annotation, Parser: filesource.WholeFile(p.parseState)},
 	}
 	return p
 }
 
 func (*Provider) Info() provider.Info {
 	return provider.Info{Agent: Agent, DisplayName: "Kimi", ParserVersion: 2, Coverage: coverage}
-}
-
-func modeOf(kind filesource.Kind) provider.Mode {
-	if kind == wireSource {
-		return provider.Incremental
-	}
-	return provider.Annotation
 }
 
 func descend(rel string) bool {

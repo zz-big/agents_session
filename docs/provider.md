@@ -62,7 +62,7 @@
 
 ### 文件型续读（`provider/linefile`）
 
-适用于只追加、按行分隔的文件，只用 `os.Open`。精确行为以 `linefile_test.go` 为准；provider 需要知道的约束：
+适用于只追加、按行分隔的文件，只用 `os.Open`。精确行为以 `read_test.go` 为准；provider 需要知道的约束：
 
 - 位置是最后一个完整行之后的偏移，加文件前缀的 sha256，用来发现重写或截断（超出前缀的部分只能靠长度）。没有换行的末行留到下次读。
 - 一批至少一行，行长度不限；回调不能保留行内容。
@@ -73,16 +73,16 @@
 
 ### 文件布局（`provider/filesource`）
 
-- `Layout` 提供 `Detect`、`Inventory`、`Route`、`Stat`，provider 嵌入它并只声明路径规则：`Watch`（存在即已安装，也是唯一的监听根）、`DataDir`、`Roots`、`Match`/`Files`（相对路径 → 来源种类）、`Mode`（按种类，缺省 `Incremental`）。
-- `Classify` 是路径到种类的唯一解释，`Inventory`、`Route`、`Stat` 共用它，三者因此一致。指纹由大小与修改时间编码；`Route` 从不报 `Rescan`。
-- `Sources` 为每种来源登记一个 `linefile.Source`：行文件用 `linefile.NewSource(machine, linefile.Options{Decoder, Catalog})`，一种来源一个解码方式（压缩与不压缩的分成两种），整文件读取的 `Annotation` 来源用 `filesource.WholeFile`。`Layout` 据此统一实现 `Parse`（先查 ctx，不认得的 ref 报 `ErrBroken`）、`Identify`（`Annotation` 与不认得的 ref 报 `ErrProjectUnknown`，其余错误包装为 `project metadata`）、`CatalogFor` 与 `Catalogs`，provider 不再各写一遍。需要特殊处理的方法由 provider 覆盖（如 Kimi 的 `Identify`），用多个 `Layout` 的 provider 自己选出 ref 所属的那个再委托（如 Grok Build）。
+- `Layout` 提供 `Detect`、`Inventory`、`Route`、`Stat`，provider 嵌入它并只声明路径规则：`Watch`（存在即已安装，也是唯一的监听根）、`DataDir`、`Roots`、`Match`/`Files`（相对路径 → 来源种类）、`Sources`（种类 → 来源）。
+- `Classify` 是路径到种类的唯一解释，只认 `Sources` 里登记过的种类；`Inventory`、`Route`、`Stat` 共用它，三者因此一致。指纹由大小与修改时间编码；`Route` 从不报 `Rescan`。
+- `Sources` 是每种来源唯一的登记处，每项是 `filesource.Source{Mode, Parser}`：`Mode` 缺省为 `Incremental`；`Parser` 是一个 `linefile.Source`，行文件用 `linefile.NewSource(machine, linefile.Options{Decoder, Catalog})`，一种来源一个解码方式（压缩与不压缩的分成两种），整文件读取的 `Annotation` 来源用 `filesource.WholeFile`。`Layout` 据此统一实现 `Parse`（先查 ctx，不认得的 ref 报 `ErrBroken`）、`Identify`（`Annotation` 与不认得的 ref 报 `ErrProjectUnknown`，其余错误包装为 `project metadata`）、`CatalogFor` 与 `Catalogs`，provider 不再各写一遍。需要特殊处理的方法由 provider 覆盖（如 Kimi 的 `Identify`），用多个 `Layout` 的 provider 自己选出 ref 所属的那个再委托（如 Grok Build）。
 - `Layout` 依赖 `linefile.Source`，所以分层规则允许 `filesource` 导入 `linefile`。
 
 ### 记录目录
 
 - 行格式的 provider 实现可选接口 `linefile.Cataloged`（`Catalogs()`、`CatalogFor(ref)`），保护层透传它。它是唯一的可选接口，不再新增：保护层要为每种可选接口组合各写一种包装，新能力放进 `Info` 或 `Provider`。
 - 目录声明每种记录类型处理或忽略（`<父>/*` 只覆盖直接下一级，只能用于忽略），`Kind` 复用解析器的取类型函数。
-- 目录外的类型记 `unknown_record`（键 `kind:<类型>`）；载荷内未登记的值（内容块类型、结束原因等）用 `linefile.ReportUnknown` 记同样的诊断，一批内每种只记一次。
+- 目录外的类型记 `unknown_record`（键 `kind:<类型>`）；载荷内未登记的值（内容块类型、结束原因等）用 `linefile.Unknown` 记同样的诊断；行类型由 `Catalog.Check` 对照目录后同样交给它。两者文案相同，一批内每种只记一次。
 
 ### 契约测试
 

@@ -5,11 +5,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"io"
 	"os"
 
-	"asx/internal/model"
+	"github.com/klauspost/compress/zstd"
 )
 
 const PrefixBytes = 4096
@@ -167,24 +166,10 @@ func resume(f *os.File, input io.Reader, pos Position, decoded bool) ([]byte, bo
 
 func digest(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
 
-type envelope struct {
-	State json.RawMessage
-	Shape string
-	Sum   string
-}
-
-func Encode(state any) (model.Cursor, error) {
-	data, err := json.Marshal(state)
+func Zstd(r io.Reader) (io.Reader, func(), error) {
+	d, err := zstd.NewReader(r, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(128<<20))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return json.Marshal(envelope{State: data, Shape: Shape(state), Sum: digest(data)})
-}
-
-func Decode(cur model.Cursor, state any) bool {
-	var e envelope
-	if json.Unmarshal(cur, &e) != nil || digest(e.State) != e.Sum || e.Shape != Shape(state) {
-		return false
-	}
-	return json.Unmarshal(e.State, state) == nil
+	return d, d.Close, nil
 }

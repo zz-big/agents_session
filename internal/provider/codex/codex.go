@@ -34,11 +34,10 @@ func New(home string) *Provider {
 			Roots:   []string{filepath.Join(root, "sessions"), filepath.Join(root, "archived_sessions")},
 			Files:   []filesource.File{{Path: filepath.Join(root, "session_index.jsonl"), Kind: indexSource}},
 			Match:   isRollout,
-			Mode:    modeOf,
-			Sources: map[filesource.Kind]linefile.Source{
-				rolloutSource: linefile.NewSource(rollouts{}, linefile.Options{Catalog: Catalog}),
-				zstdSource:    linefile.NewSource(rollouts{}, linefile.Options{Decoder: linefile.Zstd, Catalog: Catalog}),
-				indexSource:   linefile.NewSource(sessionIndex{}, linefile.Options{}),
+			Sources: map[filesource.Kind]filesource.Source{
+				rolloutSource: {Parser: linefile.NewSource(rollouts{}, linefile.Options{Catalog: Catalog})},
+				zstdSource:    {Parser: linefile.NewSource(rollouts{}, linefile.Options{Decoder: linefile.Zstd, Catalog: Catalog})},
+				indexSource:   {Mode: provider.Annotation, Parser: linefile.NewSource(sessionIndex{}, linefile.Options{})},
 			},
 		},
 	}
@@ -51,13 +50,6 @@ func (*Provider) Info() provider.Info {
 		ParserVersion: 6,
 		Coverage:      coverage,
 	}
-}
-
-func modeOf(kind filesource.Kind) provider.Mode {
-	if kind == indexSource {
-		return provider.Annotation
-	}
-	return provider.Incremental
 }
 
 func isRollout(_, rel string) (filesource.Kind, bool) {

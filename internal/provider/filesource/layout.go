@@ -7,14 +7,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"reflect"
 	"sort"
 	"strconv"
 	"strings"
 
 	"asx/internal/model"
 	"asx/internal/provider"
-	"asx/internal/provider/linefile"
 )
 
 type Kind string
@@ -32,9 +30,8 @@ type Layout struct {
 	Files   []File
 	Descend func(root, rel string) bool
 	Match   func(root, rel string) (Kind, bool)
-	Mode    func(Kind) provider.Mode
 	Version func(ctx context.Context, refs []model.SourceRef) (*string, error)
-	Sources map[Kind]linefile.Source
+	Sources map[Kind]Source
 }
 
 func (l Layout) installed(ctx context.Context) (bool, error) {
@@ -117,7 +114,7 @@ func (l Layout) walk(ctx context.Context, visit func(path string, kind Kind, inf
 				return nil
 			}
 			kind, ok := l.Match(root, rel)
-			if !ok || !d.Type().IsRegular() {
+			if !ok || !l.registered(kind) || !d.Type().IsRegular() {
 				return nil
 			}
 			info, err := d.Info()
@@ -135,6 +132,9 @@ func (l Layout) walk(ctx context.Context, visit func(path string, kind Kind, inf
 		}
 	}
 	for _, file := range l.Files {
+		if !l.registered(file.Kind) {
+			continue
+		}
 		info, err := os.Stat(file.Path)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -175,10 +175,10 @@ func (l Layout) Stat(ctx context.Context, ref model.SourceRef) (provider.Unit, e
 }
 
 func (l Layout) modeOf(kind Kind) provider.Mode {
-	if l.Mode == nil {
-		return provider.Incremental
+	if m := l.Sources[kind].Mode; m != 0 {
+		return m
 	}
-	return l.Mode(kind)
+	return provider.Incremental
 }
 
 func fingerprint(info fs.FileInfo) model.Fingerprint {
@@ -189,13 +189,15 @@ func (l Layout) Classify(path string) (Kind, bool) {
 	path = filepath.Clean(path)
 	for _, file := range l.Files {
 		if path == file.Path {
-			return file.Kind, true
+			return file.Kind, l.registered(file.Kind)
 		}
 	}
-	if root, rel, ok := l.Rel(path); ok {
-		return l.Match(root, rel)
+	root, rel, ok := l.Rel(path)
+	if !ok {
+		return "", false
 	}
-	return "", false
+	kind, ok := l.Match(root, rel)
+	return kind, ok && l.registered(kind)
 }
 
 func (l Layout) KindOf(ref model.SourceRef) (Kind, bool) {
@@ -215,82 +217,4 @@ func (l Layout) Rel(path string) (root, rel string, ok bool) {
 		return root, rel, true
 	}
 	return "", "", false
-}
-
-func (l Layout) source(ref model.SourceRef) (Kind, linefile.Source, bool) {
-	kind, ok := l.KindOf(ref)
-	if !ok {
-		return "", nil, false
-	}
-	src, ok := l.Sources[kind]
-	return kind, src, ok
-}
-
-func (l Layout) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
-	if err := ctx.Err(); err != nil {
-		return provider.ParseResult{}, err
-	}
-	_, src, ok := l.source(ref)
-	if !ok {
-		return provider.ParseResult{}, fmt.Errorf("%s: invalid source %s: %w", l.Agent, ref.Path, provider.ErrBroken)
-	}
-	return src.Parse(ctx, ref, cur, lim)
-}
-
-func (l Layout) Identify(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
-	if err := ctx.Err(); err != nil {
-		return provider.SourceProject{}, err
-	}
-	kind, src, ok := l.source(ref)
-	if !ok || l.modeOf(kind) == provider.Annotation {
-		return provider.SourceProject{}, fmt.Errorf("%s: %w: not a session source: %s", l.Agent, provider.ErrProjectUnknown, ref.Path)
-	}
-	project, err := src.Identify(ctx, ref)
-	if err != nil {
-		return provider.SourceProject{}, fmt.Errorf("%s: project metadata: %w", l.Agent, err)
-	}
-	return project, nil
-}
-
-func (l Layout) CatalogFor(ref model.SourceRef) (linefile.Catalog, linefile.Decoder, bool) {
-	_, src, ok := l.source(ref)
-	if !ok {
-		return linefile.Catalog{}, nil, false
-	}
-	return src.Catalog()
-}
-
-func (l Layout) Catalogs() []linefile.Catalog {
-	kinds := make([]Kind, 0, len(l.Sources))
-	for kind := range l.Sources {
-		kinds = append(kinds, kind)
-	}
-	sort.Slice(kinds, func(i, j int) bool { return kinds[i] < kinds[j] })
-	seen := map[uintptr]bool{}
-	var out []linefile.Catalog
-	for _, kind := range kinds {
-		c, _, ok := l.Sources[kind].Catalog()
-		if !ok {
-			continue
-		}
-		if id := reflect.ValueOf(c.Roles).Pointer(); !seen[id] {
-			seen[id] = true
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
-type WholeFile func(ctx context.Context, ref model.SourceRef) (provider.ParseResult, error)
-
-func (w WholeFile) Parse(ctx context.Context, ref model.SourceRef, _ model.Cursor, _ provider.Limits) (provider.ParseResult, error) {
-	return w(ctx, ref)
-}
-
-func (WholeFile) Identify(_ context.Context, ref model.SourceRef) (provider.SourceProject, error) {
-	return provider.SourceProject{}, fmt.Errorf("%w: whole-file source %s has no project", provider.ErrProjectUnknown, ref.Path)
-}
-
-func (WholeFile) Catalog() (linefile.Catalog, linefile.Decoder, bool) {
-	return linefile.Catalog{}, nil, false
 }

@@ -2,24 +2,11 @@ package linefile
 
 import (
 	"context"
-	"io"
 	"strconv"
 
 	"asx/internal/model"
 	"asx/internal/provider"
-	"github.com/klauspost/compress/zstd"
 )
-
-type Checkpoint struct {
-	Position
-	Source string
-}
-
-func (c *Checkpoint) Base() *Checkpoint { return c }
-
-type State interface {
-	Base() *Checkpoint
-}
 
 type Machine[S State] interface {
 	Start(ref model.SourceRef) (S, error)
@@ -72,12 +59,4 @@ func Parse[T any, S interface {
 		return provider.ParseResult{}, err
 	}
 	return provider.ParseResult{Batch: b, Next: next, More: res.More}, nil
-}
-
-func Zstd(r io.Reader) (io.Reader, func(), error) {
-	d, err := zstd.NewReader(r, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(128<<20))
-	if err != nil {
-		return nil, nil, err
-	}
-	return d, d.Close, nil
 }

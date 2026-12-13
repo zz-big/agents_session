@@ -17,7 +17,7 @@ type transcripts struct{ p *Provider }
 
 func (t transcripts) Start(ref model.SourceRef) (*checkpoint, error) {
 	s, ok := t.p.source(ref)
-	if !ok || s.kind != wireSource {
+	if !ok {
 		return nil, fmt.Errorf("kimi: invalid source %s: %w", ref.Path, provider.ErrBroken)
 	}
 	state, _, err := readState(s.dir)
@@ -42,7 +42,7 @@ func (transcripts) Line(_ model.SourceRef, c *checkpoint, _ int64, line []byte, 
 	if !valid {
 		return errRecord
 	}
-	Catalog.Report(kind, b)
+	Catalog.Check(kind, b)
 	c.consume(r, recordTime(r.Time), b)
 	return nil
 }
@@ -60,7 +60,7 @@ func (c *checkpoint) consume(r record, at *time.Time, b *model.Batch) {
 		case "completed":
 			c.End(model.TurnCompleted, at, b)
 		default:
-			linefile.ReportUnknown(b, "turn_ended/"+r.Reason)
+			linefile.Unknown(b, "turn_ended/"+r.Reason)
 			c.End(model.TurnUnknown, at, b)
 		}
 	case "llm.request":
@@ -93,7 +93,7 @@ func (c *checkpoint) text(input []part, b *model.Batch) string {
 			parts = append(parts, p.Text)
 			continue
 		}
-		linefile.ReportUnknown(b, "input/"+p.Type)
+		linefile.Unknown(b, "input/"+p.Type)
 	}
 	return strings.Join(parts, "\n\n")
 }
@@ -112,7 +112,7 @@ func (c *checkpoint) loop(e *event, at *time.Time, b *model.Batch) {
 		case "think":
 			t.Add(model.ItemReasoning, e.Part.Think, 0, at, b)
 		default:
-			linefile.ReportUnknown(b, "part/"+e.Part.Type)
+			linefile.Unknown(b, "part/"+e.Part.Type)
 		}
 	case "tool.call":
 		t := c.Open(at, b)
@@ -145,7 +145,7 @@ func (c *checkpoint) loop(e *event, at *time.Time, b *model.Batch) {
 		case "end_turn":
 			c.End(model.TurnCompleted, at, b)
 		default:
-			linefile.ReportUnknown(b, "finish/"+e.FinishReason)
+			linefile.Unknown(b, "finish/"+e.FinishReason)
 		}
 	}
 }

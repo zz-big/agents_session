@@ -39,7 +39,7 @@ func (rollouts) Line(_ model.SourceRef, c *checkpoint, offset int64, line []byte
 		return errRollout
 	}
 	o := obj(r.Payload)
-	Catalog.Report(kindOf(r.Type, o), b)
+	Catalog.Check(kindOf(r.Type, o), b)
 	c.offset = offset
 	c.consume(r, o, b)
 	return nil

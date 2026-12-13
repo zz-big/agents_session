@@ -133,7 +133,7 @@
       },
       "Key": "kind:future_marker",
       "Code": "unknown_record",
-      "Message": "record kind \"future_marker\" is not in the catalog",
+      "Message": "record kind \"future_marker\" is not handled",
       "At": "0001-01-01T00:00:00Z"
     },
     {

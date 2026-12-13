@@ -20,21 +20,21 @@ func TestCatalogWildcardCoversOnlyDirectChildren(t *testing.T) {
 	}
 }
 
-func TestCatalogReportsEachUnregisteredKindUnderOneKey(t *testing.T) {
+func TestCatalogCheckReportsEachUnregisteredKindOncePerBatch(t *testing.T) {
 	c := Catalog{Roles: map[string]Role{"a": Handled}}
 	var b model.Batch
 	for _, kind := range []string{"a", "new", "new"} {
-		c.Report(kind, &b)
+		c.Check(kind, &b)
 	}
-	if len(b.Diagnostics) != 2 || b.Diagnostics[0].Key != "kind:new" || b.Diagnostics[0].Code != model.DiagnosticUnknownRecord {
+	if len(b.Diagnostics) != 1 || b.Diagnostics[0].Key != "kind:new" || b.Diagnostics[0].Code != model.DiagnosticUnknownRecord {
 		t.Fatalf("diagnostics %+v", b.Diagnostics)
 	}
 }
 
-func TestReportUnknownAddsOneDiagnosticPerKindInABatch(t *testing.T) {
+func TestUnknownAddsOneDiagnosticPerKindInABatch(t *testing.T) {
 	var b model.Batch
 	for _, kind := range []string{"part/x", "part/x", "part/y"} {
-		ReportUnknown(&b, kind)
+		Unknown(&b, kind)
 	}
 	if len(b.Diagnostics) != 2 || b.Diagnostics[0].Key != "kind:part/x" || b.Diagnostics[1].Key != "kind:part/y" || b.Diagnostics[0].Code != model.DiagnosticUnknownRecord {
 		t.Fatalf("diagnostics %+v", b.Diagnostics)

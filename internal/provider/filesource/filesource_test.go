@@ -39,10 +39,9 @@ func newToy(home string) provider.Provider {
 		Files:   []filesource.File{{Path: filepath.Join(root, "titles.log"), Kind: titles}},
 		Descend: func(_, rel string) bool { return !strings.HasPrefix(filepath.Base(rel), "skip") },
 		Match:   func(_, rel string) (filesource.Kind, bool) { return sessions, strings.HasSuffix(rel, ".log") },
-		Mode:    modeOf,
-		Sources: map[filesource.Kind]linefile.Source{
-			sessions: linefile.NewSource(lines{}, linefile.Options{Catalog: lineCatalog}),
-			titles:   linefile.NewSource(titleLines{}, linefile.Options{}),
+		Sources: map[filesource.Kind]filesource.Source{
+			sessions: {Parser: linefile.NewSource(lines{}, linefile.Options{Catalog: lineCatalog})},
+			titles:   {Mode: provider.Annotation, Parser: linefile.NewSource(titleLines{}, linefile.Options{})},
 		},
 	}}
 }
@@ -50,13 +49,6 @@ func newToy(home string) provider.Provider {
 var lineCatalog = linefile.Catalog{
 	Kind:  func(line []byte) (string, bool) { return "line", len(line) > 0 },
 	Roles: map[string]linefile.Role{"line": linefile.Handled},
-}
-
-func modeOf(kind filesource.Kind) provider.Mode {
-	if kind == titles {
-		return provider.Annotation
-	}
-	return provider.Incremental
 }
 
 func (*toy) Info() provider.Info {
@@ -307,16 +299,15 @@ func TestLayoutIdentifyLeavesAnnotationAndUnknownRefsWithoutAProject(t *testing.
 	}
 }
 
-func TestLayoutCatalogsComeFromSourcesOnceEach(t *testing.T) {
+func TestLayoutCatalogsComeFromCatalogedSources(t *testing.T) {
 	home := t.TempDir()
 	l := filesource.Layout{
 		Agent: agent,
 		Roots: []string{home},
 		Match: func(_, rel string) (filesource.Kind, bool) { return filesource.Kind(filepath.Ext(rel)), true },
-		Sources: map[filesource.Kind]linefile.Source{
-			".a": linefile.NewSource(lines{}, linefile.Options{Catalog: lineCatalog}),
-			".b": linefile.NewSource(lines{}, linefile.Options{Catalog: lineCatalog}),
-			".c": linefile.NewSource(titleLines{}, linefile.Options{}),
+		Sources: map[filesource.Kind]filesource.Source{
+			".a": {Parser: linefile.NewSource(lines{}, linefile.Options{Catalog: lineCatalog})},
+			".c": {Parser: linefile.NewSource(titleLines{}, linefile.Options{})},
 		},
 	}
 	if got := l.Catalogs(); len(got) != 1 {
@@ -343,5 +334,25 @@ func TestWholeFileSourcesHaveNoProjectOrCatalog(t *testing.T) {
 	}
 	if _, _, ok := w.Catalog(); ok {
 		t.Error("whole source has a catalog")
+	}
+}
+
+func TestLayoutTreatsAMatchedKindWithoutASourceAsNoSource(t *testing.T) {
+	home := t.TempDir()
+	write(t, filepath.Join(home, "x.a"), "line\n")
+	write(t, filepath.Join(home, "x.b"), "line\n")
+	l := filesource.Layout{
+		Agent:   agent,
+		Watch:   home,
+		Roots:   []string{home},
+		Match:   func(_, rel string) (filesource.Kind, bool) { return filesource.Kind(filepath.Ext(rel)), true },
+		Sources: map[filesource.Kind]filesource.Source{".a": {Parser: linefile.NewSource(lines{}, linefile.Options{})}},
+	}
+	inv, err := l.Inventory(context.Background())
+	if err != nil || len(inv.Units) != 1 || filepath.Base(inv.Units[0].Ref.Path) != "x.a" {
+		t.Fatalf("inventory %+v %v", inv, err)
+	}
+	if r := l.Route(filepath.Join(home, "x.b")); len(r.Refs) != 0 {
+		t.Errorf("route %+v", r)
 	}
 }

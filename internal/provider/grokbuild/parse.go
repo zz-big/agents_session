@@ -38,7 +38,7 @@ func (transcripts) Line(_ model.SourceRef, c *checkpoint, _ int64, line []byte, 
 	if !valid {
 		return errRecord
 	}
-	Catalog.Report(kind, b)
+	Catalog.Check(kind, b)
 	c.consume(r, b)
 	return nil
 }
@@ -107,7 +107,7 @@ func (c *checkpoint) ended(status string, b *model.Batch) {
 	case "error":
 		c.End(model.TurnError, nil, b)
 	default:
-		linefile.ReportUnknown(b, "turn_ended/"+status)
+		linefile.Unknown(b, "turn_ended/"+status)
 		c.End(model.TurnUnknown, nil, b)
 	}
 }
@@ -115,7 +115,7 @@ func (c *checkpoint) ended(status string, b *model.Batch) {
 func (c *checkpoint) unknownBlocks(blocks []block, b *model.Batch, known ...string) {
 	for _, blk := range blocks {
 		if !slices.Contains(known, blk.Type) {
-			linefile.ReportUnknown(b, "content/"+blk.Type)
+			linefile.Unknown(b, "content/"+blk.Type)
 		}
 	}
 }

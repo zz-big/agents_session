@@ -38,8 +38,7 @@ func New(home string) *Provider {
 			_, ok := sessionFrom(rel)
 			return sessionSource, ok
 		},
-		Mode:    func(filesource.Kind) provider.Mode { return provider.Incremental },
-		Sources: map[filesource.Kind]linefile.Source{sessionSource: linefile.NewSource(transcripts{p}, linefile.Options{Decoder: appendedZstd, Catalog: Catalog})},
+		Sources: map[filesource.Kind]filesource.Source{sessionSource: {Parser: linefile.NewSource(transcripts{p}, linefile.Options{Decoder: appendedZstd, Catalog: Catalog})}},
 	}
 	return p
 }

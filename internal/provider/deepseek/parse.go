@@ -35,7 +35,7 @@ func (transcripts) Line(ref model.SourceRef, c *checkpoint, _ int64, line []byte
 	if !ok {
 		return errRecord
 	}
-	Catalog.Report(r.Type, b)
+	Catalog.Check(r.Type, b)
 	return c.consume(ref, r, assemble.Millis(r.Time), b)
 }
 
@@ -75,7 +75,7 @@ func (c *checkpoint) consume(ref model.SourceRef, r record, at *time.Time, b *mo
 		case "error":
 			c.End(model.TurnError, at, b)
 		default:
-			linefile.ReportUnknown(b, "turn_end/"+kind)
+			linefile.Unknown(b, "turn_end/"+kind)
 			c.End(model.TurnUnknown, at, b)
 		}
 	case "user/message":
@@ -152,12 +152,12 @@ func (c *checkpoint) user(m message, at *time.Time, b *model.Batch) {
 		return
 	}
 	if m.Source.Kind != "user" {
-		linefile.ReportUnknown(b, "user_source/"+m.Source.Kind)
+		linefile.Unknown(b, "user_source/"+m.Source.Kind)
 		return
 	}
 	for _, p := range m.Content {
 		if p.Type != "text" {
-			linefile.ReportUnknown(b, "input/"+p.Type)
+			linefile.Unknown(b, "input/"+p.Type)
 		}
 	}
 	c.Open(at, b).Add(model.ItemUserMessage, texts(m.Content), 0, at, b)
@@ -174,7 +174,7 @@ func (c *checkpoint) assistant(d assistantData, at *time.Time, b *model.Batch) {
 			t.Add(model.ItemReasoning, p.Text, 0, at, b)
 		case "tool-call":
 		default:
-			linefile.ReportUnknown(b, "part/"+p.Type)
+			linefile.Unknown(b, "part/"+p.Type)
 		}
 	}
 	if u := d.Usage; u != nil {

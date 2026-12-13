@@ -43,6 +43,7 @@ func NewProvider(home string) *Provider {
 			Match: func(_, rel string) (filesource.Kind, bool) {
 				return "log", filepath.Ext(rel) == ".log" && !strings.ContainsRune(rel, filepath.Separator)
 			},
+			Sources: map[filesource.Kind]filesource.Source{"log": {Parser: linefile.NewSource(logs{}, linefile.Options{})}},
 		},
 		root:      root,
 		Gate:      NewGate(),
@@ -169,10 +170,7 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cur
 			return provider.ParseResult{}, err
 		}
 	}
-	if _, ok := p.KindOf(ref); !ok {
-		return provider.ParseResult{}, fmt.Errorf("not a fake source: %w", provider.ErrBroken)
-	}
-	return linefile.Parse(ctx, ref, cur, lim, nil, logs{})
+	return p.Layout.Parse(ctx, ref, cur, lim)
 }
 
 func (p *Provider) enter(ref model.SourceRef) {
