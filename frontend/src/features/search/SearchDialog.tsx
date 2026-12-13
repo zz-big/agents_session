@@ -4,9 +4,8 @@ import { Icon } from '../../components/ui/Icon.tsx';
 import { AgentIcon } from '../../components/ui/AgentIcon.tsx';
 import { folderName } from '../projects/projects.ts';
 import { relativeTime } from '../sessions/time.ts';
-import { highlight, plainSnippet, type SearchHit, type SearchTarget } from './search.ts';
+import { highlight, plainSnippet, type SearchPage, type SearchTarget } from './search.ts';
 
-type SearchPage = { hits: readonly SearchHit[]; next: string };
 type SearchState = SearchPage & ({ phase: 'idle' | 'loading' | 'ready' } | { phase: 'failed'; error: Error });
 type SearchDialogProps = {
   open: boolean;

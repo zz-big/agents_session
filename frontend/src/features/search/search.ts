@@ -9,11 +9,9 @@ export type SearchHit = Readonly<{
   text: string;
   field: 'title' | 'user_input' | 'assistant';
 }>;
+export type SearchPage = Readonly<{ hits: readonly SearchHit[]; next: string }>;
 export function searchTarget(session: SessionIdentity, turnSeq: number | null, itemSeq: number | null): SearchTarget {
   if ((turnSeq === null) !== (itemSeq === null)) throw new Error('search: incomplete item position');
-  if (turnSeq !== null && itemSeq !== null && (!Number.isSafeInteger(turnSeq) || !Number.isSafeInteger(itemSeq) || turnSeq < 0 || itemSeq < 0)) {
-    throw new Error('search: invalid item position');
-  }
   return Object.freeze({ session: Object.freeze({ ...session }), position: turnSeq === null || itemSeq === null ? null : Object.freeze({ turnSeq, itemSeq }) });
 }
 export function plainSnippet(text: string): string {

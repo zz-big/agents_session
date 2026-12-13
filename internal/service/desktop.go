@@ -157,27 +157,18 @@ type AttachmentContent struct {
 	Data      []byte `json:"data"`
 }
 
-func (d *Desktop) Projects(ctx context.Context) (projects.Snapshot, error) {
-	snapshot, err := d.scope.Refresh(ctx)
-	if err != nil {
-		return projects.Snapshot{}, err
-	}
-	failures, err := d.r.SourceErrors(ctx, 100)
-	if err != nil {
-		if ctx.Err() != nil {
-			return projects.Snapshot{}, ctx.Err()
-		}
-		snapshot.Issues = append(snapshot.Issues, projects.Issue{Message: "projects: read capture errors: " + err.Error()})
-	} else {
-		for _, failure := range failures {
-			snapshot.Issues = append(snapshot.Issues, projects.Issue{Agent: failure.Ref.Agent, Path: failure.Ref.Path, Message: failure.Error})
-		}
-	}
-	return snapshot, nil
+type ProjectSelection struct {
+	Selected []string `json:"selected"`
 }
 
-func (d *Desktop) SelectProjects(ctx context.Context, paths []string) (projects.Snapshot, error) {
-	return selectProjects(ctx, d.scope, d.control, paths)
+func (d *Desktop) Projects() ProjectSelection { return ProjectSelection{Selected: d.scope.Selected()} }
+
+func (d *Desktop) SelectProjects(ctx context.Context, paths []string) (ProjectSelection, error) {
+	snapshot, err := selectProjects(ctx, d.scope, d.control, paths)
+	if err != nil {
+		return ProjectSelection{}, err
+	}
+	return ProjectSelection{Selected: snapshot.Selected}, nil
 }
 
 func (d *Desktop) Sessions(ctx context.Context, q SessionsRequest) (ProjectSessionPage, error) {

@@ -18,7 +18,6 @@ test('title positions remain absent while original zero sequences remain valid',
   assert.deepEqual(searchTarget(session, null, null).position, null);
   assert.deepEqual(searchTarget(session, 0, 0).position, { turnSeq: 0, itemSeq: 0 });
   assert.throws(() => searchTarget(session, null, 0), /incomplete/);
-  assert.throws(() => searchTarget(session, 0, Number.MAX_SAFE_INTEGER + 1), /position/);
 });
 
 test('search highlighting is literal and case-insensitive', () => {

@@ -54,7 +54,7 @@
 - **CLI 写入口**：`asx projects add/remove` 与 `asx capture` 通过 `app.OpenCapture` 得到完整 `Core`，与 App 一样先拿数据目录写锁，因此与 App 或另一个采集进程互斥（`app.ErrInUse`，CLI 提示先退出 App）。`service.Capture.UntilIdle` 启动引擎并等待变化通知（[capture.md](capture.md#状态与变化通知)），直到首次对账后空闲；`--watch` 之后等待中断信号，再由 `Core.Stop` 等待在途写入。CLI 不通知正在运行的 App：那需要进程间通道，与不开端口的约束冲突。
 - **路径**：`ASX_AGENT_HOME`（agent 数据从这里发现，默认用户主目录）与 `ASX_DATA_DIR`（数据库与项目设置位置，默认 `~/.asx`）重定位 App 读写的一切。生产不设置，库在 `~/.asx`；开发环境（Makefile）只把 `ASX_DATA_DIR` 指向 `~/.asx-dev`，与生产读同一份 agent 数据（只读），从不碰生产库。相对路径会转为绝对路径。
 - **文件监听**：FSEvents 原生延迟 200ms。原生串行队列负责全部发送；取消时先排空队列再关闭输出，回调不会与关闭竞争。队列饱和时牺牲一条路径换一个溢出标记，生产者从不等待消费者，丢失的路径由对账补回。sink 运行在串行回调队列上，不能同步调用 `Close`。
-- **桌面服务**：`Desktop.SelectProjects` 保存范围并请求采集，返回表示范围已生效，不表示补采完成。`Desktop.Projects` 刷新归属并返回已选项目与无法归属的来源。`Desktop.Sessions` 按一个已选项目分页（`CwdUnder` 加只含主会话），项目未选时报错。`Desktop.Agents` 返回已登记 agent 的标识与展示名，由 `app` 从 provider 的 `Info` 生成。系统文件夹对话框不属于 service：由 `cmd/asx-app` 的 `Folders.Choose` 绑定提供，取消时返回空串。`Control` 只在 App 进程可用；`Sessions` 只需要 `store.Reader`，CLI 无需 App 也能用。
+- **桌面服务**：`Desktop.SelectProjects` 保存范围并请求采集，返回表示范围已生效，不表示补采完成。`Desktop.Projects` 与 `Desktop.SelectProjects` 只返回已选目录：界面不显示项目归属与无法归属的来源，因此不为桌面计算它们（CLI 的 `asx projects` 经 `service.Projects` 显示）。`Desktop.Sessions` 按一个已选项目分页（`CwdUnder` 加只含主会话），项目未选时报错。`Desktop.Agents` 返回已登记 agent 的标识与展示名，由 `app` 从 provider 的 `Info` 生成。系统文件夹对话框不属于 service：由 `cmd/asx-app` 的 `Folders.Choose` 绑定提供，取消时返回空串。`Control` 只在 App 进程可用；`Sessions` 只需要 `store.Reader`，CLI 无需 App 也能用。
 
 ## 编译
 

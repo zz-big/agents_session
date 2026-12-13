@@ -35,8 +35,8 @@ func TestProjectSelectionDefaultEmptyAndSharedTitleBackfill(t *testing.T) {
 	c.Control.Resume()
 	c.Control.ReconcileNow()
 	idle(t, c)
-	snapshot, err := c.Desktop.Projects(ctx)
-	if err != nil || len(snapshot.Projects) != 0 || len(snapshot.Selected) != 0 {
+	snapshot, err := c.scope.Refresh(ctx)
+	if err != nil || len(snapshot.Projects) != 0 || len(snapshot.Selected) != 0 || len(c.Desktop.Projects().Selected) != 0 {
 		t.Fatalf("unselected snapshot: %+v %v", snapshot, err)
 	}
 	counts, _ = c.store.Counts(ctx)
@@ -101,7 +101,7 @@ func TestProjectUnknownSourceNeverFallsBackToCapture(t *testing.T) {
 	defer c.Stop()
 	c.Start()
 	idle(t, c)
-	snapshot, err := c.Desktop.Projects(context.Background())
+	snapshot, err := c.scope.Refresh(context.Background())
 	if err != nil || len(snapshot.Issues) == 0 || len(snapshot.Projects) != 0 {
 		t.Fatalf("unknown: %+v %v", snapshot, err)
 	}

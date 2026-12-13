@@ -9,7 +9,7 @@ export type ProjectSessionsState =
 
 export function useProjectSessions(load: SessionLoader, project: string, pollMs: number) {
   const [state, setState] = useState<ProjectSessionsState>({ phase: 'loading', sessions: [], next: '' });
-  const current = useRef(new AbortController()), generation = useRef(0), pending = useRef(false);
+  const current = useRef(new AbortController()), generation = useRef(0), pending = useRef(false), extended = useRef(false);
   const latest = useRef(state); latest.current = state;
   const request = useCallback(async (more: boolean) => {
     if (more && pending.current) return;
@@ -25,6 +25,7 @@ export function useProjectSessions(load: SessionLoader, project: string, pollMs:
       if (page.next && page.next === cursor) throw new Error('sessions: repeated cursor');
       const rows = new Map((more ? before.sessions : []).map(row => [sessionIdentity(row.session), row]));
       for (const row of page.sessions) rows.set(sessionIdentity(row.session), row);
+      extended.current = more;
       setState({ phase: 'ready', sessions: [...rows.values()], next: page.next });
     } catch (cause) {
       if (!signal.aborted && epoch === generation.current) setState({ phase: 'failed', sessions: before.sessions, next: cursor, error: cause instanceof Error ? cause : new Error(String(cause)) });
@@ -34,11 +35,11 @@ export function useProjectSessions(load: SessionLoader, project: string, pollMs:
     void request(false);
     const refreshFirstPage = () => {
       const now = latest.current;
-      if (!document.hidden && !pending.current && now.phase === 'ready' && now.sessions.length <= 50) void request(false);
+      if (!document.hidden && !pending.current && !extended.current && now.phase === 'ready') void request(false);
     };
     const timer = setInterval(refreshFirstPage, pollMs);
     window.addEventListener('focus', refreshFirstPage);
     return () => { clearInterval(timer); window.removeEventListener('focus', refreshFirstPage); current.current.abort(); generation.current++; pending.current = false; };
   }, [request, pollMs]);
-  return { state, refresh: () => { void request(false); }, loadMore: () => { void request(true); }, retry: () => { void request(latest.current.next !== ''); } };
+  return { state, loadMore: () => { void request(true); }, retry: () => { void request(latest.current.next !== ''); } };
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AttachmentAccess } from '../features/sessions/attachments.ts';
 import labels from '../../../i18n/desktop.zh-CN.json' with { type: 'json' };
 import type { DesktopClient } from '../bridge/desktop.ts';
-import type { ProjectSnapshot } from '../features/projects/projects.ts';
+import type { ProjectSelection } from '../features/projects/projects.ts';
 import { ProjectSection } from '../features/sessions/ProjectSection.tsx';
 import { ErrorBoundary } from './NoticeStack.tsx';
 import { notices } from './notices.ts';
@@ -14,7 +14,7 @@ import { Icon } from '../components/ui/Icon.tsx';
 import { AgentNames, agentNameMap, type AgentName } from '../components/ui/AgentIcon.tsx';
 import { Sidebar, type Theme } from './Sidebar.tsx';
 
-type Projects = { phase: 'loading' } | { phase: 'ready'; snapshot: ProjectSnapshot; agents: readonly AgentName[] } | { phase: 'failed'; error: Error };
+type Projects = { phase: 'loading' } | { phase: 'ready'; snapshot: ProjectSelection; agents: readonly AgentName[] } | { phase: 'failed'; error: Error };
 type Selection = { summary: SessionSummary; position: SearchTarget['position'] };
 const failure = (cause: unknown) => cause instanceof Error ? cause : new Error(String(cause));
 export function agentList(agents: readonly AgentName[]): string {

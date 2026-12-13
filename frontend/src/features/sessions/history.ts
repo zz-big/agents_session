@@ -90,36 +90,22 @@ function order(a: { turnSeq: number; seq: number }, b: { turnSeq: number; seq: n
 }
 
 function acceptPage(page: HistoryPage, request: PageRequest): HistoryPage {
-  if (!page || !Array.isArray(page.items) || !Array.isArray(page.toolCalls) || !Array.isArray(page.attachments) || typeof page.next !== 'string') {
-    throw new Error('history: malformed page');
-  }
   const items = page.items.map(value => {
-    position(value.turnSeq); position(value.seq);
-    if (!sameSession(copySession(value.session), request.session)) throw new Error('history: item from another session');
+    if (!sameSession(value.session, request.session)) throw new Error('history: item from another session');
     if (value.kind !== request.kind) throw new Error('history: item kind differs from query');
     if (value.turnSeq < request.fromTurn) throw new Error('history: item precedes requested position');
-    if (value.text !== null && typeof value.text !== 'string') throw new Error('history: invalid item text');
     return Object.freeze({ session: request.session, turnSeq: value.turnSeq, seq: value.seq, kind: value.kind, text: value.text });
   });
   const positions = new Set(items.filter(item => item.kind === 'tool_call').map(item => itemKey(item.turnSeq, item.seq)));
   const toolCalls = page.toolCalls.map(value => {
-    position(value.turnSeq); position(value.itemSeq);
-    if (value.resultItemSeq !== null) position(value.resultItemSeq);
-    if (!sameSession(copySession(value.session), request.session)) throw new Error('history: tool from another session');
+    if (!sameSession(value.session, request.session)) throw new Error('history: tool from another session');
     if (!positions.has(itemKey(value.turnSeq, value.itemSeq))) throw new Error('history: tool metadata outside returned calls');
-    if (typeof value.name !== 'string' || (value.argSummary !== null && typeof value.argSummary !== 'string') || (value.ok !== null && typeof value.ok !== 'boolean')) {
-      throw new Error('history: invalid tool metadata');
-    }
     return Object.freeze({ session: request.session, turnSeq: value.turnSeq, itemSeq: value.itemSeq, name: value.name, argSummary: value.argSummary, resultItemSeq: value.resultItemSeq, ok: value.ok });
   });
   const returned = new Set(items.map(item => itemKey(item.turnSeq, item.seq)));
   const attachments = page.attachments.map(value => {
-    position(value.turnSeq); position(value.itemSeq); position(value.index); position(value.bytes);
-    if (!sameSession(copySession(value.session), request.session)) throw new Error('history: attachment from another session');
+    if (!sameSession(value.session, request.session)) throw new Error('history: attachment from another session');
     if (!returned.has(itemKey(value.turnSeq, value.itemSeq))) throw new Error('history: attachment outside returned items');
-    if (!attachmentKinds.includes(value.kind) || typeof value.mediaType !== 'string' || typeof value.stored !== 'boolean' || (value.name !== null && typeof value.name !== 'string')) {
-      throw new Error('history: invalid attachment metadata');
-    }
     return Object.freeze({ session: request.session, turnSeq: value.turnSeq, itemSeq: value.itemSeq, index: value.index, kind: value.kind, name: value.name, mediaType: value.mediaType, bytes: value.bytes, stored: value.stored });
   });
   return { items, toolCalls, attachments, next: page.next };

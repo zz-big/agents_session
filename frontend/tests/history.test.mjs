@@ -147,9 +147,8 @@ test('reader copies boundary records and exposes immutable snapshots', async () 
   assert.throws(() => { snapshot.items[0].text = 'outside'; }, TypeError);
 });
 
-test('invalid kinds, unsafe or negative positions and foreign metadata fail at the boundary', async () => {
+test('pages of another kind or with foreign metadata fail before committing', async () => {
   const invalidPages = [
-    page([item(-1)]), page([item(Number.MAX_SAFE_INTEGER + 1)]),
     page([item(0, 'reasoning')]),
     page([item(0, 'tool_call')], '', [{ ...call(0), session: { agent: 'other', nativeId: 'session-main' } }]),
   ];

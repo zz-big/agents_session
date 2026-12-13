@@ -1,12 +1,11 @@
-import type { ProjectGateway, ProjectSnapshot } from '../features/projects/projects.ts';
+import type { ProjectGateway, ProjectSelection } from '../features/projects/projects.ts';
 import type { AttachmentKind, PageLoader, SessionIdentity, ItemKind } from '../features/sessions/history.ts';
 import type { AttachmentContent, AttachmentKey } from '../features/sessions/attachments.ts';
 import { attachmentKinds, itemKinds } from '../features/sessions/history.ts';
 import type { SessionDetail, SessionPage, SessionSummary } from '../features/sessions/browser.ts';
 import type { AgentName } from '../components/ui/AgentIcon.tsx';
-import { searchTarget, type SearchHit } from '../features/search/search.ts';
+import { searchTarget, type SearchPage } from '../features/search/search.ts';
 
-export type SearchPage = Readonly<{ hits: readonly SearchHit[]; next: string }>;
 export interface DesktopClient extends ProjectGateway {
   agents(signal: AbortSignal): Promise<readonly AgentName[]>;
   sessions(project: string, cursor: string, signal: AbortSignal): Promise<SessionPage>;
@@ -52,13 +51,8 @@ function summaryOf(value: unknown): SessionSummary {
     branch: nullableText(row.branch), startedAt: nullableText(row.startedAt), lastActiveAt: nullableText(row.lastActiveAt), turns: count(row.turns),
   };
 }
-function projectSnapshot(value: unknown): ProjectSnapshot {
-  const data = object(value);
-  return {
-    projects: list(data.projects).map(value => { const p = object(value); return { cwd: text(p.cwd), agents: list(p.agents).map(text), available: flag(p.available) }; }),
-    selected: list(data.selected).map(text),
-    issues: list(data.issues).map(value => { const issue = object(value); return { agent: text(issue.agent), path: text(issue.path), message: text(issue.message) }; }),
-  };
+function projectSelection(value: unknown): ProjectSelection {
+  return { selected: list(object(value).selected).map(text) };
 }
 const keyArgument = (key: SessionIdentity) => ({ agent: key.agent, nativeId: key.nativeId });
 const attachmentArgument = (key: AttachmentKey) => ({ session: keyArgument(key.session), turnSeq: key.turnSeq, itemSeq: key.itemSeq, index: key.index });
@@ -74,8 +68,8 @@ export function createDesktopClient(call: Invoke = invoke): DesktopClient {
     async agents(signal) {
       return list(await call(method('Agents'), [], signal)).map(value => { const a = object(value); return { agent: text(a.agent), displayName: text(a.displayName) }; });
     },
-    async projects(signal) { return projectSnapshot(await call(method('Projects'), [], signal)); },
-    async selectProjects(paths, signal) { return projectSnapshot(await call(method('SelectProjects'), [[...paths]], signal)); },
+    async projects(signal) { return projectSelection(await call(method('Projects'), [], signal)); },
+    async selectProjects(paths, signal) { return projectSelection(await call(method('SelectProjects'), [[...paths]], signal)); },
     async chooseFolder(signal) { const path = text(await call('main.Folders.Choose', [], signal)); return path === '' ? null : path; },
     async sessions(project, cursor, signal) {
       const data = object(await call(method('Sessions'), [{ project, cursor }], signal));

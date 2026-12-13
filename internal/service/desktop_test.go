@@ -101,6 +101,10 @@ func TestDesktopWireNames(t *testing.T) {
 		}
 	}
 
+	if got, want := wire(t, d.Projects()), `{"selected":["/work"]}`; got != want {
+		t.Fatalf("projects: %s, want %s", got, want)
+	}
+
 	hits, err := d.Search(ctx, SearchRequest{Text: "prompt"})
 	if err != nil {
 		t.Fatal(err)

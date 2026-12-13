@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createDesktopClient } from '../src/bridge/desktop.ts';
 
 const key = { agent: 'codex', nativeId: 'example-session' };
-const scope = { projects: [{ cwd: '/work/example', agents: ['codex'], available: true }], selected: ['/work/example'], issues: [] };
+const scope = { selected: ['/work/example'] };
 const row = { session: key, title: null, cwd: '/work/example/sub', project: '/work/example', branch: null, startedAt: null, lastActiveAt: '2026-01-01T00:00:00Z', turns: 3 };
 
 test('project selection is sent to the real boundary and only the acknowledged scope is returned', async () => {
@@ -41,11 +41,11 @@ test('existing item service is decoded without renumbering zero sequences or unk
   assert.deepEqual(query.kinds, ['reasoning']); assert.equal(query.fromTurn, 0); assert.deepEqual(query.session, key);
 });
 
-test('unsafe positions and malformed project snapshots fail explicitly', async () => {
+test('unsafe positions and malformed project selections fail explicitly', async () => {
   const signal = new AbortController().signal;
   const unsafe = createDesktopClient(async () => ({ items: [{ session: key, turnSeq: 0, seq: Number.MAX_SAFE_INTEGER + 1, kind: 'assistant_message', text: 'value' }], toolCalls: [], next: '' }));
   await assert.rejects(unsafe.loadPage({ session: key, fromTurn: 0, kind: 'assistant_message', cursor: '' }, signal), /unsafe/);
-  const malformed = createDesktopClient(async () => ({ projects: 'invalid', selected: [], issues: [] }));
+  const malformed = createDesktopClient(async () => ({ selected: 'invalid' }));
   await assert.rejects(malformed.projects(signal), /array/);
 });
 
