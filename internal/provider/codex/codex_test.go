@@ -104,8 +104,9 @@ func TestSemanticsAndGolden(t *testing.T) {
 			}
 			switch c.Name {
 			case "recent":
-				if d.Session.RepoID == nil || *d.Session.RepoID != "example.com/team/project" {
-					t.Fatalf("repo id = %v, want the canonical identifier", d.Session.RepoID)
+				// capture derives RepoID; the provider records only Repo.
+				if d.Session.RepoID != nil {
+					t.Fatalf("repo id = %v, want nil from the provider", *d.Session.RepoID)
 				}
 				if d.Session.Repo == nil || *d.Session.Repo != "git@example.com:Team/Project.git" {
 					t.Fatalf("raw repo = %v, want the recorded URL", d.Session.Repo)

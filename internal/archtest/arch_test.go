@@ -25,7 +25,7 @@ var rules = map[string][]string{
 	"internal/provider":   {"internal/model"},
 	"internal/repoid":     {},
 	"internal/textindex":  {},
-	"internal/provider/*": {"internal/model", "internal/provider", "internal/provider/linefile", "internal/repoid"},
+	"internal/provider/*": {"internal/model", "internal/provider", "internal/provider/linefile"},
 	// linefile is the shared resume mechanism of file-based providers.
 	"internal/provider/linefile": {"internal/model"},
 	"internal/provider/all": {
@@ -39,11 +39,11 @@ var rules = map[string][]string{
 	"internal/memstore":        {"internal/model", "internal/store", "internal/textindex"},
 	"internal/testkit":         {"internal/model", "internal/provider", "internal/fswatch", "internal/store"},
 	"internal/store/sqlite":    {"internal/model", "internal/store", "internal/textindex"},
-	"internal/capture":         {"internal/model", "internal/config", "internal/fswatch", "internal/provider", "internal/store", "internal/projects"},
+	"internal/capture":         {"internal/model", "internal/config", "internal/fswatch", "internal/provider", "internal/store", "internal/projects", "internal/repoid"},
 	"internal/redact":          {},
 	"internal/readview":        {"internal/model", "internal/store", "internal/export", "internal/redact"},
 	"internal/export":          {"internal/model", "internal/store"},
-	"internal/service":         {"internal/model", "internal/store", "internal/capture", "internal/export"},
+	"internal/service":         {"internal/model", "internal/store", "internal/capture", "internal/export", "internal/projects"},
 	"internal/app": {
 		"internal/capture", "internal/config", "internal/fswatch", "internal/provider/all",
 		"internal/service", "internal/store", "internal/store/sqlite", "internal/projects", "internal/model",

@@ -83,7 +83,7 @@ func start(t *testing.T, cfg config.Config) *Core {
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot, err := c.Projects.List(context.Background())
+	snapshot, err := c.Desktop.Projects(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func start(t *testing.T, cfg config.Config) *Core {
 	for _, project := range snapshot.Projects {
 		paths = append(paths, project.Cwd)
 	}
-	if _, err := c.Projects.Select(context.Background(), paths); err != nil {
+	if _, err := c.Desktop.SelectProjects(context.Background(), paths); err != nil {
 		t.Fatal(err)
 	}
 	c.Start()

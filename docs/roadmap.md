@@ -15,7 +15,6 @@
 
 1. 桌面采集状态：菜单栏与 Web 共用的状态投影（[desktop-ui.md §9.2](desktop-ui.md#92-采集控制与状态)）。
 2. 项目目录索引与目录内精确分页的存储契约（[desktop-ui.md §3](desktop-ui.md#3-会话列表)）。
-3. 把 `internal/app` 中的 `ProjectService` 移到 `service`，`app` 只装配（[architecture.md](architecture.md#包)）。
 
 ## 待定
 

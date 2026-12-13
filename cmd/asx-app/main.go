@@ -34,9 +34,8 @@ func main() {
 		Name: "asx",
 		Services: []application.Service{
 			application.NewService(&lifecycle{core: core}),
-			application.NewService(core.Sessions),
+			application.NewService(core.Desktop),
 			application.NewService(core.Control),
-			application.NewService(core.Projects),
 		},
 		Assets: application.AssetOptions{Handler: application.BundledAssetFileServer(dist)},
 		Mac: application.MacOptions{

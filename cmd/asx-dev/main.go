@@ -231,7 +231,7 @@ func runProjects(cfg config.Config, args []string) error {
 		return err
 	}
 	defer core.Stop()
-	snapshot, err := core.Projects.List(context.Background())
+	snapshot, err := core.Desktop.Projects(context.Background())
 	if err != nil {
 		return err
 	}
@@ -244,7 +244,7 @@ func runProjects(cfg config.Config, args []string) error {
 				}
 			}
 		}
-		snapshot, err = core.Projects.Select(context.Background(), paths)
+		snapshot, err = core.Desktop.SelectProjects(context.Background(), paths)
 		if err != nil {
 			return err
 		}

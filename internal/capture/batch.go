@@ -9,6 +9,7 @@ import (
 	"asx/internal/model"
 	"asx/internal/projects"
 	"asx/internal/provider"
+	"asx/internal/repoid"
 	"asx/internal/store"
 )
 
@@ -105,6 +106,7 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 				res.Batch.Diagnostics[i].At = time.Now().UTC().Truncate(time.Millisecond)
 			}
 		}
+		deriveRepoIDs(res.Batch.Sessions)
 		// Once Parse produced a batch, finish its atomic commit even on shutdown.
 		apply := func(batch model.Batch) error { return e.store.Apply(commitCtx, j.state, batch) }
 		if j.lease != nil {
@@ -126,5 +128,19 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 		out.job = j
 		out.more = res.More
 		return out
+	}
+}
+
+// deriveRepoIDs makes RepoID a function of Repo for every stored session.
+// Providers record only the agent's Repo; filters and permissions rely on one
+// derivation, so capture overwrites whatever a provider set.
+func deriveRepoIDs(sessions []model.Session) {
+	for i := range sessions {
+		sessions[i].RepoID = nil
+		if repo := sessions[i].Repo; repo != nil {
+			if id, ok := repoid.Canonical(*repo); ok {
+				sessions[i].RepoID = &id
+			}
+		}
 	}
 }

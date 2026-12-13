@@ -79,7 +79,7 @@ func captured(t *testing.T) (config.Config, *app.Core) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot, err := core.Projects.List(context.Background())
+	snapshot, err := core.Desktop.Projects(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func captured(t *testing.T) (config.Config, *app.Core) {
 	for _, project := range snapshot.Projects {
 		paths = append(paths, project.Cwd)
 	}
-	if _, err := core.Projects.Select(context.Background(), paths); err != nil {
+	if _, err := core.Desktop.SelectProjects(context.Background(), paths); err != nil {
 		t.Fatal(err)
 	}
 	core.Start()

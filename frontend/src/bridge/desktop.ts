@@ -40,7 +40,7 @@ function nullableText(value: unknown): string | null { return value === null ? n
 function flag(value: unknown): boolean { if (typeof value !== 'boolean') throw new Error('desktop: expected boolean'); return value; }
 function sequence(value: unknown): number { if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error('desktop: unsafe item position'); return value; }
 function list(value: unknown): readonly unknown[] { if (value === null) return []; if (!Array.isArray(value)) throw new Error('desktop: expected array'); return value; }
-function identity(value: unknown): SessionIdentity { const key = object(value); return { agent: text(key.Agent), nativeId: text(key.NativeID) }; }
+function identity(value: unknown): SessionIdentity { const key = object(value); return { agent: text(key.agent), nativeId: text(key.nativeId) }; }
 function provider(agent: string): SessionSummary['provider'] {
   if (agent === 'codex' || agent === 'claudecode') return agent;
   return 'unknown';
@@ -53,49 +53,51 @@ function projectSnapshot(value: unknown): ProjectSnapshot {
     issues: list(data.issues).map(value => { const issue = object(value); return { agent: text(issue.agent), path: text(issue.path), message: text(issue.message) }; }),
   };
 }
-const keyArgument = (key: SessionIdentity) => ({ Agent: key.agent, NativeID: key.nativeId });
+const keyArgument = (key: SessionIdentity) => ({ agent: key.agent, nativeId: key.nativeId });
+// Every call goes to the one desktop service; its wire is camelCase.
+const method = (name: string) => `asx/internal/service.Desktop.${name}`;
 
-// All parsing stays at this external boundary. Existing service read semantics
-// remain unchanged; no Sources, writer, usage integer or time.Location crosses
+// All parsing stays at this external boundary. service.Desktop sends only the
+// fields read here; no Sources, writer, usage integer or time.Location crosses
 // into the feature modules. Unsupported positions fail instead of rounding.
 export function createDesktopClient(call: Invoke = invoke): DesktopClient {
   return {
-    async projects(signal) { return projectSnapshot(await call('asx/internal/app.ProjectService.List', [], signal)); },
-    async selectProjects(paths, signal) { return projectSnapshot(await call('asx/internal/app.ProjectService.Select', [[...paths]], signal)); },
+    async projects(signal) { return projectSnapshot(await call(method('Projects'), [], signal)); },
+    async selectProjects(paths, signal) { return projectSnapshot(await call(method('SelectProjects'), [[...paths]], signal)); },
     async sessions(cursor, signal) {
-      const data = object(await call('asx/internal/app.ProjectService.Sessions', [cursor], signal));
+      const data = object(await call(method('Sessions'), [cursor], signal));
       return { sessions: list(data.sessions).map(value => {
-        const row = object(value), agent = text(row.agent);
-        return { session: { agent, nativeId: text(row.nativeId) }, title: nullableText(row.title), cwd: text(row.cwd), provider: provider(agent) };
+        const row = object(value), session = identity(row.session);
+        return { session, title: nullableText(row.title), cwd: text(row.cwd), provider: provider(session.agent) };
       }), next: text(data.next) };
     },
     async summary(key, signal) {
-      const data = object(await call('asx/internal/service.Sessions.Get', [keyArgument(key)], signal)), session = object(data.Session);
-      const actual = identity(session.Key);
+      const data = object(await call(method('Session'), [keyArgument(key)], signal));
+      const actual = identity(data.session);
       if (actual.agent !== key.agent || actual.nativeId !== key.nativeId) throw new Error('desktop: summary belongs to another session');
-      return { session: actual, title: nullableText(data.Title), cwd: nullableText(session.Cwd), provider: provider(actual.agent) };
+      return { session: actual, title: nullableText(data.title), cwd: nullableText(data.cwd), provider: provider(actual.agent) };
     },
     async search(query, cursor, signal) {
-      const data = object(await call('asx/internal/service.Sessions.Search', [{ Text: query, Cursor: cursor, Limit: 50 }], signal));
-      return { hits: list(data.Hits).map(value => {
-        const hit = object(value), field = text(hit.Field);
+      const data = object(await call(method('Search'), [{ text: query, cursor, limit: 50 }], signal));
+      return { hits: list(data.hits).map(value => {
+        const hit = object(value), field = text(hit.field);
         if (field !== 'title' && field !== 'user_input' && field !== 'assistant') throw new Error('desktop: unsupported search field');
-        return { target: searchTarget(identity(hit.Session), hit.TurnSeq === null ? null : sequence(hit.TurnSeq), hit.ItemSeq === null ? null : sequence(hit.ItemSeq)), text: text(hit.Snippet), field };
-      }), next: text(data.Next) };
+        return { target: searchTarget(identity(hit.session), hit.turnSeq === null ? null : sequence(hit.turnSeq), hit.itemSeq === null ? null : sequence(hit.itemSeq)), text: text(hit.snippet), field };
+      }), next: text(data.next) };
     },
     async loadPage(request, signal) {
-      const data = object(await call('asx/internal/service.Sessions.Items', [{ Session: keyArgument(request.session), FromTurn: request.fromTurn, Kinds: [request.kind], Limit: 100, Cursor: request.cursor }], signal));
+      const data = object(await call(method('Items'), [{ session: keyArgument(request.session), fromTurn: request.fromTurn, kinds: [request.kind], limit: 100, cursor: request.cursor }], signal));
       return {
-        items: list(data.Items).map(value => {
-          const item = object(value), kind = text(item.Kind);
+        items: list(data.items).map(value => {
+          const item = object(value), kind = text(item.kind);
           if (!itemKinds.includes(kind as ItemKind)) throw new Error('desktop: unknown item kind');
-          return { session: identity(item.Session), turnSeq: sequence(item.TurnSeq), seq: sequence(item.Seq), kind: kind as ItemKind, text: nullableText(item.Text) };
+          return { session: identity(item.session), turnSeq: sequence(item.turnSeq), seq: sequence(item.seq), kind: kind as ItemKind, text: nullableText(item.text) };
         }),
-        toolCalls: list(data.ToolCalls).map(value => {
+        toolCalls: list(data.toolCalls).map(value => {
           const tool = object(value);
-          return { session: identity(tool.Session), turnSeq: sequence(tool.TurnSeq), itemSeq: sequence(tool.ItemSeq), name: text(tool.Name), argSummary: nullableText(tool.ArgSummary), resultItemSeq: tool.ResultItemSeq === null ? null : sequence(tool.ResultItemSeq), ok: tool.OK === null ? null : flag(tool.OK) };
+          return { session: identity(tool.session), turnSeq: sequence(tool.turnSeq), itemSeq: sequence(tool.itemSeq), name: text(tool.name), argSummary: nullableText(tool.argSummary), resultItemSeq: tool.resultItemSeq === null ? null : sequence(tool.resultItemSeq), ok: tool.ok === null ? null : flag(tool.ok) };
         }),
-        next: text(data.Next),
+        next: text(data.next),
       };
     },
   };

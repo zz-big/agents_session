@@ -34,7 +34,7 @@ func TestProjectSelectionDefaultEmptyAndSharedTitleBackfill(t *testing.T) {
 	c.Control.Resume()
 	c.Control.ReconcileNow()
 	idle(t, c)
-	snapshot, err := c.Projects.List(ctx)
+	snapshot, err := c.Desktop.Projects(ctx)
 	if err != nil || len(snapshot.Projects) != 2 || len(snapshot.Selected) != 0 {
 		t.Fatalf("candidates: %+v %v", snapshot, err)
 	}
@@ -42,7 +42,7 @@ func TestProjectSelectionDefaultEmptyAndSharedTitleBackfill(t *testing.T) {
 	if counts.Sources != 0 {
 		t.Fatal("discovery wrote source state")
 	}
-	if _, err := c.Projects.Select(ctx, []string{"/workspace/demo"}); err != nil {
+	if _, err := c.Desktop.SelectProjects(ctx, []string{"/workspace/demo"}); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, func() bool {
@@ -53,14 +53,14 @@ func TestProjectSelectionDefaultEmptyAndSharedTitleBackfill(t *testing.T) {
 	if _, err := detail(c, "session-b"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("unselected project captured: %v", err)
 	}
-	if _, err := c.Projects.Select(ctx, []string{}); err != nil {
+	if _, err := c.Desktop.SelectProjects(ctx, []string{}); err != nil {
 		t.Fatal(err)
 	}
 	idle(t, c)
 	if _, err := detail(c, "session-main"); err != nil {
 		t.Fatal("deselect deleted history")
 	}
-	if _, err := c.Projects.Select(ctx, []string{"/workspace/other"}); err != nil {
+	if _, err := c.Desktop.SelectProjects(ctx, []string{"/workspace/other"}); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, func() bool {
@@ -72,8 +72,8 @@ func TestProjectSelectionDefaultEmptyAndSharedTitleBackfill(t *testing.T) {
 	if err != nil || d.Title == nil || *d.Title != "Project A" {
 		t.Fatal("shared replay deleted retained title")
 	}
-	page, err := c.Projects.Sessions(ctx, "")
-	if err != nil || len(page.Sessions) != 1 || page.Sessions[0].NativeID != "session-b" {
+	page, err := c.Desktop.Sessions(ctx, "")
+	if err != nil || len(page.Sessions) != 1 || page.Sessions[0].Session.NativeID != "session-b" {
 		t.Fatalf("selected view: %+v %v", page, err)
 	}
 	if err := c.Stop(); err != nil {
@@ -84,7 +84,7 @@ func TestProjectSelectionDefaultEmptyAndSharedTitleBackfill(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Stop()
-	if paths := c.Projects.scope.Snapshot().Selected; len(paths) != 1 || paths[0] != "/workspace/other" {
+	if paths := c.scope.Snapshot().Selected; len(paths) != 1 || paths[0] != "/workspace/other" {
 		t.Fatalf("restart selection: %v", paths)
 	}
 	c.Start()
@@ -100,7 +100,7 @@ func TestProjectUnknownSourceNeverFallsBackToCapture(t *testing.T) {
 	defer c.Stop()
 	c.Start()
 	idle(t, c)
-	snapshot, err := c.Projects.List(context.Background())
+	snapshot, err := c.Desktop.Projects(context.Background())
 	if err != nil || len(snapshot.Issues) == 0 || len(snapshot.Projects) != 0 {
 		t.Fatalf("unknown: %+v %v", snapshot, err)
 	}

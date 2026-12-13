@@ -31,7 +31,7 @@ type Session struct {
 	ParentID     *string // parent session's native ID, for subagents
 	Cwd          *string
 	Repo         *string // remote URL as recorded by the agent
-	RepoID       *string // repoid.Canonical(Repo): the identity used for filters and permissions
+	RepoID       *string // repoid.Canonical(Repo), set by capture before writing; providers leave it nil. The identity used for filters and permissions
 	Branch       *string
 	AgentVersion *string
 	StartedAt    *time.Time

@@ -24,11 +24,12 @@ import (
 type Core struct {
 	Sessions *service.Sessions
 	Control  *service.Control
-	Projects *ProjectService
+	Desktop  *service.Desktop
 
 	store    store.Store
 	lock     *os.File
 	engine   *capture.Engine
+	scope    *projects.Manager
 	cancel   context.CancelFunc
 	wg       sync.WaitGroup
 	mu       sync.Mutex
@@ -72,14 +73,15 @@ func New(cfg config.Config) (*Core, error) {
 		return nil, err
 	}
 	eng := capture.NewScoped(cfg, ps, st, fswatch.New(), scope)
-	reader := service.NewSessions(st)
+	control := service.NewControl(eng)
 	return &Core{
-		Sessions: reader,
-		Control:  service.NewControl(eng),
-		Projects: &ProjectService{scope: scope, engine: eng, sessions: reader},
+		Sessions: service.NewSessions(st),
+		Control:  control,
+		Desktop:  service.NewDesktop(st, scope, control),
 		store:    st,
 		lock:     lock,
 		engine:   eng,
+		scope:    scope,
 	}, nil
 }
 

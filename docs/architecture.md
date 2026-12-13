@@ -15,12 +15,12 @@
 | `internal/store` | 存储接口 | — | `storetest.Run` |
 | `internal/store/sqlite` | SQLite 实现，拥有表结构及其版本 | 不调用 provider | 同上 |
 | `internal/projects` | 项目候选、明确父子归属、独立设置与授权栅栏 | 不解析正文、不操作 store | `projects_test.go`、app 集成测试 |
-| `internal/capture` | 采集调度：对账、去抖、重置、重试、并发；暂停/恢复；状态 | 不认识任何 agent 格式 | [capture.md](capture.md)；用 `testkit` + `memstore` 测 |
+| `internal/capture` | 采集调度：对账、去抖、重置、重试、并发；暂停/恢复；状态；写入前统一由 `Repo` 推导 `RepoID` | 不认识任何 agent 格式 | [capture.md](capture.md)；用 `testkit` + `memstore` 测 |
 | `internal/readview` | agent 历史读取的选择、整轮预算窗口、脱敏与文本/JSON 展示 | 不解析命令引用、不打开数据库或 agent 文件 | 包内语义与并发变化测试 |
 | `internal/redact` | 高置信度凭据形式的纯文本匹配及替换位置 | 不访问文件或网络，不负责截断 | 每条规则正反例与重叠测试 |
 | `internal/export` | Markdown / JSON 流式导出、可移植输出类型与转换 | 不读 agent 文件、不拥有输出 writer | 包内语义与失败路径测试 |
-| `internal/service` | App 与命令行的唯一数据入口；新的界面功能在此加方法 | 不装配实现 | — |
-| `internal/app` | 组合根：唯一认识具体实现的地方；生命周期与进程一致；数据目录写锁 | 不含业务逻辑（`projects.go` 的 `ProjectService` 是待迁往 `service` 的例外，见 [roadmap.md](roadmap.md#下一步)） | 集成测试 |
+| `internal/service` | App 与命令行的唯一数据入口：`Sessions`（只读查询，CLI 用）、`Control`（采集控制）、`Desktop`（桌面 WebView 唯一调用的门面，含项目选择；传输类型为 camelCase JSON，只含前端读取的字段）；新的界面功能在此加方法 | 不装配实现 | `desktop_test.go` 固定桌面传输字段 |
+| `internal/app` | 组合根：唯一认识具体实现的地方；生命周期与进程一致；数据目录写锁 | 不含业务逻辑 | 集成测试 |
 | `internal/config` | 路径与默认值 | — | — |
 | `internal/repoid` | 仓库地址 → 规范化标识 | 不解析 SSH 别名 | 包内测试 |
 | `internal/textindex` | 搜索唯一的分词与匹配语义（中文二元） | 不依赖数据库 | 包内测试；存储由 `storetest` 搜索用例约束 |
@@ -42,7 +42,8 @@
 ## 关键不变量
 
 - 只有 `app` 认识具体实现；其他包只依赖接口。
-- 只有 `capture` 调用 `store.Writer`。
+- 只有 `capture` 调用 `store.Writer`；`RepoID` 只由 capture 推导，provider 只记录原始 `Repo`。
+- 桌面 WebView 只调用 `service.Desktop` 与 `service.Control`；`Sessions` 不注册给 Wails，前端不读 `model`/`store` 的 Go 字段名。
 - `model.Cursor` 只有产生它的 provider 能解读。
 
 ## 编译
@@ -115,7 +116,7 @@ OpenCode 的数据是 SQLite 库。即使以只读模式打开，WAL 模式下�
 ## 扩展
 
 - **新增 agent**：实现 `provider.Provider`，包内按上文“Provider 模块划分”的约定分文件，按 `AGENTS.md` 的 provider 规则测试（文件型通过 `providertest.RunFile`）；在 `provider/all` 登记；在 `archtest` 的 `provider/all` 规则中加入。
-- **新增界面功能**：在 `service` 加方法，Wails 绑定和命令行共用。
+- **新增界面功能**：在 `service` 加方法；桌面用的在 `Desktop` 上加，并给出 camelCase 传输类型，命令行继续用 `Sessions` 与 `export` 类型。
 - **改表结构**：在 `store/sqlite` 升版本；派生数据重建，不做原地迁移。
 
 ## Desktop 前端

@@ -97,7 +97,7 @@
 
 ### 3.1 展示数据
 
-来源：`service.Sessions.List` / `store.SessionSummary`。
+来源：`service.Desktop.Sessions`（底层为 store 的全局会话分页）。
 
 | 区域 | 数据与规则 |
 |---|---|
@@ -126,7 +126,7 @@
 
 ### 4.1 概要与轮次导航
 
-元数据由 `Sessions.Get` 读取，正文由 `Sessions.Items` 分页读取，不能把 `Get` 当作全文接口。
+元数据由 `Desktop.Session` 读取，正文由 `Desktop.Items` 分页读取，不能把 `Session` 当作全文接口。
 
 | 区域 | 展示 |
 |---|---|
@@ -186,7 +186,7 @@
 
 ## 5. 全局搜索
 
-数据来源：`Sessions.Search`。入口为项目栏标题区的搜索按钮和 Cmd+K；窄应用栏不另设搜索入口。Cmd+K 首版直接聚焦搜索页，不额外引入命令面板系统。
+数据来源：`Desktop.Search`。入口为项目栏标题区的搜索按钮和 Cmd+K；窄应用栏不另设搜索入口。Cmd+K 首版直接聚焦搜索页，不额外引入命令面板系统。
 
 - 默认搜索用户输入、标题、助手回复；推理与工具作为明确可选字段。空查询展示搜索提示，不扫描全库。
 - 输入建议去抖 250ms；Enter 立即查询；中文输入法组合输入结束后才发起查询。旧响应不能覆盖新查询。
@@ -409,16 +409,16 @@ i18n/                    项目根目录的语言资源
 
 | 需求 | 当前入口 | 能力与缺口 |
 |---|---|---|
-| 会话列表 / 项目目录 | `Sessions.List` | 已有全局会话分页；缺目录索引、目录内精确 Cwd 分页与层级排序，需先提案；不能靠全库加载补齐 |
-| 详情/轮次/用量 | `Sessions.Get` | 可复用；元数据量随轮次增长，不承诺常量内存 |
-| 正文/工具/按轮跳转 | `Sessions.Items` | 支持 Kinds、FromTurn、前向 cursor；无反向、精确条目直取或 ToTurn |
-| 全库搜索 | `Sessions.Search` | 可复用；无精确命中偏移、会话标题等装饰字段、精确 SessionKey 筛选 |
-| 统计 | `Sessions.Stats` | 支持 agent/model/RepoID/day 聚合，不含精确 Cwd 项目聚合；Location 需要 Web 可传输的输入适配，时间过滤语义见第 7 节 |
+| 会话列表 / 项目目录 | `Desktop.Sessions` | 已有全局会话分页；缺目录索引、目录内精确 Cwd 分页与层级排序，需先提案；不能靠全库加载补齐 |
+| 详情/轮次/用量 | `Desktop.Session` | 只返回标题与 Cwd；轮次与用量需在 `Desktop` 上补字段。底层仍读全部元数据，量随轮次增长，不承诺常量内存 |
+| 正文/工具/按轮跳转 | `Desktop.Items` | 支持 Kinds、FromTurn、前向 cursor；无反向、精确条目直取或 ToTurn |
+| 全库搜索 | `Desktop.Search` | 仅文本与分页，筛选与字段未暴露；无精确命中偏移、会话标题等装饰字段、精确 SessionKey 筛选 |
+| 统计 | `Sessions.Stats`（未暴露给桌面） | 支持 agent/model/RepoID/day 聚合，不含精确 Cwd 项目聚合；Location 需要 Web 可传输的输入适配，时间过滤语义见第 7 节 |
 | 基础采集状态 | `Control.Status/Pause/Resume/ReconcileNow` | 控制已注册绑定，异步生效、无完成回执；第 9.2 节的菜单栏/Web 共享派生投影待确认与接线 |
 | 数量/诊断 | `Sessions.Counts/SourceErrors/Diagnostics` | 可复用，后两者用有限 limit，非分页 |
 | 完整检测/配置/库状态 | `app.Detect`、`config.Config` | 组合根可获得；缺桌面只读投影，不向前端暴露全部配置或 Sources cursor |
 | 导出保存 | `Sessions.Export` | 需桌面对话框、流式保存及统一路径保护；不能绑定 io.Writer，也不能覆盖 agent 或应用运行文件 |
-| 桌面专用读取 DTO | 无 | 当前复用 `Sessions.Get/Items/Search`，只消费安全位置、文本和显式工具关联；独立的桌面读取门面需提案 |
+| 桌面传输类型 | `service.Desktop` | camelCase JSON，只含前端读取的字段（会话身份、位置、文本、显式工具关联）；新增字段在此扩展，不暴露 `model`/`store` 类型 |
 | 设置写入/文件改动/恢复 | 无完整入口 | 后续独立任务 |
 
 实施影响范围：

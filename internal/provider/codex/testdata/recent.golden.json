@@ -9,7 +9,7 @@
         "ParentID": null,
         "Cwd": "/workspace/demo",
         "Repo": "git@example.com:Team/Project.git",
-        "RepoID": "example.com/team/project",
+        "RepoID": null,
         "Branch": "main",
         "AgentVersion": "0.167.0",
         "StartedAt": "2026-01-01T00:00:00Z",

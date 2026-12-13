@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"asx/internal/model"
-	"asx/internal/repoid"
 )
 
 // ensureTurn creates one stable sequence for a native turn ID. Referring to
@@ -130,12 +129,7 @@ func (c *checkpoint) metadata(o object, t *time.Time) {
 	}
 	git := obj(o["git"])
 	c.Session.Branch = optional(git["branch"])
-	c.Session.Repo = optional(git["repository_url"])
-	if c.Session.Repo != nil {
-		if id, ok := repoid.Canonical(*c.Session.Repo); ok {
-			c.Session.RepoID = &id
-		}
-	}
+	c.Session.Repo = optional(git["repository_url"]) // capture derives RepoID
 	c.Session.ParentID = optional(obj(obj(obj(o["source"])["subagent"])["thread_spawn"])["parent_thread_id"])
 	if c.Session.ParentID == nil {
 		c.Session.ParentID = optional(o["parent_thread_id"])
