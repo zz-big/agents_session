@@ -1,6 +1,7 @@
 import type { ProjectGateway, ProjectSelection } from '../features/projects/projects.ts';
 import type { AttachmentKind, PageLoader, SessionIdentity, ItemKind } from '../features/sessions/history.ts';
 import type { AttachmentContent, AttachmentKey } from '../features/sessions/attachments.ts';
+import type { OutlineLoader } from '../features/sessions/outline.ts';
 import { attachmentKinds, itemKinds } from '../features/sessions/history.ts';
 import type { SessionDetail, SessionPage, SessionSummary } from '../features/sessions/browser.ts';
 import type { AgentName } from '../components/ui/AgentIcon.tsx';
@@ -12,6 +13,7 @@ export interface DesktopClient extends ProjectGateway {
   summary(key: SessionIdentity, signal: AbortSignal): Promise<SessionDetail>;
   search(text: string, cursor: string, signal: AbortSignal): Promise<SearchPage>;
   loadPage: PageLoader;
+  outline: OutlineLoader;
   attachment(key: AttachmentKey, signal: AbortSignal): Promise<AttachmentContent>;
   saveAttachment(key: AttachmentKey, signal: AbortSignal): Promise<boolean>;
 }
@@ -111,6 +113,9 @@ export function createDesktopClient(call: Invoke = invoke): DesktopClient {
         }),
         next: text(data.next),
       };
+    },
+    async outline(key, signal) {
+      return list(await call(method('Outline'), [keyArgument(key)], signal)).map(value => { const turn = object(value); return { seq: sequence(turn.turnSeq), prompt: text(turn.prompt) }; });
     },
     async attachment(key, signal) {
       const data = object(await call(method('Attachment'), [attachmentArgument(key)], signal));

@@ -22,6 +22,14 @@ test('failed project save never substitutes a successful selection', async () =>
   assert.equal(count, 1);
 });
 
+test('the outline is one call that keeps turn positions and prompts', async () => {
+  const calls = []; const client = createDesktopClient(async (method, args) => { calls.push({ method, args }); return [{ turnSeq: 0, prompt: 'first prompt' }, { turnSeq: 2, prompt: '' }]; });
+  assert.deepEqual(await client.outline(key, new AbortController().signal), [{ seq: 0, prompt: 'first prompt' }, { seq: 2, prompt: '' }]);
+  assert.deepEqual(calls, [{ method: 'asx/internal/service.Desktop.Outline', args: [key] }]);
+  const unsafe = createDesktopClient(async () => [{ turnSeq: -1, prompt: 'x' }]);
+  await assert.rejects(unsafe.outline(key, new AbortController().signal), /unsafe/);
+});
+
 test('the folder chooser maps a cancelled dialog to null', async () => {
   const signal = new AbortController().signal;
   const methods = [];

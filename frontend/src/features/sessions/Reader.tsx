@@ -7,7 +7,7 @@ import type { HistoryLocation, PageLoader, SessionIdentity } from './history.ts'
 import { sessionRef, type SessionDetail, type SessionSummary } from './browser.ts';
 import { Conversation } from './Conversation.tsx';
 import { useHistory } from './useHistory.ts';
-import { readOutline, type OutlineTurn } from './outline.ts';
+import type { OutlineLoader, OutlineTurn } from './outline.ts';
 import { createFollow, turnMargin, type ScrollBox } from './follow.ts';
 import type { TimelineTurn } from './timeline.ts';
 import { fullTime } from './time.ts';
@@ -17,6 +17,7 @@ type ReaderProps = {
   summary: SessionSummary;
   loadDetail: (key: SessionIdentity, signal: AbortSignal) => Promise<SessionDetail>;
   loadPage: PageLoader;
+  loadOutline: OutlineLoader;
   attachments: AttachmentAccess;
   target: HistoryLocation | null;
   onBack: () => void;
@@ -62,7 +63,7 @@ function SessionInfo({ summary, detail, process, onProcess, onClose }: {
   </aside>;
 }
 
-export function Reader({ summary, loadDetail, loadPage, attachments, target, onBack }: ReaderProps) {
+export function Reader({ summary, loadDetail, loadPage, loadOutline, attachments, target, onBack }: ReaderProps) {
   const [info, setInfo] = useState(false), [process, setProcess] = useState(false);
   const [detail, setDetail] = useState<Detail>({ phase: 'loading' });
   const [activeTurn, setActiveTurn] = useState(target?.position?.turnSeq ?? 0);
@@ -112,10 +113,11 @@ export function Reader({ summary, loadDetail, loadPage, attachments, target, onB
   useEffect(() => {
     const controller = new AbortController();
     setTurnList([]); setOutlineError(null);
-    readOutline(summary.session, loadPage, controller.signal, turns => { if (!controller.signal.aborted) setTurnList(turns); })
-      .catch(cause => { if (!controller.signal.aborted) setOutlineError(cause instanceof Error ? cause : new Error(String(cause))); });
+    loadOutline(summary.session, controller.signal).then(
+      turns => { if (!controller.signal.aborted) setTurnList(turns); },
+      cause => { if (!controller.signal.aborted) setOutlineError(cause instanceof Error ? cause : new Error(String(cause))); });
     return () => controller.abort();
-  }, [summary.session.agent, summary.session.nativeId, loadPage]);
+  }, [summary.session.agent, summary.session.nativeId, loadOutline]);
   function jumpTo(seq: number) {
     setActiveTurn(seq);
     const element = pane.current?.querySelector<HTMLElement>(`.user-message[data-turn="${seq}"]`) ?? pane.current?.querySelector<HTMLElement>(`[data-turn="${seq}"]`);

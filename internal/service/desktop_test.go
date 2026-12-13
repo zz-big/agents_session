@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -218,5 +219,43 @@ func TestDesktopListsAgentsWithDisplayNamesAsACopy(t *testing.T) {
 	got[0].DisplayName = "changed"
 	if d.Agents()[0].DisplayName != "Fake Agent" {
 		t.Fatal("Agents exposed internal state")
+	}
+}
+
+func TestDesktopOutlineGivesTheFirstPromptOfEachTurnCollapsedAndCut(t *testing.T) {
+	st := testkit.TempStore(t)
+	key := model.SessionKey{Agent: "codex", NativeID: "session-o"}
+	first, queued, long, spaced := "first\n  prompt ", "queued in the same turn", strings.Repeat("x", 200), "  a  b  "+strings.Repeat("y", 100)
+	items := []model.Item{
+		{Session: key, TurnSeq: 0, Seq: 0, Kind: model.ItemUserMessage, Text: &first},
+		{Session: key, TurnSeq: 0, Seq: 1, Kind: model.ItemAssistantMessage, Text: &queued},
+		{Session: key, TurnSeq: 0, Seq: 3, Kind: model.ItemUserMessage, Text: &queued},
+		{Session: key, TurnSeq: 1, Seq: 0, Kind: model.ItemUserMessage, Text: &long},
+		{Session: key, TurnSeq: 2, Seq: 0, Kind: model.ItemUserMessage},
+		{Session: key, TurnSeq: 3, Seq: 0, Kind: model.ItemUserMessage, Text: &spaced},
+	}
+	for i := 4; i < store.MaxPageSize+6; i++ {
+		text := "turn"
+		items = append(items, model.Item{Session: key, TurnSeq: i, Seq: 0, Kind: model.ItemUserMessage, Text: &text})
+	}
+	if err := st.Apply(context.Background(), store.SourceState{Ref: model.SourceRef{Agent: "codex", Path: "/fake/o.jsonl"}}, model.Batch{
+		Sessions: []model.Session{{Key: key}}, Items: items,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d := NewDesktop(st, nil, nil, nil, nil)
+	got, err := d.Outline(context.Background(), SessionKey{Agent: "codex", NativeID: "session-o"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != store.MaxPageSize+6 || got[len(got)-1].TurnSeq != store.MaxPageSize+5 {
+		t.Fatalf("outline spans %d turns, last %+v", len(got), got[len(got)-1])
+	}
+	want := []OutlineTurn{{0, "first prompt"}, {1, strings.Repeat("x", OutlinePromptRunes)}, {2, ""}, {3, "a b " + strings.Repeat("y", OutlinePromptRunes-4)}}
+	if !reflect.DeepEqual(got[:4], want) {
+		t.Fatalf("outline head:\n%+v\nwant:\n%+v", got[:4], want)
+	}
+	if got, want := wire(t, got[0]), `{"turnSeq":0,"prompt":"first prompt"}`; got != want {
+		t.Fatalf("wire %s, want %s", got, want)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"asx/internal/model"
 	"asx/internal/projects"
@@ -265,6 +266,62 @@ func (d *Desktop) Items(ctx context.Context, q ItemRequest) (ItemPage, error) {
 		out.Attachments = append(out.Attachments, Attachment{AttachmentKey: key, Kind: a.Kind, Name: a.Name, MediaType: a.MediaType, Bytes: a.Bytes, Stored: a.Stored})
 	}
 	return out, nil
+}
+
+type OutlineTurn struct {
+	TurnSeq int    `json:"turnSeq"`
+	Prompt  string `json:"prompt"`
+}
+
+const OutlinePromptRunes = 80
+
+func (d *Desktop) Outline(ctx context.Context, key SessionKey) ([]OutlineTurn, error) {
+	q := store.ItemQuery{Session: key.model(), Kinds: []model.ItemKind{model.ItemUserMessage}, Limit: store.MaxPageSize}
+	out := []OutlineTurn{}
+	for {
+		page, err := d.r.ListItems(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range page.Items {
+			if len(out) > 0 && out[len(out)-1].TurnSeq == v.TurnSeq {
+				continue
+			}
+			prompt := ""
+			if v.Text != nil {
+				prompt = outlinePrompt(*v.Text)
+			}
+			out = append(out, OutlineTurn{TurnSeq: v.TurnSeq, Prompt: prompt})
+		}
+		if page.Next == "" {
+			return out, nil
+		}
+		q.Cursor = page.Next
+	}
+}
+
+func outlinePrompt(text string) string {
+	var b strings.Builder
+	n, space := 0, false
+	for _, r := range text {
+		if unicode.IsSpace(r) {
+			space = n > 0
+			continue
+		}
+		if space {
+			if n == OutlinePromptRunes-1 {
+				break
+			}
+			b.WriteByte(' ')
+			n++
+			space = false
+		}
+		b.WriteRune(r)
+		if n++; n == OutlinePromptRunes {
+			break
+		}
+	}
+	return b.String()
 }
 
 var ErrAttachmentNotStored = errors.New("attachment content was not captured")

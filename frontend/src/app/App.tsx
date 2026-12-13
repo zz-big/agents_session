@@ -99,7 +99,7 @@ export function App({ client }: { client: DesktopClient }) {
     {selection ? <ErrorBoundary key={JSON.stringify([selection.summary.session, selection.position])} fallback={(error, reset) => <section className="reader empty-reader" role="alert">
         <h1>{labels.readerFailed}</h1><p className="muted">{error.message}</p><button className="primary-button" onClick={reset}>{labels.retry}</button>
       </section>}>
-      <Reader summary={selection.summary} loadDetail={loadDetail} loadPage={client.loadPage} attachments={attachments} target={target} onBack={() => setMobileDetail(false)} />
+      <Reader summary={selection.summary} loadDetail={loadDetail} loadPage={client.loadPage} loadOutline={client.outline} attachments={attachments} target={target} onBack={() => setMobileDetail(false)} />
     </ErrorBoundary> :
       projects.phase !== 'ready' ? <section className="reader empty-reader" /> : <section className="reader empty-reader">
         <h1>{hasProjects ? labels.pickSession : labels.welcome}</h1>
