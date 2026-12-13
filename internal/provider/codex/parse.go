@@ -3,7 +3,6 @@ package codex
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -13,7 +12,6 @@ import (
 	"asx/internal/model"
 	"asx/internal/provider"
 	"asx/internal/provider/linefile"
-	"github.com/klauspost/compress/zstd"
 )
 
 type record struct {
@@ -53,52 +51,56 @@ func timestamp(o object, key string, unit time.Duration, fallback *time.Time) *t
 }
 
 func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
-	c, ok := decode(cur)
-	if !ok {
-		return provider.ParseResult{Reset: true}, nil
-	}
-	c.fileID = rolloutID(ref.Path)
-	var dec linefile.Decoder
-	if strings.HasSuffix(ref.Path, ".zst") {
-		dec = func(r io.Reader) (io.Reader, func(), error) {
-			d, err := zstd.NewReader(r, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(128<<20))
-			if err != nil {
-				return nil, nil, err
-			}
-			return d, d.Close, nil
-		}
-	}
-	index := filepath.Base(ref.Path) == "session_index.jsonl"
-	var b model.Batch
-	handle := func(offset int64, line []byte) {
-		if index {
-			if !indexEntry(line, &b) {
-				b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: strconv.FormatInt(offset, 10), Message: "invalid session index entry"})
-			}
-			return
-		}
-		var r record
-		if json.Unmarshal(line, &r) != nil || r.Type == "" {
-			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: strconv.FormatInt(offset, 10), Message: "invalid rollout record"})
-			return
-		}
-		c.offset = offset
-		c.consume(r, &b)
-	}
-	res, err := linefile.Read(ctx, ref.Path, c.Position, lim.MaxBytes, dec, handle)
-	if err != nil || res.Reset {
-		return provider.ParseResult{Reset: res.Reset}, err
-	}
-	if res.Next == c.Position {
-		return provider.ParseResult{Next: cur}, nil
-	}
-	c.Position = res.Next
-	next, err := c.encode()
-	if err != nil {
-		return provider.ParseResult{}, err
-	}
-	return provider.ParseResult{Batch: b, Next: next, More: res.More}, nil
+	return linefile.Parse(ctx, ref, cur, lim, decoder(ref.Path), rollouts{})
 }
+
+func decoder(path string) linefile.Decoder {
+	if strings.HasSuffix(path, ".zst") {
+		return linefile.Zstd
+	}
+	return nil
+}
+
+type rollouts struct{}
+
+func (rollouts) Start(ref model.SourceRef) (*checkpoint, error) {
+	c := &checkpoint{Checkpoint: linefile.Checkpoint{Version: 3}}
+	c.bind(ref)
+	return c, nil
+}
+
+func (rollouts) Resume(ref model.SourceRef, c *checkpoint) bool {
+	for _, turn := range c.TurnStates {
+		if turn == nil || turn.NextItem < 0 || turn.Turn.Seq < 0 {
+			return false
+		}
+	}
+	c.bind(ref)
+	return true
+}
+
+func (c *checkpoint) bind(ref model.SourceRef) {
+	c.fileID = rolloutID(ref.Path)
+	c.index = filepath.Base(ref.Path) == "session_index.jsonl"
+}
+
+func (rollouts) Line(ref model.SourceRef, c *checkpoint, offset int64, line []byte, b *model.Batch) {
+	if c.index {
+		if !indexEntry(line, b) {
+			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: strconv.FormatInt(offset, 10), Message: "invalid session index entry"})
+		}
+		return
+	}
+	var r record
+	if json.Unmarshal(line, &r) != nil || r.Type == "" {
+		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: strconv.FormatInt(offset, 10), Message: "invalid rollout record"})
+		return
+	}
+	c.offset = offset
+	c.consume(r, b)
+}
+
+func (rollouts) Finish(model.SourceRef, *checkpoint, *model.Batch) {}
 
 var threadID = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 

@@ -767,7 +767,12 @@ func TestDetectWithoutDatabaseOrCapture(t *testing.T) {
 
 func TestDetectReportsOneProviderFailure(t *testing.T) {
 	cfg := settings(t)
-	put(t, filepath.Join(cfg.Home, ".claude/projects/example/session-main/subagents"), []byte("not a directory"))
+	unreadable := filepath.Join(cfg.Home, ".claude/projects/example")
+	put(t, filepath.Join(unreadable, "session-main.jsonl"), []byte("{}\n"))
+	if err := os.Chmod(unreadable, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(unreadable, 0o700) })
 	rows, err := Detect(context.Background(), cfg)
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("detection stopped %+v %v", rows, err)

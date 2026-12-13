@@ -5,14 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"path/filepath"
-	"strings"
 
 	"asx/internal/model"
 	"asx/internal/provider"
-	"github.com/klauspost/compress/zstd"
+	"asx/internal/provider/linefile"
 )
 
 func (p *Provider) DescribeProject(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
@@ -22,23 +19,9 @@ func (p *Provider) DescribeProject(ctx context.Context, ref model.SourceRef) (pr
 	if filepath.Clean(ref.Path) == p.index() {
 		return provider.SourceProject{Kind: provider.ProjectMetadata}, nil
 	}
-	f, err := os.Open(ref.Path)
-	if err != nil {
-		return provider.SourceProject{}, fmt.Errorf("codex: project metadata: %w", err)
-	}
-	defer f.Close()
-	var reader io.Reader = io.LimitReader(f, 1<<20)
-	if strings.HasSuffix(ref.Path, ".zst") {
-		decoder, err := zstd.NewReader(reader, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(128<<20))
-		if err != nil {
-			return provider.SourceProject{}, fmt.Errorf("codex: project decoder: %w", err)
-		}
-		defer decoder.Close()
-		reader = decoder
-	}
 	var out provider.SourceProject
 	fileID := rolloutID(ref.Path)
-	err = provider.ProbeMetadata(ctx, reader, func(line []byte) (bool, error) {
+	err := linefile.Probe(ctx, ref.Path, decoder(ref.Path), func(line []byte) (bool, error) {
 		var r record
 		if json.Unmarshal(line, &r) != nil || r.Type != "session_meta" {
 			return false, nil

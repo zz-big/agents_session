@@ -29,7 +29,16 @@
 - `Position` 是最后一个完整行之后的字节偏移，加上文件前 `min(Offset, PrefixBytes)` 字节的 sha256；文件被重写或截断时据此发现，provider 重置而不是从过期偏移继续。超过 `PrefixBytes` 的部分只能靠长度发现截断。零值是文件开头；`Valid` 拒绝停在文件开头的非空 cursor。
 - `Read` 按顺序对每个完整行调用回调并给出该行偏移；没有换行的末行留到下次追加。读满 `maxBytes` 的那一行之后停止（`<= 0` 不限），所以一批至少一行；行长度不限，回调不能保留行内容。读到底时探测下一行是否完整而不消费它，用于设置 `More`。读取错误是暂时的，调用方之后重试，不重新解析。
 - `Decoder` 把原始文件转成偏移所指的字节流（如解压器）；此时偏移按解码后字节计，续读时重放到偏移而不是 seek，内存有界，不解压到磁盘。
-- cursor 外壳带校验和：校验不符的 cursor 整体拒绝，不部分信任。外壳内状态类型及其版本字段归 provider，provider 仍需校验内容。
+- cursor 外壳带校验和：校验不符的 cursor 整体拒绝，不部分信任。外壳内状态类型归 provider，内嵌 `linefile.Checkpoint`（版本 + `Position`）。
+- `linefile.Parse` 是文件型 `Parse` 的驱动，provider 只实现 `Machine` 的四步：`Start` 给出新来源的初始状态（其版本即唯一接受的版本；来源不属于该 provider 时返回错误）；`Resume` 校验解码出的状态内容并恢复不进 cursor 的字段；`Line` 把一行并入状态和批次；`Finish` 在一批有进展时收尾。驱动负责其余步骤，顺序固定：cursor 解码到全新的零值状态，再依次检查校验和、版本、`Position.Valid`、`Resume`，任何一项不过都单独返回 `Reset`；没有新的完整行时原样返回传入的 cursor 和空批次，不调用 `Finish`；否则写入新位置并编码。
+- `linefile.Probe` 为归属探测打开文件：原始字节最多读 `1 MiB + 1`，可选 `Decoder`（`linefile.Zstd` 是 Codex 用的 zstd 解码器，单线程、解码窗口上限 128 MiB），再交给 `ProbeMetadata`。
+
+**文件布局（`provider/filesource`）**
+- `Layout` 为文件型 provider 提供 `Detect`、`WatchRoots`、`Discover`、`SourceFor`、`Fingerprint`，provider 嵌入它并只声明路径规则。
+- `Watch` 目录存在即视为已安装，也是唯一的监听根；`DataDir` 只用于展示与另存时的目录排除。`Version` 可选，只在已安装时对发现的来源调用，错误照常返回。
+- `Discover` 遍历 `Roots`，`Descend` 为假的目录整棵跳过，只接受普通文件（符号链接与特殊文件不算）且 `Match` 为真；`Files` 是固定位置的单个文件，存在就加入。遍历途中消失的目录或文件忽略，其他错误返回；结果按路径排序。
+- `SourceFor` 与 `Discover` 用同一个 `Match`：先清理路径，`Files` 精确匹配，否则取它相对某个根的路径（不能是根本身，不能越出根）再交给 `Match`；所以 `Discover` 找到的来源 `SourceFor` 一定接受。`Rel` 公开这一步，供 provider 从相对路径解释会话身份。
+- `Fingerprint` 是文件大小与修改时间。
 
 ## Claude Code
 

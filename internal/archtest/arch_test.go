@@ -14,15 +14,16 @@ import (
 const module = "asx"
 
 var rules = map[string][]string{
-	"internal/model":             {},
-	"internal/config":            {},
-	"internal/projects":          {"internal/model", "internal/provider"},
-	"internal/fswatch":           {},
-	"internal/provider":          {"internal/model"},
-	"internal/repoid":            {},
-	"internal/textindex":         {},
-	"internal/provider/*":        {"internal/model", "internal/provider", "internal/provider/linefile"},
-	"internal/provider/linefile": {"internal/model"},
+	"internal/model":               {},
+	"internal/config":              {},
+	"internal/projects":            {"internal/model", "internal/provider"},
+	"internal/fswatch":             {},
+	"internal/provider":            {"internal/model"},
+	"internal/repoid":              {},
+	"internal/textindex":           {},
+	"internal/provider/*":          {"internal/model", "internal/provider", "internal/provider/linefile", "internal/provider/filesource"},
+	"internal/provider/linefile":   {"internal/model", "internal/provider"},
+	"internal/provider/filesource": {"internal/model", "internal/provider", "internal/provider/linefile"},
 	"internal/provider/all": {
 		"internal/provider", "internal/provider/claudecode", "internal/provider/codex", "internal/provider/opencode",
 	},

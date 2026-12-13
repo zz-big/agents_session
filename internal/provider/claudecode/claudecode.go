@@ -8,20 +8,37 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/filesource"
 )
 
 const Agent model.Agent = "claudecode"
 
 var _ provider.Provider = (*Provider)(nil)
 
-type Provider struct{ home string }
+type Provider struct {
+	filesource.Layout
+	root string
+}
 
-func New(home string) *Provider { return &Provider{home: home} }
+func New(home string) *Provider {
+	root := filepath.Join(home, ".claude", "projects")
+	p := &Provider{root: root}
+	p.Layout = filesource.Layout{
+		Agent:   Agent,
+		DataDir: filepath.Dir(root),
+		Watch:   root,
+		Roots:   []string{root},
+		Descend: descendProjects,
+		Match:   func(_, rel string) bool { _, ok := transcriptFrom(rel); return ok },
+		Version: firstRecordedVersion,
+	}
+	return p
+}
+
 func (*Provider) Info() provider.Info {
 	return provider.Info{
 		Agent:         Agent,
@@ -30,42 +47,26 @@ func (*Provider) Info() provider.Info {
 		Capabilities:  provider.Capabilities{Model: true, Tokens: true, GitBranch: true, Subagents: true},
 	}
 }
-func (p *Provider) root() string { return filepath.Join(p.home, ".claude", "projects") }
 
-func (p *Provider) Detect(ctx context.Context) (provider.Detection, error) {
-	d := provider.Detection{DataDir: filepath.Dir(p.root())}
-	if err := ctx.Err(); err != nil {
-		return d, err
-	}
-	fi, err := os.Stat(p.root())
-	if os.IsNotExist(err) {
-		return d, nil
-	}
-	if err != nil {
-		return d, err
-	}
-	d.Installed = fi.IsDir()
-	if !d.Installed {
-		return d, nil
-	}
-	refs, err := p.Discover(ctx)
-	if err != nil {
-		return d, err
-	}
+func descendProjects(_, rel string) bool {
+	parts := strings.Split(rel, string(filepath.Separator))
+	return len(parts) <= 2 || (len(parts) == 3 && parts[2] == "subagents")
+}
+
+func firstRecordedVersion(ctx context.Context, refs []model.SourceRef) (*string, error) {
 	for _, ref := range refs {
 		version, err := recordedVersion(ctx, ref.Path)
 		if os.IsNotExist(err) {
 			continue
 		}
 		if err != nil {
-			return d, err
+			return nil, err
 		}
 		if version != "" {
-			d.Version = &version
-			break
+			return &version, nil
 		}
 	}
-	return d, nil
+	return nil, nil
 }
 
 const versionLines = 64
@@ -100,70 +101,6 @@ func recordedVersion(ctx context.Context, path string) (string, error) {
 	}
 	return "", nil
 }
-func (p *Provider) WatchRoots(ctx context.Context) ([]string, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	return []string{p.root()}, nil
-}
-
-func (p *Provider) Discover(ctx context.Context) ([]model.SourceRef, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	projects, err := os.ReadDir(p.root())
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var refs []model.SourceRef
-	for _, project := range projects {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if !project.IsDir() {
-			continue
-		}
-		dir := filepath.Join(p.root(), project.Name())
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			if os.IsNotExist(err) {
-				continue
-			}
-			return nil, err
-		}
-		for _, entry := range entries {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			path := filepath.Join(dir, entry.Name())
-			if entry.IsDir() {
-				children, err := os.ReadDir(filepath.Join(path, "subagents"))
-				if os.IsNotExist(err) {
-					continue
-				}
-				if err != nil {
-					return nil, err
-				}
-				for _, child := range children {
-					if child.Type().IsRegular() {
-						if ref, ok := p.SourceFor(filepath.Join(path, "subagents", child.Name())); ok {
-							refs = append(refs, ref)
-						}
-					}
-				}
-			} else if entry.Type().IsRegular() {
-				if ref, ok := p.SourceFor(path); ok {
-					refs = append(refs, ref)
-				}
-			}
-		}
-	}
-	sort.Slice(refs, func(i, j int) bool { return refs[i].Path < refs[j].Path })
-	return refs, nil
-}
 
 type transcriptPath struct {
 	ref    model.SourceRef
@@ -171,21 +108,22 @@ type transcriptPath struct {
 	parent *string
 }
 
-func (p *Provider) SourceFor(path string) (model.SourceRef, bool) {
-	source, ok := p.transcript(path)
-	return source.ref, ok
-}
 func (p *Provider) transcript(path string) (transcriptPath, bool) {
-	path = filepath.Clean(path)
-	rel, err := filepath.Rel(p.root(), path)
-	if err != nil || filepath.IsAbs(rel) {
+	root, rel, ok := p.Rel(path)
+	if !ok || root != p.root {
 		return transcriptPath{}, false
 	}
+	source, ok := transcriptFrom(rel)
+	if !ok {
+		return transcriptPath{}, false
+	}
+	source.ref = model.SourceRef{Agent: Agent, Path: filepath.Join(root, rel)}
+	return source, true
+}
+
+func transcriptFrom(rel string) (transcriptPath, bool) {
 	parts := strings.Split(rel, string(filepath.Separator))
-	if parts[0] == ".." {
-		return transcriptPath{}, false
-	}
-	source := transcriptPath{ref: model.SourceRef{Agent: Agent, Path: path}}
+	var source transcriptPath
 	switch {
 	case len(parts) == 2 && strings.HasSuffix(parts[1], ".jsonl") && parts[1] != ".jsonl":
 		source.id = strings.TrimSuffix(parts[1], ".jsonl")
@@ -196,14 +134,4 @@ func (p *Provider) transcript(path string) (transcriptPath, bool) {
 		return transcriptPath{}, false
 	}
 	return source, true
-}
-func (*Provider) Fingerprint(ctx context.Context, ref model.SourceRef) (model.Fingerprint, error) {
-	if err := ctx.Err(); err != nil {
-		return model.Fingerprint{}, err
-	}
-	fi, err := os.Stat(ref.Path)
-	if err != nil {
-		return model.Fingerprint{}, err
-	}
-	return model.Fingerprint{Size: fi.Size(), ModTime: fi.ModTime()}, nil
 }

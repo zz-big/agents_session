@@ -6,8 +6,7 @@ import (
 )
 
 type checkpoint struct {
-	Version int
-	linefile.Position
+	linefile.Checkpoint
 	Session       model.Session
 	CurrentTurn   string
 	TurnStates    map[string]*turnState
@@ -20,6 +19,7 @@ type checkpoint struct {
 	RecentResults []toolResult
 
 	fileID string
+	index  bool
 	offset int64
 }
 
@@ -31,21 +31,4 @@ type toolResult struct {
 type pendingImages struct {
 	Offset int64
 	Images []model.Attachment
-}
-
-func (c checkpoint) encode() (model.Cursor, error) { return linefile.Encode(c) }
-func decode(cur model.Cursor) (checkpoint, bool) {
-	c := checkpoint{Version: 3}
-	if len(cur) == 0 {
-		return c, true
-	}
-	if !linefile.Decode(cur, &c) || c.Version != 3 || !c.Valid() {
-		return c, false
-	}
-	for _, turn := range c.TurnStates {
-		if turn == nil || turn.NextItem < 0 || turn.Turn.Seq < 0 {
-			return c, false
-		}
-	}
-	return c, true
 }

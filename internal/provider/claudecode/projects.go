@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/linefile"
 )
 
 func (p *Provider) DescribeProject(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
@@ -26,13 +26,8 @@ func (p *Provider) DescribeProject(ctx context.Context, ref model.SourceRef) (pr
 	return provider.SourceProject{Kind: provider.ProjectSession, Session: model.SessionKey{Agent: Agent, NativeID: source.id}, Cwd: cwd}, nil
 }
 func projectCwd(ctx context.Context, path string, child bool) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
 	var cwd string
-	err = provider.ProbeMetadata(ctx, f, func(line []byte) (bool, error) {
+	err := linefile.Probe(ctx, path, nil, func(line []byte) (bool, error) {
 		var r struct {
 			Cwd         string          `json:"cwd"`
 			Type        string          `json:"type"`
