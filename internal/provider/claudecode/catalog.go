@@ -3,6 +3,7 @@ package claudecode
 import (
 	"encoding/json"
 
+	"asx/internal/model"
 	"asx/internal/provider/linefile"
 )
 
@@ -45,3 +46,7 @@ var Catalog = linefile.Catalog{Kind: recordKind, Roles: map[string]linefile.Role
 	"tools-used":                linefile.Ignored,
 	"worktree-state":            linefile.Ignored,
 }}
+
+func (p *Provider) CatalogFor(model.SourceRef) (linefile.Catalog, linefile.Decoder, bool) {
+	return Catalog, nil, true
+}

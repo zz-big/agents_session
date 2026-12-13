@@ -2,7 +2,9 @@ package codex
 
 import (
 	"encoding/json"
+	"path/filepath"
 
+	"asx/internal/model"
 	"asx/internal/provider/linefile"
 )
 
@@ -58,3 +60,10 @@ var Catalog = linefile.Catalog{Kind: recordKind, Roles: map[string]linefile.Role
 	"inter_agent_communication_metadata":           linefile.Ignored,
 	"thread_settings_applied":                      linefile.Ignored,
 }}
+
+func (p *Provider) CatalogFor(ref model.SourceRef) (linefile.Catalog, linefile.Decoder, bool) {
+	if filepath.Base(ref.Path) == "session_index.jsonl" {
+		return linefile.Catalog{}, nil, false
+	}
+	return Catalog, decoder(ref.Path), true
+}

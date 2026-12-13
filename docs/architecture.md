@@ -26,6 +26,7 @@
 | `internal/repoid` | 仓库地址 → 规范化标识 | 不解析 SSH 别名 | 包内测试 |
 | `internal/textindex` | 搜索唯一的分词与匹配语义（中文二元） | 不依赖数据库 | 包内测试；存储由 `storetest` 搜索用例约束 |
 | `cmd/asx-app` | 桌面应用入口（Wails）；系统对话框服务 `Folders`（选项目文件夹）、`Files`（附件另存为） | 不自己写文件，另存交给 `service.Desktop` | — |
+| `cmd/asx-census` | 开发命令：输出 `app.Census` 的记录类型统计 JSON，见 [dev.md](dev.md#命令) | 不打开数据库、不写任何文件 | `census_test.go`（`provider/all`） |
 | `cmd/asx` | 参数校验、命令调度、文本及 JSON 展示；行为见 [client.md](client.md) | 不调用具体 store/provider/capture | 命令 golden 与集成测试；`make stack-test` |
 | `frontend` | 前端产物内嵌；React/TypeScript/Vite 工程、Wails 桥接、项目选择与连续历史阅读（见 [frontend.md](frontend.md)、[desktop-ui.md](desktop-ui.md)） | — | — |
 

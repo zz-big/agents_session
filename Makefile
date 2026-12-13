@@ -101,6 +101,11 @@ dev-asx:
 dev-claude-audit:
 	$(DEV_ENV) python3 scripts/claude-audit.py $(or $(MODE),inspect)
 
+# Record-kind census over every discovered source, from each provider's catalog;
+# prints counts per kind only and never opens a database.
+dev-census:
+	@$(DEV_ENV) go run ./cmd/asx-census
+
 # Aggregate Codex rollout identity audit; never prints paths, ids or text.
 dev-codex-audit:
 	$(DEV_ENV) python3 scripts/codex-audit.py

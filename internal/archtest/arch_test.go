@@ -41,11 +41,12 @@ var rules = map[string][]string{
 	"internal/export":          {"internal/model", "internal/store"},
 	"internal/service":         {"internal/model", "internal/store", "internal/capture", "internal/export", "internal/projects"},
 	"internal/app": {
-		"internal/capture", "internal/config", "internal/fswatch", "internal/provider", "internal/provider/all",
+		"internal/capture", "internal/config", "internal/fswatch", "internal/provider", "internal/provider/all", "internal/provider/linefile",
 		"internal/service", "internal/store", "internal/store/sqlite", "internal/projects", "internal/model",
 	},
 	"internal/archtest": {},
 	"cmd/asx":           {"internal/app", "internal/config", "internal/service", "internal/store", "internal/model", "internal/export", "internal/readview", "internal/redact"},
+	"cmd/asx-census":    {"internal/app", "internal/config"},
 	"cmd/asx-app":       {"internal/app", "internal/config", "internal/service", "frontend"},
 	"frontend":          {},
 }

@@ -23,8 +23,11 @@ bin/                    asx-app、asx
 | `make dev-shell` | 先编译，再进入子 shell：`asx` 即 `bin/asx`，使用开发库；`exit` 返回 |
 | `make dev-asx ARGS="..." [RUNNER="/usr/bin/time -l"]` | 先编译，再对开发库运行一条 `asx` 命令；计时器只计 CLI 进程 |
 | `make install` / `make uninstall` | 安装或移除 `~/.local/bin/asx` 与 asx skill，见 [client.md](client.md#命令与-mcp) |
+| `make dev-census` | 只读的记录类型统计，见下文 |
 | `make dev-claude-audit [MODE=...]` / `dev-codex-audit` | 只读的格式核对，见下文 |
 | `make stack-test` | 全链路：生成假数据 → 产品 CLI 选择项目并采集 → 查询 → 检查第二个写入进程被拒绝 |
+
+记录类型统计：`make dev-census` 对每个已安装 agent 发现的全部来源（不限已选项目），按该 provider 的记录目录（[provider.md](provider.md#接口语义)）把每个完整行归为处理、忽略或未知，输出每种类型的行数、来源数与不能解码的行数；只输出类型名与计数，不输出路径、ID 或正文，不打开数据库。`unknown` 里的类型就是要核实并登记的；采集时它们以 `unknown_record` 诊断出现，每个来源每种一条。
 
 Claude Code 的只读格式与用量核对：`make dev-claude-audit` 只输出聚合格式事实；采集前运行 `MODE=before`，采集后运行 `MODE=verify`。后者核对递归权限/大小/修改时间与会话内容哈希，并独立按响应 ID 取最后用量，与 SQLite 的四类 token 逐条比较；还按原生身份去重后核对有序用户输入摘要，并从每个响应首条记录的原始父链独立核对归属。无法解析的父链单独计数，不当作已验证。只比较已采集且源文件仍在的会话；未选项目的会话（`not_selected_sessions`）和源文件已被 agent 删除、库中保留的会话（`retained_without_transcript`）只计数，不算失败。清单只保存哈希化路径，位置为 `~/.asx-dev/claude-before.json`，不读取设置和附件正文。核对期间 agent 自身写入也会使前后对比失败。`MODE=reach` 只统计解析器身份查找（记录、响应、块、调用、输入）回溯到距最新输入多少轮之前，用于决定 cursor 中身份表的保留窗口。
 
