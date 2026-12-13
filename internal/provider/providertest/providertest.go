@@ -307,7 +307,7 @@ func checkCursor(t *testing.T, p provider.Provider, ref model.SourceRef, cur mod
 	if err != nil {
 		t.Fatalf("Parse returned an error for cursor %q (want Reset or data): %v", cur, err)
 	}
-	checkResult(t, res, cur)
+	checkResult(t, ref, res, cur)
 }
 
 func setupF(f *testing.F, newProvider func(string) provider.Provider, c FileCase) (string, provider.Provider, map[string]model.SourceRef) {
@@ -343,7 +343,7 @@ func drainF(f *testing.F, p provider.Provider, ref model.SourceRef) model.Cursor
 		if err != nil || res.Reset {
 			f.Fatalf("seed parse failed: err=%v reset=%v", err, res.Reset)
 		}
-		checkResult(f, res, cur)
+		checkResult(f, ref, res, cur)
 		cur = res.Next
 		if !res.More {
 			return cur
@@ -447,18 +447,30 @@ func parse(t *testing.T, p provider.Provider, ref model.SourceRef, cur model.Cur
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkResult(t, res, cur)
+	checkResult(t, ref, res, cur)
 	return res
 }
 
-func checkResult(t testing.TB, res provider.ParseResult, from model.Cursor) {
+func checkResult(t testing.TB, ref model.SourceRef, res provider.ParseResult, from model.Cursor) {
 	t.Helper()
+	if problem := resultProblem(ref, res, from); problem != "" {
+		t.Fatal(problem)
+	}
+}
+
+func resultProblem(ref model.SourceRef, res provider.ParseResult, from model.Cursor) string {
 	if res.Reset && (res.More || len(res.Next) != 0 || !reflect.DeepEqual(res.Batch, model.Batch{})) {
-		t.Fatalf("Reset must come alone, got %+v", res)
+		return fmt.Sprintf("Reset must come alone, got %+v", res)
 	}
 	if res.More && (len(res.Next) == 0 || bytes.Equal(res.Next, from)) {
-		t.Fatalf("More without progress from cursor %q", from)
+		return fmt.Sprintf("More without progress from cursor %q", from)
 	}
+	for _, d := range res.Batch.Diagnostics {
+		if d.Source != ref {
+			return fmt.Sprintf("diagnostic %q names source %+v, want the parsed source %+v", d.Key, d.Source, ref)
+		}
+	}
+	return ""
 }
 
 func wantReset(t *testing.T, p provider.Provider, ref model.SourceRef, cur model.Cursor, why string) {

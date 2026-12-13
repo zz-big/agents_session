@@ -41,8 +41,18 @@ func indexCase(t testing.TB) providertest.FileCase {
 	return providertest.FileCase{Name: "index", Files: map[string]string{".codex/session_index.jsonl": string(b)}}
 }
 
+func externalImageCase(t testing.TB) providertest.FileCase {
+	t.Helper()
+	c := cases(t)[0]
+	files := map[string]string{}
+	for rel, data := range c.Files {
+		files[rel] = strings.Replace(data, `"image_url":"data:image/png;base64,`, `"image_url":"https://example.com/a.png#`, 1)
+	}
+	return providertest.FileCase{Name: "external image", Files: files}
+}
+
 func TestFileContract(t *testing.T) {
-	providertest.RunFile(t, factory, append(cases(t), indexCase(t)))
+	providertest.RunFile(t, factory, append(cases(t), indexCase(t), externalImageCase(t)))
 }
 
 func TestSessionIndexTitles(t *testing.T) {
@@ -436,11 +446,10 @@ func TestToolOutputImagesAttachToTheFinishedResultWithTheSameCallID(t *testing.T
 }
 
 func TestImageDiagnosticsNameTheirSource(t *testing.T) {
-	c := cases(t)[0]
+	c := externalImageCase(t)
 	home := t.TempDir()
 	var ref model.SourceRef
 	for rel, data := range c.Files {
-		data = strings.Replace(data, `"image_url":"data:image/png;base64,`, `"image_url":"https://example.com/a.png#`, 1)
 		path := filepath.Join(home, rel)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
