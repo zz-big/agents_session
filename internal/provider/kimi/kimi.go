@@ -10,6 +10,7 @@ import (
 	"asx/internal/model"
 	"asx/internal/provider"
 	"asx/internal/provider/filesource"
+	"asx/internal/provider/linefile"
 )
 
 const Agent model.Agent = "kimi"
@@ -39,6 +40,10 @@ func New(home string) *Provider {
 		Descend: func(_, rel string) bool { return descend(rel) },
 		Match:   func(_, rel string) (filesource.Kind, bool) { s, ok := sourceFrom(rel); return s.kind, ok },
 		Mode:    modeOf,
+	}
+	p.Sources = map[filesource.Kind]linefile.Source{
+		wireSource:  linefile.Bind(transcripts{p}, linefile.Options{Catalog: &Catalog}),
+		stateSource: filesource.Whole(p.parseState),
 	}
 	return p
 }

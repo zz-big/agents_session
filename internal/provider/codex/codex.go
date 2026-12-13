@@ -7,6 +7,7 @@ import (
 	"asx/internal/model"
 	"asx/internal/provider"
 	"asx/internal/provider/filesource"
+	"asx/internal/provider/linefile"
 )
 
 const Agent model.Agent = "codex"
@@ -33,6 +34,10 @@ func New(home string) *Provider {
 			Files:   []filesource.File{{Path: filepath.Join(root, "session_index.jsonl"), Kind: indexSource}},
 			Match:   isRollout,
 			Mode:    modeOf,
+			Sources: map[filesource.Kind]linefile.Source{
+				rolloutSource: linefile.Bind(rollouts{}, linefile.Options{DecoderFor: decoder, Catalog: &Catalog}),
+				indexSource:   linefile.Bind(sessionIndex{}, linefile.Options{}),
+			},
 		},
 	}
 }

@@ -35,15 +35,16 @@ func coverageCases(t testing.TB) []providertest.FileCase {
 		fileCase(t, "tools", ".codex/sessions/2026/01/06/rollout-tools.jsonl"))
 }
 
-func TestCoverageMatchesFixtures(t *testing.T) {
-	providertest.Coverage(t, factory, coverageCases(t))
-}
-
-func TestCatalogMatchesFixtures(t *testing.T) {
-	providertest.Catalog(t, factory, coverageCases(t), providertest.CatalogCheck{
-		Catalog: codex.Catalog,
-		Applies: func(rel string) bool { return strings.HasPrefix(rel, ".codex/sessions/") },
-	})
+func TestSuite(t *testing.T) {
+	providertest.Suite{
+		New:      factory,
+		Contract: append(cases(t), indexCase(t), externalImageCase(t)),
+		Coverage: coverageCases(t),
+		Catalog: &providertest.CatalogCheck{
+			Catalog: codex.Catalog,
+			Applies: func(rel string) bool { return strings.HasPrefix(rel, ".codex/sessions/") },
+		},
+	}.Run(t)
 }
 
 func TestToolsFixtureCapturesEveryToolKindAndItsOutputImages(t *testing.T) {

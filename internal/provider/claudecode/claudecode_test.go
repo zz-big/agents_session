@@ -18,28 +18,11 @@ func factory(home string) provider.Provider { return claudecode.New(home) }
 const mainPath = ".claude/projects/example/session-main.jsonl"
 const childPath = ".claude/projects/example/session-main/subagents/agent-worker.jsonl"
 
-func fixture(t testing.TB, name string) string {
-	t.Helper()
-	data, err := os.ReadFile("testdata/" + name + ".jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
 func cases(t testing.TB) []providertest.FileCase {
 	return []providertest.FileCase{
-		{Name: "main", Files: map[string]string{mainPath: fixture(t, "main")}},
-		{Name: "child", Files: map[string]string{mainPath: fixture(t, "main"), childPath: fixture(t, "child")}},
-		{Name: "malformed", Files: map[string]string{".claude/projects/example/session-partial.jsonl": fixture(t, "malformed")}},
-	}
-}
-func TestFileContract(t *testing.T) {
-	cs := cases(t)
-	providertest.RunFile(t, factory, cs)
-	for _, c := range cs {
-		t.Run(c.Name+" golden", func(t *testing.T) {
-			providertest.Golden(t, "testdata/"+c.Name+".golden.json", providertest.Parse(t, factory, c))
-		})
+		{Name: "main", Files: map[string]string{mainPath: providertest.Fixture(t, "main")}},
+		{Name: "child", Files: map[string]string{mainPath: providertest.Fixture(t, "main"), childPath: providertest.Fixture(t, "child")}},
+		{Name: "malformed", Files: map[string]string{".claude/projects/example/session-partial.jsonl": providertest.Fixture(t, "malformed")}},
 	}
 }
 func TestSessionSemantics(t *testing.T) {
@@ -156,7 +139,7 @@ func TestDetectionAndSourceBoundaries(t *testing.T) {
 	if d, err := p.Detect(ctx); err != nil || d.Installed {
 		t.Fatalf("missing install %+v %v", d, err)
 	}
-	files := map[string]string{mainPath: fixture(t, "main"), childPath: fixture(t, "child"), ".claude/projects/example/session-main/tool-results/private.jsonl": "secret", ".claude/settings.json": "secret"}
+	files := map[string]string{mainPath: providertest.Fixture(t, "main"), childPath: providertest.Fixture(t, "child"), ".claude/projects/example/session-main/tool-results/private.jsonl": "secret", ".claude/settings.json": "secret"}
 	for name, data := range files {
 		path := filepath.Join(home, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
@@ -190,7 +173,7 @@ func TestDetectionAndSourceBoundaries(t *testing.T) {
 func FuzzCursor(f *testing.F) { providertest.FuzzCursor(f, factory, cases(f)[0]) }
 
 func TestLegacyBlocksAndLateEvents(t *testing.T) {
-	c := providertest.FileCase{Name: "legacy", Files: map[string]string{".claude/projects/example/legacy.jsonl": fixture(t, "legacy")}}
+	c := providertest.FileCase{Name: "legacy", Files: map[string]string{".claude/projects/example/legacy.jsonl": providertest.Fixture(t, "legacy")}}
 	providertest.RunFile(t, factory, []providertest.FileCase{c})
 	snap := providertest.Parse(t, factory, c)
 	d := snap.Sessions[0]
@@ -240,7 +223,7 @@ func TestBlockUpdatesAndPromptWhitespace(t *testing.T) {
 }
 
 func TestSubagentKeysAreScopedToParent(t *testing.T) {
-	child := fixture(t, "child")
+	child := providertest.Fixture(t, "child")
 	c := providertest.FileCase{Name: "scoped", Files: map[string]string{
 		childPath: child,
 		".claude/projects/example/another-parent/subagents/agent-worker.jsonl": strings.ReplaceAll(child, "session-main", "another-parent"),
@@ -309,7 +292,7 @@ func TestToolTextAndCursorAreBounded(t *testing.T) {
 }
 
 func TestMainSidechainDoesNotChangeSession(t *testing.T) {
-	content := fixture(t, "main") + `{"type":"user","uuid":"side-u","sessionId":"unrelated","isSidechain":true,"cwd":"/Users/me/other","timestamp":"2027-01-01T00:00:00Z","message":{"content":"Sidechain prompt"}}` + "\n"
+	content := providertest.Fixture(t, "main") + `{"type":"user","uuid":"side-u","sessionId":"unrelated","isSidechain":true,"cwd":"/Users/me/other","timestamp":"2027-01-01T00:00:00Z","message":{"content":"Sidechain prompt"}}` + "\n"
 	c := providertest.FileCase{Name: "main-sidechain", Files: map[string]string{mainPath: content}}
 	d := providertest.Parse(t, factory, c).Sessions[0]
 	if len(d.Turns) != 4 || d.Session.Cwd == nil || *d.Session.Cwd != "/Users/me/team/project" || d.Session.LastActiveAt == nil || d.Session.LastActiveAt.Year() != 2026 {
@@ -318,7 +301,7 @@ func TestMainSidechainDoesNotChangeSession(t *testing.T) {
 }
 
 func TestProjectNamedSubagentsIsStillMain(t *testing.T) {
-	c := providertest.FileCase{Name: "project-name", Files: map[string]string{".claude/projects/subagents/session-main.jsonl": fixture(t, "main")}}
+	c := providertest.FileCase{Name: "project-name", Files: map[string]string{".claude/projects/subagents/session-main.jsonl": providertest.Fixture(t, "main")}}
 	d := providertest.Parse(t, factory, c).Sessions[0]
 	if d.Session.ParentID != nil || d.Session.Key.NativeID != "session-main" || len(d.Turns) != 4 {
 		t.Fatalf("main path misclassified %+v", d.Session)

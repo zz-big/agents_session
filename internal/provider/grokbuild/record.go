@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"asx/internal/model"
 	"asx/internal/provider/linefile"
 )
 
@@ -51,12 +50,6 @@ var Catalog = linefile.Catalog{Kind: recordKind, Roles: map[string]linefile.Role
 	"assistant":  linefile.Handled,
 	"turn_ended": linefile.Handled,
 }}
-
-func (p *Provider) CatalogFor(model.SourceRef) (linefile.Catalog, linefile.Decoder, bool) {
-	return Catalog, nil, true
-}
-
-func (p *Provider) Catalogs() []linefile.Catalog { return []linefile.Catalog{Catalog} }
 
 var (
 	queryTag     = regexp.MustCompile(`(?s)<user_query>\s*(.*?)\s*</user_query>`)

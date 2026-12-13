@@ -15,20 +15,25 @@ import (
 	"asx/internal/provider/opencode"
 )
 
-func registered(home string, snaps opencode.Snapshots) []provider.Provider {
-	return []provider.Provider{codex.New(home), claudecode.New(home), opencode.New(home, snaps), grokbuild.New(home), kimi.New(home), deepseek.New(home)}
+type Deps struct {
+	Home      string
+	Snapshots opencode.Snapshots
 }
 
-func Providers(home string, snaps opencode.Snapshots) []provider.Provider {
+func registered(d Deps) []provider.Provider {
+	return []provider.Provider{codex.New(d.Home), claudecode.New(d.Home), opencode.New(d.Home, d.Snapshots), grokbuild.New(d.Home), kimi.New(d.Home), deepseek.New(d.Home)}
+}
+
+func Providers(d Deps) []provider.Provider {
 	var out []provider.Provider
-	for _, p := range registered(home, snaps) {
+	for _, p := range registered(d) {
 		out = append(out, guard(p))
 	}
 	return out
 }
 
 func Census(ctx context.Context, home string) (map[model.Agent]*linefile.Census, error) {
-	return census(ctx, Providers(home, nil))
+	return census(ctx, Providers(Deps{Home: home}))
 }
 
 func census(ctx context.Context, ps []provider.Provider) (map[model.Agent]*linefile.Census, error) {

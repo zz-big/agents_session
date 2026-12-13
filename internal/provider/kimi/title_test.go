@@ -12,6 +12,7 @@ import (
 	"asx/internal/model"
 	"asx/internal/provider"
 	"asx/internal/provider/kimi"
+	"asx/internal/provider/providertest"
 )
 
 func writeHome(t *testing.T, home string, files map[string]string) {
@@ -80,14 +81,14 @@ func TestTitleRunsAreNotSources(t *testing.T) {
 
 func TestConversationStateTakesTheTitleOfALaterTitleRun(t *testing.T) {
 	home := t.TempDir()
-	writeHome(t, home, session("conv-main", fixture(t, "main"), workDirState))
+	writeHome(t, home, session("conv-main", providertest.Fixture(t, "main"), workDirState))
 	p := kimi.New(home)
 	ref := stateRef(home, "conv-main")
 	before := stat(t, p, ref)
 	if got := titles(t, p, ref); len(got) != 0 {
 		t.Fatalf("titles before the run %+v", got)
 	}
-	writeHome(t, home, session("ctitle-main", fixture(t, "title"), mainRun))
+	writeHome(t, home, session("ctitle-main", providertest.Fixture(t, "title"), mainRun))
 	if r := p.Route(filepath.Join(home, root+"ctitle-main/agents/main/wire.jsonl")); !slices.Contains(r.Refs, ref) {
 		t.Errorf("title run event routes to %+v, want the conversation state", r.Refs)
 	}
@@ -106,7 +107,7 @@ func TestConversationStateTakesTheTitleOfALaterTitleRun(t *testing.T) {
 func TestConversationStateFindsItsTitleRunWhenTheKeyChangesLater(t *testing.T) {
 	home := t.TempDir()
 	other := strings.Replace(workDirState, "key-main", "key-other", 1)
-	writeHome(t, home, with(session("conv-main", fixture(t, "main"), other), session("ctitle-main", fixture(t, "title"), mainRun)))
+	writeHome(t, home, with(session("conv-main", providertest.Fixture(t, "main"), other), session("ctitle-main", providertest.Fixture(t, "title"), mainRun)))
 	p := kimi.New(home)
 	ref := stateRef(home, "conv-main")
 	if got := titles(t, p, ref); len(got) != 0 {
@@ -121,10 +122,10 @@ func TestConversationStateFindsItsTitleRunWhenTheKeyChangesLater(t *testing.T) {
 
 func TestLatestTitleRunWinsWhenSeveralNameOneConversation(t *testing.T) {
 	home := t.TempDir()
-	later := strings.ReplaceAll(strings.ReplaceAll(fixture(t, "title"), "Parser ", "Lexer "), `"time":1767229209000`, `"time":1767329209000`)
+	later := strings.ReplaceAll(strings.ReplaceAll(providertest.Fixture(t, "title"), "Parser ", "Lexer "), `"time":1767229209000`, `"time":1767329209000`)
 	writeHome(t, home, with(
-		session("conv-main", fixture(t, "main"), workDirState),
-		session("ctitle-b", fixture(t, "title"), mainRun),
+		session("conv-main", providertest.Fixture(t, "main"), workDirState),
+		session("ctitle-b", providertest.Fixture(t, "title"), mainRun),
 		session("ctitle-a", later, mainRun),
 	))
 	got := titles(t, kimi.New(home), stateRef(home, "conv-main"))
@@ -136,7 +137,7 @@ func TestLatestTitleRunWinsWhenSeveralNameOneConversation(t *testing.T) {
 func TestTitleRunStampCoversOnlyItsProject(t *testing.T) {
 	home := t.TempDir()
 	otherRoot := strings.Replace(root, "wd_example_0000", "wd_other_0000", 1)
-	writeHome(t, home, with(session("conv-main", fixture(t, "main"), workDirState), map[string]string{otherRoot + "ctitle-x/state.json": mainRun}))
+	writeHome(t, home, with(session("conv-main", providertest.Fixture(t, "main"), workDirState), map[string]string{otherRoot + "ctitle-x/state.json": mainRun}))
 	p := kimi.New(home)
 	ref := stateRef(home, "conv-main")
 	before := stat(t, p, ref)

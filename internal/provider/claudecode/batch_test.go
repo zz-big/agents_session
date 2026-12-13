@@ -10,6 +10,7 @@ import (
 	"asx/internal/model"
 	"asx/internal/provider"
 	"asx/internal/provider/claudecode"
+	"asx/internal/provider/providertest"
 )
 
 func write(t *testing.T, home string, files map[string]string) {
@@ -27,7 +28,7 @@ func write(t *testing.T, home string, files map[string]string) {
 
 func TestBatchEndsWithTheFinalStateOfEachTurn(t *testing.T) {
 	home := t.TempDir()
-	write(t, home, map[string]string{mainPath: fixture(t, "main")})
+	write(t, home, map[string]string{mainPath: providertest.Fixture(t, "main")})
 	p := claudecode.New(home)
 	inv, err := p.Inventory(context.Background())
 	if err != nil || len(inv.Units) != 1 {

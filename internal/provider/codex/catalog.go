@@ -3,7 +3,6 @@ package codex
 import (
 	"encoding/json"
 
-	"asx/internal/model"
 	"asx/internal/provider/linefile"
 )
 
@@ -55,12 +54,3 @@ var Catalog = linefile.Catalog{Kind: recordKind, Roles: map[string]linefile.Role
 	"inter_agent_communication_metadata":           linefile.Ignored,
 	"thread_settings_applied":                      linefile.Ignored,
 }}
-
-func (p *Provider) CatalogFor(ref model.SourceRef) (linefile.Catalog, linefile.Decoder, bool) {
-	if kind, _ := p.KindOf(ref); kind != rolloutSource {
-		return linefile.Catalog{}, nil, false
-	}
-	return Catalog, decoder(ref.Path), true
-}
-
-func (p *Provider) Catalogs() []linefile.Catalog { return []linefile.Catalog{Catalog} }

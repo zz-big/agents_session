@@ -1,7 +1,6 @@
 package grokbuild
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -11,16 +10,6 @@ import (
 	"asx/internal/provider/assemble"
 	"asx/internal/provider/linefile"
 )
-
-func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
-	if id, ok := p.metaRef(ref); ok {
-		return p.parseMeta(ctx, ref, id)
-	}
-	if err := ctx.Err(); err != nil {
-		return provider.ParseResult{}, err
-	}
-	return linefile.Parse(ctx, ref, cur, lim, nil, transcripts{p})
-}
 
 type transcripts struct{ p *Provider }
 

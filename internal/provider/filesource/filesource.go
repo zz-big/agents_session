@@ -7,12 +7,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/linefile"
 )
 
 type Kind string
@@ -32,6 +34,7 @@ type Layout struct {
 	Match   func(root, rel string) (Kind, bool)
 	Mode    func(Kind) provider.Mode
 	Version func(ctx context.Context, refs []model.SourceRef) (*string, error)
+	Sources map[Kind]linefile.Source
 }
 
 func (l Layout) installed(ctx context.Context) (bool, error) {
@@ -212,4 +215,82 @@ func (l Layout) Rel(path string) (root, rel string, ok bool) {
 		return root, rel, true
 	}
 	return "", "", false
+}
+
+func (l Layout) source(ref model.SourceRef) (Kind, linefile.Source, bool) {
+	kind, ok := l.KindOf(ref)
+	if !ok {
+		return "", nil, false
+	}
+	src, ok := l.Sources[kind]
+	return kind, src, ok
+}
+
+func (l Layout) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return provider.ParseResult{}, err
+	}
+	_, src, ok := l.source(ref)
+	if !ok {
+		return provider.ParseResult{}, fmt.Errorf("%s: invalid source %s: %w", l.Agent, ref.Path, provider.ErrBroken)
+	}
+	return src.Parse(ctx, ref, cur, lim)
+}
+
+func (l Layout) Identify(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+	if err := ctx.Err(); err != nil {
+		return provider.SourceProject{}, err
+	}
+	kind, src, ok := l.source(ref)
+	if !ok || l.modeOf(kind) == provider.Annotation {
+		return provider.SourceProject{}, fmt.Errorf("%s: %w: not a session source: %s", l.Agent, provider.ErrProjectUnknown, ref.Path)
+	}
+	project, err := src.Identify(ctx, ref)
+	if err != nil {
+		return provider.SourceProject{}, fmt.Errorf("%s: project metadata: %w", l.Agent, err)
+	}
+	return project, nil
+}
+
+func (l Layout) CatalogFor(ref model.SourceRef) (linefile.Catalog, linefile.Decoder, bool) {
+	_, src, ok := l.source(ref)
+	if !ok {
+		return linefile.Catalog{}, nil, false
+	}
+	return src.Catalog(ref.Path)
+}
+
+func (l Layout) Catalogs() []linefile.Catalog {
+	kinds := make([]Kind, 0, len(l.Sources))
+	for kind := range l.Sources {
+		kinds = append(kinds, kind)
+	}
+	sort.Slice(kinds, func(i, j int) bool { return kinds[i] < kinds[j] })
+	seen := map[uintptr]bool{}
+	var out []linefile.Catalog
+	for _, kind := range kinds {
+		c, _, ok := l.Sources[kind].Catalog("")
+		if !ok {
+			continue
+		}
+		if id := reflect.ValueOf(c.Roles).Pointer(); !seen[id] {
+			seen[id] = true
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+type Whole func(ctx context.Context, ref model.SourceRef) (provider.ParseResult, error)
+
+func (w Whole) Parse(ctx context.Context, ref model.SourceRef, _ model.Cursor, _ provider.Limits) (provider.ParseResult, error) {
+	return w(ctx, ref)
+}
+
+func (Whole) Identify(_ context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+	return provider.SourceProject{}, fmt.Errorf("%w: whole-file source %s has no project", provider.ErrProjectUnknown, ref.Path)
+}
+
+func (Whole) Catalog(string) (linefile.Catalog, linefile.Decoder, bool) {
+	return linefile.Catalog{}, nil, false
 }

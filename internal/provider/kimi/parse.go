@@ -1,7 +1,6 @@
 package kimi
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"regexp"
@@ -13,20 +12,6 @@ import (
 	"asx/internal/provider/assemble"
 	"asx/internal/provider/linefile"
 )
-
-func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
-	s, ok := p.source(ref)
-	if !ok {
-		return provider.ParseResult{}, fmt.Errorf("kimi: invalid source %s: %w", ref.Path, provider.ErrBroken)
-	}
-	if s.kind == stateSource {
-		return p.parseState(ctx, ref, s)
-	}
-	if err := ctx.Err(); err != nil {
-		return provider.ParseResult{}, err
-	}
-	return linefile.Parse(ctx, ref, cur, lim, nil, transcripts{p})
-}
 
 type transcripts struct{ p *Provider }
 

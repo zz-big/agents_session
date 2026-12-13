@@ -3,7 +3,6 @@ package filesource_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -41,7 +40,16 @@ func newToy(home string) provider.Provider {
 		Descend: func(_, rel string) bool { return !strings.HasPrefix(filepath.Base(rel), "skip") },
 		Match:   func(_, rel string) (filesource.Kind, bool) { return sessions, strings.HasSuffix(rel, ".log") },
 		Mode:    modeOf,
+		Sources: map[filesource.Kind]linefile.Source{
+			sessions: linefile.Bind(lines{}, linefile.Options{Catalog: &lineCatalog}),
+			titles:   linefile.Bind(titleLines{}, linefile.Options{}),
+		},
 	}}
+}
+
+var lineCatalog = linefile.Catalog{
+	Kind:  func(line []byte) (string, bool) { return "line", len(line) > 0 },
+	Roles: map[string]linefile.Role{"line": linefile.Handled},
 }
 
 func modeOf(kind filesource.Kind) provider.Mode {
@@ -53,23 +61,6 @@ func modeOf(kind filesource.Kind) provider.Mode {
 
 func (*toy) Info() provider.Info {
 	return provider.Info{Agent: agent, DisplayName: "Toy", ParserVersion: 1}
-}
-
-func (t *toy) Identify(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
-	if kind, _ := t.KindOf(ref); kind != sessions {
-		return provider.SourceProject{}, fmt.Errorf("%w: not a toy session", provider.ErrProjectUnknown)
-	}
-	return linefile.Identify(ctx, ref, nil, lines{})
-}
-
-func (t *toy) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
-	switch kind, _ := t.KindOf(ref); kind {
-	case sessions:
-		return linefile.Parse(ctx, ref, cur, lim, nil, lines{})
-	case titles:
-		return linefile.Parse(ctx, ref, cur, lim, nil, titleLines{})
-	}
-	return provider.ParseResult{}, fmt.Errorf("not a toy source: %w", provider.ErrBroken)
 }
 
 func key(ref model.SourceRef) model.SessionKey {
@@ -289,5 +280,68 @@ func TestDetectReportsVersionErrors(t *testing.T) {
 	}
 	if _, err := l.Detect(context.Background()); !errors.Is(err, broken) {
 		t.Fatalf("Detect error = %v, want %v", err, broken)
+	}
+}
+
+func TestLayoutParseRejectsRefsWithoutASource(t *testing.T) {
+	home := t.TempDir()
+	p := newToy(home)
+	for _, ref := range []model.SourceRef{
+		{Agent: agent, Path: filepath.Join(home, ".toy", "other.txt")},
+		{Agent: "other", Path: filepath.Join(home, ".toy", "sessions", "a.log")},
+	} {
+		if _, err := p.Parse(context.Background(), ref, nil, provider.Limits{}); !errors.Is(err, provider.ErrBroken) {
+			t.Errorf("parse %+v: %v", ref, err)
+		}
+	}
+}
+
+func TestLayoutIdentifyLeavesAnnotationAndUnknownRefsWithoutAProject(t *testing.T) {
+	home := t.TempDir()
+	write(t, filepath.Join(home, ".toy", "titles.log"), "a=Greeting\n")
+	p := newToy(home)
+	for _, path := range []string{filepath.Join(home, ".toy", "titles.log"), filepath.Join(home, ".toy", "other.txt")} {
+		if _, err := p.Identify(context.Background(), model.SourceRef{Agent: agent, Path: path}); !errors.Is(err, provider.ErrProjectUnknown) {
+			t.Errorf("identify %s: %v", path, err)
+		}
+	}
+}
+
+func TestLayoutCatalogsComeFromSourcesOnceEach(t *testing.T) {
+	home := t.TempDir()
+	l := filesource.Layout{
+		Agent: agent,
+		Roots: []string{home},
+		Match: func(_, rel string) (filesource.Kind, bool) { return filesource.Kind(filepath.Ext(rel)), true },
+		Sources: map[filesource.Kind]linefile.Source{
+			".a": linefile.Bind(lines{}, linefile.Options{Catalog: &lineCatalog}),
+			".b": linefile.Bind(lines{}, linefile.Options{Catalog: &lineCatalog}),
+			".c": linefile.Bind(titleLines{}, linefile.Options{}),
+		},
+	}
+	if got := l.Catalogs(); len(got) != 1 {
+		t.Fatalf("catalogs %d", len(got))
+	}
+	if _, _, ok := l.CatalogFor(model.SourceRef{Agent: agent, Path: filepath.Join(home, "x.a")}); !ok {
+		t.Error("catalogued source has no catalog")
+	}
+	if _, _, ok := l.CatalogFor(model.SourceRef{Agent: agent, Path: filepath.Join(home, "x.c")}); ok {
+		t.Error("uncatalogued source has a catalog")
+	}
+}
+
+func TestWholeSourcesHaveNoProjectOrCatalog(t *testing.T) {
+	w := filesource.Whole(func(context.Context, model.SourceRef) (provider.ParseResult, error) {
+		return provider.ParseResult{Batch: model.Batch{Titles: []model.SessionTitle{{Title: "t"}}}}, nil
+	})
+	got, err := w.Parse(context.Background(), model.SourceRef{}, model.Cursor("ignored"), provider.Limits{MaxBytes: 1})
+	if err != nil || len(got.Batch.Titles) != 1 {
+		t.Errorf("parse %+v %v", got, err)
+	}
+	if _, err := w.Identify(context.Background(), model.SourceRef{}); !errors.Is(err, provider.ErrProjectUnknown) {
+		t.Errorf("identify %v", err)
+	}
+	if _, _, ok := w.Catalog("x"); ok {
+		t.Error("whole source has a catalog")
 	}
 }

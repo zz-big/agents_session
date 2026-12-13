@@ -28,15 +28,6 @@ const (
 	strayRun     = `{"id":"ctitle-stray","cwd":"/work/example","custom":{"sessionKind":"conversation-title","runId":"agent:main:conversation:key-gone"}}`
 )
 
-func fixture(t testing.TB, name string) string {
-	t.Helper()
-	data, err := os.ReadFile("testdata/" + name + ".jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
-
 func session(id, wire, state string) map[string]string {
 	return map[string]string{root + id + "/agents/main/wire.jsonl": wire, root + id + "/state.json": state}
 }
@@ -51,9 +42,9 @@ func with(files ...map[string]string) map[string]string {
 
 func cases(t testing.TB) []providertest.FileCase {
 	return []providertest.FileCase{
-		{Name: "main", Files: with(session("conv-main", fixture(t, "main"), workDirState), session("ctitle-main", fixture(t, "title"), mainRun), session("ctitle-stray", fixture(t, "title"), strayRun))},
-		{Name: "malformed", Files: session("conv-partial", fixture(t, "malformed"), workDirState)},
-		{Name: "future", Files: with(session("conv-future", fixture(t, "future"), cwdState), session("ctitle-future", fixture(t, "title"), futureRun))},
+		{Name: "main", Files: with(session("conv-main", providertest.Fixture(t, "main"), workDirState), session("ctitle-main", providertest.Fixture(t, "title"), mainRun), session("ctitle-stray", providertest.Fixture(t, "title"), strayRun))},
+		{Name: "malformed", Files: session("conv-partial", providertest.Fixture(t, "malformed"), workDirState)},
+		{Name: "future", Files: with(session("conv-future", providertest.Fixture(t, "future"), cwdState), session("ctitle-future", providertest.Fixture(t, "title"), futureRun))},
 	}
 }
 
@@ -69,23 +60,13 @@ func conversationsOnly(cs []providertest.FileCase) []providertest.FileCase {
 	return out
 }
 
-func TestFileContract(t *testing.T) {
+func TestSuite(t *testing.T) {
 	cs := cases(t)
-	providertest.RunFile(t, factory, conversationsOnly(cs))
-	for _, c := range cs {
-		t.Run(c.Name+" golden", func(t *testing.T) {
-			providertest.Golden(t, "testdata/"+c.Name+".golden.json", providertest.Parse(t, factory, c))
-		})
-	}
-}
-
-func TestCoverageAndCatalog(t *testing.T) {
-	providertest.Coverage(t, factory, cases(t))
-	providertest.Catalog(t, factory, cases(t), providertest.CatalogCheck{
+	providertest.Suite{New: factory, Contract: conversationsOnly(cs), Golden: cs, Coverage: cs, Catalog: &providertest.CatalogCheck{
 		Catalog: kimi.Catalog,
 		Applies: func(rel string) bool { return strings.HasSuffix(rel, "wire.jsonl") && !isTitleRun(rel) },
 		Unknown: []string{"future.thing", "context.append_loop_event/compaction.begin"},
-	})
+	}}.Run(t)
 }
 
 func TestTurnsToolsAndUsageFollowTheWireEvents(t *testing.T) {
@@ -162,13 +143,13 @@ func TestProjectComesFromSessionState(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for path, data := range session("conv-main", fixture(t, "main"), workDirState) {
+	for path, data := range session("conv-main", providertest.Fixture(t, "main"), workDirState) {
 		write(path, data)
 	}
-	write(root+"conv-lost/agents/main/wire.jsonl", fixture(t, "main"))
-	write(root+"conv-bad/agents/main/wire.jsonl", fixture(t, "main"))
+	write(root+"conv-lost/agents/main/wire.jsonl", providertest.Fixture(t, "main"))
+	write(root+"conv-bad/agents/main/wire.jsonl", providertest.Fixture(t, "main"))
 	write(root+"conv-bad/state.json", "{")
-	write(root+"conv-typed/agents/main/wire.jsonl", fixture(t, "main"))
+	write(root+"conv-typed/agents/main/wire.jsonl", providertest.Fixture(t, "main"))
 	write(root+"conv-typed/state.json", `{"workDir":7}`)
 	p := kimi.New(home)
 	ref := func(id string) model.SourceRef {

@@ -11,7 +11,7 @@ import (
 
 func regressionCase(t testing.TB, name string) providertest.FileCase {
 	t.Helper()
-	return providertest.FileCase{Name: name, Files: map[string]string{".claude/projects/example/session-" + name + ".jsonl": fixture(t, name)}}
+	return providertest.FileCase{Name: name, Files: map[string]string{".claude/projects/example/session-" + name + ".jsonl": providertest.Fixture(t, name)}}
 }
 
 func onlyUnknownKind(diags []model.Diagnostic, kind string) bool {

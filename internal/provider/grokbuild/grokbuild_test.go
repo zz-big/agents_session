@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -30,41 +29,22 @@ const (
 	titleMeta  = `{"schemaVersion":1,"sessionId":"session-main","origin":"host-native","createdAtMs":1767229500000,"updatedAtMs":1767234600000,"title":"  Explain the parser  ","isArchived":false,"workspacePaths":["/work/example"]}`
 )
 
-func fixture(t testing.TB, name string) string {
-	t.Helper()
-	data, err := os.ReadFile("testdata/" + name + ".jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
-
 func cases(t testing.TB) []providertest.FileCase {
 	return []providertest.FileCase{
-		{Name: "main", Files: map[string]string{mainPath: fixture(t, "main"), mainMeta: titleMeta}},
-		{Name: "child", Files: map[string]string{mainPath: fixture(t, "main"), childPath: fixture(t, "child")}},
-		{Name: "malformed", Files: map[string]string{native + "work-example/agent-transcripts/session-partial/session-partial.jsonl": fixture(t, "malformed")}},
-		{Name: "future", Files: map[string]string{futurePath: fixture(t, "future")}},
+		{Name: "main", Files: map[string]string{mainPath: providertest.Fixture(t, "main"), mainMeta: titleMeta}},
+		{Name: "child", Files: map[string]string{mainPath: providertest.Fixture(t, "main"), childPath: providertest.Fixture(t, "child")}},
+		{Name: "malformed", Files: map[string]string{native + "work-example/agent-transcripts/session-partial/session-partial.jsonl": providertest.Fixture(t, "malformed")}},
+		{Name: "future", Files: map[string]string{futurePath: providertest.Fixture(t, "future")}},
 	}
 }
 
-func TestFileContract(t *testing.T) {
+func TestSuite(t *testing.T) {
 	cs := cases(t)
-	providertest.RunFile(t, factory, cs)
-	for _, c := range cs {
-		t.Run(c.Name+" golden", func(t *testing.T) {
-			providertest.Golden(t, "testdata/"+c.Name+".golden.json", providertest.Parse(t, factory, c))
-		})
-	}
-}
-
-func TestCoverageAndCatalog(t *testing.T) {
-	providertest.Coverage(t, factory, cases(t))
-	providertest.Catalog(t, factory, cases(t), providertest.CatalogCheck{
+	providertest.Suite{New: factory, Contract: cs, Golden: cs, Catalog: &providertest.CatalogCheck{
 		Catalog: grokbuild.Catalog,
 		Applies: func(string) bool { return true },
 		Unknown: []string{"future_marker"},
-	})
+	}}.Run(t)
 }
 
 func TestTurnsEndByStatusAndPromptsComeFromTheUserQueryNotContextRecords(t *testing.T) {
@@ -109,23 +89,8 @@ func TestTurnsEndByStatusAndPromptsComeFromTheUserQueryNotContextRecords(t *test
 	}
 }
 
-func write(t *testing.T, files map[string]string) string {
-	t.Helper()
-	home := t.TempDir()
-	for path, data := range files {
-		full := filepath.Join(home, path)
-		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(full, []byte(data), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return home
-}
-
 func TestProjectComesFromToolPathsMatchingTheDirectoryName(t *testing.T) {
-	home := write(t, map[string]string{mainPath: fixture(t, "main"), childPath: fixture(t, "child"), futurePath: fixture(t, "future")})
+	home := providertest.WriteHome(t, map[string]string{mainPath: providertest.Fixture(t, "main"), childPath: providertest.Fixture(t, "child"), futurePath: providertest.Fixture(t, "future")})
 	p := grokbuild.New(home)
 	ref := func(path string) model.SourceRef {
 		return model.SourceRef{Agent: grokbuild.Agent, Path: filepath.Join(home, path)}
@@ -164,7 +129,7 @@ func TestUnknownRecordsBlocksAndStatusesAreDiagnosed(t *testing.T) {
 }
 
 func TestMigratedSessionsAreReadOnlyFromTheGrokBuildDirectory(t *testing.T) {
-	home := write(t, map[string]string{mainPath: fixture(t, "main"), oldMain: fixture(t, "child"), childPath: fixture(t, "child"), oldOnly: fixture(t, "child")})
+	home := providertest.WriteHome(t, map[string]string{mainPath: providertest.Fixture(t, "main"), oldMain: providertest.Fixture(t, "child"), childPath: providertest.Fixture(t, "child"), oldOnly: providertest.Fixture(t, "child")})
 	p := grokbuild.New(home)
 	ref := func(path string) model.SourceRef {
 		return model.SourceRef{Agent: grokbuild.Agent, Path: filepath.Join(home, path)}
@@ -204,7 +169,7 @@ func TestMigratedSessionsAreReadOnlyFromTheGrokBuildDirectory(t *testing.T) {
 
 func TestDetectFindsEitherDirectory(t *testing.T) {
 	for name, files := range map[string]map[string]string{"native": {mainPath: "{}\n"}, "legacy": {oldOnly: "{}\n"}} {
-		d, err := grokbuild.New(write(t, files)).Detect(context.Background())
+		d, err := grokbuild.New(providertest.WriteHome(t, files)).Detect(context.Background())
 		if err != nil || !d.Installed || !strings.HasSuffix(d.DataDir, ".grok/agent-host-daemon") {
 			t.Errorf("%s: %+v %v", name, d, err)
 		}
@@ -220,7 +185,7 @@ func TestSessionTitlesComeFromGrokBuildMetadata(t *testing.T) {
 	if title == nil || *title != "Explain the parser" {
 		t.Fatalf("title %+v", title)
 	}
-	home := write(t, map[string]string{
+	home := providertest.WriteHome(t, map[string]string{
 		".grok/agent-host-daemon/sessions/session-bad/meta.json":        "{",
 		".grok/agent-host-daemon/sessions/session-other/meta.json":      `{"sessionId":"session-main","title":"Elsewhere"}`,
 		".grok/agent-host-daemon/sessions/session-blank/meta.json":      `{"sessionId":"session-blank","title":" "}`,

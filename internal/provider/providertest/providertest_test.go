@@ -188,3 +188,39 @@ func TestTurnEndsMayOnlyMoveFromOpenToUnknownToFinal(t *testing.T) {
 		}
 	}
 }
+
+type cataloged struct {
+	provider.Provider
+	catalogs []linefile.Catalog
+}
+
+func (c cataloged) Catalogs() []linefile.Catalog { return c.catalogs }
+
+func (c cataloged) CatalogFor(model.SourceRef) (linefile.Catalog, linefile.Decoder, bool) {
+	return linefile.Catalog{}, nil, false
+}
+
+func TestSuiteRequiresACatalogCheckExactlyWhenTheProviderDeclaresACatalog(t *testing.T) {
+	declared := func(string) provider.Provider { return cataloged{catalogs: []linefile.Catalog{{}}} }
+	bare := func(string) provider.Provider { return cataloged{} }
+	cases := []FileCase{{Name: "c"}}
+	check := &CatalogCheck{}
+	for name, s := range map[string]Suite{
+		"no factory":            {Contract: cases},
+		"no cases":              {New: bare},
+		"missing check":         {New: declared, Contract: cases},
+		"check without catalog": {New: bare, Contract: cases, Catalog: check},
+	} {
+		if len(s.problems(t.TempDir())) != 1 {
+			t.Errorf("%s: problems %v", name, s.problems(t.TempDir()))
+		}
+	}
+	for name, s := range map[string]Suite{
+		"declared and checked": {New: declared, Contract: cases, Catalog: check},
+		"neither":              {New: bare, Contract: cases},
+	} {
+		if p := s.problems(t.TempDir()); len(p) != 0 {
+			t.Errorf("%s: problems %v", name, p)
+		}
+	}
+}

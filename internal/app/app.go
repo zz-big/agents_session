@@ -63,7 +63,7 @@ func New(cfg config.Config) (*Core, error) {
 		return nil, err
 	}
 	snaps := snapshots(cfg)
-	ps := all.Providers(cfg.Home, snaps)
+	ps := all.Providers(all.Deps{Home: cfg.Home, Snapshots: snaps})
 	scope, err := projects.New(cfg.DataDir, ps)
 	if err != nil {
 		return nil, errors.Join(err, snaps.Close(), st.Close(), lock.Close())
@@ -150,7 +150,7 @@ func OpenReadOnly(cfg config.Config) (*service.Sessions, func() error, error) {
 
 func OpenProjects(cfg config.Config) (*service.Projects, func() error, error) {
 	snaps := snapshots(cfg)
-	scope, err := projects.New(cfg.DataDir, all.Providers(cfg.Home, snaps))
+	scope, err := projects.New(cfg.DataDir, all.Providers(all.Deps{Home: cfg.Home, Snapshots: snaps}))
 	if err != nil {
 		return nil, nil, errors.Join(err, snaps.Close())
 	}

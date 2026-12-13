@@ -1,8 +1,6 @@
 package deepseek
 
 import (
-	"context"
-	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -40,7 +38,8 @@ func New(home string) *Provider {
 			_, ok := sessionFrom(rel)
 			return sessionSource, ok
 		},
-		Mode: func(filesource.Kind) provider.Mode { return provider.Incremental },
+		Mode:    func(filesource.Kind) provider.Mode { return provider.Incremental },
+		Sources: map[filesource.Kind]linefile.Source{sessionSource: linefile.Bind(transcripts{p}, linefile.Options{Decoder: appendedZstd, Catalog: &Catalog})},
 	}
 	return p
 }
@@ -66,15 +65,4 @@ func (p *Provider) sessionID(ref model.SourceRef) (string, bool) {
 		return "", false
 	}
 	return sessionFrom(rel)
-}
-
-func (p *Provider) Identify(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
-	if _, ok := p.sessionID(ref); !ok {
-		return provider.SourceProject{}, fmt.Errorf("deepseek: %w: not a session log", provider.ErrProjectUnknown)
-	}
-	project, err := linefile.Identify(ctx, ref, appendedZstd, transcripts{p})
-	if err != nil {
-		return provider.SourceProject{}, fmt.Errorf("deepseek: project metadata: %w", err)
-	}
-	return project, nil
 }

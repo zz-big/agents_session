@@ -52,10 +52,6 @@ func externalImageCase(t testing.TB) providertest.FileCase {
 	return providertest.FileCase{Name: "external image", Files: files}
 }
 
-func TestFileContract(t *testing.T) {
-	providertest.RunFile(t, factory, append(cases(t), indexCase(t), externalImageCase(t)))
-}
-
 func TestSessionIndexTitles(t *testing.T) {
 	c := cases(t)[0]
 	for path, content := range indexCase(t).Files {

@@ -1,17 +1,14 @@
 package codex
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
 	"asx/internal/model"
-	"asx/internal/provider"
 	"asx/internal/provider/assemble"
 	"asx/internal/provider/linefile"
 )
@@ -41,16 +38,6 @@ func timestamp(o object, key string, unit time.Duration, fallback *time.Time) *t
 		return new(time.UnixMilli(n).UTC())
 	}
 	return fallback
-}
-
-func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
-	switch kind, _ := p.KindOf(ref); kind {
-	case rolloutSource:
-		return linefile.Parse(ctx, ref, cur, lim, decoder(ref.Path), rollouts{})
-	case indexSource:
-		return linefile.Parse(ctx, ref, cur, lim, nil, sessionIndex{})
-	}
-	return provider.ParseResult{}, fmt.Errorf("codex: invalid source %s: %w", ref.Path, provider.ErrBroken)
 }
 
 func decoder(path string) linefile.Decoder {

@@ -1,21 +1,12 @@
 package claudecode
 
 import (
-	"context"
 	"errors"
 	"fmt"
 
 	"asx/internal/model"
 	"asx/internal/provider"
-	"asx/internal/provider/linefile"
 )
-
-func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
-	if err := ctx.Err(); err != nil {
-		return provider.ParseResult{}, err
-	}
-	return linefile.Parse(ctx, ref, cur, lim, nil, transcripts{p})
-}
 
 type transcripts struct{ p *Provider }
 

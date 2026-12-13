@@ -15,17 +15,13 @@ type providerSources struct {
 }
 
 func providerContractProblems(name string, src providerSources) []string {
-	var out []string
-	if strings.Contains(src.tests, "providertest.RunFile(") && !strings.Contains(src.tests, "providertest.Coverage(") {
-		out = append(out, fmt.Sprintf("internal/provider/%s runs providertest.RunFile but never providertest.Coverage", name))
+	if strings.Contains(src.code, "filesource.Layout") && !strings.Contains(src.tests, "providertest.Suite{") {
+		return []string{fmt.Sprintf("internal/provider/%s is a file provider but never runs providertest.Suite", name)}
 	}
-	if strings.Contains(src.code, ") CatalogFor(") && !strings.Contains(src.tests, "providertest.Catalog(") {
-		out = append(out, fmt.Sprintf("internal/provider/%s declares a record catalog but never runs providertest.Catalog", name))
-	}
-	return out
+	return nil
 }
 
-func TestFileProvidersRunCoverageAndCatalogChecks(t *testing.T) {
+func TestFileProvidersRunTheProviderSuite(t *testing.T) {
 	root, err := filepath.Abs("../../internal/provider")
 	if err != nil {
 		t.Fatal(err)
@@ -65,18 +61,20 @@ func TestFileProvidersRunCoverageAndCatalogChecks(t *testing.T) {
 	}
 }
 
-func TestProviderContractCheckerFlagsMissingChecks(t *testing.T) {
-	got := providerContractProblems("x", providerSources{
-		code:  "func (p *Provider) CatalogFor(ref model.SourceRef)",
+func TestProviderContractCheckerFlagsFileProvidersWithoutTheSuite(t *testing.T) {
+	if got := providerContractProblems("x", providerSources{
+		code:  "type Provider struct{ filesource.Layout }",
 		tests: "providertest.RunFile(t, f, cs)",
-	})
-	if len(got) != 2 {
+	}); len(got) != 1 {
 		t.Fatalf("problems %v", got)
 	}
 	if got := providerContractProblems("x", providerSources{
-		code:  "func (p *Provider) CatalogFor(ref model.SourceRef)",
-		tests: "providertest.RunFile(t, f, cs)\nprovidertest.Coverage(t, f, cs)\nprovidertest.Catalog(t, f, cs, c)",
+		code:  "type Provider struct{ filesource.Layout }",
+		tests: "providertest.Suite{New: f, Contract: cs}.Run(t)",
 	}); len(got) != 0 {
+		t.Fatalf("problems %v", got)
+	}
+	if got := providerContractProblems("x", providerSources{code: "type Provider struct{ db *sql.DB }"}); len(got) != 0 {
 		t.Fatalf("problems %v", got)
 	}
 }

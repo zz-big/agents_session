@@ -12,7 +12,7 @@ import (
 
 func TestProvidersHaveDistinctAgentsDisplayNamesAndParserVersions(t *testing.T) {
 	seen := map[string]bool{}
-	for _, p := range Providers("/Users/me", nil) {
+	for _, p := range Providers(Deps{Home: "/Users/me"}) {
 		info := p.Info()
 		if info.Agent == "" {
 			t.Fatalf("provider %T has no agent", p)
@@ -50,7 +50,7 @@ func agentSection(t *testing.T, name string) (string, bool) {
 }
 
 func TestCatalogIgnoredKindsAreExplainedInTheAgentSection(t *testing.T) {
-	for _, p := range Providers("/Users/me", nil) {
+	for _, p := range Providers(Deps{Home: "/Users/me"}) {
 		c, ok := p.(linefile.Cataloged)
 		if !ok {
 			continue
@@ -100,14 +100,14 @@ func TestProviderDocCoverageMatrixMatchesDeclaredCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := coverageMatrix(Providers("/Users/me", nil))
+	want := coverageMatrix(Providers(Deps{Home: "/Users/me"}))
 	if !strings.Contains(string(data), want) {
 		t.Errorf("docs/provider.md coverage matrix is out of date; replace it with:\n%s", want)
 	}
 }
 
 func TestRegisteredCoverageDeclaresEveryFieldAndDocumentsUncapturedOnes(t *testing.T) {
-	for _, p := range Providers("/Users/me", nil) {
+	for _, p := range Providers(Deps{Home: "/Users/me"}) {
 		info := p.Info()
 		section, ok := agentSection(t, info.DisplayName)
 		if !ok {
@@ -126,7 +126,7 @@ func TestRegisteredCoverageDeclaresEveryFieldAndDocumentsUncapturedOnes(t *testi
 }
 
 func TestProvidersOfferBothCatalogMethodsOrNeither(t *testing.T) {
-	for _, p := range registered("/Users/me", nil) {
+	for _, p := range registered(Deps{Home: "/Users/me"}) {
 		_, list := p.(interface{ Catalogs() []linefile.Catalog })
 		_, per := p.(interface {
 			CatalogFor(model.SourceRef) (linefile.Catalog, linefile.Decoder, bool)

@@ -3,7 +3,6 @@ package deepseek_test
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,15 +19,6 @@ import (
 func factory(home string) provider.Provider { return deepseek.New(home) }
 
 const root = ".dsh/sessions/--work-example--/"
-
-func fixture(t testing.TB, name string) string {
-	t.Helper()
-	data, err := os.ReadFile("testdata/" + name + ".jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
 
 func frames(plain []byte) []byte {
 	enc, err := zstd.NewWriter(nil)
@@ -51,29 +41,19 @@ func session(id, log string) map[string]string {
 
 func cases(t testing.TB) []providertest.FileCase {
 	return []providertest.FileCase{
-		{Name: "main", Files: session("session-main", fixture(t, "main")), Encode: frames},
-		{Name: "malformed", Files: session("session-partial", fixture(t, "malformed")), Encode: frames},
-		{Name: "future", Files: session("session-future", fixture(t, "future")), Encode: frames},
+		{Name: "main", Files: session("session-main", providertest.Fixture(t, "main")), Encode: frames},
+		{Name: "malformed", Files: session("session-partial", providertest.Fixture(t, "malformed")), Encode: frames},
+		{Name: "future", Files: session("session-future", providertest.Fixture(t, "future")), Encode: frames},
 	}
 }
 
-func TestFileContract(t *testing.T) {
+func TestSuite(t *testing.T) {
 	cs := cases(t)
-	providertest.RunFile(t, factory, cs)
-	for _, c := range cs {
-		t.Run(c.Name+" golden", func(t *testing.T) {
-			providertest.Golden(t, "testdata/"+c.Name+".golden.json", providertest.Parse(t, factory, c))
-		})
-	}
-}
-
-func TestCoverageAndCatalog(t *testing.T) {
-	providertest.Coverage(t, factory, cases(t))
-	providertest.Catalog(t, factory, cases(t), providertest.CatalogCheck{
+	providertest.Suite{New: factory, Contract: cs, Golden: cs, Catalog: &providertest.CatalogCheck{
 		Catalog: deepseek.Catalog,
 		Applies: func(rel string) bool { return strings.HasSuffix(rel, ".jsonl.zstd") },
 		Unknown: []string{"future/thing"},
-	})
+	}}.Run(t)
 }
 
 func TestTurnsToolsAndUsageFollowTheSessionLog(t *testing.T) {
@@ -150,8 +130,8 @@ func TestUnknownRecordsAndReasonsAreDiagnosed(t *testing.T) {
 }
 
 func TestAFrameStillBeingWrittenIsLeftForLater(t *testing.T) {
-	whole := frames([]byte(fixture(t, "malformed")))
-	last := frames([]byte(fixture(t, "malformed")[strings.LastIndex(strings.TrimSuffix(fixture(t, "malformed"), "\n"), "\n")+1:]))
+	whole := frames([]byte(providertest.Fixture(t, "malformed")))
+	last := frames([]byte(providertest.Fixture(t, "malformed")[strings.LastIndex(strings.TrimSuffix(providertest.Fixture(t, "malformed"), "\n"), "\n")+1:]))
 	cut := whole[:len(whole)-len(last)/2]
 	d := providertest.Parse(t, factory, providertest.FileCase{Name: "cut", Files: session("session-partial", string(cut))}).Sessions[0]
 	if len(d.Turns) != 1 || len(d.Items) != 0 {
@@ -164,20 +144,9 @@ func TestAFrameStillBeingWrittenIsLeftForLater(t *testing.T) {
 }
 
 func TestProjectComesFromTheSessionHeader(t *testing.T) {
-	home := t.TempDir()
-	write := func(path, data string) {
-		full := filepath.Join(home, path)
-		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(full, []byte(data), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for path, data := range session("session-main", string(frames([]byte(fixture(t, "main"))))) {
-		write(path, data)
-	}
-	write(root+"session-empty/session.v4.jsonl.zstd", "")
+	files := session("session-main", string(frames([]byte(providertest.Fixture(t, "main")))))
+	files[root+"session-empty/session.v4.jsonl.zstd"] = ""
+	home := providertest.WriteHome(t, files)
 	p := deepseek.New(home)
 	ref := func(id string) model.SourceRef {
 		return model.SourceRef{Agent: deepseek.Agent, Path: filepath.Join(home, root+id+"/session.v4.jsonl.zstd")}

@@ -7,9 +7,9 @@ import (
 )
 
 func TestEachMainFileIsItsOwnSession(t *testing.T) {
-	continued := fixture(t, "main")
+	continued := providertest.Fixture(t, "main")
 	c := providertest.FileCase{Name: "continued", Files: map[string]string{
-		mainPath: fixture(t, "main"),
+		mainPath: providertest.Fixture(t, "main"),
 		".claude/projects/example/session-continued.jsonl": continued,
 	}}
 	providertest.RunFile(t, factory, []providertest.FileCase{c})

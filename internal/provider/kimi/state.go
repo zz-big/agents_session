@@ -63,9 +63,10 @@ func (s sessionState) customTitle() (string, bool) {
 	return title, s.Custom.SessionKind != titleKind && s.IsCustomTitle && title != ""
 }
 
-func (p *Provider) parseState(ctx context.Context, ref model.SourceRef, s sessionPath) (provider.ParseResult, error) {
-	if err := ctx.Err(); err != nil {
-		return provider.ParseResult{}, err
+func (p *Provider) parseState(ctx context.Context, ref model.SourceRef) (provider.ParseResult, error) {
+	s, ok := p.source(ref)
+	if !ok || s.kind != stateSource {
+		return provider.ParseResult{}, fmt.Errorf("kimi: invalid state source %s: %w", ref.Path, provider.ErrBroken)
 	}
 	state, data, err := readState(s.dir)
 	var b model.Batch

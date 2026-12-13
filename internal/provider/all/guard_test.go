@@ -47,7 +47,7 @@ func TestGuardTurnsProviderPanicsIntoErrorsNamingAgentAndMethod(t *testing.T) {
 }
 
 func TestRegisteredProvidersAreGuarded(t *testing.T) {
-	for _, p := range Providers("/Users/me", nil) {
+	for _, p := range Providers(Deps{Home: "/Users/me"}) {
 		switch p.(type) {
 		case guarded, guardedCatalog:
 		default:
@@ -57,7 +57,7 @@ func TestRegisteredProvidersAreGuarded(t *testing.T) {
 }
 
 func TestGuardKeepsTheRecordCatalogOfTheProviderItWraps(t *testing.T) {
-	for _, p := range registered("/Users/me", nil) {
+	for _, p := range registered(Deps{Home: "/Users/me"}) {
 		_, inner := p.(linefile.Cataloged)
 		_, outer := guard(p).(linefile.Cataloged)
 		if inner != outer {

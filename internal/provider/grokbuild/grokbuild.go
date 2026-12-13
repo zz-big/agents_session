@@ -12,6 +12,7 @@ import (
 	"asx/internal/model"
 	"asx/internal/provider"
 	"asx/internal/provider/filesource"
+	"asx/internal/provider/linefile"
 )
 
 const Agent model.Agent = "grokbuild"
@@ -53,8 +54,32 @@ func New(home string) *Provider {
 		Descend: p.descend,
 		Match:   p.match,
 	}
+	transcript := linefile.Bind(transcripts{p}, linefile.Options{Catalog: &Catalog})
+	p.native.Sources = map[filesource.Kind]linefile.Source{transcriptSource: transcript, metaSource: filesource.Whole(p.parseMeta)}
+	p.legacy.Sources = map[filesource.Kind]linefile.Source{transcriptSource: transcript}
 	return p
 }
+
+func (p *Provider) layoutOf(ref model.SourceRef) filesource.Layout {
+	if _, ok := p.legacy.KindOf(ref); ok {
+		return p.legacy
+	}
+	return p.native
+}
+
+func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
+	return p.layoutOf(ref).Parse(ctx, ref, cur, lim)
+}
+
+func (p *Provider) Identify(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+	return p.layoutOf(ref).Identify(ctx, ref)
+}
+
+func (p *Provider) CatalogFor(ref model.SourceRef) (linefile.Catalog, linefile.Decoder, bool) {
+	return p.layoutOf(ref).CatalogFor(ref)
+}
+
+func (p *Provider) Catalogs() []linefile.Catalog { return p.native.Catalogs() }
 
 func (p *Provider) descend(root, rel string) bool {
 	if root == p.sessions {

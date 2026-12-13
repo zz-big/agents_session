@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"time"
 
-	"asx/internal/model"
 	"asx/internal/provider/assemble"
 	"asx/internal/provider/linefile"
 )
@@ -102,13 +101,6 @@ var Catalog = linefile.Catalog{Kind: recordKind, Roles: map[string]linefile.Role
 	"token_counting.turn_recorded":          linefile.Ignored,
 	"daimon.conversation.inlineUi.versions": linefile.Ignored,
 }}
-
-func (p *Provider) CatalogFor(ref model.SourceRef) (linefile.Catalog, linefile.Decoder, bool) {
-	kind, ok := p.KindOf(ref)
-	return Catalog, nil, ok && kind == wireSource
-}
-
-func (p *Provider) Catalogs() []linefile.Catalog { return []linefile.Catalog{Catalog} }
 
 func recordTime(raw json.RawMessage) *time.Time {
 	if len(raw) == 0 {

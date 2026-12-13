@@ -10,7 +10,7 @@ import (
 
 func queuedCase(t testing.TB) providertest.FileCase {
 	t.Helper()
-	return providertest.FileCase{Name: "queued", Files: map[string]string{".claude/projects/example/session-queued.jsonl": fixture(t, "queued")}}
+	return providertest.FileCase{Name: "queued", Files: map[string]string{".claude/projects/example/session-queued.jsonl": providertest.Fixture(t, "queued")}}
 }
 func TestQueuedInputsAndOwnership(t *testing.T) {
 	c := queuedCase(t)
@@ -68,7 +68,7 @@ func TestQueuedInputsAndOwnership(t *testing.T) {
 	providertest.Golden(t, "testdata/queued.golden.json", snap)
 }
 func TestQueuedSidechainPolicy(t *testing.T) {
-	content := strings.ReplaceAll(fixture(t, "queued"), `"isSidechain":false`, `"isSidechain":true`)
+	content := strings.ReplaceAll(providertest.Fixture(t, "queued"), `"isSidechain":false`, `"isSidechain":true`)
 	c := providertest.FileCase{Name: "queued-child", Files: map[string]string{childPath: content}}
 	providertest.RunFile(t, factory, []providertest.FileCase{c})
 	d := providertest.Parse(t, factory, c).Sessions[0]
@@ -82,7 +82,7 @@ func TestQueuedSidechainPolicy(t *testing.T) {
 }
 
 func TestQueuedMirrorsKeepLatestInput(t *testing.T) {
-	content := fixture(t, "queued") + `{"type":"user","uuid":"different-event","deliveryId":"d1","message":{"content":"First queued prompt"}}
+	content := providertest.Fixture(t, "queued") + `{"type":"user","uuid":"different-event","deliveryId":"d1","message":{"content":"First queued prompt"}}
 {"type":"user","uuid":"u1","promptId":"p1","message":{"content":"First queued prompt"}}
 {"type":"assistant","uuid":"fresh-a","message":{"id":"fresh-response","content":[{"type":"text","text":"Latest answer"}],"stop_reason":"end_turn","usage":{"output_tokens":1}}}
 `
@@ -115,7 +115,7 @@ func TestConflictingInputIdentitiesAreDiagnosed(t *testing.T) {
 func FuzzQueuedCursor(f *testing.F) { providertest.FuzzCursor(f, factory, queuedCase(f)) }
 
 func TestQueuedDuplicateResultKeepsContext(t *testing.T) {
-	content := fixture(t, "queued") + `{"type":"user","uuid":"result-copy","parentUuid":"u6","message":{"content":[{"type":"tool_result","tool_use_id":"call-initial","content":"Initial result"}]}}
+	content := providertest.Fixture(t, "queued") + `{"type":"user","uuid":"result-copy","parentUuid":"u6","message":{"content":[{"type":"tool_result","tool_use_id":"call-initial","content":"Initial result"}]}}
 {"type":"assistant","uuid":"after-result-copy","parentUuid":"result-copy","message":{"id":"after-result-copy","content":[{"type":"text","text":"Latest answer"}],"stop_reason":"end_turn"}}
 `
 	c := providertest.FileCase{Name: "result-copy", Files: map[string]string{".claude/projects/example/session-queued.jsonl": content}}

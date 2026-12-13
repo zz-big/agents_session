@@ -22,7 +22,7 @@ asx collects coding-agent sessions (Codex, Claude Code, OpenCode, Grok Build, Ki
 - No CJK text in code, `AGENTS.md` or `CLAUDE.md`. UI text goes in `i18n/`.
 - A rule a machine can check belongs in `internal/archtest`, not only in prose.
 
-Enforced by tests, so read the failure rather than this list: layering and package registration (`TestLayering`; register every new package in `rules`), agent data read-only (`TestAgentDataIsReadOnly`, and `providertest.RunFile` on a frozen home), provider contract checks (`TestFileProvidersRunCoverageAndCatalogChecks`), unwrapping error checks (`TestErrorChecksUnwrap`), no comments (`TestNoCommentsInCode`), no CJK (`TestNoCJKInCode`), personal data (`TestNoPersonalDataInCode`, plus your untracked `.git/info/asx-private-terms`), doc links, anchors, test names and paths named in docs (`TestDocLinks`).
+Enforced by tests, so read the failure rather than this list: layering and package registration (`TestLayering`; register every new package in `rules`), agent data read-only (`TestAgentDataIsReadOnly`, and `providertest.RunFile` on a frozen home), provider contract checks (`TestFileProvidersRunTheProviderSuite`), unwrapping error checks (`TestErrorChecksUnwrap`), no comments (`TestNoCommentsInCode`), no CJK (`TestNoCJKInCode`), personal data (`TestNoPersonalDataInCode`, plus your untracked `.git/info/asx-private-terms`), doc links, anchors, test names and paths named in docs (`TestDocLinks`).
 
 ## Ask first
 
@@ -35,7 +35,7 @@ Explain the trade-off and wait for a yes before:
 ## Tests
 
 - Behavior is locked by tests whose names state it. A bug fix comes with a test that failed before it; never weaken a failing test to make it pass.
-- Stores pass `storetest.Run`; file-based providers pass `providertest.RunFile` and `providertest.Coverage` (line providers with a record catalog also `providertest.Catalog`) and ship redacted fixtures, hand-written semantic assertions and golden files (`-update` rewrites them). A rewritten golden needs the behavior change and its reason in your reply.
+- Stores pass `storetest.Run`; file-based providers run `providertest.Suite` (contract, goldens, coverage and, when they declare a record catalog, catalog checks) and ship redacted fixtures, hand-written semantic assertions and golden files (`-update` rewrites them). A rewritten golden needs the behavior change and its reason in your reply.
 - Test races deterministically with `testkit.Gate` (park the operation at the critical point), never with sleeps.
 
 ## Working

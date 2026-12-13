@@ -33,9 +33,10 @@ func (p *Provider) metaRef(ref model.SourceRef) (string, bool) {
 	return metaFrom(rel)
 }
 
-func (p *Provider) parseMeta(ctx context.Context, ref model.SourceRef, id string) (provider.ParseResult, error) {
-	if err := ctx.Err(); err != nil {
-		return provider.ParseResult{}, err
+func (p *Provider) parseMeta(_ context.Context, ref model.SourceRef) (provider.ParseResult, error) {
+	id, ok := p.metaRef(ref)
+	if !ok {
+		return provider.ParseResult{}, fmt.Errorf("grokbuild: invalid metadata source %s: %w", ref.Path, provider.ErrBroken)
 	}
 	f, err := os.Open(ref.Path)
 	if err != nil {

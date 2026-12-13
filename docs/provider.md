@@ -1,6 +1,6 @@
 # Provider：接口与各 agent 格式
 
-签名以 `internal/provider/provider.go` 为准，文件型的行为契约以 `providertest.RunFile` 为准。本文先写所有 provider 共同的语义，再记各 agent 的格式事实；格式变化以各 provider 的测试样例为准。“未见过”“所见”指核实时的真实数据。
+签名以 `internal/provider/provider.go` 为准，文件型的行为契约以 `providertest.Suite` 为准。本文先写所有 provider 共同的语义，再记各 agent 的格式事实；格式变化以各 provider 的测试样例为准。“未见过”“所见”指核实时的真实数据。
 
 ## 接口语义
 
@@ -75,8 +75,8 @@
 
 - `Layout` 提供 `Detect`、`Inventory`、`Route`、`Stat`，provider 嵌入它并只声明路径规则：`Watch`（存在即已安装，也是唯一的监听根）、`DataDir`、`Roots`、`Match`/`Files`（相对路径 → 来源种类）、`Mode`（按种类，缺省 `Incremental`）。
 - `Classify` 是路径到种类的唯一解释，`Inventory`、`Route`、`Stat` 共用它，三者因此一致。指纹由大小与修改时间编码；`Route` 从不报 `Rescan`。
-- 多种来源时每种一个 `Machine` 与 cursor 类型，按 `KindOf(ref)` 分派；不认得的 ref，`Parse` 报 `ErrBroken`。
-- `filesource` 的契约测试借 `linefile.Parse` 组装最小 provider，所以分层规则允许它导入 `linefile`。
+- `Sources` 为每种来源登记一个 `linefile.Source`：行文件用 `linefile.Bind(machine, linefile.Options{Decoder 或 DecoderFor, Catalog})`，整文件读取的 `Annotation` 来源用 `filesource.Whole`。`Layout` 据此统一实现 `Parse`（先查 ctx，不认得的 ref 报 `ErrBroken`）、`Identify`（`Annotation` 与不认得的 ref 报 `ErrProjectUnknown`，其余错误包装为 `project metadata`）、`CatalogFor` 与 `Catalogs`，provider 不再各写一遍。需要特殊处理的方法由 provider 覆盖（如 Kimi 的 `Identify`），用多个 `Layout` 的 provider 自己选出 ref 所属的那个再委托（如 Grok Build）。
+- `Layout` 依赖 `linefile.Source`，所以分层规则允许 `filesource` 导入 `linefile`。
 
 ### 记录目录
 
@@ -86,11 +86,22 @@
 
 ### 契约测试
 
+- **`providertest.Suite`** 是文件型 provider 唯一的测试入口：`Contract` 跑 `RunFile`，`Golden` 逐个比对 `testdata/<Name>.golden.json`，`Coverage`（缺省同 `Contract`）跑采集覆盖，`Catalog` 跑记录目录检查；provider 声明了记录目录却没给 `Catalog`（或反之）时直接失败。`Fixture` 读 `testdata/<名字>.jsonl`，`WriteHome` 建临时 home。`archtest` 要求嵌入 `filesource.Layout` 的 provider 跑 `Suite`。
 - **`providertest.RunFile`** 检查上述 `Parse` 规则与诊断、`Inventory`/`Route`/`Stat` 一致、`Identify` 与完整解析一致、轮次 `End` 只按 `open` → `unknown` → 终态前进、压缩前后入库相同、只读冻结 home，以及快照不变量（不填 `RepoID`、时间有序、正文不长于字节数、工具关联指向同一轮的结果）。完整清单见 `providertest` 源码。
 - **编码样例**：样例的 `Files` 是明文；只有编码格式的来源设置 `FileCase.Encode`，截断、改写与消融都作用在明文上再编码。逐字节截断编码后文件的情况由 provider 自己测试。
 - **采集覆盖**：`provider.Fields` 的每个字段声明 `Captured`、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。`providertest.Coverage` 检查已采集的字段有样例产出、其余没有。样例分不出 `Absent` 与 `Missing`，这一区分来自真实数据的核实，写在各 agent 的“采集覆盖”里，`provider/all` 的测试要求每个都在那里点名；汇总见[采集覆盖矩阵](#采集覆盖矩阵)。
 - **记录目录**：`providertest.Catalog` 检查样例里的类型都已登记、每个处理类型都有样例，并逐类型消融（换成等长空对象）：处理类型至少改变一个样例的结果，忽略类型从不改变。`provider/all` 的测试要求每个忽略类型在该 agent 一节点名并写明原因。
-- `archtest` 要求跑 `RunFile` 的也跑 `Coverage`，有 `CatalogFor` 的也跑 `Catalog`。
+
+## 新增 agent
+
+| 步骤 | 内容 | 由谁检查 |
+|---|---|---|
+| 1. 包 | `internal/provider/<agent>/`：`<agent>.go`（`Info`、`Layout` 路径规则与 `Sources`）、`coverage.go`、`cursor.go`、`record.go`（记录目录）、`parse.go`（`Machine`）；文件约定见 [architecture.md](architecture.md#包内划分) | 编译 |
+| 2. 测试 | 脱敏样例放 `testdata/`，跑 `providertest.Suite`，再写手写语义断言；`go test ./internal/provider/<agent> -update` 生成 golden | `TestFileProvidersRunTheProviderSuite`、`Suite` 自身 |
+| 3. 登记 | `provider/all` 的 `registered`，加进 `archtest` 的 `provider/all` 规则；需要外部依赖的加进 `all.Deps` | `TestLayering`、`TestProviderDocCoverageMatrixMatchesDeclaredCoverage` |
+| 4. 文档 | 本文加一节 `## <DisplayName>`：读哪些文件、身份规则、坑、记录目录（每个忽略类型写原因）、采集覆盖（每个 `Absent`、`Missing` 点名）；按测试输出更新覆盖矩阵 | `provider/all` 的文档测试 |
+| 5. 界面 | 名称来自 `Info().DisplayName`，不改前端；有可核实的官方图标时加进 `AgentIcon` 并在 `THIRD_PARTY_NOTICES.md` 记录来源 | — |
+| 6. 核实 | 用 `make dev-census` 在真实数据上找 `unknown`，逐个登记 | 人工 |
 
 ## 采集覆盖矩阵
 

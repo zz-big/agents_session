@@ -6,7 +6,6 @@ import (
 	"io"
 	"strings"
 
-	"asx/internal/model"
 	"asx/internal/provider/linefile"
 )
 
@@ -123,13 +122,6 @@ var Catalog = linefile.Catalog{Kind: recordKind, Roles: map[string]linefile.Role
 }}
 
 var contextSources = map[string]bool{"agent-instructions": true, "runtime-context": true, "skill-catalog": true, "time-context": true}
-
-func (p *Provider) CatalogFor(ref model.SourceRef) (linefile.Catalog, linefile.Decoder, bool) {
-	_, ok := p.sessionID(ref)
-	return Catalog, appendedZstd, ok
-}
-
-func (p *Provider) Catalogs() []linefile.Catalog { return []linefile.Catalog{Catalog} }
 
 func appendedZstd(r io.Reader) (io.Reader, func(), error) {
 	d, closeDec, err := linefile.Zstd(r)
