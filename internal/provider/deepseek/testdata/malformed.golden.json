@@ -1,0 +1,65 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "deepseek",
+          "NativeID": "session-partial"
+        },
+        "ParentID": null,
+        "Cwd": "/work/example",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T01:00:00Z",
+        "LastActiveAt": "2026-01-01T01:00:01.001Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-partial"
+          },
+          "Seq": 0,
+          "NativeID": "1",
+          "StartedAt": "2026-01-01T01:00:01Z",
+          "EndedAt": null,
+          "End": "open",
+          "Model": null
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-partial"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Real prompt",
+          "Bytes": 11,
+          "At": "2026-01-01T01:00:01.001Z"
+        }
+      ],
+      "ToolCalls": null,
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "deepseek",
+        "Path": ".dsh/sessions/--work-example--/session-partial/session.v4.jsonl.zstd",
+        "Unit": ""
+      },
+      "Key": "102",
+      "Code": "bad_record",
+      "Message": "invalid DeepSeek Harness session record",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

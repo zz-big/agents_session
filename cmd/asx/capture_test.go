@@ -53,7 +53,7 @@ func TestProjectsAddCaptureThenQuery(t *testing.T) {
 	progress := decode[struct {
 		Agents []agentProgress `json:"agents"`
 	}](t, successful(t, d, "capture", "--json"))
-	if len(progress.Agents) != 5 {
+	if len(progress.Agents) != 6 {
 		t.Fatalf("capture summary %+v", progress)
 	}
 	page := decode[struct {

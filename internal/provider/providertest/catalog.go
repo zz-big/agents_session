@@ -41,7 +41,7 @@ type blanked struct {
 }
 
 func blankKind(c FileCase, check CatalogCheck, kind string) (FileCase, map[blanked]bool) {
-	out := FileCase{Name: c.Name, Files: map[string]string{}}
+	out := FileCase{Name: c.Name, Files: map[string]string{}, Encode: c.Encode}
 	gone := map[blanked]bool{}
 	for rel, content := range c.Files {
 		if !check.Applies(rel) {

@@ -1,0 +1,33 @@
+{"type":"session","version":4,"id":"session-main","createdAt":1767229200000,"cwd":"/work/example","isSeeded":false,"delegationDepth":0,"agentPreset":"standard"}
+{"type":"permission/preset","seq":1,"time":1767229200001,"data":{"preset":"workspace-write"}}
+{"type":"session/end-seed","seq":2,"time":1767229200002,"data":{}}
+{"type":"agent/inbox/spliced","seq":3,"time":1767229201000,"data":{"target":"next-turn","start":0,"inserted":[{"content":[{"type":"text","text":"Explain the parser"}],"source":{"kind":"user"},"role":"user","id":"m-queued"}]}}
+{"type":"turn/start","seq":4,"time":1767229201000,"data":{"turn":1}}
+{"type":"step/start","seq":5,"time":1767229201001,"data":{"turn":1,"step":1}}
+{"type":"system/message","seq":6,"time":1767229201002,"data":{"turn":1,"step":1,"message":{"role":"system","content":[{"type":"text","text":"system prompt"}],"source":{"kind":"system-prompt"},"id":"m-sys"}},"surfaceOp":"append"}
+{"type":"user/message","seq":7,"time":1767229201003,"data":{"content":[{"type":"text","text":"Explain the parser"}],"source":{"kind":"user"},"role":"user","id":"m-1"},"surfaceOp":"append"}
+{"type":"user/message","seq":8,"time":1767229201004,"data":{"content":[{"type":"text","text":"project instructions"}],"source":{"kind":"agent-instructions"},"role":"user","id":"m-2"},"surfaceOp":"append"}
+{"type":"user/message","seq":9,"time":1767229201005,"data":{"content":[{"type":"text","text":"Current time"}],"source":{"kind":"time-context"},"role":"user","id":"m-3"},"surfaceOp":"append"}
+{"type":"request/header","seq":10,"time":1767229201006,"data":{"header":{"config":{"provider":"example","model":"deepseek-example","reasoningEffort":"high"},"tools":[]},"reason":"initial"}}
+{"type":"session/title","seq":11,"time":1767229201007,"data":{"title":"Explain the","messageSeqs":[7],"source":{"kind":"fallback"}}}
+{"type":"assistant/message","seq":12,"time":1767229203000,"data":{"turn":1,"step":1,"message":{"role":"assistant","content":[{"type":"reasoning","text":"Read the code first"},{"type":"tool-call","id":"call-1","name":"bash","arguments":"{\"command\":\"ls\"}"},{"type":"tool-call","id":"call-2","name":"read","arguments":"{\"path\":\"/work/example/missing.go\"}"}],"source":{"kind":"model","provider":"example","model":"deepseek-example"},"id":"a-1"},"usage":{"inputTokens":100,"outputTokens":20,"cacheReadTokens":0,"cacheWriteTokens":0,"totalTokens":120}},"surfaceOp":"append"}
+{"type":"tool/call","seq":13,"time":1767229203001,"data":{"turn":1,"step":1,"callId":"call-1","name":"bash","arguments":"{\"command\":\"ls\"}"}}
+{"type":"job/registered","seq":14,"time":1767229203002,"data":{"jobId":"bash-1","kind":"bash","startedAt":1767229203002,"toolCall":{"callId":"call-1","rootCallId":"call-1"}}}
+{"type":"job/settled","seq":15,"time":1767229203020,"data":{"jobId":"bash-1","kind":"bash","startedAt":1767229203002,"finishedAt":1767229203018,"status":"completed","toolCall":{"callId":"call-1","rootCallId":"call-1"}}}
+{"type":"tool/result","seq":16,"time":1767229203021,"data":{"turn":1,"step":1,"message":{"role":"tool","source":{"kind":"tool","callId":"call-1"},"toolCallId":"call-1","content":[{"type":"text","text":"parser.go"}],"isError":false,"id":"r-1"},"meta":{"cwd":"/work/example"}},"sourceEventSeqs":[13],"surfaceOp":"append"}
+{"type":"tool/call","seq":17,"time":1767229203022,"data":{"turn":1,"step":1,"callId":"call-2","name":"read","arguments":"{\"path\":\"/work/example/missing.go\"}"}}
+{"type":"tool/result","seq":18,"time":1767229203030,"data":{"turn":1,"step":1,"message":{"role":"tool","source":{"kind":"tool","callId":"call-2"},"toolCallId":"call-2","content":[{"type":"text","text":"file not found"}],"isError":true,"id":"r-2"},"meta":{"path":"/work/example/missing.go"}},"sourceEventSeqs":[17],"surfaceOp":"append"}
+{"type":"step/end","seq":19,"time":1767229203031,"data":{"turn":1,"step":1}}
+{"type":"session-log-deepseek/delivery-accepted","seq":20,"time":1767229203032,"data":{"sessionId":"session-main","sessionFormatVersion":4,"throughSeq":19}}
+{"type":"assistant/message","seq":21,"time":1767229205000,"data":{"turn":1,"step":2,"message":{"role":"assistant","content":[{"type":"reasoning","text":"Enough context"},{"type":"text","text":"The parser reads one line at a time."}],"source":{"kind":"model","provider":"example","model":"deepseek-example"},"id":"a-2"},"usage":{"inputTokens":50,"outputTokens":30,"cacheReadTokens":400,"cacheWriteTokens":10,"totalTokens":490}},"surfaceOp":"append"}
+{"type":"turn/end","seq":22,"time":1767229205001,"data":{"turn":1,"reason":{"kind":"completed"}}}
+{"type":"session/title","seq":23,"time":1767229206000,"data":{"title":"  Parser walkthrough  ","messageSeqs":[7],"source":{"kind":"llm"}}}
+{"type":"model/selection","seq":24,"time":1767229800000,"data":{"provider":"example","model":"deepseek-other","reasoningEffort":"low"}}
+{"type":"turn/start","seq":25,"time":1767229800001,"data":{"turn":2}}
+{"type":"user/message","seq":26,"time":1767229800002,"data":{"content":[{"type":"text","text":"Rename the type"}],"source":{"kind":"user"},"role":"user","id":"m-4"},"surfaceOp":"append"}
+{"type":"request/header","seq":27,"time":1767229800003,"data":{"header":{"config":{"provider":"example","model":"deepseek-other"}},"reason":"change"}}
+{"type":"assistant/attempt","seq":28,"time":1767229800004,"data":{"turn":2,"step":1,"stream":[]}}
+{"type":"turn/end","seq":29,"time":1767229800005,"data":{"turn":2,"reason":{"kind":"error","error":{"message":"quota exceeded","code":"ACCOUNT_QUOTA","status":429}}}}
+{"type":"turn/start","seq":30,"time":1767230400000,"data":{"turn":3}}
+{"type":"user/message","seq":31,"time":1767230400001,"data":{"content":[{"type":"text","text":"Try again"}],"source":{"kind":"user"},"role":"user","id":"m-5"},"surfaceOp":"append"}
+{"type":"assistant/message","seq":32,"time":1767230401000,"data":{"turn":3,"step":1,"message":{"role":"assistant","content":[{"type":"text","text":"Working on it"}],"source":{"kind":"model","model":"deepseek-other"},"id":"a-3"}},"surfaceOp":"append"}

@@ -25,8 +25,16 @@ import (
 var update = flag.Bool("update", false, "rewrite golden files")
 
 type FileCase struct {
-	Name  string
-	Files map[string]string
+	Name   string
+	Files  map[string]string
+	Encode func(plain []byte) []byte
+}
+
+func (c FileCase) encode(plain []byte) []byte {
+	if c.Encode == nil {
+		return plain
+	}
+	return c.Encode(plain)
 }
 
 func RunFile(t *testing.T, newProvider func(home string) provider.Provider, cases []FileCase) {
@@ -134,11 +142,11 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 						continue
 					}
 					content := []byte(c.Files[rel(t, home, path)])
-					write(t, path, nil)
+					write(t, path, c.encode(nil))
 					var cur model.Cursor
 					step := max(7, len(content)/256)
 					for i := 0; i < len(content); i += step {
-						write(t, path, content[:min(i+step, len(content))])
+						write(t, path, c.encode(content[:min(i+step, len(content))]))
 						cur = drain(t, p, u.Ref, cur, 0, st)
 					}
 				}
@@ -200,20 +208,20 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 			})
 
 			t.Run("cursor that no longer fits resets", func(t *testing.T) {
-				_, p, units := setup(t, newProvider, c)
+				home, p, units := setup(t, newProvider, c)
 				for path, ref := range incremental(units) {
 					cur := drain(t, p, ref, nil, 0, testkit.TempStore(t))
-					orig, _ := os.ReadFile(path)
+					orig := []byte(c.Files[rel(t, home, path)])
 					if len(orig) < 2 {
 						t.Fatal("fixture too small")
 					}
-					write(t, path, orig[:len(orig)/2])
+					write(t, path, c.encode(orig[:len(orig)/2]))
 					wantReset(t, p, ref, cur, "truncated file")
 					flipped := append([]byte(nil), orig...)
 					flipped[0] ^= 0x20
-					write(t, path, flipped)
+					write(t, path, c.encode(flipped))
 					wantReset(t, p, ref, cur, "rewritten prefix")
-					write(t, path, orig)
+					write(t, path, c.encode(orig))
 					wantReset(t, p, ref, model.Cursor("not a cursor"), "garbage cursor")
 				}
 			})
@@ -467,7 +475,7 @@ func setup(t testing.TB, newProvider func(string) provider.Provider, c FileCase)
 		t.Fatal(err)
 	}
 	for r, content := range c.Files {
-		write(t, filepath.Join(home, r), []byte(content))
+		write(t, filepath.Join(home, r), c.encode([]byte(content)))
 	}
 	p := newProvider(home)
 	inv, err := p.Inventory(context.Background())

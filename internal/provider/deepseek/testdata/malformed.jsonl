@@ -1,0 +1,4 @@
+{"type":"session","version":4,"id":"session-partial","createdAt":1767229200000,"cwd":"/work/example"}
+{"type":"turn/start",
+{"type":"turn/start","seq":2,"time":1767229201000,"data":{"turn":1}}
+{"type":"user/message","seq":3,"time":1767229201001,"data":{"content":[{"type":"text","text":"Real prompt"}],"source":{"kind":"user"},"role":"user","id":"m-1"}}

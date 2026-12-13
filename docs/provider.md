@@ -27,6 +27,7 @@
 **契约测试**
 - `providertest.RunFile`：每次调用检查上述 `Parse` 规则与诊断；`Inventory`、`Route`、`Stat` 三者一致；每个会话单元的 `Identify` 只能成功或 `ErrProjectUnknown`，成功时会话键与工作目录和完整解析一致；轮次的 `End` 只按 `open` → `unknown` → 终态（`completed`、`interrupted`、`error`）前进，`EndedAt` 设置后不清空；压缩前后入库相同；只读冻结的 home 上运行；快照不变量：provider 不填 `RepoID`，最后活跃不早于开始，正文不长于字节数（只有工具与推理条目可以更短），工具调用有名称且 `ResultItemSeq` 指向同一轮的工具结果。时间可以未知。
 - **采集覆盖**：`provider.Fields` 的每个字段，provider 声明 `Captured`、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。`providertest.Coverage` 检查已采集的字段至少有一个样例产出，其余字段没有样例产出。样例分不出 `Absent` 与 `Missing`，这一区分来自真实数据的核实，写在各 agent 的“采集覆盖”里；`provider/all` 的测试要求每个 `Missing` 字段在那里点名。
+- 样例的 `Files` 是明文；磁盘上只有编码格式的来源（如 zstd 多帧）设置 `FileCase.Encode`，契约测试写盘前都经它编码，截断、改写前缀、逐段写入都先作用在明文上再编码，行数与目录消融也按明文计。逐字节截断编码后文件的情况由该 provider 自己的测试覆盖。
 - **记录目录**：行格式的 provider 实现可选接口 `linefile.Cataloged`（`Catalogs()`、`CatalogFor(ref)`），保护层透传它。目录声明每种记录类型处理或忽略（`<父>/*` 只覆盖直接下一级，只能用于忽略）；解析器把已解码的类型交给 `Catalog.Report`，目录外的类型以 `kind:<类型>` 为键记 `unknown_record`；目录的 `Kind` 复用解析器的取类型函数。`providertest.Catalog` 检查样例里的类型都已登记（刻意测试的未知类型列在 `Unknown` 里且必须报出诊断）、每个处理类型都有样例，并逐类型消融：把该类型的行换成等长空对象，处理类型至少在一个样例里改变结果，忽略类型从不改变结果。`provider/all` 的测试要求每个忽略类型在该 agent 一节点名并写明原因；`archtest` 要求跑 `RunFile` 的也跑 `Coverage`，有 `CatalogFor` 的也跑 `Catalog`。
 
 **组装规则（`provider/assemble`）**
@@ -230,4 +231,28 @@ Grok Build 是 Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.ap
 - 未采集 `turn.error`：本机只见过 `completed` 与取消，出错如何表示未知。
 - 未采集 `item.compaction`：本机没有压缩事件样本。
 - 未采集 `tool.duration`：调用与结果都有时间，但 `tool.result` 不带轮次，耗时语义（排队、审批）未核实。
+- 未采集 `attachment.image`、`attachment.document`、`attachment.file`：本机输入只有 `text`，附件格式未知。
+
+## DeepSeek Harness
+
+来自 DeepSeek Harness 桌面版 0.3.0-rc.1，本机 2 个会话的结构统计（只计键、类型与枚举值，日志版本 4）；实现与语义断言见 `internal/provider/deepseek/`。
+
+**文件与身份**
+- 数据目录 `~/.dsh/`，会话在 `sessions/<编码后的工作目录>/session-<UUID>/session.v4.jsonl.zstd`。`sessions` 目录存在即已安装；格式里没有应用版本。应用可以用 `DSH_HOME` 改数据目录，只读默认位置：桌面应用的环境变量从这里拿不准。`session.lock`、`~/.dsh/storages/`（工作区表与投影缓存）、`profiles/` 不读。
+- 日志是 zstd 压缩的 JSONL，每次追加写一个独立帧，每帧解压后是完整的行。按 `Incremental` 续读解压后的字节流（`linefile.Zstd`）；最后一帧写到一半时解码遇到的意外结尾按流结束处理，那部分等下次再读。
+- 会话键取目录名（含 `session-` 前缀），与首行 `session` 记录的 `id` 相同，不同时记 `identity_conflict`。工作目录取首行的 `cwd`，开始时间取 `createdAt`；目录名是工作目录的有损编码，不用。
+
+**轮次与条目**
+- 记录是 `type`、`seq`、`time`（毫秒）与 `data`。`turn/start` 开始一轮，`data.turn`（整数）为轮次原生 ID；`turn/end` 的 `reason.kind` 为 `completed` 记完成、`error` 记出错，其他记 `unknown` 并诊断 `kind:turn_end/<值>`。新的 `turn/start` 到来时未结束的轮次记 `unknown`。
+- `user/message` 只有 `source.kind` 为 `user` 的是用户输入；`agent-instructions`、`runtime-context`、`skill-catalog`、`time-context` 是注入给模型的上下文，跳过；其他来源诊断为 `kind:user_source/<值>`。非 `text` 的输入诊断为 `kind:input/<类型>`。
+- `assistant/message` 的 `content` 中 `text` 为助手消息、`reasoning` 为推理，`tool-call` 由随后的 `tool/call` 记录生成调用（`callId`、`name`、`arguments` 字符串）；`tool/result` 的 `toolCallId` 关联调用，正文为 `text` 片段，成败为 `!isError`。工具耗时取 `job/settled` 的 `finishedAt - startedAt`（以 `toolCall.callId` 关联），只有 bash 这类后台作业有，其他调用耗时未知。
+- 模型取 `request/header` 的 `header.config.model`，助手消息的 `source.model` 不同时以后者为准。用量取每条 `assistant/message` 的 `usage`，键为消息 `id`：`inputTokens` 不含缓存（`totalTokens` 等于输入、输出、缓存读之和），`cacheReadTokens`、`cacheWriteTokens` 为缓存读写。
+- 标题取 `session/title` 的 `title`，去掉首尾空白，后出现的覆盖先出现的（先是截取首条输入的 `fallback`，生成标题后再写一条）。
+- `deepseek.Catalog` 忽略不含会话正文或是副本的记录：`system/message`（系统提示词）、`agent/inbox/spliced`（输入排队的副本）、`job/registered`（`job/settled` 已带起止时间）、`step/start`、`step/end`、`request/context`、`model/selection`（随后的 `request/header` 带同一模型）、`assistant/attempt`（流式尝试，成功时有 `assistant/message`）、`session/title-llm-request`、`session/end-seed`、`session-log-deepseek/delivery-accepted`、`permission/preset`、`sandbox/mode`、`approval/policy`。
+
+**采集覆盖**
+- 格式里没有：`session.branch`、`session.repo`、`session.version`、`usage.cost`。
+- 未采集 `session.parent`：会话头有 `delegationDepth`，本机都是 0，子会话怎样指向父会话未知。
+- 未采集 `turn.interrupted`：本机没有中断的轮次，`turn/end` 表示中断的 `reason.kind` 未知，出现时按未知结束原因诊断。
+- 未采集 `item.compaction`：本机没有压缩记录。
 - 未采集 `attachment.image`、`attachment.document`、`attachment.file`：本机输入只有 `text`，附件格式未知。

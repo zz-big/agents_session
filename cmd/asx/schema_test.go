@@ -43,7 +43,7 @@ func TestCorruptDatabaseStatusContinuesDetection(t *testing.T) {
 		t.Fatal(err)
 	}
 	report := decode[statusView](t, successful(t, depsFor(cfg), "status", "--json"))
-	if report.Database.Readable || report.Database.Error == nil || len(report.Agents) != 5 {
+	if report.Database.Readable || report.Database.Error == nil || len(report.Agents) != 6 {
 		t.Fatal("corrupt database prevented agent detection")
 	}
 }

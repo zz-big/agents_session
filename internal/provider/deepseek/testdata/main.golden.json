@@ -1,0 +1,253 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "deepseek",
+          "NativeID": "session-main"
+        },
+        "ParentID": null,
+        "Cwd": "/work/example",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T01:00:00Z",
+        "LastActiveAt": "2026-01-01T01:20:01Z"
+      },
+      "Title": "Parser walkthrough",
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "Seq": 0,
+          "NativeID": "1",
+          "StartedAt": "2026-01-01T01:00:01Z",
+          "EndedAt": "2026-01-01T01:00:05.001Z",
+          "End": "completed",
+          "Model": "deepseek-example"
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "Seq": 1,
+          "NativeID": "2",
+          "StartedAt": "2026-01-01T01:10:00.001Z",
+          "EndedAt": "2026-01-01T01:10:00.005Z",
+          "End": "error",
+          "Model": "deepseek-other"
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "Seq": 2,
+          "NativeID": "3",
+          "StartedAt": "2026-01-01T01:20:00Z",
+          "EndedAt": null,
+          "End": "open",
+          "Model": "deepseek-other"
+        }
+      ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Key": "a-1",
+          "InputTokens": 100,
+          "OutputTokens": 20,
+          "CacheRead": 0,
+          "CacheWrite": 0,
+          "CostUSD": null
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Key": "a-2",
+          "InputTokens": 50,
+          "OutputTokens": 30,
+          "CacheRead": 400,
+          "CacheWrite": 10,
+          "CostUSD": null
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Explain the parser",
+          "Bytes": 18,
+          "At": "2026-01-01T01:00:01.003Z"
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "reasoning",
+          "Text": "Read the code first",
+          "Bytes": 19,
+          "At": "2026-01-01T01:00:03Z"
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 2,
+          "Kind": "tool_call",
+          "Text": "bash {\"command\":\"ls\"}",
+          "Bytes": 21,
+          "At": "2026-01-01T01:00:03.001Z"
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 3,
+          "Kind": "tool_result",
+          "Text": "parser.go",
+          "Bytes": 9,
+          "At": "2026-01-01T01:00:03.021Z"
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 4,
+          "Kind": "tool_call",
+          "Text": "read {\"path\":\"/work/example/missing.go\"}",
+          "Bytes": 40,
+          "At": "2026-01-01T01:00:03.022Z"
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 5,
+          "Kind": "tool_result",
+          "Text": "file not found",
+          "Bytes": 14,
+          "At": "2026-01-01T01:00:03.03Z"
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 6,
+          "Kind": "reasoning",
+          "Text": "Enough context",
+          "Bytes": 14,
+          "At": "2026-01-01T01:00:05Z"
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 7,
+          "Kind": "assistant_message",
+          "Text": "The parser reads one line at a time.",
+          "Bytes": 36,
+          "At": "2026-01-01T01:00:05Z"
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 1,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Rename the type",
+          "Bytes": 15,
+          "At": "2026-01-01T01:10:00.002Z"
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 2,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Try again",
+          "Bytes": 9,
+          "At": "2026-01-01T01:20:00.001Z"
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 2,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Working on it",
+          "Bytes": 13,
+          "At": "2026-01-01T01:20:01Z"
+        }
+      ],
+      "ToolCalls": [
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 2,
+          "NativeID": "call-1",
+          "Name": "bash",
+          "ArgSummary": "{\"command\":\"ls\"}",
+          "ResultItemSeq": 3,
+          "OK": true,
+          "Duration": 16000000
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 4,
+          "NativeID": "call-2",
+          "Name": "read",
+          "ArgSummary": "{\"path\":\"/work/example/missing.go\"}",
+          "ResultItemSeq": 5,
+          "OK": false,
+          "Duration": null
+        }
+      ],
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": null
+}

@@ -1,0 +1,120 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "deepseek",
+          "NativeID": "session-future"
+        },
+        "ParentID": null,
+        "Cwd": "/work/example",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-02T01:00:00Z",
+        "LastActiveAt": "2026-01-02T01:00:00.006Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-future"
+          },
+          "Seq": 0,
+          "NativeID": "1",
+          "StartedAt": "2026-01-02T01:00:00.001Z",
+          "EndedAt": "2026-01-02T01:00:00.006Z",
+          "End": "unknown",
+          "Model": "deepseek-example"
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-future"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Look around",
+          "Bytes": 11,
+          "At": "2026-01-02T01:00:00.002Z"
+        }
+      ],
+      "ToolCalls": null,
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "deepseek",
+        "Path": ".dsh/sessions/--work-example--/session-future/session.v4.jsonl.zstd",
+        "Unit": ""
+      },
+      "Key": "kind:future/thing",
+      "Code": "unknown_record",
+      "Message": "record kind \"future/thing\" is not in the catalog",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "deepseek",
+        "Path": ".dsh/sessions/--work-example--/session-future/session.v4.jsonl.zstd",
+        "Unit": ""
+      },
+      "Key": "kind:input/image",
+      "Code": "unknown_record",
+      "Message": "record kind \"input/image\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "deepseek",
+        "Path": ".dsh/sessions/--work-example--/session-future/session.v4.jsonl.zstd",
+        "Unit": ""
+      },
+      "Key": "kind:part/image",
+      "Code": "unknown_record",
+      "Message": "record kind \"part/image\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "deepseek",
+        "Path": ".dsh/sessions/--work-example--/session-future/session.v4.jsonl.zstd",
+        "Unit": ""
+      },
+      "Key": "kind:turn_end/aborted",
+      "Code": "unknown_record",
+      "Message": "record kind \"turn_end/aborted\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "deepseek",
+        "Path": ".dsh/sessions/--work-example--/session-future/session.v4.jsonl.zstd",
+        "Unit": ""
+      },
+      "Key": "kind:user_source/memory-context",
+      "Code": "unknown_record",
+      "Message": "record kind \"user_source/memory-context\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "deepseek",
+        "Path": ".dsh/sessions/--work-example--/session-future/session.v4.jsonl.zstd",
+        "Unit": ""
+      },
+      "Key": "session_id",
+      "Code": "identity_conflict",
+      "Message": "session header names \"session-other\", directory names \"session-future\"",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

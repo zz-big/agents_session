@@ -69,6 +69,20 @@
       "error": null,
       "installed": false,
       "version": null
+    },
+    {
+      "agent": "deepseek",
+      "capabilities": {
+        "git_branch": false,
+        "model": true,
+        "subagents": false,
+        "tokens": true
+      },
+      "data_dir": "/agent-home/.dsh",
+      "display_name": "DeepSeek Harness",
+      "error": null,
+      "installed": false,
+      "version": null
     }
   ],
   "data_dir": "/data",

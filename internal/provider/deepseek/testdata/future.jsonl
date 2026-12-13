@@ -1,0 +1,7 @@
+{"type":"session","version":4,"id":"session-other","createdAt":1767315600000,"cwd":"/work/example","delegationDepth":0}
+{"type":"turn/start","seq":1,"time":1767315600001,"data":{"turn":1}}
+{"type":"user/message","seq":2,"time":1767315600002,"data":{"content":[{"type":"text","text":"Look around"},{"type":"image","url":"file:///work/example/shot.png"}],"source":{"kind":"user"},"role":"user","id":"m-1"}}
+{"type":"user/message","seq":3,"time":1767315600003,"data":{"content":[{"type":"text","text":"memo"}],"source":{"kind":"memory-context"},"role":"user","id":"m-2"}}
+{"type":"future/thing","seq":4,"time":1767315600004,"data":{}}
+{"type":"assistant/message","seq":5,"time":1767315600005,"data":{"turn":1,"step":1,"message":{"content":[{"type":"image","url":"x"}],"source":{"kind":"model","model":"deepseek-example"},"id":"a-1"}}}
+{"type":"turn/end","seq":6,"time":1767315600006,"data":{"turn":1,"reason":{"kind":"aborted"}}}

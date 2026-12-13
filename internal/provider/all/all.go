@@ -8,6 +8,7 @@ import (
 	"asx/internal/provider"
 	"asx/internal/provider/claudecode"
 	"asx/internal/provider/codex"
+	"asx/internal/provider/deepseek"
 	"asx/internal/provider/grokbuild"
 	"asx/internal/provider/kimi"
 	"asx/internal/provider/linefile"
@@ -15,7 +16,7 @@ import (
 )
 
 func registered(home string, snaps opencode.Snapshots) []provider.Provider {
-	return []provider.Provider{codex.New(home), claudecode.New(home), opencode.New(home, snaps), grokbuild.New(home), kimi.New(home)}
+	return []provider.Provider{codex.New(home), claudecode.New(home), opencode.New(home, snaps), grokbuild.New(home), kimi.New(home), deepseek.New(home)}
 }
 
 func Providers(home string, snaps opencode.Snapshots) []provider.Provider {

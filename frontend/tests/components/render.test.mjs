@@ -169,7 +169,7 @@ test('an image-only prompt shows its attachment without an empty text line', () 
 });
 
 test('agent icons use the backend display name and render nothing for agents without a mark', () => {
-  const names = new Map([['codex', 'Codex'], ['claudecode', 'Claude Code'], ['opencode', 'OpenCode'], ['grokbuild', 'Grok Build'], ['kimi', 'Kimi'], ['future', 'Future Agent']]);
+  const names = new Map([['codex', 'Codex'], ['claudecode', 'Claude Code'], ['opencode', 'OpenCode'], ['grokbuild', 'Grok Build'], ['kimi', 'Kimi'], ['deepseek', 'DeepSeek Harness'], ['future', 'Future Agent']]);
   const render = agent => renderToStaticMarkup(createElement(AgentNames.Provider, { value: names }, createElement(AgentIcon, { agent })));
   for (const [agent, name] of names) if (agent !== 'future') assert.match(render(agent), new RegExp(`<img[^>]*alt="${name}"`));
   assert.equal(render('future'), '');
