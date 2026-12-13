@@ -33,7 +33,7 @@ Claude Code 的只读格式与用量核对：`make dev-claude-audit` 只输出�
 
 Codex 的只读身份核对：`make dev-codex-audit` 统计 rollout 文件的头部与文件名线程 ID 的关系（自己的头部位置、继承的头部、恢复文件、按不同规则取键时的冲突数），只输出计数，不输出路径、ID 或正文；压缩文件经 `zstd -dc` 读取。
 
-OpenCode 的只读结构核对：`make dev-opencode-audit` 先把 `opencode.db` 与 `-wal` 用普通读取复制到开发数据目录下（前后比较大小与修改时间，变化则重试），只打开副本，输出表名、列定义、外键与索引、行数、`time_updated` 是否被原地更新，以及文本列里 JSON 的键路径、值类型和类型类键（`type`、`role`、`status` 等）的短枚举值；不输出正文、路径或 ID。名字像凭据的表（`credential`、`account` 等）只列名字，不读取。副本在结束时删除。
+OpenCode 的只读结构核对：`make dev-opencode-audit` 先把 `opencode.db` 与 `-wal` 用普通读取复制到开发数据目录下（前后比较大小与修改时间，变化则重试），只打开副本，输出表名、列定义、外键与索引、行数、`time_updated` 是否被原地更新，类型类列的短枚举值，文本列里 JSON 的键路径、值类型和类型类键（`type`、`role`、`status` 等）的短枚举值，`data` 列按行 `type` 分组的键路径，以及每个会话前 12 条消息的类型顺序；不输出正文、路径或 ID。名字像凭据的表（`credential`、`account` 等）只列名字，不读取。副本在结束时删除。
 
 需要冷启动验证 Claude 时，可创建只包含 `.claude` 只读访问别名的独立主目录，运行 `bin/asx` 时直接设置 `ASX_AGENT_HOME` 和 `ASX_DATA_DIR`，把新库放在 `~/.asx-dev/` 的独立子目录；不要删除或直接改写已有数据库的内部表来强制重采集。
 

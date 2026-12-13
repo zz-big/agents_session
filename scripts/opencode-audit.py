@@ -20,6 +20,7 @@ SKIP = re.compile(r'credential|account|auth|token|secret|key', re.I)
 ENUM_KEYS = {'type', 'role', 'status', 'kind', 'state', 'reason', 'finish', 'mode', 'agent', 'providerID', 'modelID'}
 ENUM_VALUE = re.compile(r'^[A-Za-z0-9_.:/-]{1,40}$')
 ROW_LIMIT = 200000
+ENUM_COLUMNS = {'type', 'status', 'kind', 'idle_outcome', 'strategy', 'delivery', 'vcs', 'version', 'agent'}
 
 
 def database():
@@ -91,6 +92,10 @@ def audit_table(con, name):
         nonnull = con.execute(f'SELECT count(*) FROM "{name}" WHERE "{col}" IS NOT NULL').fetchone()[0]
         distinct = con.execute(f'SELECT count(DISTINCT "{col}") FROM "{name}"').fetchone()[0]
         line = f'  {col}: non-null {nonnull}, distinct {distinct}'
+        if col in ENUM_COLUMNS and 0 < distinct <= 20:
+            values = con.execute(f'SELECT "{col}", count(*) FROM "{name}" WHERE "{col}" IS NOT NULL GROUP BY 1 ORDER BY 2 DESC').fetchall()
+            if all(isinstance(v, str) and ENUM_VALUE.match(v) for v, _ in values):
+                line += ', values ' + ', '.join(f'{v}={n}' for v, n in values)
         if (c[2] or '').upper() in ('TEXT', '', 'JSON', 'BLOB'):
             keys, enums = collections.Counter(), collections.defaultdict(collections.Counter)
             objects = 0
@@ -114,6 +119,36 @@ def audit_table(con, name):
                         print(f'    values of {path}: ' + ', '.join(f'{v}={n}' for v, n in values.most_common()))
                 continue
         print(line)
+    if 'type' in names and 'data' in names:
+        by_type = collections.defaultdict(collections.Counter)
+        for typ, v in con.execute(f'SELECT type, data FROM "{name}" LIMIT {ROW_LIMIT}'):
+            if not (isinstance(typ, str) and ENUM_VALUE.match(typ)):
+                continue
+            try:
+                parsed = json.loads(v)
+            except (TypeError, ValueError):
+                continue
+            keys, enums = collections.Counter(), collections.defaultdict(collections.Counter)
+            json_shape(parsed, '', keys, enums)
+            by_type[typ]['rows'] += 1
+            for (path, kind) in keys:
+                by_type[typ][f'{path} ({kind})'] += 1
+        for typ, keys in sorted(by_type.items()):
+            print(f'  data keys when type={typ} ({keys.pop("rows")} rows): ' + ', '.join(f'{k}={n}' for k, n in sorted(keys.items())))
+    if name == 'session_message':
+        orders = con.execute('SELECT session_id, type FROM session_message ORDER BY session_id, seq').fetchall()
+        sequences = collections.Counter()
+        current, run = None, []
+        for sid, typ in orders + [(None, None)]:
+            if sid != current and run:
+                sequences[' '.join(run[:12]) + (' ...' if len(run) > 12 else '')] += 1
+                run = []
+            current = sid
+            if typ:
+                run.append(typ)
+        print('  type order per session (first 12):')
+        for seq, n in sequences.most_common(20):
+            print(f'    {n}x {seq}')
 
 
 def main():

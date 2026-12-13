@@ -142,9 +142,14 @@
 
 ## OpenCode
 
-- `~/.local/share/opencode/opencode.db`（SQLite），表 `session_v2`、`session_message`、`session_part`。
-- 消息在生成过程中原地更新，按 `time_updated` 增量读。
-- 轮次边界、token 字段：尚未核实消息数据内容。
+以下事实来自 `make dev-opencode-audit` 对本机库副本的结构统计（9 个会话、28 条消息、7 个 part），样本小，格式仍在迁移中（库内 65 条迁移记录）。
+
+- `~/.local/share/opencode/opencode.db`（SQLite，WAL 模式），本机库约 28 MB、WAL 约 0.7 MB。时间列均为毫秒整数。
+- `session_v2`：每行一个会话，含 `project_id`、`directory`（非空，即工作目录）、`parent_id`、`title`、`version`（agent 版本）、`model`（JSON：`id`、`providerID`）、会话级 token 汇总列与 `time_created`/`time_updated`；每行都被原地更新过。
+- `session_message`：`(session_id, seq)` 唯一，`seq` 给出会话内顺序；`type` 列有 3 种取值；`data` 为 JSON：用户输入在 `content[]`（`type`、`text`），助手正文在 `text`，另有 `model`、`finish`（`stop`、`tool-calls`、`error`）、`error`、`tokens`（`input`、`output`、`reasoning`、`cache.read`、`cache.write`）、`time`（`created`、`completed` 等）。一半的行在创建后被原地更新。
+- `session_part`：`(message_id, ordinal)` 唯一，`type` 为 `text`、`reasoning`、`tool`，工具 part 带 `call_id` 与 `data.state`（`status`、`input`、`content`）；推理 part 只有加密内容。所有行都被原地更新过。
+- `blob`/`blob_ref` 存附件，本机为空。没有删除标记列，删除只能通过行消失发现。
+- 轮次如何由消息类型划分：待核实（审计脚本已加按 `type` 分组的键路径与每个会话的类型顺序）。
 - 同库有 `credential`、`account` 等表，**不读**。
 - 采集覆盖：尚未实现，所有字段声明为未采集；实现时按样例逐项改为已采集或格式里没有。
 **只读读取方式（OpenCode 实现前确定）**
