@@ -1,19 +1,17 @@
 package claudecode
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"asx/internal/model"
 	"asx/internal/provider"
 	"asx/internal/provider/filesource"
+	"asx/internal/provider/linefile"
 )
 
 const Agent model.Agent = "claudecode"
@@ -72,37 +70,19 @@ func firstRecordedVersion(ctx context.Context, refs []model.SourceRef) (*string,
 	return nil, nil
 }
 
-const versionLines = 64
-
 func recordedVersion(ctx context.Context, path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	scan := bufio.NewScanner(io.LimitReader(f, (1<<20)+1))
-	scan.Buffer(make([]byte, 4096), (1<<20)+1)
-	for n := 0; n < versionLines && scan.Scan(); n++ {
-		if err := ctx.Err(); err != nil {
-			return "", err
-		}
-		if len(scan.Bytes()) > 1<<20 {
-			return "", nil
-		}
+	var version string
+	_, err := linefile.Head(ctx, path, nil, func(_ int64, line []byte) bool {
 		var r struct {
 			Version string `json:"version"`
 		}
-		if json.Unmarshal(scan.Bytes(), &r) == nil && r.Version != "" {
-			return r.Version, nil
+		if json.Unmarshal(line, &r) == nil && r.Version != "" {
+			version = r.Version
+			return true
 		}
-	}
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	if err := scan.Err(); err != nil && !errors.Is(err, bufio.ErrTooLong) {
-		return "", err
-	}
-	return "", nil
+		return false
+	})
+	return version, err
 }
 
 type transcriptPath struct {
@@ -131,7 +111,7 @@ func transcriptFrom(rel string) (transcriptPath, bool) {
 	case len(parts) == 2 && strings.HasSuffix(parts[1], ".jsonl") && parts[1] != ".jsonl":
 		source.id = strings.TrimSuffix(parts[1], ".jsonl")
 	case len(parts) == 4 && parts[2] == "subagents" && strings.HasPrefix(parts[3], "agent-") && strings.HasSuffix(parts[3], ".jsonl") && parts[3] != "agent-.jsonl":
-		source.parent = pointer(parts[1])
+		source.parent = new(parts[1])
 		source.id = parts[1] + "/" + strings.TrimSuffix(parts[3], ".jsonl")
 	default:
 		return transcriptPath{}, false

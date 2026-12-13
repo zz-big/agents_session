@@ -54,26 +54,16 @@ func Read(ctx context.Context, path string, pos Position, maxBytes int64, dec De
 		return Result{Reset: true}, nil
 	}
 	reader := bufio.NewReaderSize(input, 64<<10)
-	offset := pos.Offset
-	for {
-		if err := ctx.Err(); err != nil {
-			return Result{}, err
-		}
-		line, err := reader.ReadBytes('\n')
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return Result{}, err
-		}
+	offset, err := scan(ctx, reader, pos.Offset, func(offset int64, line []byte) bool {
 		if len(prefix) < PrefixBytes {
 			prefix = append(prefix, line[:min(PrefixBytes-len(prefix), len(line))]...)
 		}
 		fn(offset, line)
-		offset += int64(len(line))
-		if maxBytes > 0 && offset-pos.Offset >= maxBytes {
-			break
-		}
+		next := offset + int64(len(line))
+		return maxBytes <= 0 || next-pos.Offset < maxBytes
+	})
+	if err != nil {
+		return Result{}, err
 	}
 	if offset == pos.Offset {
 		return Result{Next: pos}, nil
@@ -83,6 +73,61 @@ func Read(ctx context.Context, path string, pos Position, maxBytes int64, dec De
 		return Result{}, err
 	}
 	return Result{Next: Position{Offset: offset, Prefix: digest(prefix)}, More: len(tail) > 0 && tail[len(tail)-1] == '\n'}, nil
+}
+
+func scan(ctx context.Context, r *bufio.Reader, offset int64, visit func(offset int64, line []byte) bool) (int64, error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return offset, err
+		}
+		line, err := r.ReadBytes('\n')
+		if err == io.EOF {
+			return offset, nil
+		}
+		if err != nil {
+			return offset, err
+		}
+		next := offset + int64(len(line))
+		if !visit(offset, line) {
+			return next, nil
+		}
+		offset = next
+	}
+}
+
+const (
+	headBytes   = 1 << 20
+	headRecords = 64
+)
+
+func Head(ctx context.Context, path string, dec Decoder, visit func(offset int64, line []byte) bool) (bool, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	raw := &io.LimitedReader{R: f, N: headBytes + 1}
+	var input io.Reader = raw
+	if dec != nil {
+		r, closeDec, err := dec(raw)
+		if err != nil {
+			return false, err
+		}
+		if closeDec != nil {
+			defer closeDec()
+		}
+		input = r
+	}
+	stopped, records := false, 0
+	_, err = scan(ctx, bufio.NewReader(io.LimitReader(input, headBytes)), 0, func(offset int64, line []byte) bool {
+		records++
+		stopped = visit(offset, line)
+		return !stopped && records < headRecords
+	})
+	if err != nil && ctx.Err() == nil && raw.N == 0 {
+		return false, nil
+	}
+	return stopped, err
 }
 
 func resume(f *os.File, input io.Reader, pos Position, decoded bool) ([]byte, bool, error) {

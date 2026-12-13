@@ -48,7 +48,7 @@ func (c *checkpoint) attachments(blocks []block, turn, item int, b *model.Batch)
 		v := assemble.Attachment(kind, part.Source.MediaType, data)
 		v.Session, v.TurnSeq, v.ItemSeq, v.Index = c.Session.Key, turn, item, index
 		if part.Title != "" {
-			v.Name = pointer(part.Title)
+			v.Name = new(part.Title)
 		}
 		b.Attachments = append(b.Attachments, v)
 		index++

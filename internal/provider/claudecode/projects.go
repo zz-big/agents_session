@@ -20,4 +20,6 @@ func (p *Provider) Identify(ctx context.Context, ref model.SourceRef) (provider.
 	return project, nil
 }
 
-func (transcripts) Identity(c *checkpoint) (model.Session, bool) { return c.Session, c.Session.Cwd != nil }
+func (transcripts) Identity(c *checkpoint) (model.Session, bool) {
+	return c.Session, c.Session.Cwd != nil
+}

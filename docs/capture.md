@@ -13,7 +13,7 @@
 - **共享来源**：全局索引类来源（`Annotation` 单元，如共享标题）的解析诊断不含未选会话正文；标题按已选会话过滤，范围变化时整读索引，但不删除旧标题。
 - **归属发现**：只读取判定归属所需的来源字节，不调用完整 `Parse`，有记录数、读取量与取消上限。缺少 Cwd 时只按同 provider 明确的父会话身份继承；无法确认、超限或冲突明确报告，不按文件夹编码或相邻来源猜测。发现错误只留在项目快照的 issues，不写入派生库。项目快照只列已选项目，每个附上在其下发现会话的 agent。
 
-生产组合根使用 `capture.NewScoped`，传入实现 `capture.Scope` 的 `projects.Manager`；`capture.New` 用内置的无范围实现，只是测试与机制入口：它覆盖全部会话，在 `Admit` 时按指纹缓存 `Identify`，归属无法确认的单元记为 `capture.ErrConflict` 来源错误而不解析。暂停/继续不能绕过范围。引擎依赖 `Scope` 接口而不是 `projects.Manager`，范围路径因此可以用假对象测试。引擎依赖的约定：
+生产组合根使用 `capture.NewScoped`，传入实现 `capture.Scope` 的 `projects.Manager`；`capture.New` 用内置的无范围实现，只是测试与机制入口：它覆盖全部会话、不调用 `Identify`，交出的 `Grant` 归属为空；归属为空时批次校验只要求所有行属于同一个会话。暂停/继续不能绕过范围。引擎依赖 `Scope` 接口而不是 `projects.Manager`，范围路径因此可以用假对象测试。引擎依赖的约定：
 
 - `Observe` 在准入之前看到 `Inventory` 的全部单元，指纹变了才重新 `Identify`；只更新归属目录。
 - `Admit` 对范围外的单元返回 `projects.ErrExcluded`（这是策略决定，不是来源或存储故障）；引擎随后既不解析，也不为它记录错误。

@@ -14,7 +14,7 @@ func (c *checkpoint) ensureTurn(id string, t *time.Time, b *model.Batch) *turnSt
 	if turn := c.TurnStates[id]; turn != nil {
 		return turn
 	}
-	state := assemble.NewTurn(model.Turn{Session: c.Session.Key, Seq: len(c.TurnStates), NativeID: ptr(id), StartedAt: t, End: model.TurnOpen})
+	state := assemble.NewTurn(model.Turn{Session: c.Session.Key, Seq: len(c.TurnStates), NativeID: new(id), StartedAt: t, End: model.TurnOpen})
 	turn := &state
 	c.TurnStates[id] = turn
 	b.Turns = append(b.Turns, turn.Turn)

@@ -1,25 +1,23 @@
 package testkit
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/filesource"
+	"asx/internal/provider/linefile"
 )
 
 const Agent model.Agent = "fake"
 
 type Provider struct {
+	filesource.Layout
 	root string
 	Gate *Gate
 
@@ -27,6 +25,7 @@ type Provider struct {
 	version     int
 	installed   bool
 	fail        func(model.SourceRef) error
+	mode        func(model.SourceRef) provider.Mode
 	parses      map[model.SourceRef]int
 	inflight    map[model.SourceRef]int
 	maxInflight int
@@ -36,8 +35,16 @@ type Provider struct {
 var _ provider.Provider = (*Provider)(nil)
 
 func NewProvider(home string) *Provider {
+	root := filepath.Join(home, ".fake")
 	return &Provider{
-		root:      filepath.Join(home, ".fake"),
+		Layout: filesource.Layout{
+			Agent: Agent, DataDir: root, Watch: root, Roots: []string{root},
+			Descend: func(string, string) bool { return false },
+			Match: func(_, rel string) (filesource.Kind, bool) {
+				return "log", filepath.Ext(rel) == ".log" && !strings.ContainsRune(rel, filepath.Separator)
+			},
+		},
+		root:      root,
 		Gate:      NewGate(),
 		version:   1,
 		installed: true,
@@ -53,6 +60,12 @@ func (p *Provider) SetVersion(v int) { p.mu.Lock(); p.version = v; p.mu.Unlock()
 func (p *Provider) SetInstalled(ok bool) { p.mu.Lock(); p.installed = ok; p.mu.Unlock() }
 
 func (p *Provider) SetFail(f func(model.SourceRef) error) { p.mu.Lock(); p.fail = f; p.mu.Unlock() }
+
+func (p *Provider) SetMode(f func(model.SourceRef) provider.Mode) {
+	p.mu.Lock()
+	p.mode = f
+	p.mu.Unlock()
+}
 
 func (p *Provider) Parses(ref model.SourceRef) int {
 	p.mu.Lock()
@@ -78,93 +91,68 @@ func (p *Provider) Info() provider.Info {
 	return provider.Info{Agent: Agent, DisplayName: "Fake", ParserVersion: p.version}
 }
 
-func (p *Provider) Identify(_ context.Context, ref model.SourceRef) (provider.SourceProject, error) {
-	if !p.owns(ref) {
-		return provider.SourceProject{}, fmt.Errorf("%w: not a fake source", provider.ErrProjectUnknown)
-	}
-	return provider.SourceProject{Session: model.SessionKey{Agent: Agent, NativeID: sessionID(ref.Path)}, Cwd: p.root}, nil
-}
-
-func (p *Provider) owns(ref model.SourceRef) bool {
-	return ref.Agent == Agent && ref.Unit == "" && filepath.Dir(ref.Path) == p.root && filepath.Ext(ref.Path) == ".log"
-}
-
-func sessionID(path string) string { return strings.TrimSuffix(filepath.Base(path), ".log") }
-
 func (p *Provider) Detect(context.Context) (provider.Detection, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return provider.Detection{Installed: p.installed, DataDir: p.root}, nil
 }
 
+func (p *Provider) moded(u provider.Unit) provider.Unit {
+	p.mu.Lock()
+	mode := p.mode
+	p.mu.Unlock()
+	if mode != nil {
+		u.Mode = mode(u.Ref)
+	}
+	return u
+}
+
 func (p *Provider) Inventory(ctx context.Context) (provider.Inventory, error) {
-	paths, err := filepath.Glob(filepath.Join(p.root, "*.log"))
+	inv, err := p.Layout.Inventory(ctx)
+	for i := range inv.Units {
+		inv.Units[i] = p.moded(inv.Units[i])
+	}
+	return inv, err
+}
+
+func (p *Provider) Stat(ctx context.Context, ref model.SourceRef) (provider.Unit, error) {
+	u, err := p.Layout.Stat(ctx, ref)
 	if err != nil {
-		return provider.Inventory{}, err
+		return u, err
 	}
-	inv := provider.Inventory{Watch: []string{p.root}}
-	for _, path := range paths {
-		u, err := p.Stat(ctx, model.SourceRef{Agent: Agent, Path: path})
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return provider.Inventory{}, err
-		}
-		inv.Units = append(inv.Units, u)
-	}
-	return inv, nil
+	return p.moded(u), nil
 }
 
-func (p *Provider) Route(path string) provider.Route {
-	ref := model.SourceRef{Agent: Agent, Path: filepath.Clean(path)}
-	if !p.owns(ref) {
-		return provider.Route{}
+func (p *Provider) Identify(_ context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+	if _, ok := p.KindOf(ref); !ok {
+		return provider.SourceProject{}, fmt.Errorf("%w: not a fake source", provider.ErrProjectUnknown)
 	}
-	return provider.Route{Refs: []model.SourceRef{ref}}
+	return provider.SourceProject{Session: model.SessionKey{Agent: Agent, NativeID: sessionID(ref.Path)}, Cwd: p.root}, nil
 }
 
-func (p *Provider) Stat(_ context.Context, ref model.SourceRef) (provider.Unit, error) {
-	if !p.owns(ref) {
-		return provider.Unit{}, fmt.Errorf("not a fake source: %w", provider.ErrBroken)
-	}
-	fi, err := os.Stat(ref.Path)
-	if err != nil {
-		return provider.Unit{}, err
-	}
-	return provider.Unit{Ref: ref, Mode: provider.Incremental, Fingerprint: model.Fingerprint(fmt.Sprintf("%d:%d", fi.Size(), fi.ModTime().UnixNano())), Modified: fi.ModTime()}, nil
+func sessionID(path string) string { return strings.TrimSuffix(filepath.Base(path), ".log") }
+
+type lines struct {
+	linefile.Checkpoint
+	Turns int
 }
 
-const prefixMax = 4096
+type logs struct{}
 
-type cursor struct {
-	offset int64
-	turns  int
-	phash  string
-}
-
-func (c cursor) encode() model.Cursor {
-	return model.Cursor(fmt.Sprintf("v1:%d:%d:%s", c.offset, c.turns, c.phash))
-}
-
-func decode(b model.Cursor) (c cursor, start, ok bool) {
-	if len(b) == 0 {
-		return cursor{}, true, true
+func (logs) Start(model.SourceRef) (*lines, error)   { return &lines{}, nil }
+func (logs) Resume(_ model.SourceRef, s *lines) bool { return s.Turns >= 0 }
+func (logs) Identity(*lines) (model.Session, bool)   { return model.Session{}, false }
+func (logs) Line(ref model.SourceRef, s *lines, _ int64, line []byte, b *model.Batch) error {
+	text := strings.TrimSuffix(string(line), "\n")
+	if strings.HasPrefix(text, "!") {
+		return errors.New("bad record")
 	}
-	var rest string
-	if _, err := fmt.Sscanf(string(b), "v1:%d:%d:%s", &c.offset, &c.turns, &rest); err != nil {
-		return cursor{}, false, false
-	}
-	c.phash = rest
-	if c.offset <= 0 || c.turns < 0 || len(c.phash) != sha256.Size*2 || string(c.encode()) != string(b) {
-		return cursor{}, false, false
-	}
-	return c, false, true
-}
-
-func hashPrefix(data []byte, offset int64) string {
-	sum := sha256.Sum256(data[:min(offset, prefixMax)])
-	return hex.EncodeToString(sum[:])
+	key := model.SessionKey{Agent: Agent, NativeID: sessionID(ref.Path)}
+	b.Sessions = append(b.Sessions, model.Session{Key: key})
+	b.Items = append(b.Items, model.Item{Session: key, TurnSeq: s.Turns, Kind: model.ItemUserMessage, Text: &text, Bytes: int64(len(text))})
+	b.Turns = append(b.Turns, model.Turn{Session: key, Seq: s.Turns, End: model.TurnCompleted})
+	s.Turns++
+	return nil
 }
 
 func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
@@ -181,45 +169,10 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cur
 			return provider.ParseResult{}, err
 		}
 	}
-
-	data, err := os.ReadFile(ref.Path)
-	if err != nil {
-		return provider.ParseResult{}, err
+	if _, ok := p.KindOf(ref); !ok {
+		return provider.ParseResult{}, fmt.Errorf("not a fake source: %w", provider.ErrBroken)
 	}
-	c, fromStart, ok := decode(cur)
-	if !ok || (!fromStart && (int64(len(data)) < c.offset || hashPrefix(data, c.offset) != c.phash)) {
-		return provider.ParseResult{Reset: true}, nil
-	}
-
-	key := model.SessionKey{Agent: Agent, NativeID: sessionID(ref.Path)}
-	var b model.Batch
-	start, off := c.offset, c.offset
-	for {
-		nl := int64(bytes.IndexByte(data[off:], '\n'))
-		if nl < 0 {
-			break
-		}
-		if lim.MaxBytes > 0 && off > start && off-start+nl+1 > lim.MaxBytes {
-			break
-		}
-		line := string(data[off : off+nl])
-		if strings.HasPrefix(line, "!") {
-			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: fmt.Sprint(off), Code: model.DiagnosticBadRecord, Message: "bad record"})
-		} else {
-			b.Items = append(b.Items, model.Item{Session: key, TurnSeq: c.turns, Kind: model.ItemUserMessage, Text: &line, Bytes: nl})
-			b.Turns = append(b.Turns, model.Turn{Session: key, Seq: c.turns, End: model.TurnCompleted})
-			c.turns++
-		}
-		off += nl + 1
-	}
-	if off == start {
-		return provider.ParseResult{Next: cur}, nil
-	}
-	b.Sessions = []model.Session{{Key: key}}
-	c.offset = off
-	c.phash = hashPrefix(data, off)
-	more := bytes.IndexByte(data[off:], '\n') >= 0
-	return provider.ParseResult{Batch: b, Next: c.encode(), More: more}, nil
+	return linefile.Parse(ctx, ref, cur, lim, nil, logs{})
 }
 
 func (p *Provider) enter(ref model.SourceRef) {

@@ -50,13 +50,13 @@ func (c *checkpoint) consume(r record, offset int64, b *model.Batch) {
 }
 func (c *checkpoint) metadata(r record, at *time.Time) {
 	if r.Cwd != "" && c.Session.Cwd == nil {
-		c.Session.Cwd = pointer(r.Cwd)
+		c.Session.Cwd = new(r.Cwd)
 	}
 	if r.GitBranch != "" {
-		c.Session.Branch = pointer(r.GitBranch)
+		c.Session.Branch = new(r.GitBranch)
 	}
 	if r.Version != "" {
-		c.Session.AgentVersion = pointer(r.Version)
+		c.Session.AgentVersion = new(r.Version)
 	}
 	if at != nil {
 		if c.Session.StartedAt == nil || at.Before(*c.Session.StartedAt) {
@@ -71,7 +71,7 @@ func (c *checkpoint) newTurn(r record, at *time.Time, end model.TurnEnd) int {
 	seq := len(c.Turns)
 	turn := model.Turn{Session: c.Session.Key, Seq: seq, StartedAt: at, End: end}
 	if r.PromptID != "" {
-		turn.NativeID = pointer(r.PromptID)
+		turn.NativeID = new(r.PromptID)
 	}
 	c.Turns = append(c.Turns, assemble.NewTurn(turn))
 	c.Current = seq
@@ -133,7 +133,7 @@ func (c *checkpoint) assistant(r record, offset int64, at *time.Time, b *model.B
 	c.anchor(r, contextSeq)
 	t := &c.Turns[seq]
 	if r.Message.Model != "" {
-		t.Turn.Model = pointer(r.Message.Model)
+		t.Turn.Model = new(r.Message.Model)
 	}
 	for i, part := range contentBlocks(r.Message.Content) {
 		c.assistantBlock(r, part, i, offset, seq, at, b)

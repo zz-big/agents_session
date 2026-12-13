@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"asx/internal/model"
 	"asx/internal/provider"
 	"asx/internal/provider/claudecode"
 )
@@ -24,7 +25,7 @@ func write(t *testing.T, home string, files map[string]string) {
 	}
 }
 
-func TestBatchCarriesFinalStateOnce(t *testing.T) {
+func TestBatchEndsWithTheFinalStateOfEachTurn(t *testing.T) {
 	home := t.TempDir()
 	write(t, home, map[string]string{mainPath: fixture(t, "main")})
 	p := claudecode.New(home)
@@ -39,14 +40,11 @@ func TestBatchCarriesFinalStateOnce(t *testing.T) {
 	if len(res.Batch.Sessions) != 1 || res.Batch.Sessions[0].Key.NativeID != "session-main" {
 		t.Fatalf("sessions %+v", res.Batch.Sessions)
 	}
-	seen := map[int]bool{}
+	last := map[int]model.TurnEnd{}
 	for _, turn := range res.Batch.Turns {
-		if seen[turn.Seq] {
-			t.Fatalf("turn %d emitted twice", turn.Seq)
-		}
-		seen[turn.Seq] = true
+		last[turn.Seq] = turn.End
 	}
-	if len(seen) != 4 || res.Batch.Turns[len(res.Batch.Turns)-1].End != "completed" {
+	if len(last) != 4 || last[3] != model.TurnCompleted {
 		t.Fatalf("turns %+v", res.Batch.Turns)
 	}
 }

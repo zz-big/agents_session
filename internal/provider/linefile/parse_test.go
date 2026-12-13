@@ -3,6 +3,7 @@ package linefile_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"asx/internal/model"
@@ -22,11 +23,12 @@ type counter struct{}
 func (counter) Start(model.SourceRef) (*counted, error)   { return &counted{}, nil }
 func (counter) Resume(_ model.SourceRef, s *counted) bool { return s.Lines >= 0 }
 func (counter) Line(_ model.SourceRef, s *counted, _ int64, line []byte, _ *model.Batch) error {
-	if string(line) == "bad\n" || string(line) == "bad" {
+	text := strings.TrimSuffix(string(line), "\n")
+	if text == "bad" {
 		return errors.New("not a record")
 	}
 	s.Lines++
-	switch text := string(line); {
+	switch {
 	case len(text) > 4 && text[:4] == "cwd=":
 		s.Session = model.Session{Key: model.SessionKey{Agent: "fake", NativeID: "s"}, Cwd: &[]string{text[4:]}[0]}
 		s.Final = true

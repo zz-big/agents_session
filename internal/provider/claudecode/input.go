@@ -117,7 +117,7 @@ func (c *checkpoint) startInput(r record, offset int64, value string, at *time.T
 		item, created = c.Turns[seq].Add(model.ItemUserMessage, value, 0, at, b), true
 		b.Turns = append(b.Turns, c.Turns[seq].Turn)
 	} else if c.Turns[seq].Turn.NativeID == nil && r.PromptID != "" {
-		c.Turns[seq].Turn.NativeID = pointer(r.PromptID)
+		c.Turns[seq].Turn.NativeID = new(r.PromptID)
 		b.Turns = append(b.Turns, c.Turns[seq].Turn)
 	}
 	for _, id := range ids {

@@ -34,21 +34,22 @@ type Layout struct {
 	Version func(ctx context.Context, refs []model.SourceRef) (*string, error)
 }
 
-func (l Layout) Detect(ctx context.Context) (provider.Detection, error) {
-	d := provider.Detection{DataDir: l.DataDir}
+func (l Layout) installed(ctx context.Context) (bool, error) {
 	if err := ctx.Err(); err != nil {
-		return d, err
+		return false, err
 	}
 	fi, err := os.Stat(l.Watch)
 	if errors.Is(err, fs.ErrNotExist) {
-		return d, nil
+		return false, nil
 	}
-	if err != nil {
+	return err == nil && fi.IsDir(), err
+}
+
+func (l Layout) Detect(ctx context.Context) (provider.Detection, error) {
+	d := provider.Detection{DataDir: l.DataDir}
+	var err error
+	if d.Installed, err = l.installed(ctx); err != nil || !d.Installed || l.Version == nil {
 		return d, err
-	}
-	d.Installed = fi.IsDir()
-	if !d.Installed || l.Version == nil {
-		return d, nil
 	}
 	refs, err := l.refs(ctx)
 	if err != nil {
@@ -59,14 +60,8 @@ func (l Layout) Detect(ctx context.Context) (provider.Detection, error) {
 }
 
 func (l Layout) Inventory(ctx context.Context) (provider.Inventory, error) {
-	if err := ctx.Err(); err != nil {
-		return provider.Inventory{}, err
-	}
-	fi, err := os.Stat(l.Watch)
-	if errors.Is(err, fs.ErrNotExist) || (err == nil && !fi.IsDir()) {
-		return provider.Inventory{}, nil
-	}
-	if err != nil {
+	ok, err := l.installed(ctx)
+	if err != nil || !ok {
 		return provider.Inventory{}, err
 	}
 	var units []provider.Unit

@@ -2,6 +2,8 @@ package provider
 
 import (
 	"errors"
+	"fmt"
+	"path/filepath"
 
 	"asx/internal/model"
 )
@@ -12,4 +14,16 @@ type SourceProject struct {
 	Session  model.SessionKey
 	Cwd      string
 	ParentID string
+}
+
+func (p SourceProject) Check(agent model.Agent) error {
+	switch {
+	case p.Session.NativeID == "" || p.Session.Agent != agent:
+		return fmt.Errorf("%w: no session key of %s", ErrProjectUnknown, agent)
+	case p.Cwd == "" && p.ParentID == "":
+		return fmt.Errorf("%w: neither cwd nor parent session", ErrProjectUnknown)
+	case p.Cwd != "" && !filepath.IsAbs(p.Cwd):
+		return fmt.Errorf("%w: relative cwd %q", ErrProjectUnknown, p.Cwd)
+	}
+	return nil
 }

@@ -260,8 +260,8 @@ func ownershipProblem(t *testing.T, p provider.Provider, u provider.Unit) string
 	if err != nil {
 		return fmt.Sprintf("Identify: %v", err)
 	}
-	if project.Session.NativeID == "" || project.Session.Agent != u.Ref.Agent || (project.Cwd == "" && project.ParentID == "") || (project.Cwd != "" && !filepath.IsAbs(project.Cwd)) {
-		return fmt.Sprintf("invalid ownership %+v", project)
+	if err := project.Check(u.Ref.Agent); err != nil {
+		return fmt.Sprintf("invalid ownership %+v: %v", project, err)
 	}
 	st := memstore.New()
 	apply(t, p, u, 0, st)
@@ -395,10 +395,10 @@ func samplePositions(n int) []int {
 }
 
 func FuzzCursor(f *testing.F, newProvider func(home string) provider.Provider, c FileCase) {
-	home, p, refs := setupF(f, newProvider, c)
-	_ = home
+	_, p, units := setup(f, newProvider, c)
+	refs := incremental(units)
 	for _, ref := range refs {
-		valid := drainF(f, p, ref)
+		valid := drain(f, p, ref, nil, 0, memstore.New())
 		EachMutation(valid, func(m model.Cursor) bool {
 			f.Add([]byte(m))
 			return true
@@ -423,50 +423,6 @@ func checkCursor(t *testing.T, p provider.Provider, ref model.SourceRef, cur mod
 		t.Fatalf("Parse returned an error for cursor %q (want Reset or data): %v", cur, err)
 	}
 	checkResult(t, ref, res, cur)
-}
-
-func setupF(f *testing.F, newProvider func(string) provider.Provider, c FileCase) (string, provider.Provider, map[string]model.SourceRef) {
-	f.Helper()
-	home, err := filepath.EvalSymlinks(f.TempDir())
-	if err != nil {
-		f.Fatal(err)
-	}
-	for r, content := range c.Files {
-		path := filepath.Join(home, r)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			f.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			f.Fatal(err)
-		}
-	}
-	p := newProvider(home)
-	inv, err := p.Inventory(context.Background())
-	if err != nil {
-		f.Fatal(err)
-	}
-	refs := map[string]model.SourceRef{}
-	for _, u := range inv.Units {
-		if u.Mode == provider.Incremental {
-			refs[u.Ref.Path] = u.Ref
-		}
-	}
-	return home, p, refs
-}
-
-func drainF(f *testing.F, p provider.Provider, ref model.SourceRef) model.Cursor {
-	var cur model.Cursor
-	for {
-		res, err := p.Parse(context.Background(), ref, cur, provider.Limits{})
-		if err != nil || res.Reset {
-			f.Fatalf("seed parse failed: err=%v reset=%v", err, res.Reset)
-		}
-		checkResult(f, ref, res, cur)
-		cur = res.Next
-		if !res.More {
-			return cur
-		}
-	}
 }
 
 func Parse(t *testing.T, newProvider func(home string) provider.Provider, c FileCase) storetest.Snapshot {
@@ -504,7 +460,7 @@ func Golden(t *testing.T, path string, v any) {
 	}
 }
 
-func setup(t *testing.T, newProvider func(string) provider.Provider, c FileCase) (string, provider.Provider, map[string]provider.Unit) {
+func setup(t testing.TB, newProvider func(string) provider.Provider, c FileCase) (string, provider.Provider, map[string]provider.Unit) {
 	t.Helper()
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -551,7 +507,7 @@ func apply(t *testing.T, p provider.Provider, u provider.Unit, maxBytes int64, s
 	}
 }
 
-func drain(t *testing.T, p provider.Provider, ref model.SourceRef, cur model.Cursor, maxBytes int64, st *memstore.Store) model.Cursor {
+func drain(t testing.TB, p provider.Provider, ref model.SourceRef, cur model.Cursor, maxBytes int64, st *memstore.Store) model.Cursor {
 	t.Helper()
 	for i := 0; ; i++ {
 		res := parse(t, p, ref, cur, maxBytes)
@@ -571,7 +527,7 @@ func drain(t *testing.T, p provider.Provider, ref model.SourceRef, cur model.Cur
 	}
 }
 
-func parse(t *testing.T, p provider.Provider, ref model.SourceRef, cur model.Cursor, maxBytes int64) provider.ParseResult {
+func parse(t testing.TB, p provider.Provider, ref model.SourceRef, cur model.Cursor, maxBytes int64) provider.ParseResult {
 	t.Helper()
 	res, err := p.Parse(context.Background(), ref, cur, provider.Limits{MaxBytes: maxBytes})
 	if err != nil {
@@ -613,7 +569,7 @@ func wantReset(t *testing.T, p provider.Provider, ref model.SourceRef, cur model
 	}
 }
 
-func write(t *testing.T, path string, data []byte) {
+func write(t testing.TB, path string, data []byte) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)

@@ -30,26 +30,16 @@ func (p described) Identify(_ context.Context, ref model.SourceRef) (provider.So
 	return provider.SourceProject{Session: model.SessionKey{Agent: testkit.Agent, NativeID: name[:len(name)-4]}, Cwd: cwd}, nil
 }
 
-func (p described) Stat(ctx context.Context, ref model.SourceRef) (provider.Unit, error) {
-	u, err := p.Provider.Stat(ctx, ref)
-	if filepath.Base(ref.Path) == "index.log" {
-		u.Mode = provider.Annotation
-	}
-	return u, err
-}
-
-func (p described) Inventory(ctx context.Context) (provider.Inventory, error) {
-	inv, err := p.Provider.Inventory(ctx)
-	for i := range inv.Units {
-		inv.Units[i], _ = p.Stat(ctx, inv.Units[i].Ref)
-	}
-	return inv, err
-}
-
 func setup(t *testing.T) (*projects.Manager, described, string, map[string]provider.Unit) {
 	t.Helper()
 	home, dir := t.TempDir(), t.TempDir()
 	p := described{testkit.NewProvider(home)}
+	p.SetMode(func(ref model.SourceRef) provider.Mode {
+		if filepath.Base(ref.Path) == "index.log" {
+			return provider.Annotation
+		}
+		return provider.Incremental
+	})
 	if err := os.MkdirAll(p.Root(), 0700); err != nil {
 		t.Fatal(err)
 	}

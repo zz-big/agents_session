@@ -2,7 +2,6 @@
 package claudecode
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -20,13 +19,6 @@ func blockKey(r record, index int, offset int64) string {
 	}
 	return fmt.Sprintf("offset:%d:%d", offset, index)
 }
-func compactJSON(raw json.RawMessage) string {
-	var out bytes.Buffer
-	if json.Compact(&out, raw) != nil {
-		return ""
-	}
-	return out.String()
-}
 func (c *checkpoint) assistantBlock(r record, part block, index int, offset int64, seq int, at *time.Time, b *model.Batch) {
 	var kind model.ItemKind
 	var value string
@@ -38,7 +30,7 @@ func (c *checkpoint) assistantBlock(r record, part block, index int, offset int6
 	case "redacted_thinking":
 		kind = model.ItemReasoning
 	case "tool_use":
-		kind, value = model.ItemToolCall, assemble.CallText(part.Name, compactJSON(part.Input))
+		kind, value = model.ItemToolCall, assemble.CallText(part.Name, assemble.CompactJSON(part.Input))
 	default:
 		return
 	}
@@ -67,7 +59,7 @@ func (c *checkpoint) assistantBlock(r record, part block, index int, offset int6
 	b.Items = append(b.Items, assemble.Item(c.Turns[seq].Turn, itemSeq, kind, value, hidden, at))
 	c.Blocks[key] = blockRef{Turn: seq, Item: itemSeq, Hash: hash}
 	if kind == model.ItemToolCall && part.ID != "" {
-		c.Turns[seq].Call(part.ID, part.Name, compactJSON(part.Input), itemSeq, b)
+		c.Turns[seq].Call(part.ID, part.Name, assemble.CompactJSON(part.Input), itemSeq, b)
 	}
 }
 func (c *checkpoint) result(r record, part block, at *time.Time, b *model.Batch) {

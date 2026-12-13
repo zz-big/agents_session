@@ -4,40 +4,51 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
-
-	"asx/internal/provider"
 )
 
-func TestMetadataProbeBoundsAndCancellation(t *testing.T) {
-	calls := 0
-	err := probeLines(context.Background(), strings.NewReader(strings.Repeat("record\n", 1000)), func(int64, []byte) bool { calls++; return false })
-	if !errors.Is(err, provider.ErrProjectUnknown) || calls != 64 {
-		t.Fatalf("records: %d %v", calls, err)
+func headFile(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "head.jsonl")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	err = probeLines(context.Background(), strings.NewReader(strings.Repeat("x", 2<<20)), func(int64, []byte) bool { t.Fatal("oversized record visited"); return false })
-	if !errors.Is(err, provider.ErrProjectUnknown) {
-		t.Fatalf("limit: %v", err)
+	return path
+}
+
+func TestHeadStopsAtTheRecordAndByteBoundsAndOnCancellation(t *testing.T) {
+	calls := 0
+	stopped, err := Head(context.Background(), headFile(t, strings.Repeat("record\n", 1000)), nil, func(int64, []byte) bool { calls++; return false })
+	if err != nil || stopped || calls != headRecords {
+		t.Fatalf("records: %d %v %v", calls, stopped, err)
+	}
+	stopped, err = Head(context.Background(), headFile(t, strings.Repeat("x", 2<<20)+"\n"), nil, func(int64, []byte) bool { t.Fatal("oversized record visited"); return false })
+	if err != nil || stopped {
+		t.Fatalf("limit: %v %v", stopped, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := probeLines(ctx, strings.NewReader("record\n"), func(int64, []byte) bool { t.Fatal("cancelled probe visited"); return true }); !errors.Is(err, context.Canceled) {
+	if _, err := Head(ctx, headFile(t, "record\n"), nil, func(int64, []byte) bool { t.Fatal("cancelled head visited"); return true }); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancel: %v", err)
 	}
 }
 
-func TestMetadataProbeGivesEachLineItsByteOffset(t *testing.T) {
-	var offsets []int64
-	_ = probeLines(context.Background(), strings.NewReader("ab\r\nc\n\ndef\n"), func(off int64, _ []byte) bool { offsets = append(offsets, off); return false })
-	if fmt.Sprint(offsets) != "[0 4 6 7]" {
-		t.Fatalf("offsets = %v", offsets)
+func TestHeadGivesEachLineWithItsNewlineAndByteOffsetLikeRead(t *testing.T) {
+	var got []string
+	_, err := Head(context.Background(), headFile(t, "ab\r\nc\n\ndef\n"), nil, func(off int64, line []byte) bool {
+		got = append(got, fmt.Sprintf("%d:%q", off, line))
+		return false
+	})
+	if err != nil || fmt.Sprint(got) != `[0:"ab\r\n" 4:"c\n" 6:"\n" 7:"def\n"]` {
+		t.Fatalf("lines = %v %v", got, err)
 	}
 }
 
-func TestMetadataProbeDoesNotAuthorizeAnIncompleteRecord(t *testing.T) {
-	err := probeLines(context.Background(), strings.NewReader("metadata without newline"), func(int64, []byte) bool { return true })
-	if !errors.Is(err, provider.ErrProjectUnknown) {
-		t.Fatalf("partial record authorized: %v", err)
+func TestHeadDoesNotDeliverAnIncompleteRecord(t *testing.T) {
+	if _, err := Head(context.Background(), headFile(t, "metadata without newline"), nil, func(int64, []byte) bool { t.Fatal("partial record visited"); return true }); err != nil {
+		t.Fatal(err)
 	}
 }

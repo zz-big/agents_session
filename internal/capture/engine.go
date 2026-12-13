@@ -37,7 +37,7 @@ func New(cfg Options, providers []provider.Provider, st store.Store, w fswatch.W
 	if cfg.MaxParallelParse <= 0 {
 		cfg.MaxParallelParse = 1
 	}
-	return &Engine{cfg: cfg, providers: providers, store: st, projects: newUnscoped(), watcher: w, wake: make(chan struct{}, 1), subs: map[chan struct{}]struct{}{}, status: Status{State: StateStopped}}
+	return &Engine{cfg: cfg, providers: providers, store: st, projects: unscoped{}, watcher: w, wake: make(chan struct{}, 1), subs: map[chan struct{}]struct{}{}, status: Status{State: StateStopped}}
 }
 
 func NewScoped(cfg Options, ps []provider.Provider, st store.Store, w fswatch.Watcher, scope Scope) *Engine {

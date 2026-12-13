@@ -130,7 +130,6 @@ func blocksText(blocks []block) string {
 	}
 	return strings.Join(parts, "\n")
 }
-func pointer[T any](v T) *T { return &v }
 func trimEnvelope(value string) string {
 	return strings.TrimLeftFunc(value, func(r rune) bool { return r == '\uFEFF' || unicode.IsSpace(r) })
 }

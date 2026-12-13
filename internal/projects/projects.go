@@ -89,8 +89,8 @@ func (m *Manager) inspect(ctx context.Context, p provider.Provider, u provider.U
 }
 
 func validProject(ref model.SourceRef, p provider.SourceProject) (provider.SourceProject, error) {
-	if p.Session.Agent != ref.Agent || p.Session.NativeID == "" || (p.Cwd != "" && !filepath.IsAbs(p.Cwd)) || (p.Cwd == "" && p.ParentID == "") {
-		return provider.SourceProject{}, fmt.Errorf("%w: invalid session ownership", provider.ErrProjectUnknown)
+	if err := p.Check(ref.Agent); err != nil {
+		return provider.SourceProject{}, err
 	}
 	if p.Cwd != "" {
 		p.Cwd = filepath.Clean(p.Cwd)

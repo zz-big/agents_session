@@ -141,16 +141,13 @@ func granted(u provider.Unit, g projects.Grant, b model.Batch) (model.Batch, err
 		}
 		return out, nil
 	}
-	own := g.Project.Session
-	if own.NativeID == "" {
-		return model.Batch{}, fmt.Errorf("%w: session ownership unknown", ErrConflict)
-	}
-	for _, s := range b.Sessions {
-		if s.Key != own || (s.Cwd != nil && filepath.Clean(*s.Cwd) != g.Project.Cwd) {
+	keys := make([]model.SessionKey, 0, len(b.Sessions)+len(b.Turns)+len(b.Items)+len(b.ToolCalls)+len(b.Usage)+len(b.Titles)+len(b.Attachments))
+	for _, r := range b.Sessions {
+		keys = append(keys, r.Key)
+		if g.Project.Session.NativeID != "" && r.Cwd != nil && filepath.Clean(*r.Cwd) != g.Project.Cwd {
 			return model.Batch{}, fmt.Errorf("%w: project changed; selection requires review", ErrConflict)
 		}
 	}
-	keys := make([]model.SessionKey, 0, len(b.Turns)+len(b.Items)+len(b.ToolCalls)+len(b.Usage)+len(b.Titles)+len(b.Attachments))
 	for _, r := range b.Turns {
 		keys = append(keys, r.Session)
 	}
@@ -168,6 +165,10 @@ func granted(u provider.Unit, g projects.Grant, b model.Batch) (model.Batch, err
 	}
 	for _, r := range b.Attachments {
 		keys = append(keys, r.Session)
+	}
+	own := g.Project.Session
+	if own.NativeID == "" && len(keys) > 0 {
+		own = keys[0]
 	}
 	for _, k := range keys {
 		if k != own {

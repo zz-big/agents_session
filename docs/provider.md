@@ -21,7 +21,7 @@
 - `Inventory` 列出全部单元（按 ref 排序）与监听根，没装时为空。`Stat` 给出单个单元的现状，已消失时返回满足 `fs.ErrNotExist` 的错误。`Route` 把事件路径映射为单元；`Rescan` 表示无法从路径确定（如数据库文件），引擎随之对账。
 - `ParserVersion` 在解析语义变化（同样输入得到不同结果）时递增，引擎随之重建该 agent 的来源；cursor 状态的结构变化不需要递增（见 cursor 外壳）。
 - `Parse` 返回错误表示暂时不可读，之后重试；来源本身不能解析时返回包装 `ErrBroken` 的错误，来源变化前不再重试。坏记录不是错误，记为诊断。对 `Incremental`：cursor 为 nil 从头读；`MaxBytes` 是每批软上限（至少一条记录，`<= 0` 不限）；`More` 表示还有完整记录，用 `Next` 继续；`Reset` 表示 cursor 不再适用，单独出现；`More` 要求 cursor 前进。
-- 每批只带每个会话和轮次的最终状态（批次按主键整条替换）；`linefile.Parse` 收尾后用 `linefile.Compact` 每个主键只留最后一份，诊断不动（存储对诊断先到者胜）。
+- 同一批次可以多次带同一主键的记录，最后一份必须是最终状态；不去重，由存储按顺序覆盖（[store.md](store.md)）。
 - 诊断的 `Source` 是被解析的单元，`Code` 取自[诊断分类](#诊断分类)。
 
 **契约测试**
@@ -38,7 +38,7 @@
 
 **项目归属（`Identify`）**
 - 会话单元（`Incremental`、`Replace`）必须回答归属，归属未知的不采集；`Annotation` 单元没有归属。
-- `SourceProject`：会话键非空，工作目录（绝对路径）与父会话 ID 至少有一个。
+- `SourceProject`：会话键非空且属于本 agent，工作目录（绝对路径）与父会话 ID 至少有一个；唯一的检查是 `SourceProject.Check`，`linefile.Identify`、`projects` 与契约测试都用它。
 - 归属与解析出自同一份解释：文件型用 `linefile.Identify` 在有界前缀上运行解析状态机本身，数据库型用同一查询。超限或缺失保持未知（`ErrProjectUnknown`），从不退回到“全部项目”或无限制解析。
 
 **附件**
@@ -53,7 +53,7 @@
 - `Decoder` 把文件转成偏移所指的字节流（如 `linefile.Zstd`：单线程、窗口上限 128 MiB），续读时重放到偏移，不解压到磁盘。
 - cursor 外壳带校验和与状态结构指纹（由状态 Go 类型的导出字段名、JSON 标签与类型反射得出），任何结构变化都使旧 cursor 失效并重置，不靠手工版本号。只改字段含义属于语义变化，递增 `ParserVersion`。状态类型归 provider，内嵌 `linefile.Checkpoint`。
 - `linefile.Parse` 驱动 `Machine`：`Start` 给初始状态（来源不属于它时报错）；`Resume` 校验并恢复不进 cursor 的字段；`Line` 并入一行，报错时驱动记以偏移为键的 `bad_record`；`Identity` 读出当前会话及是否已确定。可选 `linefile.Finisher` 在一批有进展时收尾。驱动按固定顺序解码与校验 cursor（校验和与结构、`Valid`、`Resume`，任一不过即 `Reset`），没有新行时原样返回 cursor 与空批次，否则收尾、填诊断的 `Source`、压缩、编码新位置。
-- `linefile.Identify`：`Start` 后逐行交给同一个 `Line`（批次丢弃），`Identity` 已确定即停。上限是原始字节 `1 MiB + 1`、解码后 64 条记录与 1 MiB；到上限仍未确定时用状态里已有的会话。探测与解析只在决定归属的记录落在上限之外时不同，写入前的校验报为冲突。
+- `linefile.Identify`：`Start` 后经 `linefile.Head` 逐行交给同一个 `Line`（批次丢弃），`Identity` 已确定即停。`Head` 与 `Read` 共用读行循环，行的形式与偏移相同；上限是原始字节 `1 MiB + 1`、解码后 64 条记录与 1 MiB，跨过上限的行不交付，压缩流因原始上限截断而解码失败也算到达上限；到上限仍未确定时用状态里已有的会话。Claude Code 的版本检测也用 `Head`。探测与解析只在决定归属的记录落在上限之外时不同，写入前的校验报为冲突。
 
 **文件布局（`provider/filesource`）**
 - `Layout` 提供 `Detect`、`Inventory`、`Route`、`Stat`，provider 嵌入它并只声明路径规则。`Watch` 目录存在即已安装，也是唯一的监听根；`DataDir` 用于展示与另存时的目录排除；`Version` 可选。

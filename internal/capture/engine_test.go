@@ -529,21 +529,21 @@ func TestChangesSignalCommittedBatches(t *testing.T) {
 	}
 }
 
-type misowned struct{ *testkit.Provider }
+type twoSessions struct{ *testkit.Provider }
 
-func (p misowned) Identify(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
-	sp, err := p.Provider.Identify(ctx, ref)
-	sp.Session.NativeID = "someone-else"
-	return sp, err
+func (p twoSessions) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
+	res, err := p.Provider.Parse(ctx, ref, cur, lim)
+	res.Batch.Turns = append(res.Batch.Turns, model.Turn{Session: model.SessionKey{Agent: testkit.Agent, NativeID: "someone-else"}})
+	return res, err
 }
 
-func TestUnscopedCaptureStillRejectsRowsOfAnotherSessionThanTheIdentifiedOne(t *testing.T) {
+func TestUnscopedCaptureRejectsABatchSpanningTwoSessions(t *testing.T) {
 	r := newRig(t, 1)
-	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour}, []provider.Provider{misowned{r.p}}, r.s, r.w)
+	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour}, []provider.Provider{twoSessions{r.p}}, r.s, r.w)
 	r.run()
 	r.idle(t)
 	if _, err := r.s.GetSession(context.Background(), model.SessionKey{Agent: testkit.Agent, NativeID: "a"}); err == nil {
-		t.Fatal("rows of another session than the identified one were committed")
+		t.Fatal("a batch spanning two sessions was committed")
 	}
 	failures := r.e.Status().Failures
 	if len(failures) != 1 || !failures[0].Broken || !strings.Contains(failures[0].Error, capture.ErrConflict.Error()) {
@@ -572,14 +572,6 @@ func TestRouteRescanTriggersAFullReconcile(t *testing.T) {
 
 type wholeButContinuing struct{ *testkit.Provider }
 
-func (p wholeButContinuing) Inventory(ctx context.Context) (provider.Inventory, error) {
-	inv, err := p.Provider.Inventory(ctx)
-	for i := range inv.Units {
-		inv.Units[i].Mode = provider.Replace
-	}
-	return inv, err
-}
-
 func (p wholeButContinuing) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
 	res, err := p.Provider.Parse(ctx, ref, cur, provider.Limits{MaxBytes: 1})
 	res.More = true
@@ -588,6 +580,7 @@ func (p wholeButContinuing) Parse(ctx context.Context, ref model.SourceRef, cur 
 
 func TestReplaceUnitThatAsksToContinueIsBroken(t *testing.T) {
 	r := newRig(t, 1)
+	r.p.SetMode(replaceAll)
 	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour}, []provider.Provider{wholeButContinuing{r.p}}, r.s, r.w)
 	r.run()
 	r.idle(t)
@@ -600,19 +593,12 @@ func TestReplaceUnitThatAsksToContinueIsBroken(t *testing.T) {
 	}
 }
 
-type replacing struct{ *testkit.Provider }
-
-func (p replacing) Inventory(ctx context.Context) (provider.Inventory, error) {
-	inv, err := p.Provider.Inventory(ctx)
-	for i := range inv.Units {
-		inv.Units[i].Mode = provider.Replace
-	}
-	return inv, err
-}
+func replaceAll(model.SourceRef) provider.Mode { return provider.Replace }
 
 func TestReplaceUnitIsRereadWholeAndReplacesItsRows(t *testing.T) {
 	r := newRig(t, 1)
-	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour, MaxBatchBytes: 1}, []provider.Provider{replacing{r.p}}, r.s, r.w)
+	r.p.SetMode(replaceAll)
+	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour, MaxBatchBytes: 1}, []provider.Provider{r.p}, r.s, r.w)
 	r.run()
 	r.idle(t)
 	key := model.SessionKey{Agent: testkit.Agent, NativeID: "a"}

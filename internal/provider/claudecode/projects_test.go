@@ -77,7 +77,7 @@ func TestSessionCwdStaysAtTheProbedStartWhenTheShellMovesIntoASubdirectory(t *te
 		t.Fatal(err)
 	}
 	res, err := p.Parse(context.Background(), ref, nil, provider.Limits{})
-	if err != nil || len(res.Batch.Sessions) != 1 || len(res.Batch.Turns) != 2 {
+	if err != nil || len(res.Batch.Sessions) != 1 || res.Batch.Turns[len(res.Batch.Turns)-1].Seq != 1 {
 		t.Fatalf("parse: %+v %v", res.Batch, err)
 	}
 	if cwd := res.Batch.Sessions[0].Cwd; cwd == nil || *cwd != description.Cwd || description.Cwd != "/work/main" {

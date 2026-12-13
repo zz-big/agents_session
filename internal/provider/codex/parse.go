@@ -26,7 +26,6 @@ type object map[string]json.RawMessage
 
 func obj(v json.RawMessage) object { var o object; _ = json.Unmarshal(v, &o); return o }
 func str(v json.RawMessage) string { var s string; _ = json.Unmarshal(v, &s); return s }
-func ptr[T any](v T) *T            { return &v }
 func optional(v json.RawMessage) *string {
 	if s := str(v); s != "" {
 		return &s
@@ -37,9 +36,9 @@ func timestamp(o object, key string, unit time.Duration, fallback *time.Time) *t
 	var n int64
 	if json.Unmarshal(o[key], &n) == nil && n > 0 {
 		if unit == time.Second {
-			return ptr(time.Unix(n, 0).UTC())
+			return new(time.Unix(n, 0).UTC())
 		}
-		return ptr(time.UnixMilli(n).UTC())
+		return new(time.UnixMilli(n).UTC())
 	}
 	return fallback
 }

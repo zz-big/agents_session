@@ -10,7 +10,7 @@
 | `internal/provider` | 适配器接口：来源单元与模式、清单、事件路由、归属、解析 | — | 文件型：`providertest.RunFile` |
 | `internal/provider/<agent>` | 发现来源，从 cursor 增量解析为 `model.Batch` | 不写库、不监听 | 同上 + golden 文件 |
 | `internal/provider/all` | 已启用的 provider 清单；每个 provider 包一层保护，把方法中的 panic 转成带 agent 与方法名的错误，并透传被包装者实现的可选接口（`linefile.Cataloged`）；`Census` 也经过保护层 | — | `guard_test.go` |
-| `internal/provider/linefile` | 文件型 provider 共用的续读机制：偏移 + 前 4 KiB 哈希、只交付完整行、批次上限、`More` 探测、带校验和与状态结构指纹的 cursor 外壳；`Parse` 驱动（`Line` 报错记 `bad_record`，可选收尾，之后 `Compact`）、归属驱动 `Identify`（以有界前缀运行同一个 `Machine`，上限也在这里）、zstd 解码器、记录目录 `Catalog`（类型 → 处理 / 忽略，目录外类型记 `unknown_record`）与可选接口 `Cataloged` | 不解释行内容、不定义 cursor 内容 | `linefile_test.go` + 各 provider 的 `RunFile` |
+| `internal/provider/linefile` | 文件型 provider 共用的续读机制：偏移 + 前 4 KiB 哈希、只交付完整行、批次上限、`More` 探测、带校验和与状态结构指纹的 cursor 外壳；`Parse` 驱动（`Line` 报错记 `bad_record`，可选收尾）、有界前缀读取 `Head`（与 `Read` 共用读行循环，上限在这里）与归属驱动 `Identify`（经 `Head` 运行同一个 `Machine`）、zstd 解码器、记录目录 `Catalog`（类型 → 处理 / 忽略，目录外类型记 `unknown_record`）与可选接口 `Cataloged` | 不解释行内容、不定义 cursor 内容 | `linefile_test.go` + 各 provider 的 `RunFile` |
 | `internal/provider/assemble` | 把解析结果组装成模型行的共用规则：记录时间转 UTC 毫秒；条目编号、工具文本按 `ToolTextLimit` 截断、字节数含隐藏内容、空正文只给用户消息留空串；轮次状态 `Turn`（待配对调用、已见条目 ID）与工具调用 / 结果配对（参数摘要按 `ArgSummaryLimit` 截断）；附件的默认媒体类型与大小上限 | 不决定轮次如何划分、哪条记录是哪种条目 | `assemble_test.go` + 各 provider 的 golden |
 | `internal/provider/filesource` | 文件型 provider 的路径布局：安装检测、单元清单与监听根（`Inventory`）、事件路径到单元（`Route`）、单元状态（`Stat`）、路径到来源种类与模式（`Classify`/`KindOf`/`Mode`） | 不打开会话文件内容（版本探测由 provider 提供） | `filesource_test.go`（含用 `Layout` + `linefile.Parse` 组装的最小 provider 跑 `RunFile`） |
 | `internal/fswatch` | 报告目录变更，事件丢失时报 Overflow | 不解析、不过滤 agent | 实现自测 |

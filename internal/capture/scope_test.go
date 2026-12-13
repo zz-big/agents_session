@@ -101,22 +101,15 @@ type annotated struct{ *testkit.Provider }
 
 func (p annotated) isIndex(ref model.SourceRef) bool { return name(ref) == "index" }
 
-func (p annotated) Stat(ctx context.Context, ref model.SourceRef) (provider.Unit, error) {
-	u, err := p.Provider.Stat(ctx, ref)
-	if p.isIndex(ref) {
-		u.Mode = provider.Annotation
-	}
-	return u, err
-}
-
-func (p annotated) Inventory(ctx context.Context) (provider.Inventory, error) {
-	inv, err := p.Provider.Inventory(ctx)
-	for i := range inv.Units {
-		if p.isIndex(inv.Units[i].Ref) {
-			inv.Units[i].Mode = provider.Annotation
+func newAnnotated(p *testkit.Provider) provider.Provider {
+	a := annotated{p}
+	p.SetMode(func(ref model.SourceRef) provider.Mode {
+		if a.isIndex(ref) {
+			return provider.Annotation
 		}
-	}
-	return inv, err
+		return provider.Incremental
+	})
+	return a
 }
 
 func (p annotated) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
@@ -290,7 +283,7 @@ func TestAnnotationTitlesAreFilteredByTheGrantAndRereadWhenTheGenerationChanges(
 	scope := newFakeScope("a", "index")
 	scope.covered["a"] = true
 	log := &titleLog{Store: memstore.New()}
-	r := newScopedRigWith(t, scope, func(p *testkit.Provider) provider.Provider { return annotated{p} }, log, "a", "index")
+	r := newScopedRigWith(t, scope, newAnnotated, log, "a", "index")
 	r.idleAfter(t, time.Time{})
 	if got := log.written(); len(got) != 1 || got[0] != "a" {
 		t.Fatalf("titles written %v, want only the covered session a", got)

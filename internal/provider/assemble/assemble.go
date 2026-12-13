@@ -1,6 +1,8 @@
 package assemble
 
 import (
+	"bytes"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -20,6 +22,14 @@ func Bounded(s string, limit int) string {
 }
 
 func CallText(name, args string) string { return name + " " + args }
+
+func CompactJSON(raw []byte) string {
+	var out bytes.Buffer
+	if json.Compact(&out, raw) != nil {
+		return ""
+	}
+	return out.String()
+}
 
 func Item(turn model.Turn, seq int, kind model.ItemKind, text string, hidden int64, at *time.Time) model.Item {
 	item := model.Item{Session: turn.Session, TurnSeq: turn.Seq, Seq: seq, Kind: kind, Bytes: int64(len(text)) + hidden, At: at}

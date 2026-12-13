@@ -1,7 +1,6 @@
 package codex
 
 import (
-	"bytes"
 	"encoding/json"
 	"strings"
 	"time"
@@ -33,13 +32,6 @@ func text(v json.RawMessage) string {
 	o := obj(v)
 	if s := str(o["text"]); s != "" {
 		return s
-	}
-	return ""
-}
-func compact(v json.RawMessage) string {
-	var b bytes.Buffer
-	if json.Compact(&b, v) == nil {
-		return b.String()
 	}
 	return ""
 }
@@ -95,17 +87,17 @@ func tool(c *turnState, o object, typ, id string, t *time.Time, b *model.Batch) 
 		if c.HasSeen(id) {
 			return
 		}
-		args := compact(o["arguments"])
+		args := assemble.CompactJSON(o["arguments"])
 		name := typ
 		if typ == "CommandExecution" {
 			name = "command"
-			args = compact(o["command"])
+			args = assemble.CompactJSON(o["command"])
 		}
 		if typ == "McpToolCall" {
 			name = str(o["server"]) + "/" + str(o["tool"])
 		}
 		if typ == "FileChange" {
-			args = compact(o["changes"])
+			args = assemble.CompactJSON(o["changes"])
 		}
 		c.Call(id, name, args, c.Add(model.ItemToolCall, assemble.CallText(name, args), 0, t, b), b)
 	}
@@ -119,7 +111,7 @@ func tool(c *turnState, o object, typ, id string, t *time.Time, b *model.Batch) 
 		if value == "" {
 			value = text(o["result"])
 			if value == "" {
-				value = compact(o["result"])
+				value = assemble.CompactJSON(o["result"])
 			}
 		}
 		value += str(o["stderr"])

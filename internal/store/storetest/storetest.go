@@ -216,6 +216,37 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		equal(t, len(got.Usage), 1)
 	})
 
+	t.Run("records repeated within one batch: the last wins, diagnostics keep the first", func(t *testing.T) {
+		final, stale := fullBatch("s1", srcA), fullBatch("s1", srcA)
+		stale.Sessions[0].Cwd = ptr("/stale")
+		stale.Turns[0].End = model.TurnOpen
+		for i := range stale.Items {
+			stale.Items[i].Text = ptr("stale")
+		}
+		stale.ToolCalls[0].Name = "stale"
+		stale.Usage[0].OutputTokens = ptr(int64(0))
+		stale.Titles[0].Title = "stale"
+		for i := range stale.Attachments {
+			stale.Attachments[i].MediaType = "stale/x"
+		}
+		stale.Diagnostics[0].Message = "stale"
+		repeated := model.Batch{
+			Sessions:    append(stale.Sessions, final.Sessions...),
+			Turns:       append(stale.Turns, final.Turns...),
+			Items:       append(stale.Items, final.Items...),
+			ToolCalls:   append(stale.ToolCalls, final.ToolCalls...),
+			Usage:       append(stale.Usage, final.Usage...),
+			Titles:      append(stale.Titles, final.Titles...),
+			Attachments: append(stale.Attachments, final.Attachments...),
+			Diagnostics: append(stale.Diagnostics, final.Diagnostics...),
+		}
+		got, want := open(t), open(t)
+		mustApply(t, got, stA, repeated)
+		final.Diagnostics = stale.Diagnostics
+		mustApply(t, want, stA, final)
+		equal(t, Dump(t, got), Dump(t, want))
+	})
+
 	t.Run("sources differing only by unit are separate", func(t *testing.T) {
 		st := open(t)
 		u1 := model.SourceRef{Agent: "db", Path: "/db.sqlite", Unit: "u1"}
