@@ -8,7 +8,7 @@ import (
 
 func Providers(home string) []provider.Provider {
 	return []provider.Provider{
-		codex.New(home),
-		claudecode.New(home),
+		guard(codex.New(home)),
+		guard(claudecode.New(home)),
 	}
 }

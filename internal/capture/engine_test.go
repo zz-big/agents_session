@@ -3,6 +3,8 @@ package capture_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -397,4 +399,27 @@ func TestUnrelatedEventsDoNotDelayCapture(t *testing.T) {
 	testkit.Closed(t, noiseDone, deadline)
 	r.p.Gate.Open()
 	r.idle(t)
+}
+
+type vanishing struct{ *testkit.Provider }
+
+func (p vanishing) Fingerprint(ctx context.Context, ref model.SourceRef) (model.Fingerprint, error) {
+	if filepath.Base(ref.Path) == "a.log" {
+		return model.Fingerprint{}, fmt.Errorf("fake: stat %s: %w", ref.Path, fs.ErrNotExist)
+	}
+	return p.Provider.Fingerprint(ctx, ref)
+}
+
+func TestWrappedNotExistSkipsTheSourceWithoutAnError(t *testing.T) {
+	r := newRig(t, 2)
+	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour}, []provider.Provider{vanishing{r.p}}, r.s, r.w)
+	r.run()
+	r.idle(t)
+	if _, ok, err := r.s.SourceState(context.Background(), r.ref); err != nil || ok {
+		t.Fatalf("vanished source has state: ok=%v err=%v", ok, err)
+	}
+	other := model.SourceRef{Agent: testkit.Agent, Path: filepath.Join(r.p.Root(), "b.log")}
+	if st, ok, err := r.s.SourceState(context.Background(), other); err != nil || !ok || st.LastError != nil {
+		t.Fatalf("other source not captured: %+v ok=%v err=%v", st, ok, err)
+	}
 }

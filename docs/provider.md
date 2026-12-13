@@ -7,6 +7,7 @@
 **`provider.Provider`**
 - 由五个角色接口组成，每个 provider 都要全部实现：`Identity`（`Info`）、`Locator`（`Detect`、`WatchRoots`、`Discover`、`SourceFor`）、`Changes`（`Fingerprint`）、`Owner`（`DescribeProject`）、`Parser`（`Parse`）。消费方只依赖用到的角色：`projects.Source` 是 `Identity`、`Locator`、`Changes`、`Owner`，其解析入口只收 `Parser`；`capture` 持有完整 `Provider`，因为它把同一个 provider 交给范围与解析两边。
 - 只读：解析 agent 数据为统一模型，不写、不调用 agent 程序。
+- panic 不会让进程退出：`provider/all` 交出的每个 provider 都经过保护层，返回错误的方法里发生的 panic 变成该方法的错误（含 agent 与方法名），按普通错误处理（解析时即来源错误）。`Info` 与 `SourceFor` 没有错误返回值，不受保护，实现不能 panic。
 - `Info` 给出 agent 标识、展示名、解析器版本与能力，取值固定；`asx status` 输出展示名（`display_name`）。`provider/all` 的测试要求已登记的 agent 互不重复、展示名非空、解析器版本至少为 1。
 - `Detect` 读取记录里的版本，不调用 agent；没装不是错误。空安装仍算已安装，有会话文件前版本可能未知。
 - `Info().ParserVersion` 在解析逻辑变化时递增，引擎随之重建该 agent 的来源。

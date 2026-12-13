@@ -3,7 +3,7 @@ package capture
 import (
 	"context"
 	"errors"
-	"os"
+	"io/fs"
 	"time"
 
 	"asx/internal/model"
@@ -26,7 +26,7 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 		if ctx.Err() != nil || errors.Is(err, projects.ErrExcluded) {
 			return out
 		}
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return out
 		}
 		if writeErr := write(func() error { return e.store.MarkSourceError(commitCtx, j.ref, err.Error()) }); errors.Is(writeErr, projects.ErrExcluded) {

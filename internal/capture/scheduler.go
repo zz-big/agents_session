@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
+	"io/fs"
 	"reflect"
 	"sort"
 	"time"
@@ -131,7 +131,7 @@ func (s *runState) enqueue(p provider.Provider, ref model.SourceRef) error {
 	}
 
 	fp, err := p.Fingerprint(s.ctx, ref)
-	if os.IsNotExist(err) {
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
