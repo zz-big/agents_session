@@ -1,4 +1,3 @@
-// Package claudecode reads Claude Code transcripts without modifying agent data.
 package claudecode
 
 import (
@@ -30,8 +29,6 @@ func (*Provider) Capabilities() provider.Capabilities {
 }
 func (p *Provider) root() string { return filepath.Join(p.home, ".claude", "projects") }
 
-// Detect reads a recorded version, never invokes the agent. Empty installations
-// are still installed; a version may be unknown until a transcript is present.
 func (p *Provider) Detect(ctx context.Context) (provider.Detection, error) {
 	d := provider.Detection{DataDir: filepath.Dir(p.root())}
 	if err := ctx.Err(); err != nil {
@@ -68,9 +65,6 @@ func (p *Provider) Detect(ctx context.Context) (provider.Detection, error) {
 	return d, nil
 }
 
-// versionLines bounds how far Detect reads into one transcript: nearly every
-// record carries a version, so a file without one in its first lines is
-// skipped rather than read to the end.
 const versionLines = 64
 
 func recordedVersion(ctx context.Context, path string) (string, error) {
@@ -110,8 +104,6 @@ func (p *Provider) WatchRoots(ctx context.Context) ([]string, error) {
 	return []string{p.root()}, nil
 }
 
-// Discover descends only into project directories and explicit subagents
-// directories. Attachments, settings and other agent state are never traversed.
 func (p *Provider) Discover(ctx context.Context) ([]model.SourceRef, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -170,8 +162,6 @@ func (p *Provider) Discover(ctx context.Context) ([]model.SourceRef, error) {
 	return refs, nil
 }
 
-// transcriptPath is the single interpretation of an accepted source path.
-// Discovery, event mapping and cursor initialization use the same identity.
 type transcriptPath struct {
 	ref    model.SourceRef
 	id     string

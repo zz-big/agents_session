@@ -1,4 +1,3 @@
-// Package capture keeps the store in sync with all providers.
 package capture
 
 import (
@@ -27,8 +26,6 @@ type Engine struct {
 	wake      chan struct{}
 }
 
-// New is the unrestricted low-level engine constructor used by engine tests.
-// Application and developer entry points must use NewScoped through app.New.
 func New(cfg Options, providers []provider.Provider, st store.Store, w fswatch.Watcher) *Engine {
 	if cfg.ReconcileInterval <= 0 {
 		cfg.ReconcileInterval = time.Hour
@@ -42,8 +39,6 @@ func New(cfg Options, providers []provider.Provider, st store.Store, w fswatch.W
 	return &Engine{cfg: cfg, providers: providers, store: st, watcher: w, wake: make(chan struct{}, 1), status: Status{State: StateStopped}}
 }
 
-// NewScoped is the production constructor. A missing project manager is a
-// programming error, never a request for unrestricted capture.
 func NewScoped(cfg Options, ps []provider.Provider, st store.Store, w fswatch.Watcher, scope Scope) *Engine {
 	if scope == nil {
 		panic("capture: project scope is required")
@@ -94,8 +89,6 @@ type result struct {
 	storeFailure bool
 }
 
-// Run owns scheduling; workers own one batch each. All mutable queue state
-// belongs to this invocation; only public control and status use Engine.mu.
 func (e *Engine) Run(ctx context.Context) (runErr error) {
 	e.mu.Lock()
 	if e.running {

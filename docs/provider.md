@@ -1,6 +1,28 @@
 # 各 agent 原始数据
 
-接口以 `internal/provider/provider.go` 为准；文件型 provider 的行为契约以 `providertest.RunFile` 为准，OpenCode 的契约在实现时补充。本文只记各 agent 的格式事实（来自本机：Claude Code 当前版本、Codex CLI 0.157.1）；格式变化以各 provider 的测试样例为准。
+接口以 `internal/provider/provider.go` 为准；文件型 provider 的行为契约以 `providertest.RunFile` 为准，OpenCode 的契约在实现时补充。本文先写所有 provider 共同遵守的接口语义，再记各 agent 的格式事实（来自本机：Claude Code 当前版本、Codex CLI 0.157.1）；格式变化以各 provider 的测试样例为准。
+
+## 接口语义
+
+**`provider.Provider`**
+- 只读：解析 agent 数据为统一模型，不写、不调用 agent 程序。
+- `Detect` 读取记录里的版本，不调用 agent；没装不是错误。空安装仍算已安装，有会话文件前版本可能未知。
+- `ParserVersion` 在解析逻辑变化时递增，引擎随之重建该 agent 的来源。
+- `Parse` 从 cursor（nil 为开头）读一批完整记录。返回错误表示暂时不可读，调用方之后重试。`MaxBytes` 是每批的软上限，至少一条记录，`<= 0` 不限。`More` 表示还有完整记录，用 `Next` 继续调用；`Reset` 表示 cursor 不再适合这个来源，此时其他字段都不设置。每次调用都满足：`Reset` 单独出现，`More` 要求 cursor 前进（`providertest` 每次调用都检查）。
+- 每批只带每个会话和轮次的最终状态：批次按主键整条替换，同一批里较早的副本只是多余写入。
+
+**项目归属（`provider.ProjectProvider`）**
+- 生产中按项目采集需要它；原有解析契约仍能被 provider 测试单独使用。
+- `SourceProject` 描述来源归属，不产生采集数据；元数据来源包含共享事实，按会话身份过滤。
+- `ProbeMetadata` 最多读 64 条完整记录、1 MiB 解码后输入。超限、残缺和缺失的元数据保持未知，不退回到“全部项目”。调用方负责只读文件和压缩流解码器。
+- `ErrProjectUnknown` 表示有界的元数据检查无法确定来源的项目；它从不等于允许无限制解析该来源。
+
+**文件型续读（`provider/linefile`）**
+- 适用于只追加、按行分隔的 agent 文件，只用 `os.Open` 打开。
+- `Position` 是最后一个完整行之后的字节偏移，加上文件前 `min(Offset, PrefixBytes)` 字节的 sha256；文件被重写或截断时据此发现，provider 重置而不是从过期偏移继续。超过 `PrefixBytes` 的部分只能靠长度发现截断。零值是文件开头；`Valid` 拒绝停在文件开头的非空 cursor。
+- `Read` 按顺序对每个完整行调用回调并给出该行偏移；没有换行的末行留到下次追加。读满 `maxBytes` 的那一行之后停止（`<= 0` 不限），所以一批至少一行；行长度不限，回调不能保留行内容。读到底时探测下一行是否完整而不消费它，用于设置 `More`。读取错误是暂时的，调用方之后重试，不重新解析。
+- `Decoder` 把原始文件转成偏移所指的字节流（如解压器）；此时偏移按解码后字节计，续读时重放到偏移而不是 seek，内存有界，不解压到磁盘。
+- cursor 外壳带校验和：校验不符的 cursor 整体拒绝，不部分信任。外壳内状态类型及其版本字段归 provider，provider 仍需校验内容。
 
 ## Claude Code
 
@@ -32,6 +54,7 @@
 - 逻辑输入通过 `source_uuid` 与记录 UUID、`delivery_id` 与 user 的 `deliveryId`、`promptId` 关联；跨载体或重复投递只开一个轮次。无身份字段时使用完整行的字节偏移；不按文本去重，相同文本的不同输入各自保留。重投递旧输入不切换当前输入；身份别名互相矛盾时记录诊断，不合并既有轮次。
 - 使用投递记录的 timestamp，缺失或无效时回退到 attachment.timestamp；轮次序号按首次有效输入的文件顺序产生。不能按较早的排队时间回插已写出的轮次，否则批次/重启会改变主键。
 - 完整坏行以字节偏移记录诊断；未写完的末行等待追加。历史默认清理周期不能作为本地数据完整性的保证。
+- cursor 只保存身份与待关联信息（记录 UUID → 输入上下文、`message.id` 与记录 UUID → 响应归属、输入别名 → 轮次、每块 64 位内容哈希），从不保存消息正文或排队输入的正文；已完成的轮次仍可被迟到的结果和用量找到。64 位哈希只需区分同一块键的不同版本，碰撞无实际影响，且每块条目很小。
 - cursor 保留全部身份查找表，不按轮次回收：真实数据中有上千次查找回溯 10–49 轮（重复出现的旧响应及其块、很晚返回的工具结果），安全窗口至少 50 轮，而会话平均约 44 轮，按轮次回收几乎省不下空间，却会让迟到记录重复或丢失关联。实测 cursor 约为文件大小的 3%，最大 3 MiB。若以后成为瓶颈，再考虑按内容压缩，而不是丢弃轮次。
 
 ## Codex
@@ -58,6 +81,7 @@
 - `Reasoning` 完成条目之后的原始推理记录用于补充同一条目的加密长度，不新增第二条条目；缺少对应完成条目的原始推理不单独生成条目。
 - 推理块的 `encrypted_content` 约占文件体积 20%，只记长度；`compacted` 记录含加密压缩块。
 - 标题不在会话文件里，而在 `~/.codex/session_index.jsonl`：每行 `id`、`thread_name`、`updated_at`，同一会话以最后一行为准（本机 641 行，只有部分会话有标题）。它是独立的来源，只产生标题记录。
+- 分叉的 rollout 开头可能带复制来的父会话头部：文件名标识的是另一个会话时，从不把父会话的项目授予它。
 - 仓库：`session_meta.git.repository_url` 原样保存；规范化标识 `RepoID` 由 capture 写入前用 `internal/repoid` 推导，provider 不填。
 - 其余类型（`world_state`、`inter_agent_communication_metadata`、`thread_settings_applied` 等）忽略。
 

@@ -9,9 +9,6 @@ import (
 	"asx/internal/store"
 )
 
-// Header is the metadata part of the portable JSON session document. CLI show
-// uses the same conversions, but may select turns and collapse entry bodies.
-// The wire names belong here; model and store types remain storage contracts.
 type Header struct {
 	Session Session `json:"session"`
 	Turns   []Turn  `json:"turns"`
@@ -102,8 +99,6 @@ func EntryOf(v model.Item, call *model.ToolCall) Entry {
 	return out
 }
 
-// Entries joins only calls within this page, preserving (turn,item) order.
-// Strings refer to the page's existing bodies, rather than copying them.
 func Entries(page store.ItemPage) []Entry {
 	type position struct{ turn, item int }
 	calls := make(map[position]*model.ToolCall, len(page.ToolCalls))
@@ -118,13 +113,8 @@ func Entries(page store.ItemPage) []Entry {
 	return out
 }
 
-// Stop ends Walk early; Walk then returns nil.
 var Stop = errors.New("export: stop")
 
-// Walk calls fn for every entry of first and of the pages after it, in order.
-// It checks ctx between entries and calls flush before reading each further
-// page, so an output failure ends the walk instead of reading the rest of the
-// session. Page reads, flush and fn errors are returned; Stop is not.
 func Walk(ctx context.Context, q store.ItemQuery, first store.ItemPage,
 	next func(context.Context, store.ItemQuery) (store.ItemPage, error),
 	flush func() error, fn func(Entry) error) error {

@@ -6,12 +6,12 @@ Start with `docs/README.md`: it says which document or code owns each kind of fa
 
 ### Code and layering
 
-- Interfaces and types live in code; tests verify behavior (`storetest`, `providertest`); layering and code rules live in `archtest`. API comments explain usage, ownership and lifecycle; link to tests rather than duplicating detailed acceptance cases. Docs link to these instead of restating them.
+- Interfaces and types live in code; tests verify behavior (`storetest`, `providertest`); layering and code rules live in `archtest`. Usage, ownership, lifecycle and the reasons behind a design live in the owning doc under `docs/` (see `docs/README.md`); docs link to tests rather than duplicating detailed acceptance cases.
 - Only `internal/app` knows concrete implementations, and it only wires them: no business logic there. A new feature for the desktop or the CLI is a method in `internal/service`, shared by Wails bindings and commands.
 - Frozen contracts: `internal/model`, `internal/provider/provider.go`, `internal/store/store.go`, `storetest`, `providertest`, `memstore` and `archtest`. If one must change, propose it first with the signature, semantics, every caller and the regression scope; keep it minimal, update the owning doc, and say why in your report.
 - `make all` must pass. Register every new package in `archtest`.
-- Comments explain intent and constraints; use the length needed for clarity.
-- Unimplemented paths return a wrapped `errors.ErrUnsupported`; remove the TODO once implemented.
+- No comments in code (Go, C, frontend TS/JS, CSS, HTML): they drift from the code and mislead the next reader. Say what code does through names and types, lock behavior in tests whose names state it, and put preconditions, pitfalls and reasons in the owning doc. The only exceptions are compiler directives (`//go:`, `//export`, `//line`), the cgo preamble, ported-code copyright lines and `/* @vite-ignore */`; `archtest` (`TestNoCommentsInCode`) enforces this.
+- Unimplemented paths return a wrapped `errors.ErrUnsupported`; the owning doc or `docs/roadmap.md` records the gap until it is implemented.
 - No CJK text in code, `AGENTS.md` or `CLAUDE.md`. UI text goes in `i18n/`, docs in `docs/`.
 
 ### Providers and agent data
@@ -24,7 +24,7 @@ Start with `docs/README.md`: it says which document or code owns each kind of fa
 ### Dependencies and ported code
 
 - New dependencies: mature, permissively licensed (MIT, BSD, Apache; ISC for frontend packages), pinned in `go.mod` or `frontend/package-lock.json`; add the reason to the dependency table in `docs/architecture.md`.
-- Ported code keeps its upstream notice (agentsview: `Copyright (c) 2026 Kenn Software LLC, MIT License`) and gets a row in `THIRD_PARTY_NOTICES.md` with upstream path and commit.
+- Ported code keeps its upstream copyright line (agentsview: `// Copyright (c) 2026 Kenn Software LLC, MIT License.`) and gets a row in `THIRD_PARTY_NOTICES.md` with upstream path and commit.
 
 ### Docs
 

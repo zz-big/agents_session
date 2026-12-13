@@ -13,7 +13,6 @@ import (
 
 const wait = 5 * time.Second
 
-// parkedApply starts Apply behind a closed gate; cleanup releases everything.
 func parkedApply(t *testing.T, st *testkit.Store, ctx context.Context, s store.SourceState) <-chan error {
 	t.Helper()
 	st.Gate.Close()

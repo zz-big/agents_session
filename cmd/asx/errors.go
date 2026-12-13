@@ -8,10 +8,6 @@ import (
 	"asx/internal/redact"
 )
 
-// redactUsageError recognizes credentials in the original arguments before
-// flag/fmt quoting can turn their quotes into backslash escapes. Only exact
-// quoted argument/value occurrences in the diagnostic are replaced; fail also
-// applies ordinary text redaction. Invalid --raw requests keep this safe path.
 func redactUsageError(err error, args []string) error {
 	message := err.Error()
 	replace := func(value string) {

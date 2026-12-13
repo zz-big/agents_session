@@ -12,19 +12,8 @@ import (
 	"testing"
 )
 
-// Agent data is read-only: the packages that touch agent files may read them
-// and nothing else. They must not write, create, delete, rename or change
-// permissions or times of any file, must not run programs (an agent's CLI
-// could change its own state or configuration), and must not use the network.
-// Files opened with os.Open are read-only at the OS level, so writes through
-// an *os.File fail even where this check cannot see them.
-//
-// The check is an allowlist of os identifiers plus a list of forbidden
-// imports and method names; a new need is added here deliberately.
 var readOnlyPackages = []string{"internal/provider", "internal/fswatch", "internal/capture", "internal/export", "internal/readview", "internal/redact", "cmd/asx"}
 
-// readOnlyExempt are harness packages under readOnlyPackages: they build
-// fixture homes and are not linked into the app.
 var readOnlyExempt = []string{"internal/provider/providertest"}
 
 var allowedOS = map[string]bool{
@@ -34,9 +23,6 @@ var allowedOS = map[string]bool{
 	"ModeDir": true, "ModeSymlink": true, "ModeType": true, "ModeIrregular": true,
 }
 
-// Only the CLI entry point can access its arguments, standard streams and
-// process exit. Providers and command implementations retain the read-only
-// OS allowlist; file writes, subprocesses and network imports stay forbidden.
 var cliEntryOS = map[string]bool{"Getwd": true, "Args": true, "Exit": true, "Stdout": true, "Stderr": true}
 
 var forbiddenImports = map[string]bool{
@@ -44,10 +30,6 @@ var forbiddenImports = map[string]bool{
 	"golang.org/x/sys/unix": true, "database/sql": true, "modernc.org/sqlite": true,
 }
 
-// forbiddenCalls are method or function names that change files, whatever
-// the receiver (os.File, fs wrappers, third-party helpers). Truncate is not
-// listed because time.Time has one; on a read-only *os.File it fails anyway.
-// Chmod and Chown are, because they succeed on a read-only descriptor.
 var forbiddenCalls = map[string]bool{
 	"Chmod": true, "Chown": true, "Lchown": true, "Chtimes": true,
 	"Remove": true, "RemoveAll": true, "Rename": true, "Symlink": true, "Link": true,
@@ -97,7 +79,6 @@ func TestAgentDataIsReadOnly(t *testing.T) {
 	}
 }
 
-// TestReadOnlyCheckerRejectsWrites proves the checker is not vacuous.
 func TestReadOnlyCheckerRejectsWrites(t *testing.T) {
 	src := `package p
 import (

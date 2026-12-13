@@ -10,8 +10,6 @@ import (
 	"asx/internal/store"
 )
 
-// filterOptions owns the one mapping from CLI syntax to the shared session
-// filter. Query handlers receive typed filters, never raw dates or enum text.
 type filterOptions struct {
 	agents, models                        stringsFlag
 	repo, branch, subagents, since, until string

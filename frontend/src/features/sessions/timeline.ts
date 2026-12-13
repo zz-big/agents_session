@@ -10,8 +10,6 @@ export type TimelineEntry =
   | Readonly<{ type: 'result'; item: HistoryItem; relation: 'unresolved' | 'unlinked' }>;
 export type TimelineTurn = Readonly<{ seq: number; entries: readonly TimelineEntry[] }>;
 
-// Association uses only the explicit same-turn result identity. Completion
-// describes read coverage, never tool execution or success.
 export function buildTimeline(history: ActiveHistory): readonly TimelineTurn[] {
   const key = (turn: number, seq: number) => `${turn}:${seq}`;
   const items = new Map(history.items.map(item => [key(item.turnSeq, item.seq), item]));
@@ -53,9 +51,6 @@ export function buildTimeline(history: ActiveHistory): readonly TimelineTurn[] {
 export const conversationKinds = ['user_message', 'assistant_message', 'tool_call', 'compaction'] as const;
 export const processKinds = ['reasoning', 'tool_result'] as const;
 
-// Hidden process entries do not create empty turns or suppress the empty
-// view. Every requested stream still reports failures, including a tool
-// result opened individually while full-process mode is off.
 export function projectReading(history: ActiveHistory | null, showProcess: boolean) {
   if (!history) return { turns: [] as readonly TimelineTurn[], loading: true, errors: [] as readonly { kind: string; error: Error }[], hasMore: false, empty: false };
   const turns = Object.freeze(buildTimeline(history).flatMap(turn => {

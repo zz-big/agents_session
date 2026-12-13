@@ -6,8 +6,6 @@ import (
 	"strings"
 )
 
-// schemaVersion changes drop and rebuild the database: every row is derived
-// from agent files, so there is no in-place migration.
 const schemaVersion = 1
 
 const schema = `
@@ -88,8 +86,6 @@ func (s *database) initialize() error {
 	return tx.Commit()
 }
 
-// dropAll removes every table: virtual tables first, which takes their
-// shadow tables with them.
 func dropAll(tx *sql.Tx) error {
 	for _, q := range []string{
 		"SELECT name FROM sqlite_master WHERE type='table' AND sql LIKE 'CREATE VIRTUAL TABLE%'",

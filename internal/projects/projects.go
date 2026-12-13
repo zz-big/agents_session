@@ -1,5 +1,3 @@
-// Package projects owns explicit capture authorization, bounded source
-// ownership discovery and the commit fence for project selection changes.
 package projects
 
 import (
@@ -14,7 +12,6 @@ import (
 	"asx/internal/provider"
 )
 
-// ErrExcluded is a deliberate policy decision, not a source or store failure.
 var ErrExcluded = errors.New("projects: source excluded")
 var ErrConflict = errors.New("projects: source ownership conflict")
 
@@ -40,8 +37,6 @@ type source struct {
 	err         error
 }
 
-// Lease binds both the inspected source and the current selection generation.
-// Fields are private so callers cannot manufacture capture authorization.
 type Lease struct {
 	ref         model.SourceRef
 	description provider.SourceProject
@@ -54,7 +49,7 @@ func (l *Lease) Generation() uint64 { return l.generation }
 type Manager struct {
 	providers  []provider.Provider
 	path       string
-	mu         sync.RWMutex // selection and all parse/write fences
+	mu         sync.RWMutex
 	selected   map[string]bool
 	generation uint64
 	catalogMu  sync.Mutex
@@ -112,7 +107,6 @@ func (m *Manager) inspect(ctx context.Context, p provider.Provider, ref model.So
 	return out, err
 }
 
-// Observe updates the candidate catalog but writes no captured data.
 func (m *Manager) Observe(ctx context.Context, p provider.Provider, refs []model.SourceRef) error {
 	present := make(map[model.SourceRef]bool)
 	for _, ref := range refs {
@@ -209,8 +203,6 @@ func (m *Manager) Snapshot() Snapshot {
 	return out
 }
 
-// Select waits for current parse/commit fences, atomically saves the exact set,
-// then makes it effective. Failure leaves the previous authorization intact.
 func (m *Manager) Select(ctx context.Context, paths []string) (Snapshot, error) {
 	normalized, err := normalize(paths)
 	if err != nil {
@@ -281,7 +273,6 @@ func (m *Manager) Parse(ctx context.Context, l *Lease, p provider.Provider, curs
 	return p.Parse(ctx, l.ref, cursor, limits)
 }
 
-// Write also fences resets and source-error writes, not just successful Apply.
 func (m *Manager) Write(l *Lease, write func() error) error {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -351,8 +342,6 @@ func (m *Manager) Apply(l *Lease, batch model.Batch, write func(model.Batch) err
 	return write(batch)
 }
 
-// Locate returns project ownership for a bounded set of displayed sessions.
-// The catalog, rather than a partial database page, owns the project index.
 func (m *Manager) Locate(keys []model.SessionKey) map[model.SessionKey]string {
 	wanted := make(map[model.SessionKey]bool, len(keys))
 	for _, key := range keys {
@@ -371,9 +360,6 @@ func (m *Manager) Locate(keys []model.SessionKey) map[model.SessionKey]string {
 	return out
 }
 
-// resolvedLocked derives inherited ownership from explicit same-agent parent
-// identities. No encoded directory or adjacent source supplies a fallback.
-// The catalog mutex is held; the source facts themselves remain unchanged.
 func (m *Manager) resolvedLocked() map[model.SourceRef]source {
 	if m.resolved != nil {
 		return m.resolved

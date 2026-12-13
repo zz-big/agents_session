@@ -2,24 +2,20 @@ package redact
 
 import "strings"
 
-// context is where an assignment appears. It decides whether a bare value
-// that reads like code (an identifier or member path, digits included) is
-// data, and how far the value extends. Only these explicit forms count as
-// data; a value's shape alone never overrides a code reading.
 type context int
 
 const (
-	codeContext          context = iota
-	envContext                   // TOKEN= : an uppercase env name
-	headerContext                // x-api-key: : a hyphenated header key
-	flagContext                  // --token=
-	exportContext                // export token=
-	queryContext                 // ?token= or &access_token= in a URL
-	singleArgContext             // 'token=… : a single-quoted shell argument
-	doubleArgContext             // "token=… : a double-quoted shell argument
-	singleCommandContext         // env assignment at the start of sh -c '...'
-	doubleCommandContext         // env assignment at the start of sh -c "..."
-	yamlContext                  // key: at the start of a line (see data)
+	codeContext context = iota
+	envContext
+	headerContext
+	flagContext
+	exportContext
+	queryContext
+	singleArgContext
+	doubleArgContext
+	singleCommandContext
+	doubleCommandContext
+	yamlContext
 )
 
 func contextOf(s string, keyStart int, key, sep string, outer *quotedAssignment) context {
@@ -63,9 +59,6 @@ func contextOf(s string, keyStart int, key, sep string, outer *quotedAssignment)
 	return codeContext
 }
 
-// data reports whether a code-like value in this context is data. A YAML
-// mapping value must also be undotted and end its line, which tells it apart
-// from an entry of a code literal such as `token: config.value,`.
 func (c context) data(s, value string, end int) bool {
 	switch c {
 	case codeContext:
@@ -85,15 +78,12 @@ func envName(key string) bool {
 	return true
 }
 
-// yamlKey: only indentation, optionally a list dash, precedes the key on its line.
 func yamlKey(s string, keyStart int) bool {
 	line := s[strings.LastIndexByte(s[:keyStart], '\n')+1 : keyStart]
 	line = strings.TrimLeft(line, " \t")
 	return line == "" || line == "- "
 }
 
-// quotedAssignment retains the outer boundary when an assignment follows an
-// ordinary field inside the same argument. URL strings are not field arguments.
 type quotedAssignment struct {
 	start, end int
 	command    bool
@@ -123,8 +113,6 @@ func quotedAssignments(s string) []quotedAssignment {
 	return out
 }
 
-// Only an explicit shell command option justifies treating whitespace inside
-// quotes as a word boundary. Uppercase field names alone supply no such evidence.
 func shellCommandPrefix(prefix string) bool {
 	line := prefix[strings.LastIndexByte(prefix, '\n')+1:]
 	words := strings.Fields(line)

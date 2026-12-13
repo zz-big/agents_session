@@ -1,5 +1,3 @@
-// Package readview selects, redacts and renders stored history for agents.
-// It reads through the service-shaped Reader and never opens files or agents.
 package readview
 
 import (
@@ -18,7 +16,6 @@ type Reader interface {
 	Items(context.Context, store.ItemQuery) (store.ItemPage, error)
 }
 
-// Options uses Turn=-1 for all turns. Full requires a selected turn.
 type Options struct {
 	Turn                               int
 	Full, AllReplies, Tools, Raw, JSON bool

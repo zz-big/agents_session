@@ -1,5 +1,3 @@
-// Package app is the composition root: the only place that knows concrete
-// implementations. Its lifecycle is the app process's.
 package app
 
 import (
@@ -39,12 +37,8 @@ type Core struct {
 	stopErr  error
 }
 
-// ErrInUse means another process holds the data directory for writing.
 var ErrInUse = errors.New("app: data directory is in use by another asx process")
 
-// New takes the data directory's write lock, so a second app or dev runner on
-// the same directory fails fast instead of interleaving writes. The lock is a
-// flock: the OS releases it when the process exits, even on a crash.
 func New(cfg config.Config) (*Core, error) {
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return nil, err
@@ -85,8 +79,6 @@ func New(cfg config.Config) (*Core, error) {
 	}, nil
 }
 
-// captureOptions maps the configured defaults onto the engine's own options,
-// so capture does not depend on paths it never uses.
 func captureOptions(cfg config.Config) capture.Options {
 	return capture.Options{
 		ReconcileInterval: cfg.ReconcileInterval,
@@ -109,13 +101,11 @@ func (c *Core) Start() {
 	go func() {
 		defer c.wg.Done()
 		if err := c.engine.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			fmt.Fprintln(os.Stderr, "capture:", err) // TODO: route to logging and diagnostics
+			fmt.Fprintln(os.Stderr, "capture:", err)
 		}
 	}()
 }
 
-// Stop waits for in-flight writes, then closes the database. A Core is
-// single-use: a restart is a new Core.
 func (c *Core) Stop() error {
 	c.stopOnce.Do(func() {
 		c.mu.Lock()
@@ -130,7 +120,6 @@ func (c *Core) Stop() error {
 	return c.stopErr
 }
 
-// OpenReadOnly is for the CLI; it never starts capture.
 func OpenReadOnly(cfg config.Config) (*service.Sessions, func() error, error) {
 	if _, err := os.Stat(cfg.DBPath); err != nil {
 		if os.IsNotExist(err) {

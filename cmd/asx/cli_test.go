@@ -230,8 +230,6 @@ func TestCommandJSONContracts(t *testing.T) {
 	if len(shown.Turns) != 4 || len(shown.Items) != 16 {
 		t.Fatal("show lost turns or pages")
 	}
-	// From main.jsonl: input is recorded for turns 0 and 1 (30 tokens), output
-	// for turns 0, 1 and 3 (24 tokens), turn 2 has no usage, cost for none.
 	tot := shown.Totals
 	if tot.Input.Known == nil || *tot.Input.Known != 30 || tot.Input.UnknownTurns != 2 ||
 		tot.Output.Known == nil || *tot.Output.Known != 24 || tot.Output.UnknownTurns != 1 ||
@@ -283,7 +281,6 @@ func TestCommandJSONContracts(t *testing.T) {
 		if g.UnknownCost != g.Turns {
 			t.Fatal("cost missingness lost")
 		}
-		// No price is known for any turn, so the subtotal is unknown, not 0.
 		if g.KnownCost != nil {
 			t.Fatalf("cost subtotal %v with every turn unknown", *g.KnownCost)
 		}
@@ -523,7 +520,6 @@ func TestReadsCommittedWALWithoutTakingWriteLock(t *testing.T) {
 	cfg, core := captured(t)
 	d := depsFor(cfg)
 	successful(t, d, "list", "--json")
-	// A new title source creates a real capture commit while the writer stays open.
 	put(t, filepath.Join(cfg.Home, ".codex/session_index.jsonl"), []byte(`{"id":"session-old","thread_name":"Live title","updated_at":"2026-01-02T00:00:00Z"}`+"\n"))
 	core.Control.ReconcileNow()
 	deadline := time.Now().Add(10 * time.Second)
@@ -554,8 +550,6 @@ func TestMissingDataDirectoryStaysMissing(t *testing.T) {
 	}
 }
 
-// A subtotal is null only when no turn contributed; a partial subtotal,
-// including a real 0, is kept next to its unknown count.
 func TestStatsSubtotalsDistinguishUnknownFromZero(t *testing.T) {
 	all := statsView(store.StatsRow{Turns: 2, UnknownInputTokens: 2, UnknownOutputTokens: 2, UnknownCost: 2})
 	if all.KnownInput != nil || all.KnownOutput != nil || all.KnownCost != nil {
@@ -565,15 +559,12 @@ func TestStatsSubtotalsDistinguishUnknownFromZero(t *testing.T) {
 	if partial.KnownInput == nil || *partial.KnownInput != 0 || partial.KnownOutput == nil || *partial.KnownOutput != 5 || partial.KnownCost == nil || *partial.KnownCost != 0 {
 		t.Fatalf("partial: %+v", partial)
 	}
-	// Input is known for no turn while output is: only input is unknown.
 	split := statsView(store.StatsRow{Turns: 1, InputTokens: 7, UnknownOutputTokens: 1, UnknownCost: 1})
 	if split.KnownInput == nil || *split.KnownInput != 7 || split.KnownOutput != nil {
 		t.Fatalf("per-field: %+v", split)
 	}
 }
 
-// A turn without any usage row makes every field incomplete; it must not
-// disappear from a total computed over the rows that exist.
 func TestShowTotalsCountTurnsWithoutUsage(t *testing.T) {
 	turns := []model.Turn{{Seq: 0}, {Seq: 1}}
 	got := totals(store.SessionDetail{Turns: turns, Usage: []model.Usage{{TurnSeq: 0, Key: "r", InputTokens: ptrTo(int64(7))}}})
@@ -596,7 +587,6 @@ func (r *countingReader) ListItems(ctx context.Context, q store.ItemQuery) (stor
 	return r.Reader.ListItems(ctx, q)
 }
 
-// show stops reading pages once stdout fails, in both formats.
 func TestShowWriteFailureStopsReadingPages(t *testing.T) {
 	s := memstore.New()
 	defer s.Close()
@@ -609,8 +599,6 @@ func TestShowWriteFailureStopsReadingPages(t *testing.T) {
 	if err := s.Apply(context.Background(), store.SourceState{Ref: model.SourceRef{Agent: "example", Path: "/fixture.jsonl"}}, b); err != nil {
 		t.Fatal(err)
 	}
-	// --limit 2 keeps each page far below the output buffer, so only the
-	// flush before the next page can reveal the failure.
 	for _, args := range [][]string{{"show", "example", "large"}, {"show", "example", "large", "--json"}, {"show", "example", "large", "--limit", "2"}, {"show", "example", "large", "--json", "--limit", "2"}} {
 		r := &countingReader{Reader: s}
 		d := depsFor(config.Config{})

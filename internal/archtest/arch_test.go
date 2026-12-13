@@ -1,5 +1,3 @@
-// Package archtest owns the layering rules (production and test files) and
-// the no-CJK-in-code rule. Every package must be registered in rules.
 package archtest
 
 import (
@@ -15,18 +13,15 @@ import (
 
 const module = "asx"
 
-// rules maps a package to the in-module packages it may import. A key ending
-// in "/*" matches its direct subpackages.
 var rules = map[string][]string{
-	"internal/model":      {},
-	"internal/config":     {},
-	"internal/projects":   {"internal/model", "internal/provider"},
-	"internal/fswatch":    {},
-	"internal/provider":   {"internal/model"},
-	"internal/repoid":     {},
-	"internal/textindex":  {},
-	"internal/provider/*": {"internal/model", "internal/provider", "internal/provider/linefile"},
-	// linefile is the shared resume mechanism of file-based providers.
+	"internal/model":             {},
+	"internal/config":            {},
+	"internal/projects":          {"internal/model", "internal/provider"},
+	"internal/fswatch":           {},
+	"internal/provider":          {"internal/model"},
+	"internal/repoid":            {},
+	"internal/textindex":         {},
+	"internal/provider/*":        {"internal/model", "internal/provider", "internal/provider/linefile"},
 	"internal/provider/linefile": {"internal/model"},
 	"internal/provider/all": {
 		"internal/provider", "internal/provider/claudecode", "internal/provider/codex", "internal/provider/opencode",
@@ -55,13 +50,10 @@ var rules = map[string][]string{
 	"frontend":          {},
 }
 
-// harness packages exist only for tests: test files may import them,
-// production files may not (they appear in no production rule).
 var harness = []string{
 	"internal/memstore", "internal/testkit", "internal/store/storetest", "internal/provider/providertest",
 }
 
-// importGraph maps package -> in-module imports, for production and test files separately.
 type importGraph map[string]map[string]bool
 
 func (g importGraph) add(pkg, dep string) {
@@ -80,16 +72,15 @@ func TestLayering(t *testing.T) {
 	}
 }
 
-// TestCheckerRejectsViolations proves the checker is not vacuous.
 func TestCheckerRejectsViolations(t *testing.T) {
 	prod := importGraph{}
-	prod.add("internal/capture", "internal/store/sqlite") // concrete store in engine
-	prod.add("internal/service", "internal/testkit")      // harness in production
-	prod.add("internal/brandnew", "")                     // unregistered package
+	prod.add("internal/capture", "internal/store/sqlite")
+	prod.add("internal/service", "internal/testkit")
+	prod.add("internal/brandnew", "")
 	test := importGraph{}
-	test.add("internal/capture", "internal/testkit")     // allowed
-	test.add("internal/capture", "internal/memstore")    // allowed
-	test.add("internal/export", "internal/store/sqlite") // concrete store in a test
+	test.add("internal/capture", "internal/testkit")
+	test.add("internal/capture", "internal/memstore")
+	test.add("internal/export", "internal/store/sqlite")
 	got := violations(prod, test)
 	want := []string{
 		"internal/brandnew: not registered in layering rules",
@@ -102,8 +93,6 @@ func TestCheckerRejectsViolations(t *testing.T) {
 	}
 }
 
-// violations: production files follow rules; test files may additionally
-// import their own package and the harness.
 func violations(prod, test importGraph) []string {
 	var out []string
 	for _, pkg := range sortedKeys(prod) {

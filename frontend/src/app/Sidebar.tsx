@@ -14,8 +14,6 @@ type SidebarProps = {
   onConnect: () => void;
 };
 
-// Window chrome and application preferences belong to the shell, not to
-// session browsing. The same toggle remains reachable when content is hidden.
 export function Sidebar({ open, children, theme, onTheme, onToggle, onHome, onSearch, onConnect }: SidebarProps) {
   return <>
     <nav className="icon-rail" aria-label={labels.navigation}>

@@ -11,8 +11,6 @@ import (
 	"asx/internal/store"
 )
 
-// runPaging checks the paging rules shared by ListSessions, ListItems and
-// Search: cursors are positions, bound to their query, and pages are bounded.
 func runPaging(t *testing.T, open func(t *testing.T) store.Store) {
 	ctx := context.Background()
 	key := func(id string) model.SessionKey { return model.SessionKey{Agent: srcA.Agent, NativeID: id} }
@@ -86,7 +84,6 @@ func runPaging(t *testing.T, open func(t *testing.T) store.Store) {
 				t.Fatal(err)
 			}
 			if i == 0 {
-				// A late item sorting before the cursor must not shift the pages.
 				mustApply(t, st, stA, model.Batch{Items: []model.Item{item(k, 0, 0, "late")}})
 			}
 			for _, v := range page.Items {
@@ -153,7 +150,7 @@ func runPaging(t *testing.T, open func(t *testing.T) store.Store) {
 
 	t.Run("paging: limits default and cap", func(t *testing.T) {
 		st := open(t)
-		k := key("s0000") // search only finds items of stored sessions
+		k := key("s0000")
 		b := model.Batch{}
 		n := store.MaxPageSize + 1
 		for i := 0; i < n; i++ {

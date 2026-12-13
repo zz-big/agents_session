@@ -24,8 +24,6 @@ func write(t *testing.T, home string, files map[string]string) {
 	}
 }
 
-// A batch replaces stored records by key, so one batch carries each session
-// and each turn once, in its final state, however many records touched it.
 func TestBatchCarriesFinalStateOnce(t *testing.T) {
 	home := t.TempDir()
 	write(t, home, map[string]string{mainPath: fixture(t, "main")})
@@ -53,8 +51,6 @@ func TestBatchCarriesFinalStateOnce(t *testing.T) {
 	}
 }
 
-// Detect reads only the first lines of each transcript; a file without a
-// version there does not get read to its end.
 func TestDetectReadsOnlyLeadingLines(t *testing.T) {
 	home := t.TempDir()
 	late := strings.Repeat(`{"type":"progress"}`+"\n", 64) + `{"type":"user","version":"0.0.1"}` + "\n"

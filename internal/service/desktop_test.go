@@ -32,7 +32,6 @@ func desktopFixture(t *testing.T) *Desktop {
 	if err := st.Apply(context.Background(), store.SourceState{Ref: ref}, batch); err != nil {
 		t.Fatal(err)
 	}
-	// Reading methods do not touch the project scope or capture control.
 	return NewDesktop(st, nil, nil)
 }
 
@@ -45,7 +44,6 @@ func wire(t *testing.T, v any) string {
 	return string(b)
 }
 
-// The desktop wire is camelCase and carries no model or store field names.
 func TestDesktopWireNames(t *testing.T) {
 	d := desktopFixture(t)
 	ctx := context.Background()
@@ -88,7 +86,6 @@ func TestDesktopWireNames(t *testing.T) {
 	}
 }
 
-// Empty pages are arrays, so the frontend never has to treat null as empty.
 func TestDesktopEmptyPagesAreArrays(t *testing.T) {
 	d := desktopFixture(t)
 	ctx := context.Background()

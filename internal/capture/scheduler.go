@@ -15,8 +15,6 @@ import (
 	"asx/internal/provider"
 )
 
-// runState has one owner: Engine.Run. active is also the worker count, so
-// dispatch, completion and shutdown cannot disagree about in-flight work.
 type runState struct {
 	engine        *Engine
 	ctx           context.Context
@@ -235,8 +233,6 @@ func (s *runState) dispatch() {
 		if !ok {
 			return
 		}
-		// Pause and dispatch share this lock: after Pause returns no new worker
-		// can start. File I/O and queue selection never hold the public mutex.
 		s.engine.mu.Lock()
 		if s.engine.paused || s.ctx.Err() != nil {
 			s.engine.mu.Unlock()
@@ -281,8 +277,6 @@ func (s *runState) handleResult(r result) {
 	}
 }
 
-// On shutdown, commits finish with their detached context. No more jobs or
-// follow-up source reads are scheduled while their results are drained.
 func (s *runState) drainWorkers() {
 	for len(s.active) > 0 {
 		r := <-s.done

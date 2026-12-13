@@ -1,4 +1,3 @@
-// Package all lists enabled providers; register one only once implemented.
 package all
 
 import (

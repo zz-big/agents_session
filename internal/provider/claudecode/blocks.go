@@ -1,5 +1,4 @@
 // Copyright (c) 2026 Kenn Software LLC, MIT License.
-// Adapted from agentsview internal/parser/claude.go. See THIRD_PARTY_NOTICES.md.
 package claudecode
 
 import (
@@ -11,9 +10,6 @@ import (
 	"asx/internal/model"
 )
 
-// blockKey uses native response/block identity where available. Older records
-// use their UUID and local block position; byte offset is the deterministic
-// last resort, so equal text in two distinct blocks is never deduplicated.
 func blockKey(r record, index int, offset int64) string {
 	if r.Message.ID != "" && r.APIBlockIndex != nil {
 		return fmt.Sprintf("response:%s:%d:%d", r.Message.ID, *r.APIBlockIndex, index)
@@ -46,8 +42,6 @@ func (c *checkpoint) assistantBlock(r record, part block, index int, offset int6
 		return
 	}
 	key := blockKey(r, index, offset)
-	// A repeated tool_use has its own native identity even on older files
-	// without apiBlockIndex, and must not replace an existing result link.
 	if part.Type == "tool_use" && part.ID != "" {
 		key = "call:" + part.ID
 	}
@@ -92,8 +86,6 @@ func (c *checkpoint) result(r record, part block, at *time.Time, b *model.Batch)
 		c.anchor(r, contextSeq)
 		return
 	}
-	// Calls can outlive the current turn. The owning call determines the
-	// result's turn so ResultItemSeq always names an item in that same turn.
 	seq := contextSeq
 	var call model.ToolCall
 	linked := false

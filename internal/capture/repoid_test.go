@@ -13,8 +13,6 @@ import (
 	"asx/internal/testkit"
 )
 
-// repoProvider records a raw Repo for source "a" and none for "b"; both carry
-// a wrong RepoID that capture must replace.
 type repoProvider struct{ *testkit.Provider }
 
 func (p repoProvider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {

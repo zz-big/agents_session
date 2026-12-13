@@ -10,8 +10,6 @@ import (
 	"asx/internal/store"
 )
 
-// Stats aggregates usage per turn in SQL; grouping happens in Go so the
-// caller's time zone is applied exactly for GroupDay.
 func (s *database) Stats(ctx context.Context, q store.StatsQuery) ([]store.StatsRow, error) {
 	switch q.GroupBy {
 	case store.GroupAgent, store.GroupModel, store.GroupRepo, store.GroupDay:

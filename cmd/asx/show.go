@@ -14,10 +14,6 @@ import (
 	"asx/internal/store"
 )
 
-// fieldTotal follows store.StatsRow per field: Known sums the value over the
-// turns that carry it, UnknownTurns counts the selected turns with no usage
-// row carrying it. Known is null when no turn carries the value, so a missing
-// turn is never hidden inside a total that looks complete.
 type fieldTotal[T int64 | float64] struct {
 	Known        *T  `json:"known"`
 	UnknownTurns int `json:"unknown_turns"`
@@ -85,8 +81,6 @@ type showHeader struct {
 	Totals usageTotals `json:"totals"`
 }
 
-// show preflights the selected turn and first item page before emitting
-// output, then walks the pages; rendering belongs to the showView.
 func show(ctx context.Context, w io.Writer, s *service.Sessions, o options, loc *time.Location) error {
 	detail, err := s.Get(ctx, o.key())
 	if err != nil {
@@ -121,8 +115,6 @@ func show(ctx context.Context, w io.Writer, s *service.Sessions, o options, loc 
 	return view.end()
 }
 
-// showView renders one output format of show. Every method returns the first
-// write error so the walk stops instead of reading the remaining pages.
 type showView interface {
 	header(showHeader) error
 	entry(export.Entry) error
@@ -184,7 +176,6 @@ func (v *showText) header(h showHeader) error {
 		totalText(t.Input), totalText(t.Output), totalText(t.CacheRead), totalText(t.CacheWrite), totalText(t.Cost))
 }
 
-// totalText shows a known subtotal with how many turns it misses.
 func totalText[T int64 | float64](f fieldTotal[T]) string {
 	s := display(f.Known)
 	if f.Known != nil && f.UnknownTurns > 0 {

@@ -1,4 +1,3 @@
-// Markdown composition and code header adapted from assistant-ui (MIT).
 // Copyright (c) 2026 AgentbaseAI Inc. See THIRD_PARTY_NOTICES.md.
 import { memo, useState } from 'react';
 import { MarkdownTextPrimitive, memoizeMarkdownComponents, type CodeHeaderProps } from '@assistant-ui/react-markdown';
@@ -20,8 +19,6 @@ function CodeHeader({ language, code }: CodeHeaderProps) {
   </div>;
 }
 
-// Agent content cannot load images or navigate to local files. The renderer's
-// normal URL transform remains enabled, with a stricter application policy.
 const components = memoizeMarkdownComponents({
   CodeHeader,
   img: ({ alt, src }) => <span className="image-placeholder muted">[{labels.image}: {alt || labels.image}]{typeof src === 'string' && src && <> <code>{src}</code></>}</span>,
@@ -33,8 +30,6 @@ const remarkPlugins = [remarkGfm];
 const highlight: [typeof rehypeHighlight, { detect: boolean; ignoreMissing: boolean }] = [rehypeHighlight, { detect: false, ignoreMissing: true }];
 const rehypePlugins = [highlight];
 
-// History is already committed text. Disable streaming animation and deferred
-// parsing so a search target is present when Reader positions the viewport.
 export const MessageContent = memo(function MessageContent() {
   return <MarkdownTextPrimitive className="aui-markdown" components={components}
     remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} skipHtml smooth={false} />;

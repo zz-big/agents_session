@@ -10,8 +10,6 @@ import (
 	"asx/internal/provider/linefile"
 )
 
-// Parse commits only newline-terminated records. A trailing partial record
-// leaves both its offset and semantic state untouched until the next append.
 func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
 	if err := ctx.Err(); err != nil {
 		return provider.ParseResult{}, err
@@ -51,9 +49,6 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cur
 	return provider.ParseResult{Batch: batch, Next: next, More: res.More}, nil
 }
 
-// lastTurns keeps the final state of each turn. Every assistant record
-// re-emits its turn, and a batch replaces stored turns by key, so earlier
-// copies are redundant writes.
 func lastTurns(turns []model.Turn) []model.Turn {
 	last := make(map[int]int, len(turns))
 	for i, t := range turns {

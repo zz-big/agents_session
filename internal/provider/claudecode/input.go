@@ -1,6 +1,4 @@
 // Copyright (c) 2026 Kenn Software LLC, MIT License.
-// Queue extraction adapted from agentsview internal/parser/claude.go.
-// See THIRD_PARTY_NOTICES.md; incremental identities and routing are local.
 package claudecode
 
 import (
@@ -12,8 +10,6 @@ import (
 	"asx/internal/model"
 )
 
-// queuedInput normalizes an inline queue delivery into the same input path
-// as user records. Nested provenance is authoritative when it is present.
 func queuedInput(r record) record {
 	q := r.Attachment
 	r.Message.Content = q.Prompt
@@ -42,8 +38,6 @@ func (c *checkpoint) user(r record, offset int64, at *time.Time, b *model.Batch)
 	if r.IsVisibleInTranscriptOnly {
 		return
 	}
-	// Tool results never create a user turn, even when a record also carries
-	// explanatory text. Resolve each call separately rather than using order.
 	hasResults := false
 	for _, part := range blocks {
 		if part.Type == "tool_result" {
@@ -77,9 +71,6 @@ func (c *checkpoint) user(r record, offset int64, at *time.Time, b *model.Batch)
 	c.startInput(r, offset, value, at, b)
 }
 
-// Input identities are independent of content. The same input may be delivered
-// through a queued attachment and a user record; equal text with distinct
-// identities is two real inputs. Offset is the stable last resort for old files.
 func inputIDs(r record, offset int64) []string {
 	var ids []string
 	if q := r.Attachment; q != nil {
@@ -110,8 +101,6 @@ func (c *checkpoint) startInput(r record, offset int64, value string, at *time.T
 	for _, id := range ids {
 		if existing, ok := c.Inputs[id]; ok {
 			if seq >= 0 && seq != existing {
-				// Contradictory native identities must not merge two real
-				// inputs or redirect later deliveries to an arbitrary turn.
 				b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Message: "conflicting Claude input identities"})
 				return
 			}
@@ -127,7 +116,6 @@ func (c *checkpoint) startInput(r record, offset int64, value string, at *time.T
 		c.Turns[seq].add(model.ItemUserMessage, value, at, b)
 		b.Turns = append(b.Turns, c.Turns[seq].Turn)
 	} else if c.Turns[seq].Turn.NativeID == nil && r.PromptID != "" {
-		// A user mirror can supply a promptId missing from the queued delivery.
 		c.Turns[seq].Turn.NativeID = pointer(r.PromptID)
 		b.Turns = append(b.Turns, c.Turns[seq].Turn)
 	}

@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-// Gate parks callers at a known point so tests control timing without sleeps.
-// While closed, Wait reports arrival on Arrived and blocks until Open or ctx done.
 type Gate struct {
 	mu      sync.Mutex
 	open    chan struct{}
@@ -22,7 +20,6 @@ func NewGate() *Gate {
 	return g
 }
 
-// Close makes subsequent Wait calls block.
 func (g *Gate) Close() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -33,7 +30,6 @@ func (g *Gate) Close() {
 	}
 }
 
-// Open releases all current and future waiters.
 func (g *Gate) Open() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -44,11 +40,8 @@ func (g *Gate) Open() {
 	}
 }
 
-// Arrived receives one value per Wait call made while the gate was closed.
-// Tests should use AwaitArrival, which has a deadline.
 func (g *Gate) Arrived() <-chan struct{} { return g.arrived }
 
-// Wait returns ctx.Err() if ctx ends while parked.
 func (g *Gate) Wait(ctx context.Context) error {
 	g.mu.Lock()
 	open := g.open
@@ -58,7 +51,6 @@ func (g *Gate) Wait(ctx context.Context) error {
 		return nil
 	default:
 	}
-	// Delivering the arrival must not block release.
 	select {
 	case g.arrived <- struct{}{}:
 	case <-open:
@@ -74,15 +66,11 @@ func (g *Gate) Wait(ctx context.Context) error {
 	}
 }
 
-// AwaitArrival fails the test if no caller parks within d. Prefer it to
-// reading Arrived directly so a regression fails fast instead of hanging.
 func (g *Gate) AwaitArrival(t testing.TB, d time.Duration) {
 	t.Helper()
 	Recv(t, g.arrived, d)
 }
 
-// Recv receives one value from ch, failing the test if ch is closed or
-// nothing arrives within d. Use Closed for close-only done signals.
 func Recv[T any](t testing.TB, ch <-chan T, d time.Duration) T {
 	t.Helper()
 	var zero T
@@ -99,7 +87,6 @@ func Recv[T any](t testing.TB, ch <-chan T, d time.Duration) T {
 	}
 }
 
-// Closed waits for ch to be closed (a done signal) or fails the test after d.
 func Closed[T any](t testing.TB, ch <-chan T, d time.Duration) {
 	t.Helper()
 	timeout := time.After(d)

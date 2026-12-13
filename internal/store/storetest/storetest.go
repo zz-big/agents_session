@@ -1,6 +1,3 @@
-// Package storetest is the contract suite every store.Store must pass.
-// Atomic rollback, read-only mode and persistence across reopen are
-// implementation-specific and tested by each implementation.
 package storetest
 
 import (
@@ -14,20 +11,17 @@ import (
 	"asx/internal/store"
 )
 
-// Snapshot is the comparable content of a store; diagnostic times are zeroed.
 type Snapshot struct {
 	Sessions    []Content
 	Diagnostics []model.Diagnostic
 }
 
-// Content is one whole session: its detail plus every item and tool call.
 type Content struct {
 	store.SessionDetail
 	Items     []model.Item
 	ToolCalls []model.ToolCall
 }
 
-// ReadSession reads a whole session, following item pages to the end.
 func ReadSession(ctx context.Context, r store.Reader, key model.SessionKey) (Content, error) {
 	d, err := r.GetSession(ctx, key)
 	if err != nil {
@@ -49,7 +43,6 @@ func ReadSession(ctx context.Context, r store.Reader, key model.SessionKey) (Con
 	}
 }
 
-// ListAll follows session pages to the end.
 func ListAll(ctx context.Context, r store.Reader, f store.SessionFilter) ([]store.SessionSummary, error) {
 	var out []store.SessionSummary
 	q := store.SessionQuery{Filter: f, Limit: store.MaxPageSize}
@@ -66,7 +59,6 @@ func ListAll(ctx context.Context, r store.Reader, f store.SessionFilter) ([]stor
 	}
 }
 
-// Dump reads every session and diagnostic from r.
 func Dump(t testing.TB, r store.Reader) Snapshot {
 	t.Helper()
 	ctx := context.Background()
@@ -100,7 +92,6 @@ var (
 	stB  = store.SourceState{Ref: srcB, ParserVersion: 1}
 )
 
-// Run checks the store contract. open must return a new, empty store.
 func Run(t *testing.T, open func(t *testing.T) store.Store) {
 	ctx := context.Background()
 
@@ -139,8 +130,6 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		}
 	})
 
-	// Expected values come from a freshly built batch, never from data read
-	// back earlier, which would share pointers with an aliasing store.
 	t.Run("changing the input after Apply does not change stored data", func(t *testing.T) {
 		st := open(t)
 		b := fullBatch("s1", srcA)
@@ -316,7 +305,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		}
 		add(srcA, "old", ptr(ts(10)), ptr("r1"))
 		add(srcA, "mid", ptr(ts(20)), ptr("r2"))
-		add(srcB, "mid", ptr(ts(20)), ptr("r1")) // same time: agent "a" before "b"
+		add(srcB, "mid", ptr(ts(20)), ptr("r1"))
 		add(srcA, "new", ptr(ts(30)), nil)
 		add(srcA, "unknown", nil, ptr("r1"))
 
@@ -395,7 +384,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 			return d.Title
 		}
 		equal(t, *title(), "From index")
-		mustApply(t, st, stA, b) // the session source re-emits its session without a title
+		mustApply(t, st, stA, b)
 		equal(t, *title(), "From index")
 		mustApply(t, st, stB, model.Batch{Titles: []model.SessionTitle{{Session: key, Title: "Renamed"}}})
 		equal(t, *title(), "Renamed")
@@ -426,7 +415,6 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 	})
 }
 
-// fullBatch sets every optional field.
 func fullBatch(id string, src model.SourceRef) model.Batch {
 	key := model.SessionKey{Agent: src.Agent, NativeID: id}
 	dur := 1500 * time.Millisecond
@@ -458,7 +446,6 @@ func fullBatch(id string, src model.SourceRef) model.Batch {
 	}
 }
 
-// sparseBatch leaves every optional field unknown.
 func sparseBatch(id string, src model.SourceRef) model.Batch {
 	key := model.SessionKey{Agent: src.Agent, NativeID: id}
 	return model.Batch{
@@ -470,7 +457,6 @@ func sparseBatch(id string, src model.SourceRef) model.Batch {
 	}
 }
 
-// assertStored checks the store holds exactly want's first session and srcA's cursor.
 func assertStored(t *testing.T, st store.Store, want model.Batch, cursor model.Cursor) {
 	t.Helper()
 	ctx := context.Background()
@@ -492,7 +478,6 @@ func assertStored(t *testing.T, st store.Store, want model.Batch, cursor model.C
 	equal(t, gs.Cursor, cursor)
 }
 
-// detailOf is what ReadSession must return for a batch holding one session.
 func detailOf(b model.Batch) Content {
 	d := store.SessionDetail{Session: b.Sessions[0], Turns: b.Turns, Usage: b.Usage}
 	if len(b.Titles) > 0 {
@@ -516,7 +501,6 @@ func keys(ds []model.Diagnostic) []string {
 	return out
 }
 
-// normTimes makes time pointers comparable regardless of location.
 func normTimes(c Content) Content {
 	d := &c.SessionDetail
 	u := func(p *time.Time) *time.Time {

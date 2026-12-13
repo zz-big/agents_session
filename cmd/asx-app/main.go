@@ -1,5 +1,3 @@
-// asx-app is the macOS desktop app. Single process: closing the window hides
-// it; Quit or Cmd+Q stops everything.
 package main
 
 import (
@@ -60,13 +58,12 @@ func main() {
 		win.Show()
 	})
 
-	// TODO: menu labels from i18n resources.
 	tray := wapp.SystemTray.New()
-	tray.SetTemplateIcon(icons.SystrayMacTemplate) // TODO: replace with own icon
+	tray.SetTemplateIcon(icons.SystrayMacTemplate)
 	menu := wapp.NewMenu()
 	menu.Add("Open").OnClick(func(*application.Context) { win.Show() })
 	menu.AddSeparator()
-	menu.Add("Pause capture").OnClick(func(*application.Context) { core.Control.Pause() }) // TODO: toggle label with state
+	menu.Add("Pause capture").OnClick(func(*application.Context) { core.Control.Pause() })
 	menu.Add("Resume capture").OnClick(func(*application.Context) { core.Control.Resume() })
 	menu.AddSeparator()
 	menu.Add("Quit").OnClick(func(*application.Context) { wapp.Quit() })

@@ -1,4 +1,3 @@
-// Package testkit provides fakes for engine and integration tests.
 package testkit
 
 import (
@@ -18,12 +17,6 @@ import (
 
 const Agent model.Agent = "fake"
 
-// Provider reads <home>/.fake/*.log. Each file is one session; each line is
-// one turn with one user item; a line starting with "!" is a bad record.
-// Lines may be of any length. It passes providertest.RunFile.
-//
-// Hooks are set through methods so they are safe while the engine runs.
-// Gate parks each Parse call after it is counted and before it reads.
 type Provider struct {
 	root string
 	Gate *Gate
@@ -57,7 +50,6 @@ func (p *Provider) SetVersion(v int) { p.mu.Lock(); p.version = v; p.mu.Unlock()
 
 func (p *Provider) SetInstalled(ok bool) { p.mu.Lock(); p.installed = ok; p.mu.Unlock() }
 
-// SetFail makes Parse return f(ref) when that is non-nil; nil clears the hook.
 func (p *Provider) SetFail(f func(model.SourceRef) error) { p.mu.Lock(); p.fail = f; p.mu.Unlock() }
 
 func (p *Provider) Parses(ref model.SourceRef) int {
@@ -66,14 +58,12 @@ func (p *Provider) Parses(ref model.SourceRef) int {
 	return p.parses[ref]
 }
 
-// MaxInflight is the most Parse calls observed running at once.
 func (p *Provider) MaxInflight() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.maxInflight
 }
 
-// Overlapped reports whether one source was ever parsed concurrently.
 func (p *Provider) Overlapped() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -127,8 +117,6 @@ func (p *Provider) Fingerprint(_ context.Context, ref model.SourceRef) (model.Fi
 
 const prefixMax = 4096
 
-// cursor: offset after the last consumed line, turns emitted so far, and the
-// hash of the first min(offset, prefixMax) bytes to detect rewrites.
 type cursor struct {
 	offset int64
 	turns  int
@@ -189,7 +177,7 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cur
 	for {
 		nl := int64(bytes.IndexByte(data[off:], '\n'))
 		if nl < 0 {
-			break // no complete line left
+			break
 		}
 		if lim.MaxBytes > 0 && off > start && off-start+nl+1 > lim.MaxBytes {
 			break

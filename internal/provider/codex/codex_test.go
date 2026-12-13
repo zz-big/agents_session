@@ -45,11 +45,8 @@ func TestFileContract(t *testing.T) {
 	providertest.RunFile(t, factory, append(cases(t), indexCase(t)))
 }
 
-// Titles come from session_index.jsonl, a separate source: the latest entry
-// per session wins, entries for unknown sessions stay invisible, and bad
-// lines become diagnostics. The session itself still comes from its rollout.
 func TestSessionIndexTitles(t *testing.T) {
-	c := cases(t)[0] // recent: session-main
+	c := cases(t)[0]
 	for path, content := range indexCase(t).Files {
 		c.Files[path] = content
 	}
@@ -104,7 +101,6 @@ func TestSemanticsAndGolden(t *testing.T) {
 			}
 			switch c.Name {
 			case "recent":
-				// capture derives RepoID; the provider records only Repo.
 				if d.Session.RepoID != nil {
 					t.Fatalf("repo id = %v, want nil from the provider", *d.Session.RepoID)
 				}
@@ -304,9 +300,6 @@ func TestLongPromptAndToolOutputPolicy(t *testing.T) {
 	}
 }
 
-// diverge.jsonl mirrors two defects found on real data: the two usage streams
-// stop agreeing once token_count misses a response, and an item of an earlier
-// turn can complete after the next turn has started.
 func TestUsageStreamsAndLateItems(t *testing.T) {
 	b, err := os.ReadFile("testdata/diverge.jsonl")
 	if err != nil {
@@ -322,7 +315,6 @@ func TestUsageStreamsAndLateItems(t *testing.T) {
 		out += *u.OutputTokens
 		keys[u.Key] = true
 	}
-	// Once token_usage_record appears, it is the only usage stream: 10+5+7.
 	if out != 22 || len(d.Usage) != 3 || !keys["resp-1"] || !keys["resp-2"] || !keys["resp-3"] {
 		t.Fatalf("usage: output %d over %d rows %v, want 22 over resp-1..3", out, len(d.Usage), keys)
 	}
@@ -350,11 +342,6 @@ func TestUsageStreamsAndLateItems(t *testing.T) {
 	}
 }
 
-// gap.jsonl: a token_count-only session where one response was never reported
-// on its own, so the cumulative total grows by more than the next event's
-// last_token_usage. Counting total growth keeps the session total right;
-// inherited totals before the first turn and duplicate notifications are not
-// counted, and a total that resets falls back to last_token_usage.
 func TestTokenCountGapsFollowTotalGrowth(t *testing.T) {
 	b, err := os.ReadFile("testdata/gap.jsonl")
 	if err != nil {

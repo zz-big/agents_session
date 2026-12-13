@@ -1,6 +1,3 @@
-// Package redact finds high-confidence credential forms in stored text.
-// Offsets are byte positions in the original input; matched values are never
-// retained in the result. This is a heuristic, not a secret detector.
 package redact
 
 import (
@@ -27,7 +24,6 @@ var rules = []rule{
 	{"url_credentials", regexp.MustCompile(`(?i)https?://([^\s/@]+:[^\s/@]+)@`), 1},
 }
 
-// Apply resolves overlaps by earliest start, longest match, then rule order.
 func Apply(s string) (string, []Match) {
 	type candidate struct {
 		Match

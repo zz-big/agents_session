@@ -2,10 +2,6 @@ package redact
 
 import "strings"
 
-// bareValueEnd extracts the original value span in its recognized context.
-// Classification and replacement must see the complete value, not the prefix
-// that happens to fit the code-token alphabet. Context classification belongs
-// to context.go; the scanner does not infer command semantics from a key name.
 func bareValueEnd(s string, start int, c context) int {
 	switch c {
 	case queryContext:
@@ -26,12 +22,6 @@ func bareValueEnd(s string, start int, c context) int {
 	return end
 }
 
-// argumentValueEnd keeps percent escapes and escaped quotes inside the value.
-// A field argument ("token=v") is one opaque string: without a declared
-// format, ampersands and hashes inside it cannot be assumed to delimit fields
-// or fragments. An env assignment inside a quoted command ("TOKEN=v make
-// test") ends at the first unescaped blank, so the rest of the command stays
-// readable. Require a closing quote before accepting a candidate.
 func argumentValueEnd(s string, start int, quote byte, word bool) int {
 	close, ok := quotedTailEnd(s, start, quote)
 	if !ok {
@@ -51,9 +41,6 @@ func argumentValueEnd(s string, start int, quote byte, word bool) int {
 	return close - 1
 }
 
-// yamlValueEnd handles a standalone plain mapping scalar. An adjacent # is
-// data; only a whitespace-separated # begins a comment. Flow/code delimiters
-// reject this candidate rather than exposing a partly replaced expression.
 func yamlValueEnd(s string, start int) int {
 	end := start
 	for end < len(s) {
@@ -78,8 +65,6 @@ func yamlValueEnd(s string, start int) int {
 	return end
 }
 
-// lineEndsAfter recognizes YAML trailing space or a separated comment. A #
-// immediately following a scalar must have been consumed as part of its value.
 func lineEndsAfter(s string, at int) bool {
 	rest := s[at:]
 	if i := strings.IndexAny(rest, "\r\n"); i >= 0 {

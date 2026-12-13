@@ -10,17 +10,13 @@ import (
 	"asx/internal/store"
 )
 
-// itemPos is a (turn, item seq) position; see store.ItemPage.
 type itemPos struct {
 	Turn int64 `json:"t"`
 	Seq  int64 `json:"s"`
 }
 
-// ListItems reads rows one at a time and stops as soon as the page is full,
-// so neither Limit nor MaxItemPageBytes is exceeded by more than the one
-// item that shows the page is full.
 func (s *database) ListItems(ctx context.Context, q store.ItemQuery) (store.ItemPage, error) {
-	from := itemPos{int64(q.FromTurn), math.MinInt64} // exclusive
+	from := itemPos{int64(q.FromTurn), math.MinInt64}
 	if q.Cursor != "" {
 		if err := store.DecodeCursor(q, q.Cursor, &from); err != nil {
 			return store.ItemPage{}, err
@@ -33,7 +29,7 @@ func (s *database) ListItems(ctx context.Context, q store.ItemQuery) (store.Item
 	defer tx.Rollback()
 	k := q.Session
 	var out store.ItemPage
-	to := itemPos{math.MaxInt64, math.MaxInt64} // inclusive; the end unless the page is full
+	to := itemPos{math.MaxInt64, math.MaxInt64}
 	limit, size := store.PageSize(q.Limit), 0
 	where := "agent=? AND session=? AND (turn, seq) > (?, ?)"
 	args := []any{k.Agent, k.NativeID, from.Turn, from.Seq}

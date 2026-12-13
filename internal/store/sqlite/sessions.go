@@ -46,8 +46,6 @@ func (s *database) SourceErrors(ctx context.Context, limit int) ([]store.SourceE
 	})
 }
 
-// sessionWhere renders store.SessionFilter over sessions aliased "s".
-// Owners, Teams and Scope are server-side and ignored here.
 func sessionWhere(f store.SessionFilter) (string, []any) {
 	var conds []string
 	var args []any
@@ -62,8 +60,6 @@ func sessionWhere(f store.SessionFilter) (string, []any) {
 		if path == "/" {
 			conds = append(conds, "s.cwd IS NOT NULL")
 		} else {
-			// LIKE is ASCII-case-insensitive by default. The exact prefix
-			// comparison enforces the same byte semantics as memstore.
 			prefix := path + "/"
 			escaped := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(prefix)
 			conds = append(conds, "(s.cwd = ? OR (s.cwd LIKE ? ESCAPE '\\' AND substr(s.cwd,1,length(?)) = ?))")
@@ -101,16 +97,11 @@ func sessionWhere(f store.SessionFilter) (string, []any) {
 	return strings.Join(conds, " AND "), args
 }
 
-// sessionKeys is the order of store.SessionQuery written as keys that all
-// ascend, so a cursor position compares as one row value: unknown activity
-// last, newest first, then agent and native id. Unknown times share 0 and
-// are ordered by the key alone. sessionKeyCols selects the two computed keys.
 const (
 	sessionKeys    = "(s.last_active_at IS NULL), -coalesce(s.last_active_at, 0), s.agent, s.native_id"
 	sessionKeyCols = "(s.last_active_at IS NULL), -coalesce(s.last_active_at, 0)"
 )
 
-// sessionPos is a position in session order, the values of sessionKeys.
 type sessionPos struct {
 	Unknown int64  `json:"u"`
 	At      int64  `json:"t"`
@@ -184,8 +175,6 @@ func (s *database) GetSession(ctx context.Context, k model.SessionKey) (store.Se
 	return d, tx.Commit()
 }
 
-// Diagnostics is bounded by the number of distinct problems in agent files,
-// which stays small, so it is not paged; limit <= 0 returns all.
 func (s *database) Diagnostics(ctx context.Context, limit int) ([]model.Diagnostic, error) {
 	q := `SELECT s.agent, s.path, d.key, d.message, d.at FROM diagnostics d JOIN sources s ON s.id=d.source_id
 		ORDER BY d.at DESC, s.path, d.key`

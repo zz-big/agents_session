@@ -12,7 +12,7 @@
 | `internal/provider/all` | 已启用的 provider 清单 | — | — |
 | `internal/provider/linefile` | 文件型 provider 共用的续读机制：偏移 + 前 4 KiB 哈希、只交付完整行、批次上限、`More` 探测、带校验的 cursor 外壳 | 不解释行内容、不定义 cursor 内容 | `linefile_test.go` + 各 provider 的 `RunFile` |
 | `internal/fswatch` | 报告目录变更，事件丢失时报 Overflow | 不解析、不过滤 agent | 实现自测 |
-| `internal/store` | 存储接口 | — | `storetest.Run` |
+| `internal/store` | 存储接口，语义见 [store.md](store.md) | — | `storetest.Run` |
 | `internal/store/sqlite` | SQLite 实现，拥有表结构及其版本 | 不调用 provider | 同上 |
 | `internal/projects` | 项目候选、明确父子归属、独立设置与授权栅栏 | 不解析正文、不操作 store | `projects_test.go`、app 集成测试 |
 | `internal/capture` | 采集调度：对账、去抖、重置、重试、并发；暂停/恢复；状态；写入前统一由 `Repo` 推导 `RepoID` | 不认识任何 agent 格式；不读路径配置（只收 `capture.Options`，由 `app` 从 `config` 映射） | [capture.md](capture.md)；用 `testkit` + `memstore` 测，项目范围用实现 `capture.Scope` 的假对象测（`scope_test.go`） |
@@ -36,8 +36,14 @@
 | `internal/store/storetest` | 存储契约套件 |
 | `internal/provider/providertest` | 文件型适配器契约套件 + golden 工具 |
 | `internal/memstore` | 内存存储，存储语义的参考实现；自身跑 `storetest` |
-| `internal/testkit` | 假 provider（自身跑 `providertest`）、假 watcher、可卡住 Apply 的 store 包装；`Gate` 控制时序 |
-| `internal/archtest` | 分层依赖（生产代码与测试代码分开）、代码中无中文 |
+| `internal/testkit` | 假 provider（自身跑 `providertest`）、假 watcher、可卡住 Apply 的 store 包装；`Gate` 控制时序，见下 |
+| `internal/archtest` | 代码规则检查，见下方“代码规则检查” |
+
+`testkit` 的用法：
+
+- `Gate` 让调用方停在已知位置，测试不用 sleep 控制时序。关闭时 `Wait` 通过 `Arrived` 报告到达并阻塞，直到 `Open` 或 ctx 结束（返回 `ctx.Err()`）；`Open` 放行当前和之后的所有等待者。投递到达信号不能阻塞放行，没人读 `Arrived` 时停住的调用方也能被放行。测试用带期限的 `AwaitArrival`、`Recv`、`Closed`，回归时快速失败而不是挂起。
+- 假 provider 读 `<home>/.fake/*.log`：每个文件一个会话，每行一个轮次（一条用户条目），以 `!` 开头的行是坏记录；行长度不限。钩子通过方法设置，引擎运行时也安全；`Gate` 让每次 `Parse` 在计数之后、读取之前停住。
+- store 包装可以让 `Apply` 停住或注入失败。和真实存储一样，停住时 context 被取消会让写入失败，所以用可取消 context 提交的调用方会被发现。`SetParkAfter(n)` 在第 n 次成功提交后关闭 `Gate`，下一个 `Apply` 写入前停住，得到确定的“部分已提交”时刻（并发调用方可能多提交几个，至少 n 个）。
 
 ## 关键不变量
 
@@ -45,6 +51,27 @@
 - 只有 `capture` 调用 `store.Writer`；`RepoID` 只由 capture 推导，provider 只记录原始 `Repo`。
 - 桌面 WebView 只调用 `service.Desktop` 与 `service.Control`；`Sessions` 不注册给 Wails，前端不读 `model`/`store` 的 Go 字段名。
 - `model.Cursor` 只有产生它的 provider 能解读。
+
+## 进程与生命周期
+
+- **组合根**：`app.New` 获取数据目录的写锁，同一目录上的第二个 App 或开发运行器立即失败（`app.ErrInUse`），而不是交错写入。锁是 flock，进程退出时由操作系统释放，崩溃也一样。`Stop` 等待在途写入，再关闭数据库；`Core` 只用一次，重启就是新的 `Core`。采集运行错误目前直接打印到 stderr，尚未接入日志与诊断。
+- **只读入口**：`app.OpenReadOnly` 给 CLI 用，从不启动采集。`app.Detect` 不打开派生库、不拿写锁、不启动采集；单个 agent 的探测失败留在它那一行，其他 agent 照常报告，只有取消是全局错误。
+- **路径**：`ASX_AGENT_HOME`（agent 数据从这里发现，默认用户主目录）与 `ASX_DATA_DIR`（数据库位置，默认 Application Support）重定位 App 读写的一切。生产不设置；开发环境（Makefile）把它们指向项目的 `.local` 目录，开发从不碰真实数据。相对路径会转为绝对路径。
+- **文件监听**：FSEvents 原生延迟 200ms。原生串行队列负责全部发送；取消时先排空队列再关闭输出，回调不会与关闭竞争。队列饱和时牺牲一条路径换一个溢出标记，生产者从不等待消费者，丢失的路径由对账补回。sink 运行在串行回调队列上，不能同步调用 `Close`。
+- **桌面服务**：`Desktop.SelectProjects` 保存范围并请求采集，返回表示范围已生效，不表示补采完成。`Desktop.Projects` 刷新候选并附上已记录的采集失败，让选择器能说明来源为什么缺失。`Desktop.Sessions` 是有界、全局分页的投影，不承诺按精确目录分页：一页可能为空而 `Next` 仍有值。`Control` 只在 App 进程可用；`Sessions` 只需要 `store.Reader`，CLI 无需 App 也能用。
+- **桌面入口**：单进程；关闭窗口只是隐藏，退出菜单或 Cmd+Q 停止一切。菜单栏文字尚未接入 i18n，图标仍是 Wails 自带模板，暂停项的文字还不随状态切换。
+- **前端内嵌**：`frontend` 包内嵌 `make frontend` 生成的产物；产物不跟踪，直接编译桌面入口前先运行 `make app` 或 `make all`。
+- **开发运行器**：`asx-dev` 与桌面 App 跑同一个 `Core`；不带 `-watch` 时在首次对账排空后停止，便于脚本使用。状态里显示 cursor 字节数：它每批都整体重写，是续读一个来源的追加成本。
+
+## 代码规则检查
+
+`internal/archtest` 负责机器可检查的代码规则，每个检查器都有一个反向测试证明它不是空检查。
+
+- **分层**：`rules` 列出每个包可导入的项目内包，键以 `/*` 结尾时匹配直接子包；未登记的包直接失败。生产文件按规则检查；测试文件还可以导入本包和测试支撑包，生产文件不能导入测试支撑包。
+- **agent 数据只读**：接触 agent 文件的包只能读，不能写、建、删、改名、改权限或时间，不能运行程序（agent 的 CLI 可能改它自己的状态或配置），不能联网。检查方式是 `os` 标识符白名单，加禁止导入和禁止方法名清单；新需求要在这里有意识地加入。用 `os.Open` 打开的文件在系统层面只读，检查看不到的写入也会失败。`Truncate` 不在禁止名单里，因为 `time.Time` 也有这个方法，而只读文件上它本来就会失败；`Chmod`、`Chown` 在名单里，因为它们在只读描述符上也能成功。只有 CLI 入口文件能访问参数、标准流和进程退出。`providertest` 构造假 home，不链接进 App，因此豁免。
+- **无注释**：Go、C、前端 TS/JS、CSS、HTML 不写注释。例外只有编译指令（`//go:`、`//export`、`//line`）、cgo 前导（`import "C"` 上方的 C 代码）、移植代码的版权行（`// Copyright (c) <年份> …`）和 `/* @vite-ignore */`。前端用词法扫描（区分字符串、模板串、正则字面量与 JSX 闭合标签），单双引号字符串在行尾结束，所以 JSX 文本里的引号最多影响同一行。
+- **无中文**：代码文件不含中文及全角标点，测试用的中文写成转义；只豁免仓库根下的 `frontend/dist`、`docs`、`i18n`。
+- **个人数据**：代码与样例中不能有真实 home 路径（只允许 `/Users/me` 等占位）或真实邮箱（只允许 example 域名；`git@host:path` 与 URL 中的用户信息不算邮箱）。`.git/info/asx-private-terms` 每行一个私有词，在代码与文档中都检查；它放在 `.git/info`，词本身不进仓库。
 
 ## 编译
 
@@ -79,7 +106,7 @@ SQLite：一个写连接加一组只读连接（WAL），界面查询不等采�
 
 搜索摘要在 SQLite 行扫描时立即生成；一页仅保留命中元数据和摘要，不累积整页正文。单条正文仍需读入内存；这不是单条文本内存硬上限。
 
-CLI 通过 `app.OpenReadOnly` 装配 `service`，不获取写锁；SQLite 在只读打开时检查表结构版本，不匹配则提示由 App 重建。`doctor` 的 agent 探测通过独立的 `app.Detect`，即使没有库也能运行。`show` 复用 `export` 的输出类型转换并控制折叠，`export` 命令直接委托 `service.Export`。正文按条目页输出，元数据仍随轮次和用量条数增长；跨页不是事务快照。SQLite 自身的 WAL/SHM 协调文件可能因只读连接而变化，agent 文件仍严格只读；使用方式见 [dev.md](dev.md)。
+CLI 通过 `app.OpenReadOnly` 装配 `service`，不获取写锁；SQLite 在只读打开时检查表结构版本，不匹配则提示由 App 重建。`doctor` 的 agent 探测通过独立的 `app.Detect`，即使没有库也能运行。`show` 复用 `export` 的输出类型转换并控制折叠，`export` 命令直接委托 `service.Export`。`export.Write` 先读一次元数据，再流式输出条目页，正文内存为一页（可能含一条超大条目）；未知会话、格式或首次读取错误不产生输出，写失败最迟在下一页边界停止读取。可移植 JSON 的字段名属于 `export`，`model` 与 `store` 类型仍只是存储契约。正文按条目页输出，元数据仍随轮次和用量条数增长；跨页不是事务快照。SQLite 自身的 WAL/SHM 协调文件可能因只读连接而变化，agent 文件仍严格只读；使用方式见 [dev.md](dev.md)。
 
 ## Provider 模块划分
 

@@ -1,4 +1,3 @@
-// Package opencode is the OpenCode adapter. Format notes: docs/provider.md.
 package opencode
 
 import (
@@ -22,7 +21,7 @@ func (*Provider) Agent() model.Agent { return Agent }
 
 func (*Provider) ParserVersion() int { return 1 }
 
-func (*Provider) Capabilities() provider.Capabilities { return provider.Capabilities{} } // TODO: declare actual capabilities
+func (*Provider) Capabilities() provider.Capabilities { return provider.Capabilities{} }
 
 func (*Provider) Detect(ctx context.Context) (provider.Detection, error) {
 	return provider.Detection{}, errNotImplemented
@@ -44,4 +43,4 @@ func (*Provider) Parse(ctx context.Context, ref model.SourceRef, cursor model.Cu
 	return provider.ParseResult{}, errNotImplemented
 }
 
-var errNotImplemented = fmt.Errorf("opencode: %w", errors.ErrUnsupported) // TODO: remove once implemented
+var errNotImplemented = fmt.Errorf("opencode: %w", errors.ErrUnsupported)

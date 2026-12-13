@@ -18,8 +18,6 @@ func merge(dst, src map[string]int) {
 }
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'" }
 
-// clean cuts only after whole-value redaction. Replacement markers are atomic:
-// a cut inside one backs up to its start, and only visible matches are counted.
 func clean(s string, limit int, raw bool) (string, int, map[string]int) {
 	counts := map[string]int{}
 	if raw {

@@ -44,8 +44,6 @@ func (p *Provider) DescribeProject(ctx context.Context, ref model.SourceRef) (pr
 		}
 		o := obj(r.Payload)
 		id, cwd := str(o["id"]), str(o["cwd"])
-		// Forked rollouts may start with copied parent headers. Never grant the
-		// parent's project when the filename identifies a different session.
 		if id == "" || (fileID != "" && id != fileID) {
 			return false, nil
 		}

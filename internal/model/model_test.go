@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// ItemKinds is maintained by hand; this test reads every ItemKind constant
-// declared in the package and fails if the list misses or repeats one.
 func TestItemKindsListsEveryConstant(t *testing.T) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "model.go", nil, 0)

@@ -90,7 +90,6 @@ func TestRewriteAndTruncationReset(t *testing.T) {
 	if _, r := read(t, path, res.Next, 0, nil); !r.Reset {
 		t.Fatal("rewritten prefix not detected")
 	}
-	// Beyond PrefixBytes only the length can show a truncation.
 	long := strings.Repeat("x", linefile.PrefixBytes) + "\n" + "tail\n"
 	path = file(t, long)
 	_, res = read(t, path, linefile.Position{}, 0, nil)
@@ -110,7 +109,6 @@ func TestLongLine(t *testing.T) {
 	}
 }
 
-// Offsets count decoded bytes; resuming replays the stream to the offset.
 func TestDecodedOffsets(t *testing.T) {
 	var buf bytes.Buffer
 	zw := gzip.NewWriter(&buf)
@@ -147,7 +145,6 @@ func TestCursorEnvelope(t *testing.T) {
 	}
 }
 
-// A read error is temporary: the caller retries later and must not reparse.
 func TestReadErrorIsNotReset(t *testing.T) {
 	var buf bytes.Buffer
 	zw := gzip.NewWriter(&buf)

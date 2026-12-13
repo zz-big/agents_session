@@ -392,7 +392,6 @@ func TestUnrelatedEventsDoNotDelayCapture(t *testing.T) {
 		}
 	}()
 	t.Cleanup(func() { stopNoise(); testkit.Closed(t, noiseDone, deadline) })
-	// The gate proves a parse starts while unrelated events are still flowing.
 	r.p.Gate.AwaitArrival(t, deadline)
 	stopNoise()
 	testkit.Closed(t, noiseDone, deadline)

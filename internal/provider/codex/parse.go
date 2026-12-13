@@ -52,8 +52,6 @@ func timestamp(o object, key string, unit time.Duration, fallback *time.Time) *t
 	return fallback
 }
 
-// Parse streams one batch. Compressed cursors refer to uncompressed bytes;
-// replay to the offset is bounded in memory and never extracts files to disk.
 func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
 	c, ok := decode(cur)
 	if !ok {
@@ -102,8 +100,6 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cur
 
 var threadID = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 
-// rolloutID is the thread id Codex puts at the end of a rollout file name
-// (rollout-<time>-<id>.jsonl[.zst]), or "" when the name carries none.
 func rolloutID(path string) string {
 	ids := threadID.FindAllString(filepath.Base(path), -1)
 	if len(ids) == 0 {
@@ -112,8 +108,6 @@ func rolloutID(path string) string {
 	return ids[len(ids)-1]
 }
 
-// indexEntry turns one session_index.jsonl line into a title; a later line
-// for the same session replaces the earlier title.
 func indexEntry(line []byte, b *model.Batch) bool {
 	var e struct {
 		ID         string `json:"id"`

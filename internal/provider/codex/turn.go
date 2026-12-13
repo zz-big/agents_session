@@ -9,8 +9,6 @@ import (
 	"asx/internal/model"
 )
 
-// turnState owns item numbering and deduplication for one turn. Tools keeps
-// only pending calls; Seen is enough to ignore repeats after completion.
 type turnState struct {
 	Turn     model.Turn
 	NextItem int
@@ -175,7 +173,6 @@ func (c *turnState) tool(o object, typ, id string, t *time.Time, b *model.Batch)
 	b.ToolCalls = append(b.ToolCalls, call)
 }
 
-// Only tool text is bounded; prompts, answers and reasoning remain complete.
 func toolText(value string) string {
 	if len(value) > 64<<10 {
 		return strings.ToValidUTF8(value[:64<<10], "")

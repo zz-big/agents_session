@@ -18,7 +18,6 @@ type Runtime = { Call: { ByName(method: string, ...args: readonly unknown[]): Na
 let runtime: Promise<Runtime> | undefined;
 async function invoke(method: string, args: readonly unknown[], signal: AbortSignal): Promise<unknown> {
   signal.throwIfAborted();
-  // This is Wails' bundled virtual asset endpoint, not a network service.
   const path = '/wails/runtime.js';
   runtime ??= import(/* @vite-ignore */ path) as Promise<Runtime>;
   let api: Runtime;
@@ -54,12 +53,8 @@ function projectSnapshot(value: unknown): ProjectSnapshot {
   };
 }
 const keyArgument = (key: SessionIdentity) => ({ agent: key.agent, nativeId: key.nativeId });
-// Every call goes to the one desktop service; its wire is camelCase.
 const method = (name: string) => `asx/internal/service.Desktop.${name}`;
 
-// All parsing stays at this external boundary. service.Desktop sends only the
-// fields read here; no Sources, writer, usage integer or time.Location crosses
-// into the feature modules. Unsupported positions fail instead of rounding.
 export function createDesktopClient(call: Invoke = invoke): DesktopClient {
   return {
     async projects(signal) { return projectSnapshot(await call(method('Projects'), [], signal)); },

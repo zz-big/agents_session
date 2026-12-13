@@ -32,8 +32,6 @@ func selectedTurns(d store.SessionDetail, o Options) ([]model.Turn, error) {
 	return nil, fmt.Errorf("turn %d: %w", o.Turn, store.ErrNotFound)
 }
 
-// collect keeps a suffix of whole turns. Dropped entries are cleared so their
-// text and match counters are not retained by the queue's backing array.
 func collect(ctx context.Context, r Reader, key model.SessionKey, o Options) (selection, error) {
 	d, err := r.Get(ctx, key)
 	if err != nil {

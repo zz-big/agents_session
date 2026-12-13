@@ -17,9 +17,6 @@ func (c *checkpoint) consume(r record, offset int64, b *model.Batch) {
 	if r.IsSidechain && c.Session.ParentID == nil {
 		return
 	}
-	// Preserve the input context of every record before interpreting its
-	// payload. Opaque metadata and control events can be parent-chain links,
-	// but they must not create turns or alter session metadata by themselves.
 	if seq := c.contextTurn(r); seq >= 0 {
 		c.anchor(r, seq)
 	}
@@ -35,7 +32,7 @@ func (c *checkpoint) consume(r record, offset int64, b *model.Batch) {
 	}
 	at := recordTime(r.Timestamp)
 	c.metadata(r, at)
-	b.Sessions = []model.Session{c.Session} // the latest state replaces earlier ones
+	b.Sessions = []model.Session{c.Session}
 	if r.Type == "custom-title" {
 		b.Titles = append(b.Titles, model.SessionTitle{Session: c.Session.Key, Title: r.CustomTitle, UpdatedAt: at})
 		return
@@ -52,16 +49,10 @@ func (c *checkpoint) consume(r record, offset int64, b *model.Batch) {
 				c.Turns[c.Current].add(model.ItemCompaction, "Context compacted", at, b)
 			}
 		case "api_error":
-			// An API retry error is not proof that the whole turn failed. Keep
-			// the turn open until an actual completion or interruption arrives.
 		}
 	}
 }
 func (c *checkpoint) metadata(r record, at *time.Time) {
-	// The session is named by its file (see transcriptPath), never by the
-	// records' sessionId: a resumed or continued conversation written to a
-	// new file repeats the original sessionId, and keying by it would let the
-	// second file overwrite the first one's turns.
 	if r.Cwd != "" {
 		c.Session.Cwd = pointer(r.Cwd)
 	}
@@ -91,8 +82,6 @@ func (c *checkpoint) newTurn(r record, at *time.Time, end model.TurnEnd) int {
 	return seq
 }
 
-// interruptTurn resolves an uncertain end when explicit evidence arrives.
-// It never changes Current or overwrites an already established terminal end.
 func (c *checkpoint) interruptTurn(seq int, at *time.Time, b *model.Batch) {
 	if seq < 0 {
 		return
@@ -106,8 +95,6 @@ func (c *checkpoint) interruptTurn(seq int, at *time.Time, b *model.Batch) {
 	}
 }
 
-// responseTurn owns stored response items and usage. A known response or
-// repeated record cannot move when a queued input appears between its blocks.
 func (c *checkpoint) responseTurn(r record) int {
 	if seq, ok := c.Responses[r.Message.ID]; r.Message.ID != "" && ok {
 		return seq
@@ -118,9 +105,6 @@ func (c *checkpoint) responseTurn(r record) int {
 	return c.contextTurn(r)
 }
 
-// contextTurn follows the raw input ancestry for subsequent NEW responses.
-// It can differ from an item's owner: a continuation of an old response, or a
-// result of an old call, may be delivered after a newer input in that chain.
 func (c *checkpoint) contextTurn(r record) int {
 	if seq, ok := c.Anchors[r.UUID]; r.UUID != "" && ok {
 		return seq
@@ -137,8 +121,6 @@ func (c *checkpoint) anchor(r record, seq int) {
 }
 func (c *checkpoint) assistant(r record, offset int64, at *time.Time, b *model.Batch) {
 	seq := c.responseTurn(r)
-	// Incomplete/imported transcripts can begin after their prompt. Preserve
-	// their responses without inventing a user item or claiming a known start.
 	if seq < 0 {
 		seq = c.newTurn(record{}, nil, model.TurnUnknown)
 	}

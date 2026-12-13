@@ -18,10 +18,6 @@ func (t tokens) empty() bool {
 	return t.In == nil && t.Out == nil && t.CacheRead == nil && t.CacheWrite == nil
 }
 
-// tokenCount handles one token_count event. A total equal to the previous one
-// is a repeated notification. A total that grew is counted by its growth,
-// which also covers a response whose own event is missing; the first total,
-// or one that went down (reset), falls back to last_token_usage.
 func (c *checkpoint) tokenCount(info object, ordinal json.RawMessage, turn *turnState, b *model.Batch) {
 	last := readTokens(obj(info["last_token_usage"]))
 	var total *tokens

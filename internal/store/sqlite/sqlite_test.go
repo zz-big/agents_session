@@ -101,8 +101,6 @@ func TestSchemaVersionRebuild(t *testing.T) {
 	}
 }
 
-// The search index follows record replacement and source reset, observed
-// through Search so the test does not depend on index table names.
 func TestSearchIndexFollowsReplacementAndReset(t *testing.T) {
 	ctx := context.Background()
 	s, err := Open(filepath.Join(t.TempDir(), "fts.db"), ReadWrite)
@@ -135,7 +133,7 @@ func TestSearchIndexFollowsReplacementAndReset(t *testing.T) {
 	if n := hits("replacement"); n != 1 {
 		t.Fatalf("new text: %d hits, want 1", n)
 	}
-	b.Items[0].Kind = model.ItemCompaction // no longer searchable
+	b.Items[0].Kind = model.ItemCompaction
 	if err = s.Apply(ctx, st, b); err != nil {
 		t.Fatal(err)
 	}
@@ -180,8 +178,6 @@ func TestTimestampPrecision(t *testing.T) {
 	}
 }
 
-// Reads use their own connections: an open write transaction (capture in the
-// middle of a batch) must not block them.
 func TestReadsDoNotWaitForWriter(t *testing.T) {
 	s, err := Open(filepath.Join(t.TempDir(), "test.db"), ReadWrite)
 	if err != nil {

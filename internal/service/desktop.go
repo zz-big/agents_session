@@ -9,13 +9,6 @@ import (
 	"asx/internal/store"
 )
 
-// Desktop is the only service the desktop WebView calls. Its request and
-// response types are the wire contract: camelCase JSON, only the fields the
-// frontend reads, and no internal types such as source cursors, writers or
-// time.Location. The CLI keeps using Sessions and the export types.
-//
-// Selecting projects changes the capture scope; capture itself stays owned by
-// the app process through Control.
 type Desktop struct {
 	r       store.Reader
 	scope   *projects.Manager
@@ -37,8 +30,6 @@ func (k SessionKey) model() model.SessionKey {
 
 func keyOf(k model.SessionKey) SessionKey { return SessionKey{Agent: k.Agent, NativeID: k.NativeID} }
 
-// ProjectSession is a session row under a selected project; Cwd is the
-// owning project directory, not necessarily the session's raw Cwd.
 type ProjectSession struct {
 	Session SessionKey `json:"session"`
 	Title   *string    `json:"title"`
@@ -50,7 +41,6 @@ type ProjectSessionPage struct {
 	Next     string           `json:"next"`
 }
 
-// SessionSummary is the reading header; Cwd is the session's recorded Cwd.
 type SessionSummary struct {
 	Session SessionKey `json:"session"`
 	Title   *string    `json:"title"`
@@ -108,8 +98,6 @@ type ItemPage struct {
 	Next      string     `json:"next"`
 }
 
-// Projects refreshes candidates and adds recorded capture failures, so the
-// picker can show why a source is missing.
 func (d *Desktop) Projects(ctx context.Context) (projects.Snapshot, error) {
 	snapshot, err := d.scope.Refresh(ctx)
 	if err != nil {
@@ -129,8 +117,6 @@ func (d *Desktop) Projects(ctx context.Context) (projects.Snapshot, error) {
 	return snapshot, nil
 }
 
-// SelectProjects saves the scope and requests capture. Its return means the
-// scope is in force, not that backfill finished.
 func (d *Desktop) SelectProjects(ctx context.Context, paths []string) (projects.Snapshot, error) {
 	snapshot, err := d.scope.Select(ctx, paths)
 	if err != nil {
@@ -144,9 +130,6 @@ func (d *Desktop) SelectProjects(ctx context.Context, paths []string) (projects.
 	return snapshot, nil
 }
 
-// Sessions is a bounded, globally paged projection for the selected project
-// catalog. It does not claim an exact-directory paging contract: a page can be
-// empty while Next is set.
 func (d *Desktop) Sessions(ctx context.Context, cursor string) (ProjectSessionPage, error) {
 	page, err := d.r.ListSessions(ctx, store.SessionQuery{Limit: 100, Cursor: cursor})
 	if err != nil {

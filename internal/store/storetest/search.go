@@ -10,17 +10,13 @@ import (
 	"asx/internal/store"
 )
 
-// Chinese test text is written as escapes: code must not contain CJK text.
 const (
-	cnTest      = "\u6d4b\u8bd5"       // two characters
-	cnInterface = "\u63a5\u53e3"       // two characters
-	cnReversed  = "\u53e3\u63a5"       // cnInterface reversed
-	cnPhrase    = cnTest + cnInterface // four characters
+	cnTest      = "\u6d4b\u8bd5"
+	cnInterface = "\u63a5\u53e3"
+	cnReversed  = "\u53e3\u63a5"
+	cnPhrase    = cnTest + cnInterface
 )
 
-// runSearch checks store.SearchQuery semantics. Matching itself follows
-// textindex, so these cases pin what a store must wire up: fields, filters,
-// ordering, paging, titles and snippets.
 func runSearch(t *testing.T, open func(t *testing.T) store.Store) {
 	ctx := context.Background()
 	a := model.SessionKey{Agent: "a", NativeID: "s1"}
@@ -58,7 +54,6 @@ func runSearch(t *testing.T, open func(t *testing.T) store.Store) {
 		}
 		return page
 	}
-	// hitIDs renders hits as "agent/field/turn.item" ("-" for title hits).
 	hitIDs := func(hits []store.SearchHit) []string {
 		var out []string
 		for _, h := range hits {

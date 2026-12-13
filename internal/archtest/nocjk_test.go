@@ -10,7 +10,6 @@ import (
 	"unicode"
 )
 
-// codeExts are the file types treated as code. Docs (*.md) are excluded.
 var codeExts = map[string]bool{
 	".go": true, ".sql": true, ".html": true, ".css": true,
 	".js": true, ".jsx": true, ".ts": true, ".tsx": true, ".json": true,
@@ -19,8 +18,6 @@ var codeExts = map[string]bool{
 
 var codeNames = map[string]bool{"Makefile": true, "AGENTS.md": true, "CLAUDE.md": true}
 
-// TestNoCJKInCode fails if any code file contains CJK characters, including
-// full-width punctuation. User-facing text belongs in i18n resources.
 func TestNoCJKInCode(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
@@ -46,8 +43,6 @@ func cjkViolations(root string) ([]string, error) {
 			return err
 		}
 		if d.IsDir() {
-			// Only this root-relative directory is generated frontend code. Nested
-			// dist directories and all hand-written frontend sources remain checked.
 			if filepath.ToSlash(rel) == "frontend/dist" {
 				return filepath.SkipDir
 			}
@@ -111,7 +106,7 @@ func TestCJKGeneratedFrontendBoundary(t *testing.T) {
 func hasCJK(s string) bool {
 	return strings.IndexFunc(s, func(r rune) bool {
 		return unicode.Is(unicode.Han, r) ||
-			(r >= 0x3000 && r <= 0x303F) || // CJK symbols and punctuation
-			(r >= 0xFF00 && r <= 0xFFEF) // full-width forms
+			(r >= 0x3000 && r <= 0x303F) ||
+			(r >= 0xFF00 && r <= 0xFFEF)
 	}) >= 0
 }

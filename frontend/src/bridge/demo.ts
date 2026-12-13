@@ -4,8 +4,6 @@ import type { SessionSummary } from '../features/sessions/browser.ts';
 import { sessionIdentity } from '../features/sessions/browser.ts';
 import { searchTarget, type SearchHit } from '../features/search/search.ts';
 
-// An explicitly selected fake external boundary. Production must never fall
-// back to it when Wails or a database query fails.
 const records = fixture.sessions.map(source => {
   const session = Object.freeze({ agent: source.agent, nativeId: source.nativeId });
   const summary: SessionSummary = Object.freeze({ session, title: source.title, cwd: source.cwd, provider: source.agent === 'codex' ? 'codex' : 'claudecode' });

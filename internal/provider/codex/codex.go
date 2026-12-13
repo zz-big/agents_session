@@ -1,4 +1,3 @@
-// Package codex reads local Codex rollout files without modifying them.
 package codex
 
 import (
@@ -80,8 +79,6 @@ func (p *Provider) Discover(ctx context.Context) ([]model.SourceRef, error) {
 	return refs, nil
 }
 
-// index is the title list Codex keeps beside the rollouts; it is its own
-// source and produces only model.SessionTitle records.
 func (p *Provider) index() string { return filepath.Join(p.root(), "session_index.jsonl") }
 func (p *Provider) SourceFor(path string) (model.SourceRef, bool) {
 	path = filepath.Clean(path)

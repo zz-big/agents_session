@@ -172,8 +172,6 @@ func (r *countingReader) ListItems(ctx context.Context, q store.ItemQuery) (stor
 	return r.Reader.ListItems(ctx, q)
 }
 
-// A failed write ends the export at the next page boundary at the latest; the
-// remaining pages of the session are not read.
 func TestWriteFailureStopsReadingPages(t *testing.T) {
 	s, key := seed(t, 4*store.DefaultPageSize)
 	defer s.Close()

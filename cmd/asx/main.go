@@ -1,4 +1,3 @@
-// asx is a short-lived read-only CLI over the local derived database.
 package main
 
 import (

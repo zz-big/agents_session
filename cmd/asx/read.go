@@ -17,8 +17,6 @@ func read(ctx context.Context, w io.Writer, s *service.Sessions, o options) erro
 	keys := make([]model.SessionKey, len(o.args))
 	offsets := make([]int, len(o.args))
 	largest := -1
-	// Parse all references before querying. Every relative reference is then
-	// resolved against the same list page, even if capture changes its order.
 	for i, ref := range o.args {
 		n, isLatest, err := parseLatest(ref)
 		if err != nil {
@@ -55,12 +53,8 @@ func read(ctx context.Context, w io.Writer, s *service.Sessions, o options) erro
 	return readview.Write(ctx, w, s, keys, o.readOptions)
 }
 
-// maxLatest bounds latest~N to one session page.
 const maxLatest = store.MaxPageSize - 1
 
-// parseLatest accepts latest (the most recently active matching session) and
-// latest~N (the N-th before it). Run inside an agent, latest is usually that
-// agent's own live session, so the previous one is latest~1.
 func parseLatest(ref string) (n int, isLatest bool, err error) {
 	if ref == "latest" {
 		return 0, true, nil
@@ -76,7 +70,6 @@ func parseLatest(ref string) (n int, isLatest bool, err error) {
 	return n, true, nil
 }
 
-// parseReference preserves slashes in provider-native subagent IDs.
 func parseReference(ref string) (model.SessionKey, error) {
 	agent, id, ok := strings.Cut(ref, "/")
 	if !ok || agent == "" || id == "" {

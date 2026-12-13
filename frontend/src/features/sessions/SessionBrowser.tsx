@@ -15,8 +15,6 @@ export function SessionBrowser({ sessions, projects, selected, onSelect }: {
   function toggle(cwd: string) {
     setCollapsed(previous => { const next = new Set(previous); if (next.has(cwd)) next.delete(cwd); else next.add(cwd); return next; });
   }
-  // The complete catalog supplies folders even before capture has committed
-  // their first session. Session pages never masquerade as a project index.
   return <div className="session-browser"><div className="project-list">{projects.map(cwd => <section key={cwd}>
     <button className="project-heading" aria-expanded={!collapsed.has(cwd)} onClick={() => toggle(cwd)}>
       <span className={collapsed.has(cwd) ? 'folded' : ''}><Icon name="chevron" /></span><Icon name="folder" /><span>{cwd.split('/').filter(Boolean).at(-1)}</span>

@@ -110,7 +110,7 @@ func idle(t *testing.T, c *Core) {
 	})
 }
 func detail(c *Core, id string) (storetest.Content, error) {
-	var d store.SessionDetail // names the key without importing model
+	var d store.SessionDetail
 	d.Session.Key.Agent, d.Session.Key.NativeID = "codex", id
 	return storetest.ReadSession(context.Background(), c.store, d.Session.Key)
 }
@@ -281,8 +281,6 @@ func TestCompressionReplacement(t *testing.T) {
 	}
 }
 
-// Child mode deliberately parks before its second transaction. SIGKILL never
-// runs Core.Stop, so the restart exercises persisted, not in-memory, state.
 func TestCrashRecovery(t *testing.T) {
 	if raw := os.Getenv("ASX_CRASH_CHILD"); raw != "" {
 		var cfg config.Config
@@ -463,7 +461,6 @@ func TestSecondWriterOnSameDataDirIsRefused(t *testing.T) {
 func TestLateTurnEventsAcrossRestart(t *testing.T) {
 	cfg := settings(t)
 	lines := bytes.SplitAfter(fixture(t, "late"), []byte("\n"))
-	// The first six records end with two pending calls in turn-a.
 	put(t, source(cfg), bytes.Join(lines[:6], nil))
 	c := start(t, cfg)
 	idle(t, c)
@@ -504,9 +501,6 @@ func TestLateTurnEventsAcrossRestart(t *testing.T) {
 	}
 }
 
-// Both agents pass through the same scheduler and SQLite transaction boundary.
-// Restart after a pending Claude call, then finish the split response, tools
-// and child session while retaining the already captured Codex session.
 func TestClaudeCaptureAcrossRestart(t *testing.T) {
 	cfg := settings(t)
 	put(t, source(cfg), fixture(t, "old"))

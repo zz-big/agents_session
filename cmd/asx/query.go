@@ -101,9 +101,6 @@ func search(ctx context.Context, w io.Writer, s *service.Sessions, o options) er
 	return nil
 }
 
-// statsRow reports known subtotals next to the number of turns that could not
-// contribute. A subtotal is null when no turn contributed: a sum over nothing
-// known is unknown, not 0 (app.md).
 type statsRow struct {
 	Key           *string  `json:"key"`
 	Sessions      int      `json:"sessions"`

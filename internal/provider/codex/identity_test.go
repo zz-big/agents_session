@@ -14,10 +14,6 @@ const (
 	resumedID = "33333333-3333-4333-8333-333333333333"
 )
 
-// A forked subagent rollout starts with its own header, then a copy of the
-// parent's; a resumed rollout carries the original session id but has its own
-// file. Every rollout file must stay its own session, so no file overwrites
-// another's items and every tool call still names its own call item.
 func identityCase(t testing.TB) providertest.FileCase {
 	t.Helper()
 	files := map[string]string{}

@@ -34,8 +34,6 @@ export function Reader({ summary, loadPage, target, onBack }: ReaderProps) {
       const item = root.querySelector<HTMLElement>(`[data-position="${position.turnSeq}:${position.itemSeq}"]`);
       if (item) { scrollTo(item); positioned.current = true; }
     }
-    // assistant-ui publishes external snapshots after commit. Observe rendered
-    // positions rather than assuming data arrival and DOM arrival are identical.
     const observer = new MutationObserver(locate);
     observer.observe(root, { childList: true, subtree: true });
     locate();

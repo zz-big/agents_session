@@ -3,8 +3,6 @@ import { createHistory, type History, type HistorySnapshot, type ItemKind, type 
 
 import { conversationKinds, processKinds, projectReading } from './timeline.ts';
 
-// React only observes immutable snapshots. This adapter owns request startup,
-// cancellation and the visible read policy; components never sequence pages.
 export function useHistory(session: SessionIdentity, loadPage: PageLoader, fromTurn: number, showProcess: boolean) {
   const current = useRef<History | null>(null);
   const [snapshot, setSnapshot] = useState<HistorySnapshot | null>(null);
@@ -16,8 +14,6 @@ export function useHistory(session: SessionIdentity, loadPage: PageLoader, fromT
     if (!history) return;
     const request = history.loadMore(kind);
     publish(history);
-    // The rejection becomes the reader's visible error state. It must not
-    // escape as an unhandled promise from a React event handler.
     void request.then(() => publish(history), () => publish(history));
   }, [publish]);
   useEffect(() => {

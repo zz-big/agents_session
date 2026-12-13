@@ -7,21 +7,10 @@ import (
 )
 
 var (
-	// assignmentKey finds `key=`, `key:` and `key :=` with an optional closing
-	// quote after the key, as in env files, shell, YAML, JSON and code. Whether
-	// the key names a credential is decided by secretKey, not by the pattern.
-	// A key may contain "-" (x-api-key) but may also follow one (--token=).
-	assignmentKey = regexp.MustCompile(`(?:^|[^A-Za-z0-9_.])([A-Za-z][A-Za-z0-9_.-]*)["']?[ \t]*(?::=|=|:)[ \t]*`)
-	// referenceValue is a bare value that reads as code: identifiers and
-	// member paths, including digits after the first character. A bare value
-	// with this shape needs explicit literal context to be treated as a secret.
+	assignmentKey  = regexp.MustCompile(`(?:^|[^A-Za-z0-9_.])([A-Za-z][A-Za-z0-9_.-]*)["']?[ \t]*(?::=|=|:)[ \t]*`)
 	referenceValue = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$`)
 )
 
-// assignmentMatches owns the value grammar; Apply only resolves overlaps and
-// replaces original byte spans. Complete single-line quoted literals support
-// backslash escapes. Unfinished/multiline literals remain available to strong
-// independent rules, such as private-key blocks; do not hide just their prefix.
 func assignmentMatches(s string) []Match {
 	var matches []Match
 	quoted := quotedAssignments(s)
@@ -63,8 +52,6 @@ func assignmentMatches(s string) []Match {
 		if len(value) < 8 || ambiguous || pathLike(value) || strings.ContainsAny(value[:1], "$<{") || tokenOnly && digitsOnly(value) {
 			continue
 		}
-		// Only token-run contexts may have stopped inside a code expression.
-		// Complete query/argument/YAML spans must not inspect unrelated text.
 		switch ctx {
 		case queryContext, singleArgContext, doubleArgContext, singleCommandContext, doubleCommandContext, yamlContext:
 		default:
@@ -82,15 +69,8 @@ func assignmentMatches(s string) []Match {
 	return matches
 }
 
-// secretKey reports whether a key names a credential, by its components
-// (split at separators, camel-case and acronym boundaries): GITHUB_TOKEN,
-// db_password, AWS_SECRET_ACCESS_KEY, apiKey, config.token. tokenOnly is set
-// for compound keys matched only through "token" (access_token, id_token),
-// whose numeric or short values are usually counts, not credentials.
 func secretKey(key string) (credential, tokenOnly bool) {
 	parts := components(key)
-	// A key that names where or how a credential is kept (API_KEY_FILE,
-	// credentialSource, token_type) holds metadata, not the credential.
 	switch parts[len(parts)-1] {
 	case "file", "path", "dir", "source", "type", "name", "mode", "env", "id", "url", "count", "limit", "enabled", "disabled":
 		return false, false
@@ -134,7 +114,6 @@ func components(key string) []string {
 	return parts
 }
 
-// pathLike values are excluded by this heuristic as credential locations.
 func pathLike(s string) bool {
 	return strings.HasPrefix(s, "/") || strings.HasPrefix(s, "~/") || strings.HasPrefix(s, "./") || strings.HasPrefix(s, "../")
 }

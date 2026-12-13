@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// flushOf returns w's Flush when w buffers, so page walks surface an output
-// failure before reading another page; unbuffered writers fail on Write.
 func flushOf(w io.Writer) func() error {
 	if f, ok := w.(interface{ Flush() error }); ok {
 		return f.Flush

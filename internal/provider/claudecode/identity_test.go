@@ -6,12 +6,8 @@ import (
 	"asx/internal/provider/providertest"
 )
 
-// A main transcript whose records carry another file's sessionId (a resumed
-// or continued conversation written to a new file) is still its own session,
-// named by its file. Otherwise the second file overwrites the first one's
-// turns and items.
 func TestEachMainFileIsItsOwnSession(t *testing.T) {
-	continued := fixture(t, "main") // the same records, sessionId included, in another file
+	continued := fixture(t, "main")
 	c := providertest.FileCase{Name: "continued", Files: map[string]string{
 		mainPath: fixture(t, "main"),
 		".claude/projects/example/session-continued.jsonl": continued,

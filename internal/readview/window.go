@@ -1,7 +1,5 @@
 package readview
 
-// turnWindow owns the budget, suffix and omitted prefix. A sole oversized
-// turn is retained; adding a newer turn can evict it normally.
 type turnWindow struct {
 	turns               []turnView
 	cost, total, budget int

@@ -1,4 +1,3 @@
-// Package export formats stored sessions as portable Markdown or JSON.
 package export
 
 import (
@@ -23,11 +22,6 @@ const (
 	JSON     Format = "json"
 )
 
-// Write reads metadata once and streams stored item pages to w. Metadata grows
-// with turns/usage; body memory is one page (which may contain an oversized item).
-// Unknown session/format/initial read errors produce no output. A write failure
-// stops reading at the next page boundary; later failures may leave a partial
-// document. It never reads agent files or owns/closes w.
 func Write(ctx context.Context, w io.Writer, r store.Reader, key model.SessionKey, f Format) (err error) {
 	if f != Markdown && f != JSON {
 		return fmt.Errorf("export: format %q: %w", f, errors.ErrUnsupported)
@@ -59,7 +53,6 @@ func Write(ctx context.Context, w io.Writer, r store.Reader, key model.SessionKe
 	return doc.end()
 }
 
-// document renders one export format; Write owns reading, paging and errors.
 type document interface {
 	begin(Header) error
 	entry(Entry) error
@@ -103,8 +96,6 @@ type markdownDocument struct {
 	nextTurn int
 }
 
-// printf keeps the first write error so a failed output is reported, and the
-// walk stops, instead of being discarded by fmt.
 func printf(w io.Writer, format string, a ...any) error {
 	_, err := fmt.Fprintf(w, format, a...)
 	return err

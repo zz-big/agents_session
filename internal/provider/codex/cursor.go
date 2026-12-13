@@ -14,9 +14,9 @@ type checkpoint struct {
 	LastReasoning *model.Item
 	PrevTotal     *tokens
 	Records       bool
-	OwnHeader     bool // the header for the file's own id has been read
+	OwnHeader     bool
 
-	fileID string // thread id from the rollout file name; set on every Parse
+	fileID string
 }
 
 func (c checkpoint) encode() (model.Cursor, error) { return linefile.Encode(c) }

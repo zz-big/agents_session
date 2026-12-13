@@ -35,24 +35,20 @@ var (
 	errStreamClosed     = errors.New("fsevents stream is closed")
 )
 
-// Event is one file-system change delivered by FSEvents.
 type nativeEvent struct {
 	Path  string
 	ID    uint64
 	Flags EventFlags
 }
 
-// EventFlags contains the native flags associated with an Event.
 type EventFlags uint32
 
-// Queue owns a shared serial dispatch queue used by one or more streams.
 type Queue struct {
 	mu     sync.Mutex
 	native C.AVFSEventsQueueRef
 	refs   uint64
 }
 
-// Stream delivers events for one root on a shared Queue.
 type Stream struct {
 	mu     sync.Mutex
 	native C.AVFSEventsStreamRef
@@ -65,7 +61,6 @@ type Stream struct {
 	closeOnce sync.Once
 }
 
-// NewQueue creates a shared serial dispatch queue for FSEvents callbacks.
 func NewQueue() (*Queue, error) {
 	native := C.avFSEventsQueueCreate()
 	if native == nil {
@@ -76,9 +71,6 @@ func NewQueue() (*Queue, error) {
 	return queue, nil
 }
 
-// NewStream creates a stream for root and schedules it on q.
-// The sink runs on q's serial callback queue and must not call Close
-// synchronously.
 func NewStream(q *Queue, root string, latency time.Duration, sink func([]nativeEvent)) (*Stream, error) {
 	if q == nil {
 		return nil, errors.New("fsevents queue is nil")
@@ -116,7 +108,6 @@ func NewStream(q *Queue, root string, latency time.Duration, sink func([]nativeE
 	return stream, nil
 }
 
-// Start begins delivering events to the stream's sink.
 func (s *Stream) Start() error {
 	if s == nil {
 		return errStreamClosed
@@ -136,7 +127,6 @@ func (s *Stream) Start() error {
 	return nil
 }
 
-// Close stops delivery, drains callback ownership, and releases the stream.
 func (s *Stream) Close() error {
 	if s == nil {
 		return nil

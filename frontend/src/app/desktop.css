@@ -15,7 +15,6 @@ h2{font-size:14px;font-weight:500}
 small,.muted{color:var(--sub)}
 button[aria-pressed=true]{background:var(--soft)}
 .desktop{--bg:light-dark(#fff,#1e1e1e);--side:light-dark(#f5f6f6,#202020);--fg:light-dark(#30312e,#deded9);--sub:light-dark(#767973,#a0a29a);--line:light-dark(#e5e5e0,#30322e);--soft:light-dark(#e9ebec,#303030);--focus:light-dark(#64786d,#a6bcae);height:100dvh;display:grid;grid-template-columns:52px 248px minmax(0,1fr);position:relative;background:var(--bg);color:var(--fg);overflow:hidden}
-/* Only native traffic lights occupy the top-left corner; no full-width title row. */
 .sidebar{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--side);border-right:1px solid var(--line)}
 .sidebar-header,.reader-header{height:44px;min-height:44px;display:flex;align-items:center;gap:8px;--wails-draggable:drag}
 .sidebar-header{padding:0 12px 0 40px}

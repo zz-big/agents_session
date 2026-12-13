@@ -99,7 +99,6 @@ func TestReadLatestHereAndUsage(t *testing.T) {
 	core.Stop()
 	d := depsFor(cfg)
 	d.cwd = "/workspace/example"
-	// Inject the recorded cwd rather than depending on the test process cwd.
 	var all struct {
 		Sessions []sessionRow `json:"sessions"`
 	}
@@ -220,8 +219,6 @@ func TestReadUsageErrorsAreRedactedBeforeConfiguration(t *testing.T) {
 	}
 }
 
-// latest~N walks back through the sessions in list order; inside an agent
-// latest is its own live session, so latest~1 is the previous one.
 func TestReadLatestOffsets(t *testing.T) {
 	cfg, core := captured(t)
 	core.Stop()

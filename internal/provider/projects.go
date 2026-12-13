@@ -11,8 +11,6 @@ import (
 	"asx/internal/model"
 )
 
-// ErrProjectUnknown means bounded metadata inspection could not establish a
-// source's project. It is never permission to parse the source unrestricted.
 var ErrProjectUnknown = errors.New("provider: project unknown")
 
 type ProjectSourceKind string
@@ -22,8 +20,6 @@ const (
 	ProjectMetadata ProjectSourceKind = "metadata"
 )
 
-// SourceProject describes source ownership without producing captured data.
-// Metadata sources contain shared facts and are filtered by session identity.
 type SourceProject struct {
 	Kind     ProjectSourceKind
 	Session  model.SessionKey
@@ -31,15 +27,10 @@ type SourceProject struct {
 	ParentID string
 }
 
-// ProjectProvider is required by production project-scoped capture. The
-// original parser contract stays usable independently by provider tests.
 type ProjectProvider interface {
 	DescribeProject(context.Context, model.SourceRef) (SourceProject, error)
 }
 
-// ProbeMetadata reads at most 64 complete records and 1 MiB of decoded input.
-// Oversized, partial and missing metadata remain unknown, not an all-project
-// fallback. Callers own read-only files and any compressed-stream decoder.
 func ProbeMetadata(ctx context.Context, r io.Reader, visit func([]byte) (bool, error)) error {
 	input := &metadataReader{ctx: ctx, reader: io.LimitReader(r, (1<<20)+1)}
 	scan := bufio.NewScanner(input)

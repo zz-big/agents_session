@@ -8,8 +8,6 @@ import (
 	"asx/internal/provider/linefile"
 )
 
-// checkpoint contains identities and pending linkage, never full message
-// bodies. Completed turns remain addressable for late results and usage.
 type checkpoint struct {
 	Version int
 	linefile.Position
@@ -17,11 +15,11 @@ type checkpoint struct {
 	Session          model.Session
 	Current          int
 	Turns            []turnState
-	Anchors          map[string]int // record UUID -> input context for subsequent responses
-	Responses        map[string]int // message.id -> stored response owner
-	AssistantRecords map[string]int // record UUID -> stored owner, including legacy records without message.id
+	Anchors          map[string]int
+	Responses        map[string]int
+	AssistantRecords map[string]int
 	Blocks           map[string]blockRef
-	Inputs           map[string]int // native input aliases -> owning turn; no prompt bodies
+	Inputs           map[string]int
 }
 type blockRef struct {
 	Turn int
@@ -43,9 +41,6 @@ func newCheckpoint(source transcriptPath) checkpoint {
 	}
 }
 
-// blockHash identifies a block's content to detect repeated or updated
-// blocks. Collisions only matter between versions of one block key, so 64
-// bits are ample and keep the per-block cursor entry small.
 func blockHash(data []byte) string                 { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:8]) }
 func (c checkpoint) encode() (model.Cursor, error) { return linefile.Encode(c) }
 func decode(cur model.Cursor, source transcriptPath) (checkpoint, bool) {

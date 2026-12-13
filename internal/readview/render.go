@@ -113,7 +113,6 @@ func (v *renderer) end(changed bool, counts map[string]int) error {
 			return err
 		}
 	}
-	// A JSON encoding keeps map keys sorted in text too.
 	if _, err := io.WriteString(v.w, "redactions: "); err != nil {
 		return err
 	}
@@ -132,9 +131,6 @@ func commandValue(s *string) string {
 	return *s
 }
 
-// writeWindow renders an already selected session. Cancellation is checked at
-// item boundaries, including inside a lone oversized turn; it does not trigger
-// another read or retry once output has started.
 func writeWindow(ctx context.Context, w io.Writer, selected selection, o Options) error {
 	if err := ctx.Err(); err != nil {
 		return err

@@ -40,8 +40,6 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 		return out
 	}
 	reset := func() error {
-		// Shared metadata replay must preserve titles belonging to retained,
-		// currently unselected history. Rewind its cursor without deleting rows.
 		if j.lease != nil && j.lease.Shared() {
 			j.state = store.SourceState{Ref: j.ref}
 			return nil
@@ -100,14 +98,12 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 		if !res.More {
 			j.state.Fingerprint = j.fingerprint
 		}
-		// Diagnosis time belongs to capture, not deterministic format parsing.
 		for i := range res.Batch.Diagnostics {
 			if res.Batch.Diagnostics[i].At.IsZero() {
 				res.Batch.Diagnostics[i].At = time.Now().UTC().Truncate(time.Millisecond)
 			}
 		}
 		deriveRepoIDs(res.Batch.Sessions)
-		// Once Parse produced a batch, finish its atomic commit even on shutdown.
 		apply := func(batch model.Batch) error { return e.store.Apply(commitCtx, j.state, batch) }
 		if j.lease != nil {
 			err = e.projects.Apply(j.lease, res.Batch, apply)
@@ -131,9 +127,6 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 	}
 }
 
-// deriveRepoIDs makes RepoID a function of Repo for every stored session.
-// Providers record only the agent's Repo; filters and permissions rely on one
-// derivation, so capture overwrites whatever a provider set.
 func deriveRepoIDs(sessions []model.Session) {
 	for i := range sessions {
 		sessions[i].RepoID = nil

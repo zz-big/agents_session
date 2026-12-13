@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// privacyExts are scanned for personal data: code plus fixtures.
 var privacyExts = map[string]bool{
 	".go": true, ".c": true, ".h": true, ".sql": true, ".html": true, ".css": true,
 	".js": true, ".jsx": true, ".ts": true, ".tsx": true, ".json": true, ".jsonl": true,
@@ -17,23 +16,14 @@ var privacyExts = map[string]bool{
 }
 
 var (
-	// Home directories other than placeholders, only as absolute paths (not a
-	// path segment such as .local/dev/home/.codex).
 	homePath = regexp.MustCompile(`(?:^|[\s"'=:(,\x60])(?:/Users|/home)/([A-Za-z0-9_.-]+)`)
-	// Email addresses. Group 1 is the domain; group 2 is a following ":",
-	// which marks an scp-style Git remote (git@host:path) rather than an email.
-	email = regexp.MustCompile(`[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(:?)`)
+	email    = regexp.MustCompile(`[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(:?)`)
 )
 
 var placeholderUsers = map[string]bool{"me": true, "user": true, "example": true, "runner": true}
 
-// privateTermsFile lists personal terms (account names, host aliases, ...),
-// one per line. It lives in .git/info so the terms never enter the repository.
 const privateTermsFile = ".git/info/asx-private-terms"
 
-// TestNoPersonalDataInCode rejects real home paths, real email addresses and
-// any locally listed private term in code and fixtures; private terms are
-// also rejected in docs.
 func TestNoPersonalDataInCode(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
@@ -73,7 +63,6 @@ func TestNoPersonalDataInCode(t *testing.T) {
 					}
 				}
 				for _, ix := range email.FindAllStringSubmatchIndex(line, -1) {
-					// URL user info (scheme://user:pass@host) is not an email.
 					if ix[0] > 0 && strings.ContainsRune(":/", rune(line[ix[0]-1])) {
 						continue
 					}

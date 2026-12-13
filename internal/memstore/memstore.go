@@ -1,5 +1,3 @@
-// Package memstore is an in-memory store.Store: the reference semantics for
-// storetest and the store used by engine and provider tests.
 package memstore
 
 import (
@@ -73,7 +71,6 @@ func New() *Store {
 
 func (s *Store) Close() error { return nil }
 
-// Apply copies everything it stores; a cancelled ctx writes nothing.
 func (s *Store) Apply(ctx context.Context, st store.SourceState, b model.Batch) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -208,10 +205,9 @@ func (s *Store) SourceErrors(_ context.Context, limit int) ([]store.SourceError,
 	return out, nil
 }
 
-// sessionPos is a position in session order; see store.SessionQuery.
 type sessionPos struct {
 	Unknown bool   `json:"u"`
-	At      int64  `json:"t"` // UnixNano
+	At      int64  `json:"t"`
 	Agent   string `json:"a"`
 	ID      string `json:"i"`
 }
@@ -224,7 +220,6 @@ func posOf(v model.Session) sessionPos {
 	return p
 }
 
-// session rebuilds the fields of a session that order it.
 func (p sessionPos) session() model.Session {
 	v := model.Session{Key: model.SessionKey{Agent: model.Agent(p.Agent), NativeID: p.ID}}
 	if !p.Unknown {
@@ -268,7 +263,6 @@ func (s *Store) ListSessions(_ context.Context, q store.SessionQuery) (store.Ses
 	return out, nil
 }
 
-// title returns a copy of the session's title, if any.
 func (s *Store) title(k model.SessionKey) *string {
 	if r, ok := s.titles[k]; ok {
 		t := r.v.Title
@@ -277,8 +271,6 @@ func (s *Store) title(k model.SessionKey) *string {
 	return nil
 }
 
-// matches implements store.SessionFilter; Owners, Teams and Scope are
-// server-side and ignored here.
 func (s *Store) matches(v model.Session, f store.SessionFilter) bool {
 	if len(f.Agents) > 0 {
 		ok := false
@@ -326,7 +318,6 @@ func (s *Store) matches(v model.Session, f store.SessionFilter) bool {
 	return true
 }
 
-// newer orders by last activity descending, unknown last, then by key.
 func newer(a, b model.Session) bool {
 	switch {
 	case a.LastActiveAt != nil && b.LastActiveAt != nil && !a.LastActiveAt.Equal(*b.LastActiveAt):
@@ -369,7 +360,6 @@ func (s *Store) GetSession(_ context.Context, key model.SessionKey) (store.Sessi
 	return store.SessionDetail{Session: c.Sessions[0], Title: d.Title, Turns: c.Turns, Usage: c.Usage}, nil
 }
 
-// itemPos is a (turn, item seq) position; see store.ItemPage.
 type itemPos struct {
 	Turn int `json:"t"`
 	Seq  int `json:"s"`
@@ -378,7 +368,7 @@ type itemPos struct {
 func (p itemPos) less(o itemPos) bool { return lessItem(p.Turn, p.Seq, o.Turn, o.Seq) }
 
 func (s *Store) ListItems(_ context.Context, q store.ItemQuery) (store.ItemPage, error) {
-	from := itemPos{q.FromTurn, math.MinInt} // exclusive lower bound of the span
+	from := itemPos{q.FromTurn, math.MinInt}
 	if q.Cursor != "" {
 		if err := store.DecodeCursor(q, q.Cursor, &from); err != nil {
 			return store.ItemPage{}, err
@@ -407,7 +397,7 @@ func (s *Store) ListItems(_ context.Context, q store.ItemQuery) (store.ItemPage,
 		}
 		size += text
 	}
-	to := itemPos{math.MaxInt, math.MaxInt} // inclusive upper bound of the span
+	to := itemPos{math.MaxInt, math.MaxInt}
 	if n < len(items) {
 		last := items[n-1]
 		to = itemPos{last.TurnSeq, last.Seq}
@@ -458,7 +448,6 @@ func (s *Store) Diagnostics(_ context.Context, limit int) ([]model.Diagnostic, e
 	return out, nil
 }
 
-// Search is the reference implementation of store.SearchQuery.
 func (s *Store) Search(_ context.Context, q store.SearchQuery) (store.SearchPage, error) {
 	var after *hitPos
 	if q.Cursor != "" {
@@ -510,7 +499,6 @@ func (s *Store) Search(_ context.Context, q store.SearchQuery) (store.SearchPage
 		}
 		hits = kept
 	}
-	// Relevance is implementation-defined; here it is the time order.
 	sort.Slice(hits, func(i, j int) bool { return hits[i].less(hits[j]) })
 	out := store.SearchPage{}
 	if n := store.PageSize(q.Limit); len(hits) > n {
@@ -528,7 +516,6 @@ type hit struct {
 	h    store.SearchHit
 }
 
-// less is store.SortTime: session order, the title hit first, then items.
 func (a hit) less(b hit) bool {
 	if a.sess.Key != b.sess.Key {
 		return newer(a.sess, b.sess)
@@ -542,10 +529,9 @@ func (a hit) less(b hit) bool {
 	return lessItem(*a.h.TurnSeq, *a.h.ItemSeq, *b.h.TurnSeq, *b.h.ItemSeq)
 }
 
-// hitPos is a position in hit order.
 type hitPos struct {
 	Session sessionPos `json:"s"`
-	Item    *itemPos   `json:"i,omitempty"` // nil for a title hit
+	Item    *itemPos   `json:"i,omitempty"`
 }
 
 func (h hit) pos() hitPos {
@@ -564,7 +550,6 @@ func (p hitPos) hit() hit {
 	return h
 }
 
-// Stats is the reference implementation of store.StatsQuery.
 func (s *Store) Stats(_ context.Context, q store.StatsQuery) ([]store.StatsRow, error) {
 	loc := q.Location
 	if loc == nil {
@@ -644,8 +629,6 @@ func (s *Store) Stats(_ context.Context, q store.StatsQuery) ([]store.StatsRow, 
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out, nil
 }
-
-// Copies keep the store's state independent of callers, like a real database.
 
 func cp[T any](p *T) *T {
 	if p == nil {

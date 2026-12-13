@@ -9,28 +9,23 @@ import (
 	"strings"
 )
 
-// PagedQuery is a query a cursor can be bound to.
 type PagedQuery interface{ unpaged() any }
 
 func (q SessionQuery) unpaged() any { q.Limit, q.Cursor = 0, ""; return q }
 func (q SearchQuery) unpaged() any  { q.Limit, q.Cursor = 0, ""; return q }
 func (q ItemQuery) unpaged() any    { q.Limit, q.Cursor = 0, ""; return q }
 
-// EncodeCursor returns an opaque cursor holding pos, an implementation's
-// position in its order, bound to q. Implementations share this format so
-// that cursor validation behaves the same everywhere.
 func EncodeCursor(q PagedQuery, pos any) string {
 	b, err := json.Marshal(struct {
 		Q string `json:"q"`
 		P any    `json:"p"`
 	}{queryID(q), pos})
 	if err != nil {
-		panic(fmt.Sprintf("store: encode cursor: %v", err)) // pos types are plain structs
+		panic(fmt.Sprintf("store: encode cursor: %v", err))
 	}
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// DecodeCursor fills pos from a cursor issued by EncodeCursor for q.
 func DecodeCursor(q PagedQuery, cursor string, pos any) error {
 	raw, err := base64.RawURLEncoding.DecodeString(cursor)
 	if err != nil {

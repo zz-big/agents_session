@@ -45,8 +45,6 @@ func (o options) key() model.SessionKey {
 	return model.SessionKey{Agent: model.Agent(o.args[0]), NativeID: o.args[1]}
 }
 
-// parseOptions is the only flag/filter parser. Store query objects are built
-// here so command handlers neither reinterpret dates nor invent defaults.
 func parseOptions(command string, args []string, loc *time.Location) (options, *flag.FlagSet, error) {
 	o := options{command: command, rawArgs: append([]string(nil), args...), turn: -1}
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
@@ -204,8 +202,6 @@ func parseOptions(command string, args []string, loc *time.Location) (options, *
 	return o, fs, nil
 }
 
-// Standard flag parsing stops at a positional argument. Keep one flag parser
-// while allowing documented commands such as show <agent> <id> --full.
 func orderFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 	var flags, positional []string
 	for i := 0; i < len(args); i++ {

@@ -6,8 +6,6 @@ import (
 	"asx/internal/model"
 )
 
-// ensureTurn creates one stable sequence for a native turn ID. Referring to
-// an existing turn never changes which turn receives untagged events.
 func (c *checkpoint) ensureTurn(id string, t *time.Time, b *model.Batch) *turnState {
 	if c.TurnStates == nil {
 		c.TurnStates = make(map[string]*turnState)
@@ -21,8 +19,6 @@ func (c *checkpoint) ensureTurn(id string, t *time.Time, b *model.Batch) *turnSt
 	return turn
 }
 
-// Explicit IDs take precedence. Only events without an ID use the current
-// turn; an unknown explicit ID must not mutate an unrelated turn.
 func (c *checkpoint) resolveTurn(id string) *turnState {
 	if id == "" {
 		id = c.CurrentTurn
@@ -102,13 +98,6 @@ func (c *checkpoint) consume(r record, b *model.Batch) {
 	}
 }
 
-// metadata reads a session_meta header. Each rollout file is one session,
-// identified by the thread id in its file name: a forked subagent's file
-// starts with its own header and then copies its parent's, and a resumed
-// rollout repeats the original session's id in a new file. Taking any other
-// header's id would write one file's turns over another session's. The
-// session's metadata comes from the header for the file's own id; until that
-// appears, the first header is provisional, and copies after it are ignored.
 func (c *checkpoint) metadata(o object, t *time.Time) {
 	id := str(o["id"])
 	if id == "" || c.OwnHeader {
@@ -129,7 +118,7 @@ func (c *checkpoint) metadata(o object, t *time.Time) {
 	}
 	git := obj(o["git"])
 	c.Session.Branch = optional(git["branch"])
-	c.Session.Repo = optional(git["repository_url"]) // capture derives RepoID
+	c.Session.Repo = optional(git["repository_url"])
 	c.Session.ParentID = optional(obj(obj(obj(o["source"])["subagent"])["thread_spawn"])["parent_thread_id"])
 	if c.Session.ParentID == nil {
 		c.Session.ParentID = optional(o["parent_thread_id"])

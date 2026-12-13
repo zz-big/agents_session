@@ -6,7 +6,6 @@ export type SearchHit = Readonly<{
   text: string;
   field: 'title' | 'user_input' | 'assistant';
 }>;
-// A title hit has no position. Zero is a real original sequence number.
 export function searchTarget(session: SessionIdentity, turnSeq: number | null, itemSeq: number | null): SearchTarget {
   if ((turnSeq === null) !== (itemSeq === null)) throw new Error('search: incomplete item position');
   if (turnSeq !== null && itemSeq !== null && (!Number.isSafeInteger(turnSeq) || !Number.isSafeInteger(itemSeq) || turnSeq < 0 || itemSeq < 0)) {
@@ -15,8 +14,6 @@ export function searchTarget(session: SessionIdentity, turnSeq: number | null, i
   return Object.freeze({ session: Object.freeze({ ...session }), position: turnSeq === null || itemSeq === null ? null : Object.freeze({ turnSeq, itemSeq }) });
 }
 export type HighlightPart = Readonly<{ text: string; match: boolean }>;
-// Return text nodes, not HTML. UI renderers never interpolate a search term
-// into markup or a regular expression, including hostile or partial input.
 export function highlight(text: string, query: string): readonly HighlightPart[] {
   if (!query) return Object.freeze([{ text, match: false }]);
   const parts: HighlightPart[] = [];

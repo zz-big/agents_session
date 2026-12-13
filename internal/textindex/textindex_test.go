@@ -7,13 +7,12 @@ import (
 	"unicode/utf8"
 )
 
-// Chinese test text is written as escapes: code must not contain CJK text.
 const (
-	ceShi   = "\u6d4b\u8bd5"             // "test"
-	jieKou  = "\u63a5\u53e3"             // "interface"
-	ceShiJK = ceShi + jieKou             // a four-character run
-	shi     = "\u8bd5"                   // second character of ceShi
-	other   = "\u6587\u6863\u89c4\u8303" // unrelated four characters
+	ceShi   = "\u6d4b\u8bd5"
+	jieKou  = "\u63a5\u53e3"
+	ceShiJK = ceShi + jieKou
+	shi     = "\u8bd5"
+	other   = "\u6587\u6863\u89c4\u8303"
 )
 
 func TestTokens(t *testing.T) {
@@ -30,15 +29,15 @@ func TestMatch(t *testing.T) {
 		query string
 		want  bool
 	}{
-		{ceShi, true},            // two-character word
-		{jieKou, true},           // word at the end of a run
-		{ceShiJK, true},          // phrase
-		{shi, true},              // single character in the middle
-		{"\u53e3", true},         // single character at the end
-		{other, false},           // absent
-		{jieKou + ceShi, false},  // characters present but out of order
-		{"cap", true},            // word prefix
-		{"CAPTURE engine", true}, // case-insensitive, AND of words
+		{ceShi, true},
+		{jieKou, true},
+		{ceShiJK, true},
+		{shi, true},
+		{"\u53e3", true},
+		{other, false},
+		{jieKou + ceShi, false},
+		{"cap", true},
+		{"CAPTURE engine", true},
 		{"capture missing", false},
 		{"", false},
 		{"  ,.", false},
@@ -74,8 +73,6 @@ func TestOneCharacterWordIsExact(t *testing.T) {
 	}
 }
 
-// U+0130 lowercases to one byte from two, so byte offsets in the lowered text
-// differ from the original; the snippet must still land on the match.
 func TestSnippetAlignsAfterCaseMapping(t *testing.T) {
 	text := strings.Repeat("\u0130", 300) + " needle tail"
 	if s := Snippet(text, Query("needle"), 30); !strings.Contains(s, "needle tail") {

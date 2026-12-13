@@ -1,5 +1,3 @@
-// Package providertest is the contract suite for file-based providers, plus
-// golden-file helpers.
 package providertest
 
 import (
@@ -25,14 +23,11 @@ import (
 
 var update = flag.Bool("update", false, "rewrite golden files")
 
-// FileCase is a set of files written under a temp home: relative path -> content.
 type FileCase struct {
 	Name  string
 	Files map[string]string
 }
 
-// RunFile checks the Parse contract for providers whose sources are
-// append-only files. Every file in a case must be a source of the provider.
 func RunFile(t *testing.T, newProvider func(home string) provider.Provider, cases []FileCase) {
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
@@ -66,8 +61,6 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 				home, p, refs := setup(t, newProvider, c)
 				for path, ref := range refs {
 					lines := bytes.Count([]byte(c.Files[rel(t, home, path)]), []byte("\n"))
-					// MaxBytes 1 is below every record: each call takes exactly one
-					// complete record, oversized or not, and reports More until the last.
 					var cur model.Cursor
 					for i := 1; i <= lines; i++ {
 						res := parse(t, p, ref, cur, 1)
@@ -90,7 +83,7 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 					content := []byte(c.Files[rel(t, home, path)])
 					write(t, path, nil)
 					var cur model.Cursor
-					step := max(7, len(content)/256) // small steps, bounded count for big files
+					step := max(7, len(content)/256)
 					for i := 0; i < len(content); i += step {
 						write(t, path, content[:min(i+step, len(content))])
 						cur = drain(t, p, ref, cur, 0, st)
@@ -157,10 +150,6 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 				}
 			})
 
-			// Agent data is read-only (docs/overview.md). With every file and
-			// directory of the home made read-only, a provider that tries to
-			// write fails; one that changes anything another way (permissions,
-			// times, new files) shows up in the before/after state.
 			t.Run("agent files are only read", func(t *testing.T) {
 				home, p, refs := setup(t, newProvider, c)
 				freeze(t, home)
@@ -194,8 +183,6 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 	}
 }
 
-// freeze makes every file and directory under home read-only, and restores
-// write permission at cleanup so the temp directory can be removed.
 func freeze(t *testing.T, home string) {
 	t.Helper()
 	var paths []string
@@ -211,7 +198,7 @@ func freeze(t *testing.T, home string) {
 			os.Chmod(path, 0o755)
 		}
 	})
-	for i := len(paths) - 1; i >= 0; i-- { // children before their directories
+	for i := len(paths) - 1; i >= 0; i-- {
 		mode := os.FileMode(0o444)
 		if fi, err := os.Lstat(paths[i]); err == nil && fi.IsDir() {
 			mode = 0o555
@@ -222,8 +209,6 @@ func freeze(t *testing.T, home string) {
 	}
 }
 
-// treeState records each path's mode, size, modification time and content
-// hash, so any change under home is visible.
 func treeState(t *testing.T, home string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
@@ -252,13 +237,8 @@ func treeState(t *testing.T, home string) map[string]string {
 	return out
 }
 
-// MaxMutationPositions bounds how many byte positions EachMutation samples,
-// so the cost stays linear in cursor size; fuzzing explores the rest.
 const MaxMutationPositions = 64
 
-// EachMutation calls fn with malformed cursors derived from valid, one at a
-// time: at each sampled position a truncation, a byte flip, an inserted "-"
-// and an inserted huge number, plus fixed garbage. It stops when fn returns false.
 func EachMutation(valid model.Cursor, fn func(model.Cursor) bool) {
 	for _, g := range []string{"x", "\x00\xff", "-1"} {
 		if !fn(model.Cursor(g)) {
@@ -286,7 +266,6 @@ func EachMutation(valid model.Cursor, fn func(model.Cursor) bool) {
 	}
 }
 
-// samplePositions returns every position in [0, n] when few, else an even sample including both ends.
 func samplePositions(n int) []int {
 	if n+1 <= MaxMutationPositions {
 		out := make([]int, n+1)
@@ -302,8 +281,6 @@ func samplePositions(n int) []int {
 	return out
 }
 
-// FuzzCursor checks with fuzzing that no cursor makes Parse panic or error.
-// Call it from a provider's FuzzXxx function with one case.
 func FuzzCursor(f *testing.F, newProvider func(home string) provider.Provider, c FileCase) {
 	home, p, refs := setupF(f, newProvider, c)
 	_ = home
@@ -376,8 +353,6 @@ func drainF(f *testing.F, p provider.Provider, ref model.SourceRef) model.Cursor
 	}
 }
 
-// Parse fully parses every file of a case into a snapshot, for golden tests.
-// Diagnostic source paths are made relative to home so snapshots are stable.
 func Parse(t *testing.T, newProvider func(home string) provider.Provider, c FileCase) storetest.Snapshot {
 	t.Helper()
 	home, p, refs := setup(t, newProvider, c)
@@ -388,7 +363,6 @@ func Parse(t *testing.T, newProvider func(home string) provider.Provider, c File
 	return snap
 }
 
-// Golden compares v as indented JSON with the file at path; -update rewrites it.
 func Golden(t *testing.T, path string, v any) {
 	t.Helper()
 	got, err := json.MarshalIndent(v, "", "  ")
@@ -449,7 +423,6 @@ func parseAll(t *testing.T, p provider.Provider, refs map[string]model.SourceRef
 	return storetest.Dump(t, st)
 }
 
-// drain parses until More is false, applying each batch to st.
 func drain(t *testing.T, p provider.Provider, ref model.SourceRef, cur model.Cursor, maxBytes int64, st *memstore.Store) model.Cursor {
 	t.Helper()
 	for i := 0; ; i++ {
@@ -480,8 +453,6 @@ func parse(t *testing.T, p provider.Provider, ref model.SourceRef, cur model.Cur
 	return res
 }
 
-// checkResult enforces the ParseResult invariants on every call: Reset comes
-// alone, and More requires the cursor to advance.
 func checkResult(t testing.TB, res provider.ParseResult, from model.Cursor) {
 	t.Helper()
 	if res.Reset && (res.More || len(res.Next) != 0 || !reflect.DeepEqual(res.Batch, model.Batch{})) {

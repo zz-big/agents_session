@@ -10,8 +10,6 @@ import (
 	"asx/internal/textindex"
 )
 
-// writeTx is a write transaction that prepares each distinct statement once:
-// a batch repeats the same few statements for every record.
 type writeTx struct {
 	ctx   context.Context
 	tx    *sql.Tx
@@ -61,11 +59,8 @@ func (w *writeTx) queryRow(q string, args []any, dest ...any) error {
 
 func (w *writeTx) commit() error { return w.tx.Commit() }
 
-// rollback is deferred; after a commit it is a no-op. Statements prepared on
-// the transaction are closed with it.
 func (w *writeTx) rollback() { w.tx.Rollback() }
 
-// sourceID returns the id of ref's source row, creating it if needed.
 func (w *writeTx) sourceID(ref model.SourceRef) (int64, error) {
 	if err := w.exec("INSERT INTO sources(agent,path) VALUES(?,?) ON CONFLICT(agent,path) DO NOTHING", ref.Agent, ref.Path); err != nil {
 		return 0, err
@@ -99,9 +94,6 @@ func (s *database) Apply(ctx context.Context, st store.SourceState, b model.Batc
 	return w.commit()
 }
 
-// Each write replaces whole records (store.Writer): an upsert overwrites
-// every column, including the owning source.
-
 func (w *writeTx) sessions(src int64, b model.Batch) error {
 	for _, v := range b.Sessions {
 		if err := w.exec(`INSERT INTO sessions(agent,native_id,source_id,parent_id,cwd,repo,repo_id,branch,agent_version,started_at,last_active_at)
@@ -132,7 +124,6 @@ func (w *writeTx) turns(src int64, b model.Batch) error {
 
 func (w *writeTx) items(src int64, b model.Batch) error {
 	for _, v := range b.Items {
-		// UPSERT keeps the row id, which is also the FTS rowid.
 		var id int64
 		if err := w.queryRow(`INSERT INTO items(agent,session,turn,seq,source_id,kind,text,bytes,at) VALUES(?,?,?,?,?,?,?,?,?)
 			ON CONFLICT(agent,session,turn,seq) DO UPDATE SET source_id=excluded.source_id, kind=excluded.kind,
@@ -194,7 +185,6 @@ func (w *writeTx) titles(src int64, b model.Batch) error {
 
 func (w *writeTx) diagnostics(src int64, b model.Batch) error {
 	for _, v := range b.Diagnostics {
-		// First-seen time wins: the diagnostic's identity is (source, key).
 		if err := w.exec("INSERT OR IGNORE INTO diagnostics(source_id,key,message,at) VALUES(?,?,?,?)",
 			src, v.Key, v.Message, v.At.UnixMilli()); err != nil {
 			return err
@@ -203,7 +193,6 @@ func (w *writeTx) diagnostics(src int64, b model.Batch) error {
 	return nil
 }
 
-// reindex replaces one row's postings; contentless tables need the explicit delete.
 func (w *writeTx) reindex(table string, id int64, searchable bool, text string) error {
 	if err := w.exec("DELETE FROM "+table+" WHERE rowid=?", id); err != nil {
 		return err
@@ -218,7 +207,6 @@ func (w *writeTx) reindex(table string, id int64, searchable bool, text string) 
 	return w.exec("INSERT INTO "+table+"(rowid,tokens) VALUES(?,?)", id, tokens)
 }
 
-// resetOrder deletes index postings before the rows whose ids they use.
 var resetOrder = []string{
 	"DELETE FROM items_fts WHERE rowid IN (SELECT id FROM items WHERE source_id=?)",
 	"DELETE FROM titles_fts WHERE rowid IN (SELECT id FROM titles WHERE source_id=?)",

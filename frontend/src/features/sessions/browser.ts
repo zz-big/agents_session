@@ -13,8 +13,6 @@ export type ProjectGroup = Readonly<{
 export function sessionIdentity(session: SessionIdentity): string {
   return JSON.stringify([session.agent, session.nativeId]);
 }
-// Groups only a caller's already-complete collection (currently the fake
-// boundary). It is not an index over a partially loaded backend session list.
 export function groupSessions(sessions: readonly SessionSummary[]): readonly ProjectGroup[] {
   const groups = new Map<string | null, SessionSummary[]>();
   for (const session of sessions) {

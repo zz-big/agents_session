@@ -44,11 +44,7 @@ const helpText = `usage: asx <command> [flags]
 Use asx <command> --help for flags. Flags may follow positional arguments.
 `
 
-// run validates usage before accessing configuration or the database. Only
-// main owns process exit and standard streams; every command writes to out.
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, deps dependencies) int {
-	// Usage failures always use the safe default. Only a successfully
-	// parsed request may opt into raw runtime diagnostics.
 	redactErrors := len(args) > 0 && args[0] == "read"
 	fail := func(code int, err error) int {
 		message := err.Error()

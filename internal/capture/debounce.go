@@ -14,8 +14,6 @@ type dirtySource struct {
 	due      time.Time
 }
 
-// sourceDebouncer is owned by Run. Each source gets a quiet period, bounded
-// by four periods since its first event, so continuous output cannot starve it.
 type sourceDebouncer struct {
 	delay   time.Duration
 	sources map[model.SourceRef]dirtySource
@@ -30,7 +28,6 @@ func (d *sourceDebouncer) add(now time.Time, p provider.Provider, ref model.Sour
 		source = dirtySource{provider: p, ref: ref, first: now}
 	}
 	source.due = now.Add(d.delay)
-	// Addition avoids overflowing the duration when a caller sets a large delay.
 	latest := source.first.Add(d.delay).Add(d.delay).Add(d.delay).Add(d.delay)
 	if source.due.After(latest) {
 		source.due = latest

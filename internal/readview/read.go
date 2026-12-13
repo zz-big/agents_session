@@ -12,9 +12,6 @@ import (
 	"asx/internal/store"
 )
 
-// Write owns neither r nor w. It validates options before reading, flushes each
-// session before reading the next, and returns cancellation/read/write errors.
-// Window reads retry once before output; full reads stream without retry.
 func Write(ctx context.Context, w io.Writer, r Reader, keys []model.SessionKey, o Options) (err error) {
 	if o.Turn < -1 || o.Full && o.Turn < 0 || o.ItemBytes < 0 || o.SessionBytes < 0 {
 		return errors.New("readview: invalid options")

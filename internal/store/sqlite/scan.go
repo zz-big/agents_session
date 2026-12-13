@@ -11,9 +11,6 @@ import (
 	"asx/internal/store"
 )
 
-// Conversion between model values and columns. nil is NULL ("unknown") in
-// both directions; times are UTC milliseconds.
-
 func null[T any](p *T) any {
 	if p == nil {
 		return nil
@@ -45,7 +42,6 @@ func fromMS(v sql.NullInt64) *time.Time {
 
 type scanner interface{ Scan(dest ...any) error }
 
-// Column lists name the columns each scan function reads, in its order.
 const (
 	sourceCols  = "agent, path, size, mtime_ns, cursor, parser_version, last_error"
 	sessionCols = "s.agent, s.native_id, s.parent_id, s.cwd, s.repo, s.repo_id, s.branch, s.agent_version, s.started_at, s.last_active_at"
@@ -75,7 +71,6 @@ func scanSource(r scanner) (store.SourceState, error) {
 	return st, nil
 }
 
-// scanSession reads sessionCols, then extra.
 func scanSession(r scanner, extra ...any) (model.Session, error) {
 	var v model.Session
 	var agent string
@@ -139,14 +134,12 @@ func scanUsage(r scanner, k model.SessionKey) (model.Usage, error) {
 	return v, nil
 }
 
-// errStop ends an each loop early without an error.
 var errStop = errors.New("stop")
 
 type querier interface {
 	QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error)
 }
 
-// each runs q and calls fn per row until fn returns errStop or an error.
 func each(ctx context.Context, db querier, q string, args []any, fn func(*sql.Rows) error) error {
 	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {
@@ -163,7 +156,6 @@ func each(ctx context.Context, db querier, q string, args []any, fn func(*sql.Ro
 	return rows.Err()
 }
 
-// collect runs q and returns every row as scanned by scan.
 func collect[T any](ctx context.Context, db querier, q string, args []any, scan func(scanner) (T, error)) ([]T, error) {
 	var out []T
 	err := each(ctx, db, q, args, func(r *sql.Rows) error {

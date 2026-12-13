@@ -18,14 +18,11 @@ import (
 	"asx/internal/testkit"
 )
 
-// fakeScope implements capture.Scope by source name ("a" for a.log). Its
-// leases are zero values, so they describe session sources, never shared
-// metadata; shared replay stays covered by projects and app tests.
 type fakeScope struct {
 	mu            sync.Mutex
 	allowed       map[string]bool
-	revoked       map[string]bool // a lease for this source is stale
-	revokeOnApply map[string]bool // the next Apply finds the lease stale
+	revoked       map[string]bool
+	revokeOnApply map[string]bool
 	conflict      map[string]bool
 	observed      []model.SourceRef
 	leases        map[*projects.Lease]model.SourceRef
@@ -47,7 +44,6 @@ func (f *fakeScope) set(m map[string]bool, key string, v bool) {
 	f.mu.Unlock()
 }
 
-// stale reports whether work under l must be dropped.
 func (f *fakeScope) stale(l *projects.Lease) (model.SourceRef, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -136,7 +132,6 @@ func newScopedRig(t *testing.T, scope *fakeScope, files ...string) *scopedRig {
 	return r
 }
 
-// idleAfter waits for a reconcile that finished after since.
 func (r *scopedRig) idleAfter(t *testing.T, since time.Time) {
 	t.Helper()
 	wait(t, func() bool {
@@ -176,7 +171,6 @@ func TestNewScopedRequiresScope(t *testing.T) {
 	capture.NewScoped(capture.Options{}, nil, memstore.New(), testkit.NewWatcher(), nil)
 }
 
-// An excluded source is observed but never parsed, stored or marked failed.
 func TestScopedCaptureSkipsExcludedSources(t *testing.T) {
 	r := newScopedRig(t, newFakeScope("a"), "a", "b")
 	r.idleAfter(t, time.Time{})
@@ -200,8 +194,6 @@ func TestScopedCaptureSkipsExcludedSources(t *testing.T) {
 	}
 }
 
-// A lease that goes stale at commit drops the batch: no rows, no cursor, no
-// error. Once admitted again, the next reconcile captures from the start.
 func TestScopedCaptureDropsBatchOfStaleLease(t *testing.T) {
 	scope := newFakeScope("a")
 	scope.revokeOnApply["a"] = true
@@ -226,7 +218,6 @@ func TestScopedCaptureDropsBatchOfStaleLease(t *testing.T) {
 	}
 }
 
-// Ambiguous ownership is a source error, retried later, and writes nothing.
 func TestScopedConflictIsSourceError(t *testing.T) {
 	scope := newFakeScope("a")
 	scope.conflict["a"] = true

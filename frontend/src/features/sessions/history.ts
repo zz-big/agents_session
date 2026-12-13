@@ -1,5 +1,3 @@
-// History owns one session's loaded facts and independent per-kind cursors.
-// These are frontend domain values, not a Go wire-format declaration.
 export const itemKinds = [
   'user_message', 'assistant_message', 'reasoning',
   'tool_call', 'tool_result', 'compaction',
@@ -55,8 +53,6 @@ export type HistorySnapshot = ActiveHistory | Readonly<{ status: 'disposed' }>;
 export interface History {
   getSnapshot(): HistorySnapshot;
   loadMore(kind: ItemKind): Promise<void>;
-  // Refresh discards every cursor and coverage fact, including completed kinds.
-  // Superseded responses are intentionally ignored even if the loader cannot abort.
   refresh(fromTurn?: number): void;
   dispose(): void;
 }
@@ -78,8 +74,6 @@ function order(a: { turnSeq: number; seq: number }, b: { turnSeq: number; seq: n
   return a.turnSeq - b.turnSeq || a.seq - b.seq;
 }
 
-// Validation is atomic: no accepted record escapes into the owner until the
-// whole page satisfies the session, kind and range requested at the boundary.
 function acceptPage(page: HistoryPage, request: PageRequest): HistoryPage {
   if (!page || !Array.isArray(page.items) || !Array.isArray(page.toolCalls) || typeof page.next !== 'string') {
     throw new Error('history: malformed page');
@@ -156,7 +150,6 @@ export function createHistory(identity: SessionIdentity, loadPage: PageLoader): 
       for (const value of page.items) {
         const key = itemKey(value.turnSeq, value.seq);
         items.set(key, value);
-        // The new page owns a complete replacement, including absent metadata.
         tools.delete(key);
       }
       for (const value of page.toolCalls) tools.set(itemKey(value.turnSeq, value.itemSeq), value);
@@ -184,8 +177,6 @@ export function createHistory(identity: SessionIdentity, loadPage: PageLoader): 
     const promise = new Promise<void>((yes, no) => { resolve = yes; reject = no; });
     pending.set(kind, { controller, promise });
     setState(kind, { status: 'loading', cursor: state.cursor });
-    // Install ownership before calling the external boundary, which may throw
-    // synchronously. A synchronous error must still release the in-flight slot.
     void read(kind, request, generation, controller).then(resolve, reject);
     return promise;
   }

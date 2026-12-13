@@ -7,8 +7,6 @@ import (
 	"asx/internal/provider/all"
 )
 
-// AgentInfo is a read-only detection snapshot. Per-agent failures are findings,
-// not global failures; consumers can still inspect the other agents.
 type AgentInfo struct {
 	Agent        string            `json:"agent"`
 	Installed    bool              `json:"installed"`
@@ -24,8 +22,6 @@ type AgentCapabilities struct {
 	Subagents bool `json:"subagents"`
 }
 
-// Detect never opens the derived database, takes a write lock or starts capture.
-// Cancellation is a global error; an individual provider error stays in its row.
 func Detect(ctx context.Context, cfg config.Config) ([]AgentInfo, error) {
 	var out []AgentInfo
 	for _, p := range all.Providers(cfg.Home) {

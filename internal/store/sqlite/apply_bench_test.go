@@ -11,8 +11,6 @@ import (
 	"asx/internal/store"
 )
 
-// BenchmarkApply writes batches shaped like a Codex rollout: one session,
-// a few turns, many items with text, tool calls and usage rows.
 func BenchmarkApply(b *testing.B) {
 	s, err := Open(filepath.Join(b.TempDir(), "bench.db"), ReadWrite)
 	if err != nil {

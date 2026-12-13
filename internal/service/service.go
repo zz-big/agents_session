@@ -1,4 +1,3 @@
-// Package service is the only data entry point for the app and the CLI.
 package service
 
 import (
@@ -11,7 +10,6 @@ import (
 	"asx/internal/store"
 )
 
-// Sessions needs only a store.Reader, so the CLI works without the app.
 type Sessions struct {
 	r store.Reader
 }
@@ -56,7 +54,6 @@ func (s *Sessions) Export(ctx context.Context, w io.Writer, key model.SessionKey
 	return export.Write(ctx, w, s.r, key, f)
 }
 
-// Control is available in the app process only.
 type Control struct {
 	e *capture.Engine
 }

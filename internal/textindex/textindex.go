@@ -1,17 +1,3 @@
-// Package textindex is the one tokenizer for search, shared by every store so
-// local and server search give the same results without database-specific
-// language extensions. It depends on nothing in this module.
-//
-// Text is lowercased and split into runs. A CJK run becomes its overlapping
-// two-character tokens plus its last character alone, so two-character words
-// and single characters are both findable. Other letters and digits form
-// word tokens. Everything else separates tokens.
-//
-// Query semantics: every query group must match (AND). A CJK group matches its
-// tokens as a consecutive phrase; a single CJK character matches any token
-// starting with it. A word group matches any token it is a prefix of, except
-// a one-character word, which matches only itself: as a prefix it would match
-// most of the corpus and cost every store a full sort of those hits.
 package textindex
 
 import (
@@ -71,7 +57,6 @@ func bigrams(r []rune) []string {
 	return out
 }
 
-// Tokens returns the index tokens of text, in order.
 func Tokens(text string) []string {
 	var out []string
 	for _, r := range runs(text) {
@@ -85,16 +70,13 @@ func Tokens(text string) []string {
 	return out
 }
 
-// Index returns the tokens of text joined by spaces, ready for storage.
 func Index(text string) string { return strings.Join(Tokens(text), " ") }
 
-// Group is one AND-ed part of a query.
 type Group struct {
-	Tokens []string // a CJK phrase, or a single word
-	Prefix bool     // match tokens starting with the single token
+	Tokens []string
+	Prefix bool
 }
 
-// Query parses query text; no groups means nothing to search for.
 func Query(text string) []Group {
 	var out []Group
 	for _, r := range runs(text) {
@@ -110,8 +92,6 @@ func Query(text string) []Group {
 	return out
 }
 
-// Match reports whether tokens (from Tokens) satisfy every group. It is the
-// reference semantics that database-backed stores must reproduce.
 func Match(tokens []string, groups []Group) bool {
 	if len(groups) == 0 {
 		return false
@@ -148,16 +128,12 @@ func matchGroup(tokens []string, g Group) bool {
 	return false
 }
 
-// Snippet returns up to width runes of text around the first occurrence of a
-// query group, from the original text rather than the tokens. It scans text
-// once per group without converting it to runes, since texts can be large.
 func Snippet(text string, groups []Group, width int) string {
 	lower := strings.ToLower(text)
-	at := -1 // byte offset in lower
+	at := -1
 	for _, g := range groups {
 		needle := strings.Join(g.Tokens, "")
 		if !g.Prefix && len(g.Tokens) > 1 {
-			// Rebuild the phrase from overlapping bigrams.
 			var b strings.Builder
 			b.WriteString(g.Tokens[0])
 			for _, t := range g.Tokens[1:] {
@@ -170,8 +146,6 @@ func Snippet(text string, groups []Group, width int) string {
 			at = i
 		}
 	}
-	// strings.ToLower maps rune by rune, so rune offsets in lower and text
-	// agree even where byte offsets do not.
 	first := 0
 	if at > 0 {
 		first = utf8.RuneCountInString(lower[:at])
@@ -189,8 +163,6 @@ func Snippet(text string, groups []Group, width int) string {
 	return out
 }
 
-// runeOffset returns the byte offset n runes after byte offset from, or
-// len(s) if s ends first.
 func runeOffset(s string, from, n int) int {
 	i := from
 	for ; n > 0 && i < len(s); n-- {

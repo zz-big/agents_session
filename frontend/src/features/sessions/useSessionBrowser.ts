@@ -8,8 +8,6 @@ export type BrowserState =
   | { phase: 'ready'; sessions: readonly SessionSummary[]; next: string }
   | { phase: 'failed'; sessions: readonly SessionSummary[]; next: string; error: Error };
 
-// The backend catalog owns project folders. This reader owns only the bounded
-// global session page and its opaque cursor; it never scans the whole database.
 export function useSessionBrowser(load: SessionLoader, selectedProjects: readonly string[]) {
   const [state, setState] = useState<BrowserState>({ phase: 'loading', sessions: [], next: '' });
   const current = useRef(new AbortController()), generation = useRef(0), pending = useRef(false);
@@ -41,8 +39,6 @@ export function useSessionBrowser(load: SessionLoader, selectedProjects: readonl
       return;
     }
     void request(false);
-    // Until the first committed session appears, refresh a single bounded page.
-    // Once data is visible, refresh is explicit so selection is not reordered.
     const timer = setInterval(() => {
       if (!document.hidden && !pending.current && latest.current.phase === 'ready' && latest.current.sessions.length === 0 && selectedProjects.length > 0) void request(false);
     }, 2000);

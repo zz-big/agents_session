@@ -28,8 +28,6 @@ func status(ctx context.Context, w io.Writer, s *service.Sessions, cfg config.Co
 	if err != nil {
 		return err
 	}
-	// Counts reads neither cursors nor diagnostics, so status stays small
-	// however much history the store holds.
 	c, err := s.Counts(ctx)
 	if err != nil {
 		return err

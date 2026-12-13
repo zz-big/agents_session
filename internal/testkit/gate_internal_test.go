@@ -6,7 +6,6 @@ import (
 	"time"
 )
 
-// fatalTB records failures without stopping the real test.
 type fatalTB struct {
 	testing.TB
 	failed bool
@@ -48,18 +47,17 @@ func TestClosedFailsWhenChannelStaysOpen(t *testing.T) {
 	Closed(t, done, time.Second)
 }
 
-// A parked caller must stay releasable even when nobody reads Arrived.
 func TestWaitReturnsWhenArrivalCannotBeDelivered(t *testing.T) {
 	for _, release := range []string{"cancel", "open"} {
 		t.Run(release, func(t *testing.T) {
 			g := NewGate()
-			g.arrived = make(chan struct{}) // unbuffered and never read: delivery blocks
+			g.arrived = make(chan struct{})
 			g.Close()
 			ctx, cancel := context.WithCancel(context.Background())
 			t.Cleanup(cancel)
 			done := make(chan error, 1)
 			go func() { done <- g.Wait(ctx) }()
-			time.Sleep(10 * time.Millisecond) // let Wait reach the delivery attempt
+			time.Sleep(10 * time.Millisecond)
 			if release == "cancel" {
 				cancel()
 			} else {

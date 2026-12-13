@@ -30,8 +30,6 @@ function useEntry() {
 }
 function PlainText() { return <MessagePartPrimitive.Text component="div" className="message-text" smooth={false} />; }
 
-// Disclosure behavior, focus and accessibility are owned by Radix, as in the
-// upstream assistant-ui elements. Only history-specific labels/data live here.
 function Disclosure({ title, children, onOpen, resultSeq }: {
   title: ReactNode; children: ReactNode; onOpen?: () => void; resultSeq?: number;
 }) {

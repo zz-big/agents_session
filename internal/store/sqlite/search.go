@@ -11,9 +11,6 @@ import (
 	"asx/internal/textindex"
 )
 
-// hitPos is a position in hit order: Rank (under SortRelevance only), the
-// session keys, then turn and item seq, which are -1 for the title hit so it
-// comes first within its session.
 type hitPos struct {
 	Rank    *float64   `json:"r,omitempty"`
 	Session sessionPos `json:"s"`
@@ -29,9 +26,6 @@ func (p hitPos) args() []any {
 	return a
 }
 
-// Search runs entirely in SQL: FTS match over textindex tokens, kind and
-// session filters, ordering and keyset paging. Text is read only for the
-// hits of the page, to build their snippets.
 func (s *database) Search(ctx context.Context, q store.SearchQuery) (store.SearchPage, error) {
 	var after *hitPos
 	if q.Cursor != "" {
@@ -67,9 +61,6 @@ func (s *database) Search(ctx context.Context, q store.SearchQuery) (store.Searc
 	return out, tx.Commit()
 }
 
-// ftsMatch renders query groups as an FTS5 expression: one quoted phrase per
-// group, a prefix star on prefix groups, all ANDed. Tokens come from
-// textindex, so the FTS tokenizer only splits on the spaces between them.
 func ftsMatch(groups []textindex.Group) string {
 	terms := make([]string, len(groups))
 	for i, g := range groups {
@@ -81,8 +72,6 @@ func ftsMatch(groups []textindex.Group) string {
 	return strings.Join(terms, " AND ")
 }
 
-// searchPlan is the SQL for one page of hits; it selects limit+1 rows so the
-// extra row tells whether a next page exists.
 type searchPlan struct {
 	query     string
 	args      []any
@@ -90,8 +79,6 @@ type searchPlan struct {
 	relevance bool
 }
 
-// planSearch builds the page query. ok is false when the fields select
-// nothing that can match.
 func planSearch(q store.SearchQuery, match string, after *hitPos) (plan searchPlan, ok bool, err error) {
 	plan.relevance = q.Sort == store.SortRelevance
 	plan.limit = store.PageSize(q.Limit)
@@ -110,8 +97,6 @@ func planSearch(q store.SearchQuery, match string, after *hitPos) (plan searchPl
 			kinds = append(kinds, string(k))
 		}
 	}
-	// Under relevance the FTS rank becomes the first sort key; under time
-	// order it is not selected, so it is never computed.
 	rank, keys := "", sessionKeys+", h.turn, h.seq"
 	if plan.relevance {
 		rank, keys = ", f.rank AS rank", "h.rank, "+keys
@@ -148,7 +133,6 @@ func planSearch(q store.SearchQuery, match string, after *hitPos) (plan searchPl
 	return plan, true, nil
 }
 
-// hitRow is a hit of the page and the id of the row holding its text.
 type hitRow struct {
 	rid int64
 	hit store.SearchHit
@@ -156,7 +140,6 @@ type hitRow struct {
 
 func (h hitRow) isTitle() bool { return h.hit.TurnSeq == nil }
 
-// run reads one page; next is the position of its last hit when more follow.
 func (p searchPlan) run(ctx context.Context, tx *sql.Tx) (rows []hitRow, next *hitPos, err error) {
 	var last hitPos
 	err = each(ctx, tx, p.query, p.args, func(r *sql.Rows) error {
@@ -190,9 +173,6 @@ func (p searchPlan) run(ctx context.Context, tx *sql.Tx) (rows []hitRow, next *h
 	return rows, next, err
 }
 
-// withSnippets reads the text of each hit, one query per table, and returns
-// the hits with their snippets. Each full text is discarded before reading
-// the next row, so a page never retains all of its source texts.
 func withSnippets(ctx context.Context, tx *sql.Tx, rows []hitRow, groups []textindex.Group) ([]store.SearchHit, error) {
 	type key struct {
 		title bool

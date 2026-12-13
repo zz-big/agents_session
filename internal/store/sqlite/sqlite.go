@@ -1,17 +1,3 @@
-// Package sqlite implements store on SQLite (WAL, contentless FTS5).
-//
-// A read-write store holds two pools: one connection for writes, and several
-// read-only connections, so WAL readers never wait for the capture writer and
-// a slow query never delays a commit.
-//
-// Every model record has its own table with real columns, so filtering,
-// ordering and paging run in SQL. Rows record the integer id of the source
-// that produced them; ResetSource deletes by that id. Search indexes are
-// contentless FTS5 tables over textindex tokens: the original text is stored
-// once, in the record table, and the index keeps only postings.
-//
-// Files: schema.go (tables, rebuild), write.go (Apply, reset), scan.go (row
-// conversion), sessions.go, items.go, search.go, stats.go (reads).
 package sqlite
 
 import (
@@ -32,10 +18,8 @@ const (
 	ReadOnly
 )
 
-// readConns bounds concurrent reads; the app issues a handful at most.
 const readConns = 4
 
-// database writes through w (nil when read-only) and reads through r.
 type database struct {
 	w, r *sql.DB
 }
@@ -44,8 +28,6 @@ var errReadOnly = errors.New("sqlite: store is read-only")
 
 var _ store.Store = (*database)(nil)
 
-// Open creates the schema in ReadWrite mode; a schema of another version is
-// dropped and recreated, since every row is derived from agent files.
 func Open(path string, mode Mode) (store.Store, error) {
 	if mode != ReadWrite && mode != ReadOnly {
 		return nil, fmt.Errorf("sqlite: invalid mode %d", mode)
@@ -56,9 +38,6 @@ func Open(path string, mode Mode) (store.Store, error) {
 	}
 	s := &database{}
 	if mode == ReadWrite {
-		// WAL with synchronous=NORMAL is durable against application crashes;
-		// a power loss can drop the last commits, which capture redoes from
-		// the agent files.
 		if s.w, err = open(abs, "rwc", 1, "journal_mode(WAL)", "synchronous(NORMAL)"); err == nil {
 			err = s.initialize()
 		}

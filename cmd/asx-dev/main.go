@@ -1,7 +1,3 @@
-// asx-dev is the headless developer runner: it captures without the desktop
-// app and inspects the database, so the local stack can be scripted and
-// tested. Paths come from config (ASX_AGENT_HOME, ASX_DATA_DIR); the Makefile
-// points them into the project's .local directory. It is not shipped.
 package main
 
 import (
@@ -66,8 +62,6 @@ func fail(err error) {
 	os.Exit(1)
 }
 
-// runCapture runs the same Core as the desktop app. Without -watch it stops
-// once the first reconcile has drained, which makes it usable in scripts.
 func runCapture(cfg config.Config, args []string) error {
 	fs := flag.NewFlagSet("capture", flag.ExitOnError)
 	watch := fs.Bool("watch", false, "keep capturing until interrupted")
@@ -124,8 +118,6 @@ func runStatus(cfg config.Config) error {
 	if err != nil {
 		return err
 	}
-	// Cursor bytes are rewritten on every batch, so their size is the per-
-	// append cost of resuming a source; it is shown to keep that visible.
 	failed, cursorBytes, cursorMax := 0, 0, 0
 	for _, src := range sources {
 		if src.LastError != nil {
