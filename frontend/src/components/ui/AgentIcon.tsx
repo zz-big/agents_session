@@ -1,11 +1,12 @@
 import { createContext, useContext } from 'react';
 import openai from './assets/openai.svg';
 import claude from './assets/claude.svg';
+import opencode from './assets/opencode.svg';
 import { Icon } from './Icon.tsx';
 
 export type AgentName = Readonly<{ agent: string; displayName: string }>;
 export const AgentNames = createContext<ReadonlyMap<string, string>>(new Map());
-const brandIcons: Readonly<Record<string, string>> = { codex: openai, claudecode: claude };
+const brandIcons: Readonly<Record<string, string>> = { codex: openai, claudecode: claude, opencode };
 
 export function agentNameMap(agents: readonly AgentName[]): ReadonlyMap<string, string> {
   return new Map(agents.map(a => [a.agent, a.displayName]));

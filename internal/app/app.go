@@ -17,6 +17,7 @@ import (
 	"asx/internal/provider"
 	"asx/internal/provider/all"
 	"asx/internal/service"
+	"asx/internal/snapshot"
 	"asx/internal/store"
 	"asx/internal/store/sqlite"
 )
@@ -25,17 +26,18 @@ type Core struct {
 	Control *service.Control
 	Desktop *service.Desktop
 
-	store    store.Store
-	lock     *os.File
-	engine   *capture.Engine
-	scope    *projects.Manager
-	cancel   context.CancelFunc
-	wg       sync.WaitGroup
-	mu       sync.Mutex
-	started  bool
-	stopped  bool
-	stopOnce sync.Once
-	stopErr  error
+	store     store.Store
+	snapshots *snapshot.Store
+	lock      *os.File
+	engine    *capture.Engine
+	scope     *projects.Manager
+	cancel    context.CancelFunc
+	wg        sync.WaitGroup
+	mu        sync.Mutex
+	started   bool
+	stopped   bool
+	stopOnce  sync.Once
+	stopErr   error
 }
 
 var ErrInUse = errors.New("app: data directory is in use by another asx process")
@@ -60,12 +62,11 @@ func New(cfg config.Config) (*Core, error) {
 		lock.Close()
 		return nil, err
 	}
-	ps := all.Providers(cfg.Home)
+	snaps := snapshots(cfg)
+	ps := all.Providers(cfg.Home, snaps)
 	scope, err := projects.New(cfg.DataDir, ps)
 	if err != nil {
-		st.Close()
-		lock.Close()
-		return nil, err
+		return nil, errors.Join(err, snaps.Close(), st.Close(), lock.Close())
 	}
 	eng := capture.NewScoped(captureOptions(cfg), ps, st, fswatch.New(), scope)
 	control := service.NewControl(eng)
@@ -84,10 +85,11 @@ func New(cfg config.Config) (*Core, error) {
 			}
 			return roots, nil
 		}),
-		store:  st,
-		lock:   lock,
-		engine: eng,
-		scope:  scope,
+		store:     st,
+		snapshots: snaps,
+		lock:      lock,
+		engine:    eng,
+		scope:     scope,
 	}, nil
 }
 
@@ -127,7 +129,7 @@ func (c *Core) Stop() error {
 		}
 		c.mu.Unlock()
 		c.wg.Wait()
-		c.stopErr = errors.Join(c.store.Close(), c.lock.Close())
+		c.stopErr = errors.Join(c.snapshots.Close(), c.store.Close(), c.lock.Close())
 	})
 	return c.stopErr
 }
@@ -146,12 +148,17 @@ func OpenReadOnly(cfg config.Config) (*service.Sessions, func() error, error) {
 	return service.NewSessions(st), st.Close, nil
 }
 
-func OpenProjects(cfg config.Config) (*service.Projects, error) {
-	scope, err := projects.New(cfg.DataDir, all.Providers(cfg.Home))
+func OpenProjects(cfg config.Config) (*service.Projects, func() error, error) {
+	snaps := snapshots(cfg)
+	scope, err := projects.New(cfg.DataDir, all.Providers(cfg.Home, snaps))
 	if err != nil {
-		return nil, err
+		return nil, nil, errors.Join(err, snaps.Close())
 	}
-	return service.NewProjects(scope), nil
+	return service.NewProjects(scope), snaps.Close, nil
+}
+
+func snapshots(cfg config.Config) *snapshot.Store {
+	return snapshot.New(filepath.Join(cfg.DataDir, "snapshots"))
 }
 
 func OpenCapture(cfg config.Config) (*service.Capture, func() error, error) {

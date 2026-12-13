@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -29,6 +30,10 @@ var forbiddenImports = map[string]bool{
 	"os/exec": true, "syscall": true, "io/ioutil": true, "net": true, "net/http": true, "plugin": true,
 	"golang.org/x/sys/unix": true, "database/sql": true, "modernc.org/sqlite": true,
 }
+
+var databaseImports = map[string]bool{"database/sql": true, "modernc.org/sqlite": true}
+
+var databaseProviders = map[string]bool{"internal/provider/opencode": true}
 
 var forbiddenCalls = map[string]bool{
 	"Chmod": true, "Chown": true, "Lchown": true, "Chtimes": true,
@@ -104,6 +109,17 @@ func f(file *os.File) {
 	}
 }
 
+func TestOnlyTheDatabaseProviderMayImportTheDatabaseDriver(t *testing.T) {
+	src := "package p\nimport (\n\t\"database/sql\"\n\t_ \"modernc.org/sqlite\"\n\t\"os/exec\"\n)\nvar _ = sql.Open\nvar _ = exec.Command\n"
+	if got := readOnlyViolations("internal/provider/codex/p.go", src); len(got) != 3 {
+		t.Fatalf("file provider violations: %v", got)
+	}
+	got := readOnlyViolations("internal/provider/opencode/p.go", src)
+	if len(got) != 1 || !strings.Contains(got[0], `"os/exec"`) {
+		t.Fatalf("database provider violations: %v", got)
+	}
+}
+
 func readOnlyViolations(name, src string) []string {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, name, src, 0)
@@ -121,7 +137,7 @@ func readOnlyViolations(name, src string) []string {
 	osName := ""
 	for _, im := range f.Imports {
 		p, _ := strconv.Unquote(im.Path.Value)
-		if forbiddenImports[p] {
+		if forbiddenImports[p] && !(databaseImports[p] && databaseProviders[path.Dir(name)]) {
 			add(im, "imports "+strconv.Quote(p))
 		}
 		if p == "os" {

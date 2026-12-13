@@ -1,0 +1,288 @@
+{
+  "Sessions": [
+    {
+      "Key": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "ParentID": null,
+      "Cwd": "/work/example",
+      "Repo": null,
+      "RepoID": null,
+      "Branch": null,
+      "AgentVersion": "2.3.0",
+      "StartedAt": "2026-01-01T00:00:00Z",
+      "LastActiveAt": "2026-01-01T00:01:00Z"
+    }
+  ],
+  "Turns": [
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "Seq": 0,
+      "NativeID": "msg-01",
+      "StartedAt": "2026-01-01T00:00:01Z",
+      "EndedAt": "2026-01-01T00:00:04Z",
+      "End": "completed",
+      "Model": "model-a"
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "Seq": 1,
+      "NativeID": "msg-04",
+      "StartedAt": "2026-01-01T00:00:10Z",
+      "EndedAt": "2026-01-01T00:00:13Z",
+      "End": "error",
+      "Model": "model-b"
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "Seq": 2,
+      "NativeID": "msg-08",
+      "StartedAt": "2026-01-01T00:00:20Z",
+      "EndedAt": null,
+      "End": "open",
+      "Model": null
+    }
+  ],
+  "Items": [
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 0,
+      "Seq": 0,
+      "Kind": "user_message",
+      "Text": "list the files",
+      "Bytes": 14,
+      "At": "2026-01-01T00:00:01Z"
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 0,
+      "Seq": 1,
+      "Kind": "assistant_message",
+      "Text": "Here they are.",
+      "Bytes": 14,
+      "At": "2026-01-01T00:00:02Z"
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 1,
+      "Seq": 0,
+      "Kind": "user_message",
+      "Text": "read the plan",
+      "Bytes": 13,
+      "At": "2026-01-01T00:00:10Z"
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 1,
+      "Seq": 1,
+      "Kind": "reasoning",
+      "Text": null,
+      "Bytes": 8,
+      "At": "2026-01-01T00:00:11.1Z"
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 1,
+      "Seq": 2,
+      "Kind": "assistant_message",
+      "Text": "Reading it now.",
+      "Bytes": 15,
+      "At": "2026-01-01T00:00:11Z"
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 1,
+      "Seq": 3,
+      "Kind": "tool_call",
+      "Text": "read {\"path\":\"/work/example/plan.md\"}",
+      "Bytes": 37,
+      "At": "2026-01-01T00:00:11.4Z"
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 1,
+      "Seq": 4,
+      "Kind": "tool_result",
+      "Text": "# Plan",
+      "Bytes": 6,
+      "At": "2026-01-01T00:00:11.4Z"
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 1,
+      "Seq": 5,
+      "Kind": "tool_call",
+      "Text": "read {\"path\":\"/work/example/missing.md\"}",
+      "Bytes": 40,
+      "At": "2026-01-01T00:00:11.6Z"
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 1,
+      "Seq": 6,
+      "Kind": "tool_result",
+      "Text": "not found",
+      "Bytes": 9,
+      "At": "2026-01-01T00:00:11.6Z"
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 1,
+      "Seq": 7,
+      "Kind": "assistant_message",
+      "Text": "The plan has one heading.",
+      "Bytes": 25,
+      "At": "2026-01-01T00:00:12Z"
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 2,
+      "Seq": 0,
+      "Kind": "user_message",
+      "Text": "still there?",
+      "Bytes": 12,
+      "At": "2026-01-01T00:00:20Z"
+    }
+  ],
+  "ToolCalls": [
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 1,
+      "ItemSeq": 3,
+      "NativeID": "call-1",
+      "Name": "read",
+      "ArgSummary": "{\"path\":\"/work/example/plan.md\"}",
+      "ResultItemSeq": null,
+      "OK": null,
+      "Duration": null
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 1,
+      "ItemSeq": 3,
+      "NativeID": "call-1",
+      "Name": "read",
+      "ArgSummary": "{\"path\":\"/work/example/plan.md\"}",
+      "ResultItemSeq": 4,
+      "OK": true,
+      "Duration": null
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 1,
+      "ItemSeq": 5,
+      "NativeID": "call-2",
+      "Name": "read",
+      "ArgSummary": "{\"path\":\"/work/example/missing.md\"}",
+      "ResultItemSeq": null,
+      "OK": null,
+      "Duration": null
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 1,
+      "ItemSeq": 5,
+      "NativeID": "call-2",
+      "Name": "read",
+      "ArgSummary": "{\"path\":\"/work/example/missing.md\"}",
+      "ResultItemSeq": 6,
+      "OK": false,
+      "Duration": null
+    }
+  ],
+  "Usage": [
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 0,
+      "Key": "msg-02",
+      "InputTokens": 120,
+      "OutputTokens": 30,
+      "CacheRead": 64,
+      "CacheWrite": 0,
+      "CostUSD": null
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 1,
+      "Key": "msg-05",
+      "InputTokens": 200,
+      "OutputTokens": 40,
+      "CacheRead": 0,
+      "CacheWrite": 16,
+      "CostUSD": null
+    }
+  ],
+  "Titles": [
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "Title": "Example task",
+      "UpdatedAt": "2026-01-01T00:01:00Z"
+    }
+  ],
+  "Attachments": null,
+  "Diagnostics": null
+}

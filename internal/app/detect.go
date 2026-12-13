@@ -26,7 +26,7 @@ type AgentCapabilities struct {
 
 func Detect(ctx context.Context, cfg config.Config) ([]AgentInfo, error) {
 	var out []AgentInfo
-	for _, p := range all.Providers(cfg.Home) {
+	for _, p := range all.Providers(cfg.Home, nil) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}

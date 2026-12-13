@@ -45,12 +45,12 @@ func projectsCommand(ctx context.Context, w io.Writer, cfg config.Config, o opti
 		issues = append(issues, projectIssue{Agent: string(agent), Path: path, Message: message})
 	}
 	if len(o.args) == 0 {
-		p, err := d.openProjects(cfg)
+		p, closeFn, err := d.openProjects(cfg)
 		if err != nil {
 			return err
 		}
 		snapshot, err := p.Discover(ctx)
-		if err != nil {
+		if err = errors.Join(err, closeFn()); err != nil {
 			return err
 		}
 		for _, v := range snapshot.Projects {

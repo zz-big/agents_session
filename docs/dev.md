@@ -11,7 +11,7 @@
 
 ```
 ~/.asx/                 生产库与项目选择（make run、未设环境变量的 bin/asx）
-~/.asx-dev/             开发库与项目选择（make dev、make dev-shell 里的 asx）
+~/.asx-dev/             开发库与项目选择（make dev、make dev-shell 里的 asx）；snapshots/ 为 OpenCode 库快照
 bin/                    asx-app、asx
 ```
 

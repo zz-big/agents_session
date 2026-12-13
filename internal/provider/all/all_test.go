@@ -12,7 +12,7 @@ import (
 
 func TestProvidersHaveDistinctAgentsDisplayNamesAndParserVersions(t *testing.T) {
 	seen := map[string]bool{}
-	for _, p := range Providers("/Users/me") {
+	for _, p := range Providers("/Users/me", nil) {
 		info := p.Info()
 		if info.Agent == "" {
 			t.Fatalf("provider %T has no agent", p)
@@ -50,7 +50,7 @@ func agentSection(t *testing.T, name string) (string, bool) {
 }
 
 func TestCatalogIgnoredKindsAreExplainedInTheAgentSection(t *testing.T) {
-	for _, p := range Providers("/Users/me") {
+	for _, p := range Providers("/Users/me", nil) {
 		c, ok := p.(linefile.Cataloged)
 		if !ok {
 			continue
@@ -71,7 +71,7 @@ func TestCatalogIgnoredKindsAreExplainedInTheAgentSection(t *testing.T) {
 }
 
 func TestRegisteredCoverageDeclaresEveryFieldAndDocumentsMissingOnes(t *testing.T) {
-	for _, p := range Providers("/Users/me") {
+	for _, p := range Providers("/Users/me", nil) {
 		info := p.Info()
 		section, ok := agentSection(t, info.DisplayName)
 		if !ok {
@@ -90,7 +90,7 @@ func TestRegisteredCoverageDeclaresEveryFieldAndDocumentsMissingOnes(t *testing.
 }
 
 func TestProvidersOfferBothCatalogMethodsOrNeither(t *testing.T) {
-	for _, p := range registered("/Users/me") {
+	for _, p := range registered("/Users/me", nil) {
 		_, list := p.(interface{ Catalogs() []linefile.Catalog })
 		_, per := p.(interface {
 			CatalogFor(model.SourceRef) (linefile.Catalog, linefile.Decoder, bool)

@@ -16,6 +16,7 @@ const module = "asx"
 var rules = map[string][]string{
 	"internal/model":               {},
 	"internal/config":              {},
+	"internal/snapshot":            {},
 	"internal/projects":            {"internal/model", "internal/provider"},
 	"internal/fswatch":             {},
 	"internal/provider":            {"internal/model"},
@@ -42,7 +43,7 @@ var rules = map[string][]string{
 	"internal/service":         {"internal/model", "internal/store", "internal/capture", "internal/export", "internal/projects"},
 	"internal/app": {
 		"internal/capture", "internal/config", "internal/fswatch", "internal/provider", "internal/provider/all", "internal/provider/linefile",
-		"internal/service", "internal/store", "internal/store/sqlite", "internal/projects", "internal/model",
+		"internal/service", "internal/store", "internal/store/sqlite", "internal/projects", "internal/model", "internal/snapshot",
 	},
 	"internal/archtest": {},
 	"cmd/asx":           {"internal/app", "internal/config", "internal/service", "internal/store", "internal/model", "internal/export", "internal/readview", "internal/redact"},

@@ -169,9 +169,9 @@ test('an image-only prompt shows its attachment without an empty text line', () 
 });
 
 test('agent icons use the backend display name and fall back for unknown agents', () => {
-  const names = new Map([['codex', 'Codex'], ['future', 'Future Agent']]);
+  const names = new Map([['codex', 'Codex'], ['claudecode', 'Claude Code'], ['opencode', 'OpenCode'], ['future', 'Future Agent']]);
   const render = agent => renderToStaticMarkup(createElement(AgentNames.Provider, { value: names }, createElement(AgentIcon, { agent })));
-  assert.match(render('codex'), /<img[^>]*alt="Codex"/);
+  for (const [agent, name] of names) if (agent !== 'future') assert.match(render(agent), new RegExp(`<img[^>]*alt="${name}"`));
   const future = render('future');
   assert(!future.includes('<img') && future.includes('aria-label="Future Agent"') && future.includes('title="Future Agent"') && future.includes('<svg'));
   assert(render('unlisted').includes('aria-label="unlisted"'));

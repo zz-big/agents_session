@@ -65,10 +65,13 @@ func status(ctx context.Context, w io.Writer, cfg config.Config, o options, d de
 	}
 	v := statusView{DataDir: cfg.DataDir, Projects: projectsFinding{Selected: []string{}}, Agents: agents,
 		Database: databaseFinding{Path: cfg.DBPath}, SourceErrors: []sourceError{}, Diagnostics: []diagnostic{}}
-	if p, err := d.openProjects(cfg); err != nil {
+	if p, closeFn, err := d.openProjects(cfg); err != nil {
 		v.Projects.Error = errorText(err)
 	} else {
 		v.Projects.Selected = append(v.Projects.Selected, p.Selected()...)
+		if err := closeFn(); err != nil {
+			return err
+		}
 	}
 	s, closeFn, openErr := d.open(cfg)
 	if openErr != nil {

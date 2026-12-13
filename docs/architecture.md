@@ -8,11 +8,12 @@
 |---|---|---|---|
 | `internal/model` | 统一数据模型，各层共享的唯一类型来源 | 不依赖任何项目内包 | 规则见 [data-model.md](data-model.md) |
 | `internal/provider` | 适配器接口：来源单元与模式、清单、事件路由、归属、解析 | — | 文件型：`providertest.RunFile` |
-| `internal/provider/<agent>` | 发现来源，从 cursor 增量解析为 `model.Batch` | 不写库、不监听 | 同上 + golden 文件 |
+| `internal/provider/<agent>` | 发现来源，从 cursor 增量解析为 `model.Batch`；数据库型（OpenCode）整读快照中的一个会话 | 不写库、不监听；不写任何文件（快照由 `snapshot` 做） | 同上 + golden 文件；数据库型的契约检查见 [provider.md](provider.md#opencode) |
 | `internal/provider/all` | 已启用的 provider 清单；每个 provider 包一层保护，把方法中的 panic 转成带 agent 与方法名的错误，并透传被包装者实现的可选接口（`linefile.Cataloged`）；`Census` 也经过保护层 | — | `guard_test.go` |
 | `internal/provider/linefile` | 文件型 provider 共用的续读机制：偏移 + 前 4 KiB 哈希、只交付完整行、批次上限、`More` 探测、带校验和与状态结构指纹的 cursor 外壳；`Parse` 驱动（`Line` 报错记 `bad_record`，可选收尾）、有界前缀读取 `Head`（与 `Read` 共用读行循环，上限在这里）与归属驱动 `Identify`（经 `Head` 运行同一个 `Machine`）、zstd 解码器、记录目录 `Catalog`（类型 → 处理 / 忽略，目录外类型记 `unknown_record`）与可选接口 `Cataloged` | 不解释行内容、不定义 cursor 内容 | `linefile_test.go` + 各 provider 的 `RunFile` |
 | `internal/provider/assemble` | 把解析结果组装成模型行的共用规则：记录时间转 UTC 毫秒；条目编号、工具文本按 `ToolTextLimit` 截断、字节数含隐藏内容、空正文只给用户消息留空串；轮次状态 `Turn`（待配对调用、已见条目 ID）与工具调用 / 结果配对（参数摘要按 `ArgSummaryLimit` 截断）；附件的默认媒体类型与大小上限 | 不决定轮次如何划分、哪条记录是哪种条目 | `assemble_test.go` + 各 provider 的 golden |
 | `internal/provider/filesource` | 文件型 provider 的路径布局：安装检测、单元清单与监听根（`Inventory`）、事件路径到单元（`Route`）、单元状态（`Stat`）、路径到来源种类与模式（`Classify`/`KindOf`/`Mode`） | 不打开会话文件内容（版本探测由 provider 提供） | `filesource_test.go`（含用 `Layout` + `linefile.Parse` 组装的最小 provider 跑 `RunFile`） |
+| `internal/snapshot` | 把会被原地修改的数据库文件（库与 `-wal`）复制为一致的快照：只用 `os.Open` 读来源，只写调用方给定的目录；来源未变时复用，变化时接替，`Close` 删除本进程的全部快照 | 不打开数据库、不认识任何 agent | `snapshot_test.go` |
 | `internal/fswatch` | 报告目录变更，事件丢失时报 Overflow | 不解析、不过滤 agent | 实现自测 |
 | `internal/store` | 存储接口，语义见 [store.md](store.md) | — | `storetest.Run` |
 | `internal/store/sqlite` | SQLite 实现，拥有表结构及其版本；结构见 [store.md](store.md#sqlite-实现) | 不调用 provider | 同上 |
@@ -22,7 +23,7 @@
 | `internal/redact` | 高置信度凭据形式的纯文本匹配及替换位置 | 不访问文件或网络，不负责截断 | 每条规则正反例与重叠测试 |
 | `internal/export` | Markdown / JSON 流式导出、可移植输出类型与转换 | 不读 agent 文件、不拥有输出 writer | 包内语义与失败路径测试 |
 | `internal/service` | App 与命令行的唯一数据入口：`Sessions`（只读查询，CLI 用）、`Projects`（只读刷新归属并读取已选范围，CLI 用）、`Capture`（CLI 修改项目范围并采集到空闲）、`Control`（采集控制，App 菜单栏用）、`Desktop`（桌面 WebView 唯一调用的门面，含项目选择与附件读取、另存；传输类型为 camelCase JSON，只含前端读取的字段）；新的界面功能在此加方法 | 不装配实现；另存只写用户选定且不在 agent 数据目录内的路径（目录清单由 `app` 从各 provider 的 `Detect` 注入） | `desktop_test.go` 固定桌面传输字段 |
-| `internal/app` | 组合根：唯一认识具体实现的地方；生命周期与进程一致；数据目录写锁 | 不含业务逻辑 | 集成测试 |
+| `internal/app` | 组合根：唯一认识具体实现的地方；生命周期与进程一致；数据目录写锁；创建并关闭快照目录（`<DataDir>/snapshots`） | 不含业务逻辑 | 集成测试 |
 | `internal/config` | 路径与默认值 | — | — |
 | `internal/repoid` | 仓库地址 → 规范化标识 | 不解析 SSH 别名 | 包内测试 |
 | `internal/textindex` | 搜索唯一的分词与匹配语义（中文二元） | 不依赖数据库 | 包内测试；存储由 `storetest` 搜索用例约束 |
@@ -50,7 +51,7 @@
 ## 进程与生命周期
 
 - **组合根**：`app.New` 获取数据目录的写锁，同一目录上的第二个 App 或开发运行器立即失败（`app.ErrInUse`），而不是交错写入。锁是 flock，进程退出时由操作系统释放，崩溃也一样。`Stop` 等待在途写入，再关闭数据库；`Core` 只用一次，重启就是新的 `Core`。采集运行错误目前直接打印到 stderr，尚未接入日志与诊断。
-- **只读入口**：CLI 的查询命令通过 `app.OpenReadOnly` 装配 `service`，不获取写锁；SQLite 在只读打开时检查表结构版本，不匹配则提示由 App 或 `asx capture` 重建。`asx projects` 不带子命令时通过 `app.OpenProjects` 只读取设置并刷新归属，不打开派生库、不拿写锁。`status` 的 agent 探测通过独立的 `app.Detect`，即使没有库也能运行。`export` 命令直接委托 `service.Export`。正文按条目页输出，元数据仍随轮次和用量条数增长；跨页不是事务快照。SQLite 自身的 WAL/SHM 协调文件可能因只读连接而变化，agent 文件仍严格只读；使用方式见 [dev.md](dev.md)。`app.OpenReadOnly` 从不启动采集；`app.Detect` 不打开派生库、不拿写锁、不启动采集；单个 agent 的探测失败留在它那一行，其他 agent 照常报告，只有取消是全局错误。
+- **只读入口**：CLI 的查询命令通过 `app.OpenReadOnly` 装配 `service`，不获取写锁；SQLite 在只读打开时检查表结构版本，不匹配则提示由 App 或 `asx capture` 重建。`asx projects` 不带子命令时通过 `app.OpenProjects` 只读取设置并刷新归属，不打开派生库、不拿写锁；刷新 OpenCode 归属会在 `<DataDir>/snapshots` 下建本进程的库快照，返回的关闭函数删除它。`status` 的 agent 探测通过独立的 `app.Detect`，即使没有库也能运行。`export` 命令直接委托 `service.Export`。正文按条目页输出，元数据仍随轮次和用量条数增长；跨页不是事务快照。SQLite 自身的 WAL/SHM 协调文件可能因只读连接而变化，agent 文件仍严格只读；使用方式见 [dev.md](dev.md)。`app.OpenReadOnly` 从不启动采集；`app.Detect` 不打开派生库、不拿写锁、不启动采集；单个 agent 的探测失败留在它那一行，其他 agent 照常报告，只有取消是全局错误。
 - **CLI 写入口**：`asx projects add/remove` 与 `asx capture` 通过 `app.OpenCapture` 得到完整 `Core`，与 App 一样先拿数据目录写锁，因此与 App 或另一个采集进程互斥（`app.ErrInUse`，CLI 提示先退出 App）。`service.Capture.UntilIdle` 启动引擎并等待变化通知（[capture.md](capture.md#状态与变化通知)），直到首次对账后空闲；`--watch` 之后等待中断信号，再由 `Core.Stop` 等待在途写入。CLI 不通知正在运行的 App：那需要进程间通道，与不开端口的约束冲突。
 - **路径**：`ASX_AGENT_HOME`（agent 数据从这里发现，默认用户主目录）与 `ASX_DATA_DIR`（数据库与项目设置位置，默认 `~/.asx`）重定位 App 读写的一切。生产不设置，库在 `~/.asx`；开发环境（Makefile）只把 `ASX_DATA_DIR` 指向 `~/.asx-dev`，与生产读同一份 agent 数据（只读），从不碰生产库。相对路径会转为绝对路径。
 - **文件监听**：FSEvents 原生延迟 200ms。原生串行队列负责全部发送；取消时先排空队列再关闭输出，回调不会与关闭竞争。队列饱和时牺牲一条路径换一个溢出标记，生产者从不等待消费者，丢失的路径由对账补回。sink 运行在串行回调队列上，不能同步调用 `Close`。
@@ -72,7 +73,7 @@ Go 版本以 `go.mod` 为准；前端精确版本与解析结果以 `frontend/pa
 | 依赖 | 为什么 |
 |---|---|
 | github.com/wailsapp/wails/v3 | 桌面应用与菜单栏，Go 原生 |
-| modernc.org/sqlite | 纯 Go，免 cgo，含 FTS5 |
+| modernc.org/sqlite | 纯 Go，免 cgo，含 FTS5；也用于只读打开 OpenCode 库的快照 |
 | github.com/klauspost/compress/zstd | 流式读取 Codex 压缩会话，BSD-3-Clause |
 | @assistant-ui/react / @assistant-ui/core | 消息 runtime、parts 与复制状态；0.15.38 / 0.3.38，MIT；接现有只读历史，不启用模型或云端适配器 |
 | @assistant-ui/react-markdown | 官方 Markdown 消息 primitive，0.14.26，MIT；Markdown、代码块与表格渲染，与消息 runtime 同源 |

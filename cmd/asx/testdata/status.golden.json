@@ -27,6 +27,20 @@
       "error": null,
       "installed": true,
       "version": "2.1.0"
+    },
+    {
+      "agent": "opencode",
+      "capabilities": {
+        "git_branch": false,
+        "model": true,
+        "subagents": true,
+        "tokens": true
+      },
+      "data_dir": "/agent-home/.local/share/opencode",
+      "display_name": "OpenCode",
+      "error": null,
+      "installed": false,
+      "version": null
     }
   ],
   "data_dir": "/data",

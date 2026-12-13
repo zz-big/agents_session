@@ -286,7 +286,7 @@ func TestCrashRecovery(t *testing.T) {
 		wrapped := testkit.NewStore(c.store)
 		wrapped.SetParkAfter(1)
 		c.store = wrapped
-		c.engine = capture.New(captureOptions(cfg), all.Providers(cfg.Home), wrapped, fswatch.New())
+		c.engine = capture.New(captureOptions(cfg), all.Providers(cfg.Home, c.snapshots), wrapped, fswatch.New())
 		c.Start()
 		wrapped.Gate.AwaitArrival(t, timeout)
 		fmt.Println("ready")
@@ -373,7 +373,7 @@ func TestStopWaitsForCommitAndInterruptedBackfill(t *testing.T) {
 	wrapper := testkit.NewStore(c.store)
 	wrapper.Gate.Close()
 	c.store = wrapper
-	c.engine = capture.New(captureOptions(cfg), all.Providers(cfg.Home), wrapper, fswatch.New())
+	c.engine = capture.New(captureOptions(cfg), all.Providers(cfg.Home, c.snapshots), wrapper, fswatch.New())
 	c.Start()
 	t.Cleanup(func() { wrapper.Gate.Open(); c.Stop() })
 	wrapper.Gate.AwaitArrival(t, timeout)
@@ -742,7 +742,7 @@ func TestDetectWithoutDatabaseOrCapture(t *testing.T) {
 	cfg := settings(t)
 	put(t, filepath.Join(cfg.Home, ".claude/projects/example/session-main.jsonl"), []byte(`{"type":"user","version":"2.1.0"}`+"\n"))
 	rows, err := Detect(context.Background(), cfg)
-	if err != nil || len(rows) != 2 {
+	if err != nil || len(rows) != 3 {
 		t.Fatalf("detection %+v %v", rows, err)
 	}
 	found := false
@@ -774,7 +774,7 @@ func TestDetectReportsOneProviderFailure(t *testing.T) {
 	}
 	t.Cleanup(func() { os.Chmod(unreadable, 0o700) })
 	rows, err := Detect(context.Background(), cfg)
-	if err != nil || len(rows) != 2 {
+	if err != nil || len(rows) != 3 {
 		t.Fatalf("detection stopped %+v %v", rows, err)
 	}
 	for _, r := range rows {

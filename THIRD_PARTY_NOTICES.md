@@ -42,6 +42,7 @@ The unmodified provider marks are bundled locally for identification only:
 
 - `frontend/src/components/ui/assets/openai.svg`: OpenAI, https://openai.com/favicon.svg
 - `frontend/src/components/ui/assets/claude.svg`: Anthropic, https://claude.com/icon.svg
+- `frontend/src/components/ui/assets/opencode.svg`: OpenCode, `out/renderer/favicon.svg` in the official OpenCode desktop app 2.4.3 (`ai.opencode.desktop`)
 
 These are provider brand assets, not MIT-licensed application components. All rights in these marks remain with their respective owners. No remote asset is loaded at runtime.
 

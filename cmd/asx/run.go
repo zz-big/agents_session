@@ -20,7 +20,7 @@ import (
 type dependencies struct {
 	config       func() (config.Config, error)
 	open         func(config.Config) (*service.Sessions, func() error, error)
-	openProjects func(config.Config) (*service.Projects, error)
+	openProjects func(config.Config) (*service.Projects, func() error, error)
 	openCapture  func(config.Config) (*service.Capture, func() error, error)
 	detect       func(context.Context, config.Config) ([]app.AgentInfo, error)
 	stat         func(string) (os.FileInfo, error)

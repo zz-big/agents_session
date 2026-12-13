@@ -149,16 +149,32 @@
 
 ## OpenCode
 
-来自 `make dev-opencode-audit` 对本机库副本的统计（9 个会话），样本小，格式仍在迁移。
+来自 `make dev-opencode-audit` 对本机库副本的统计（9 个会话，版本 2.3.0 与 2.4.3），样本小，格式仍在迁移；实现与语义断言见 `internal/provider/opencode/`。
 
-- `~/.local/share/opencode/opencode.db`，SQLite WAL；时间列为毫秒整数。同库的 `credential`、`account` 等表**不读**。
-- `session_v2`：每行一个会话，含 `directory`（工作目录）、`parent_id`、`title`、`version`、`model`、token 汇总与 `time_created`/`time_updated`，行被原地更新。
-- `session_message`：`(session_id, seq)` 唯一；`data` JSON 里有用户 `content[]`、助手 `text`、`model`、`finish`、`error`、`tokens`、`time`，行会被原地更新。
-- `session_part`：`(message_id, ordinal)` 唯一，`type` 为 `text`、`reasoning`（只有加密内容）、`tool`（`call_id`、`data.state`）。
-- `blob`/`blob_ref` 存附件（本机为空）。没有删除标记，删除只能通过行消失发现。消息类型如何划分轮次待核实。
-- 采集覆盖：尚未实现，全部声明为未采集。
+**文件与身份**
+- `~/.local/share/opencode/opencode.db`，SQLite WAL；时间列为毫秒整数。目录存在即已安装。不读 `XDG_DATA_HOME`：provider 不读环境变量，只用 home。`Detect` 不给版本：版本在每个会话行里，取它需要读库快照。
+- 只读这三张表；同库的 `credential`、`account` 等表**不读**。
+  - `session_v2`：每行一个会话，`directory` 为工作目录，`parent_id` 为父会话，另有 `title`、`version`、`time_created`/`time_updated`；行被原地更新。
+  - `session_message`：`(session_id, seq)` 唯一，`type` 为 `user`、`assistant`、`idle`，`data` 是 JSON；行会被原地更新。
+  - `session_part`：`(message_id, ordinal)` 唯一，`type` 为 `text`、`reasoning`、`tool`；本机只出现在 assistant 消息下。
+- 每个会话一个 `Replace` 单元（`Path` 是库文件，`Unit` 是会话 ID），没有删除标记，会话行消失即来源消失。指纹由会话的 `time_updated` 与消息、part 各自的行数、最大 `time_updated`、`time_updated - time_created` 之和组成：只看最大值时，会话行时间晚于 part 的原地更新会掩盖这次更新；之和随任一行时间前进而变。行被改写却不更新 `time_updated` 时发现不了。库文件或 `-wal` 的事件 `Route` 报 `Rescan`，其他文件（`-shm`、日志）不触发。
+
+**轮次与条目**
+- 消息按 `seq` 排序。`user` 开始一轮，`data.text` 为正文，消息 ID 为轮次原生 ID；其后的 `assistant` 归入这一轮；`idle` 结束这一轮，`outcome` 为 `succeeded` 记完成、`failed` 记出错，时间为结束时间。新的 `user` 到来时未结束的轮次记 `unknown`，最后一轮没有 `idle` 为 `open`；`idle` 之后、下一个 `user` 之前的助手消息放进起点未知的轮次。
+- 助手正文先取 `data.content[]` 的 `text`，再按 `ordinal` 取该消息的 part：`text` 为助手消息，`reasoning` 正文为空、`native.reasoningEncryptedContent` 只计长度，`tool` 生成调用与结果。本机有 part 的消息 `content` 为空，两者都有时都保留，不按文本去重。
+- 工具：`call_id`（缺失时用 `data.id`）为原生 ID，`name` 为名称，`state.input` 压缩为参数摘要；`state.status` 为 `completed` 或 `error` 时，`state.content[]` 的 `text` 拼成结果，成败按状态；`pending`、`running` 没有结果。
+- 用量每条助手消息一行（键为消息 ID）：`tokens.input`、`tokens.output`、`tokens.cache.read`、`tokens.cache.write`；`tokens.reasoning` 是否已含在 `output` 里未核实，不另记。轮次模型取最后一条助手消息的 `model.id`。
+- 未登记的值记 `unknown_record`，键为 `kind:<位置>/<值>`：消息 `message/`、`content[]` 的 `content/`、part `part/`、非 assistant 消息下的 part `<消息类型>_part/`、`idle` 的 `outcome/`（轮次记 `unknown`）、工具 `tool_status/`（没有结果）、工具结果 `tool_content/`。`data` 不是 JSON 的消息或 part 记 `bad_record`（键 `message:<ID>`、`part:<消息ID>/<ordinal>`）并跳过。
 
 **只读读取方式**
-- 只读打开 WAL 库也会写 `-shm`，违反只读；所以先用 `os.Open` 把库与 `-wal` 复制为数据目录下的快照再读。两者不是原子复制：复制前后比较大小与修改时间，不一致就重试，快照打不开按暂时不可读处理。
-- 快照与查询只在 `opencode` 包内，它是 `archtest` 里唯一允许导入 `database/sql` 与驱动的 provider 包；出现第二个数据库型 agent 时再抽公共包。
-- 每个会话一个 `Replace` 单元，指纹取会话及其消息、part 的最大 `time_updated`；库文件或 `-wal` 变化时 `Route` 报 `Rescan`。契约测试随实现补充，覆盖原地更新、删除、快照落后于 WAL。
+- 只读打开 WAL 库也会写 `-shm`，违反只读；`immutable=1` 不写文件，但读不到尚未检查点的 WAL 内容。所以由 `internal/snapshot` 把库与 `-wal` 用 `os.Open` 复制为数据目录 `snapshots/` 下的快照再读：复制前后比较大小与修改时间，不一致就重试（最多 `snapshot.Attempts` 次，之后按暂时不可读处理）。来源未变时复用同一份快照，变化后新快照接替，旧快照在最后一个使用者释放后删除。每个进程一个子目录，进程正常退出时删除；崩溃留下的子目录在没有 asx 进程运行时可以手动删除，自动清理需要判断目录是否仍属于在运行的进程，现在不做。
+- opencode 只打开快照（`query_only`），是 `archtest` 里唯一允许导入 `database/sql` 与驱动的 provider 包；出现第二个数据库型 agent 时再抽公共包。快照目录由 `app` 注入，`provider/all` 的调用方各自负责关闭。
+- 契约测试：`providertest.RunFile` 只适用文件型来源，opencode 在包内对手写的小库检查清单、路由与 `Stat` 一致，原地更新与删除改变指纹，删除即 `fs.ErrNotExist`，读到仍在 WAL 里的行，只读目录上运行且不改动 agent 目录，覆盖声明与样例一致，以及存储不变量。
+
+**采集覆盖**
+- 未采集 `session.branch`、`session.repo`：`project` 表有版本控制信息，与会话的对应关系尚未核实。
+- 未采集 `turn.interrupted`：本机只见过 `succeeded`、`failed` 两种 `outcome`，中断如何表示未知。
+- 未采集 `item.compaction`：会话有 `time_compacting` 列，但本机没有压缩记录样本。
+- 未采集 `tool.duration`：part 的 `time.ran` 与 `time.completed` 的含义尚未核实。
+- 未采集 `usage.cost`：`cost` 的单位与是否逐响应计费尚未核实。
+- 未采集 `attachment.image`、`attachment.document`、`attachment.file`：`files[]` 与 `blob`/`blob_ref` 在本机都为空。

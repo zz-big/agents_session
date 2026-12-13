@@ -9,15 +9,16 @@ import (
 	"asx/internal/provider/claudecode"
 	"asx/internal/provider/codex"
 	"asx/internal/provider/linefile"
+	"asx/internal/provider/opencode"
 )
 
-func registered(home string) []provider.Provider {
-	return []provider.Provider{codex.New(home), claudecode.New(home)}
+func registered(home string, snaps opencode.Snapshots) []provider.Provider {
+	return []provider.Provider{codex.New(home), claudecode.New(home), opencode.New(home, snaps)}
 }
 
-func Providers(home string) []provider.Provider {
+func Providers(home string, snaps opencode.Snapshots) []provider.Provider {
 	var out []provider.Provider
-	for _, p := range registered(home) {
+	for _, p := range registered(home, snaps) {
 		out = append(out, guard(p))
 	}
 	return out
@@ -25,7 +26,7 @@ func Providers(home string) []provider.Provider {
 
 func Census(ctx context.Context, home string) (map[model.Agent]*linefile.Census, error) {
 	out := map[model.Agent]*linefile.Census{}
-	for _, p := range Providers(home) {
+	for _, p := range Providers(home, nil) {
 		c, ok := p.(linefile.Cataloged)
 		if !ok {
 			continue
