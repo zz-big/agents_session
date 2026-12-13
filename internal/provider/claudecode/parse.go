@@ -2,8 +2,8 @@ package claudecode
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"strconv"
 
 	"asx/internal/model"
 	"asx/internal/provider"
@@ -37,14 +37,14 @@ func (t transcripts) Resume(ref model.SourceRef, c *checkpoint) bool {
 	return ok && c.resumes(source)
 }
 
-func (transcripts) Line(_ model.SourceRef, c *checkpoint, offset int64, line []byte, b *model.Batch) {
-	r, valid := decodeRecord(line)
-	if !valid {
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Code: model.DiagnosticBadRecord, Message: "invalid Claude transcript record"})
-		return
-	}
-	Catalog.Report(line, b)
-	c.consume(r, offset, b)
-}
+var errRecord = errors.New("invalid Claude transcript record")
 
-func (transcripts) Finish(model.SourceRef, *checkpoint, *model.Batch) {}
+func (transcripts) Line(_ model.SourceRef, c *checkpoint, offset int64, line []byte, b *model.Batch) error {
+	r, kind, valid := decodeRecord(line)
+	if !valid {
+		return errRecord
+	}
+	Catalog.Report(kind, b)
+	c.consume(r, offset, b)
+	return nil
+}

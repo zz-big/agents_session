@@ -3,7 +3,6 @@ package filesource_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -64,20 +63,20 @@ type state struct {
 type lines struct{}
 
 func (lines) Start(model.SourceRef) (*state, error) {
-	return &state{Checkpoint: linefile.Checkpoint{Version: 1}}, nil
+	return &state{}, nil
 }
 
 func (lines) Resume(_ model.SourceRef, s *state) bool { return s.Turns >= 0 }
 
-func (lines) Line(ref model.SourceRef, s *state, offset int64, line []byte, b *model.Batch) {
+func (lines) Line(ref model.SourceRef, s *state, _ int64, line []byte, b *model.Batch) error {
 	text := strings.TrimSuffix(string(line), "\n")
 	if strings.HasPrefix(text, "!") {
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: fmt.Sprint(offset), Code: model.DiagnosticBadRecord, Message: "bad line"})
-		return
+		return errors.New("bad line")
 	}
 	b.Turns = append(b.Turns, model.Turn{Session: key(ref), Seq: s.Turns, End: model.TurnCompleted})
 	b.Items = append(b.Items, model.Item{Session: key(ref), TurnSeq: s.Turns, Kind: model.ItemUserMessage, Text: &text, Bytes: int64(len(text))})
 	s.Turns++
+	return nil
 }
 
 func (lines) Finish(ref model.SourceRef, _ *state, b *model.Batch) {

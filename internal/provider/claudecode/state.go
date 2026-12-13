@@ -26,7 +26,7 @@ func (c *checkpoint) consume(r record, offset int64, b *model.Batch) {
 	default:
 		return
 	}
-	at := recordTime(r.Timestamp)
+	at := assemble.Time(r.Timestamp)
 	c.metadata(r, at)
 	b.Sessions = []model.Session{c.Session}
 	if r.Type == "custom-title" {
@@ -148,4 +148,3 @@ func (c *checkpoint) assistant(r record, offset int64, at *time.Time, b *model.B
 	}
 	b.Turns = append(b.Turns, t.Turn)
 }
-

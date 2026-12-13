@@ -124,6 +124,7 @@ func digest(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeT
 
 type envelope struct {
 	State json.RawMessage
+	Shape string
 	Sum   string
 }
 
@@ -132,12 +133,12 @@ func Encode(state any) (model.Cursor, error) {
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(envelope{State: data, Sum: digest(data)})
+	return json.Marshal(envelope{State: data, Shape: Shape(state), Sum: digest(data)})
 }
 
 func Decode(cur model.Cursor, state any) bool {
 	var e envelope
-	if json.Unmarshal(cur, &e) != nil || digest(e.State) != e.Sum {
+	if json.Unmarshal(cur, &e) != nil || digest(e.State) != e.Sum || e.Shape != Shape(state) {
 		return false
 	}
 	return json.Unmarshal(e.State, state) == nil

@@ -3,14 +3,15 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/assemble"
 	"asx/internal/provider/linefile"
 )
 
@@ -30,14 +31,6 @@ func optional(v json.RawMessage) *string {
 		return &s
 	}
 	return nil
-}
-func at(v string) *time.Time {
-	t, err := time.Parse(time.RFC3339Nano, v)
-	if err != nil {
-		return nil
-	}
-	t = t.UTC().Truncate(time.Millisecond)
-	return &t
 }
 func timestamp(o object, key string, unit time.Duration, fallback *time.Time) *time.Time {
 	var n int64
@@ -64,7 +57,7 @@ func decoder(path string) linefile.Decoder {
 type rollouts struct{}
 
 func (rollouts) Start(ref model.SourceRef) (*checkpoint, error) {
-	c := &checkpoint{Checkpoint: linefile.Checkpoint{Version: 4}}
+	c := &checkpoint{}
 	c.bind(ref)
 	return c, nil
 }
@@ -84,24 +77,28 @@ func (c *checkpoint) bind(ref model.SourceRef) {
 	c.index = filepath.Base(ref.Path) == "session_index.jsonl"
 }
 
-func (rollouts) Line(_ model.SourceRef, c *checkpoint, offset int64, line []byte, b *model.Batch) {
+var (
+	errIndexEntry = errors.New("invalid session index entry")
+	errRollout    = errors.New("invalid rollout record")
+)
+
+func (rollouts) Line(_ model.SourceRef, c *checkpoint, offset int64, line []byte, b *model.Batch) error {
 	if c.index {
 		if !indexEntry(line, b) {
-			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Code: model.DiagnosticBadRecord, Message: "invalid session index entry"})
+			return errIndexEntry
 		}
-		return
+		return nil
 	}
 	var r record
 	if json.Unmarshal(line, &r) != nil || r.Type == "" {
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Code: model.DiagnosticBadRecord, Message: "invalid rollout record"})
-		return
+		return errRollout
 	}
-	Catalog.Report(line, b)
+	o := obj(r.Payload)
+	Catalog.Report(kindOf(r.Type, o), b)
 	c.offset = offset
-	c.consume(r, b)
+	c.consume(r, o, b)
+	return nil
 }
-
-func (rollouts) Finish(model.SourceRef, *checkpoint, *model.Batch) {}
 
 var threadID = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 
@@ -123,7 +120,7 @@ func indexEntry(line []byte, b *model.Batch) bool {
 		return false
 	}
 	if e.ThreadName != "" {
-		b.Titles = append(b.Titles, model.SessionTitle{Session: model.SessionKey{Agent: Agent, NativeID: e.ID}, Title: e.ThreadName, UpdatedAt: at(e.UpdatedAt)})
+		b.Titles = append(b.Titles, model.SessionTitle{Session: model.SessionKey{Agent: Agent, NativeID: e.ID}, Title: e.ThreadName, UpdatedAt: assemble.Time(e.UpdatedAt)})
 	}
 	return true
 }

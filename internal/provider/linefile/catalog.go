@@ -35,11 +35,7 @@ func (c Catalog) Role(kind string) (Role, bool) {
 
 func UnknownKey(kind string) string { return "kind:" + kind }
 
-func (c Catalog) Report(line []byte, b *model.Batch) {
-	kind, ok := c.Kind(line)
-	if !ok {
-		return
-	}
+func (c Catalog) Report(kind string, b *model.Batch) {
 	if _, known := c.Role(kind); known {
 		return
 	}

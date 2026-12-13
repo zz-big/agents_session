@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"strconv"
 
 	"asx/internal/model"
 	"asx/internal/provider"
@@ -11,7 +12,6 @@ import (
 )
 
 type Checkpoint struct {
-	Version int
 	Position
 }
 
@@ -24,7 +24,10 @@ type State interface {
 type Machine[S State] interface {
 	Start(ref model.SourceRef) (S, error)
 	Resume(ref model.SourceRef, s S) bool
-	Line(ref model.SourceRef, s S, offset int64, line []byte, b *model.Batch)
+	Line(ref model.SourceRef, s S, offset int64, line []byte, b *model.Batch) error
+}
+
+type Finisher[S State] interface {
 	Finish(ref model.SourceRef, s S, b *model.Batch)
 }
 
@@ -38,14 +41,16 @@ func Parse[T any, S interface {
 	}
 	if len(cur) > 0 {
 		resumed := S(new(T))
-		if !Decode(cur, resumed) || resumed.Base().Version != s.Base().Version || !resumed.Base().Valid() || !m.Resume(ref, resumed) {
+		if !Decode(cur, resumed) || !resumed.Base().Valid() || !m.Resume(ref, resumed) {
 			return provider.ParseResult{Reset: true}, nil
 		}
 		s = resumed
 	}
 	var b model.Batch
 	res, err := Read(ctx, ref.Path, s.Base().Position, lim.MaxBytes, dec, func(offset int64, line []byte) {
-		m.Line(ref, s, offset, line, &b)
+		if err := m.Line(ref, s, offset, line, &b); err != nil {
+			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Code: model.DiagnosticBadRecord, Message: err.Error()})
+		}
 	})
 	if err != nil || res.Reset {
 		return provider.ParseResult{Reset: res.Reset}, err
@@ -53,7 +58,9 @@ func Parse[T any, S interface {
 	if res.Next == s.Base().Position {
 		return provider.ParseResult{Next: cur}, nil
 	}
-	m.Finish(ref, s, &b)
+	if f, ok := m.(Finisher[S]); ok {
+		f.Finish(ref, s, &b)
+	}
 	for i := range b.Diagnostics {
 		b.Diagnostics[i].Source = ref
 	}

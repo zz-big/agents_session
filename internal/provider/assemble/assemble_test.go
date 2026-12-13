@@ -93,3 +93,14 @@ func TestSeenIDsAreRememberedAndOmittedWhenUnused(t *testing.T) {
 		t.Fatalf("unused Seen serialized: %s %v", data, err)
 	}
 }
+
+func TestTimeIsUTCMillisecondsAndNilWhenUnparsable(t *testing.T) {
+	got := Time("2026-01-02T03:04:05.678901+02:00")
+	want := time.Date(2026, 1, 2, 1, 4, 5, 678e6, time.UTC)
+	if got == nil || !got.Equal(want) || got.Location() != time.UTC {
+		t.Fatalf("got %v", got)
+	}
+	if Time("") != nil || Time("yesterday") != nil {
+		t.Fatal("unparsable time returned a value")
+	}
+}

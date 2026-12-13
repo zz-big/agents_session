@@ -9,26 +9,22 @@ import (
 )
 
 func recordKind(line []byte) (string, bool) {
-	var r struct {
-		Type    string `json:"type"`
-		Payload struct {
-			Type string `json:"type"`
-			Item struct {
-				Type string `json:"type"`
-			} `json:"item"`
-		} `json:"payload"`
-	}
+	var r record
 	if json.Unmarshal(line, &r) != nil || r.Type == "" {
 		return "", false
 	}
-	kind := r.Type
+	return kindOf(r.Type, obj(r.Payload)), true
+}
+
+func kindOf(typ string, payload object) string {
+	kind := typ
 	if kind == "event_msg" || kind == "response_item" {
-		kind += "/" + r.Payload.Type
+		kind += "/" + str(payload["type"])
 	}
 	if kind == "event_msg/item_completed" {
-		kind += "/" + r.Payload.Item.Type
+		kind += "/" + str(obj(payload["item"])["type"])
 	}
-	return kind, true
+	return kind
 }
 
 var Catalog = linefile.Catalog{Kind: recordKind, Roles: map[string]linefile.Role{

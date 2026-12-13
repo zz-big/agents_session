@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"asx/internal/model"
+	"asx/internal/provider/assemble"
 )
 
 func queuedInput(r record) record {
@@ -17,7 +18,7 @@ func queuedInput(r record) record {
 	if q.Origin.Kind != "" {
 		r.Origin = q.Origin
 	}
-	if recordTime(r.Timestamp) == nil {
+	if assemble.Time(r.Timestamp) == nil {
 		r.Timestamp = q.Timestamp
 	}
 	return r

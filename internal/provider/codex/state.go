@@ -28,8 +28,8 @@ func (c *checkpoint) resolveTurn(id string) *turnState {
 	return c.TurnStates[id]
 }
 
-func (c *checkpoint) consume(r record, b *model.Batch) {
-	o, t := obj(r.Payload), at(r.Timestamp)
+func (c *checkpoint) consume(r record, o object, b *model.Batch) {
+	t := assemble.Time(r.Timestamp)
 	if r.Type == "session_meta" {
 		c.metadata(o, t)
 		return
@@ -130,7 +130,7 @@ func (c *checkpoint) metadata(o object, t *time.Time) {
 		key = c.fileID
 	}
 	c.OwnHeader = own
-	c.Session = model.Session{Key: model.SessionKey{Agent: Agent, NativeID: key}, Cwd: optional(o["cwd"]), AgentVersion: optional(o["cli_version"]), StartedAt: at(str(o["timestamp"]))}
+	c.Session = model.Session{Key: model.SessionKey{Agent: Agent, NativeID: key}, Cwd: optional(o["cwd"]), AgentVersion: optional(o["cli_version"]), StartedAt: assemble.Time(str(o["timestamp"]))}
 	if c.Session.StartedAt == nil {
 		c.Session.StartedAt = t
 	}

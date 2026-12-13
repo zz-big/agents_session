@@ -4,7 +4,6 @@ package claudecode
 import (
 	"encoding/json"
 	"strings"
-	"time"
 	"unicode"
 )
 
@@ -80,11 +79,12 @@ type blockSource struct {
 	Data      string `json:"data"`
 }
 
-func decodeRecord(line []byte) (record, bool) {
+func decodeRecord(line []byte) (record, string, bool) {
 	var header recordHeader
 	if json.Unmarshal(line, &header) != nil || header.Type == "" {
-		return record{}, false
+		return record{}, "", false
 	}
+	kind := header.Type
 	if header.Type == "attachment" {
 		var event struct {
 			Attachment json.RawMessage `json:"attachment"`
@@ -92,19 +92,23 @@ func decodeRecord(line []byte) (record, bool) {
 		var subtype struct {
 			Type string `json:"type"`
 		}
-		if json.Unmarshal(line, &event) != nil || json.Unmarshal(event.Attachment, &subtype) != nil || subtype.Type != "queued_command" {
-			return record{recordHeader: header}, true
+		if json.Unmarshal(line, &event) == nil {
+			_ = json.Unmarshal(event.Attachment, &subtype)
+		}
+		kind += "/" + subtype.Type
+		if subtype.Type != "queued_command" {
+			return record{recordHeader: header}, kind, true
 		}
 	}
 	switch header.Type {
 	case "user", "assistant", "system", "custom-title", "attachment":
 		var r record
 		if json.Unmarshal(line, &r) != nil {
-			return record{}, false
+			return record{}, "", false
 		}
-		return r, true
+		return r, kind, true
 	default:
-		return record{recordHeader: header}, true
+		return record{recordHeader: header}, kind, true
 	}
 }
 func contentBlocks(raw json.RawMessage) []block {
@@ -127,13 +131,6 @@ func blocksText(blocks []block) string {
 	return strings.Join(parts, "\n")
 }
 func pointer[T any](v T) *T { return &v }
-func recordTime(value string) *time.Time {
-	t, err := time.Parse(time.RFC3339Nano, value)
-	if err != nil {
-		return nil
-	}
-	return pointer(t.UTC().Truncate(time.Millisecond))
-}
 func trimEnvelope(value string) string {
 	return strings.TrimLeftFunc(value, func(r rune) bool { return r == '\uFEFF' || unicode.IsSpace(r) })
 }

@@ -1,26 +1,13 @@
 package claudecode
 
 import (
-	"encoding/json"
-
 	"asx/internal/model"
 	"asx/internal/provider/linefile"
 )
 
 func recordKind(line []byte) (string, bool) {
-	var r struct {
-		Type       string `json:"type"`
-		Attachment struct {
-			Type string `json:"type"`
-		} `json:"attachment"`
-	}
-	if json.Unmarshal(line, &r) != nil || r.Type == "" {
-		return "", false
-	}
-	if r.Type == "attachment" {
-		return r.Type + "/" + r.Attachment.Type, true
-	}
-	return r.Type, true
+	_, kind, ok := decodeRecord(line)
+	return kind, ok
 }
 
 var Catalog = linefile.Catalog{Kind: recordKind, Roles: map[string]linefile.Role{

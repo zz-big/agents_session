@@ -21,10 +21,10 @@ func TestCatalogWildcardCoversOnlyDirectChildren(t *testing.T) {
 }
 
 func TestCatalogReportsEachUnregisteredKindUnderOneKey(t *testing.T) {
-	c := Catalog{Kind: func(line []byte) (string, bool) { return string(line), len(line) > 0 }, Roles: map[string]Role{"a": Handled}}
+	c := Catalog{Roles: map[string]Role{"a": Handled}}
 	var b model.Batch
-	for _, line := range []string{"a", "", "new", "new"} {
-		c.Report([]byte(line), &b)
+	for _, kind := range []string{"a", "new", "new"} {
+		c.Report(kind, &b)
 	}
 	if len(b.Diagnostics) != 2 || b.Diagnostics[0].Key != "kind:new" || b.Diagnostics[0].Code != model.DiagnosticUnknownRecord {
 		t.Fatalf("diagnostics %+v", b.Diagnostics)

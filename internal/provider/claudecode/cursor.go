@@ -28,7 +28,6 @@ type blockRef struct {
 
 func newCheckpoint(source transcriptPath) *checkpoint {
 	return &checkpoint{
-		Checkpoint:       linefile.Checkpoint{Version: 2},
 		Identity:         source.id,
 		Session:          model.Session{Key: model.SessionKey{Agent: Agent, NativeID: source.id}, ParentID: source.parent},
 		Current:          -1,

@@ -89,6 +89,15 @@ func (t *Turn) Result(id string, itemSeq int, ok bool, duration *time.Duration, 
 	return true
 }
 
+func Time(s string) *time.Time {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return nil
+	}
+	t = t.UTC().Truncate(time.Millisecond)
+	return &t
+}
+
 func Attachment(kind model.AttachmentKind, mediaType string, data []byte) model.Attachment {
 	if mediaType == "" {
 		mediaType = "application/octet-stream"
