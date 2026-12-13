@@ -10,6 +10,5 @@ import (
 type checkpoint struct {
 	linefile.Checkpoint
 	assemble.Timeline
-	Project string
-	Pending *time.Time
+	ContextAt *time.Time
 }

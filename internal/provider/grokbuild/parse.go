@@ -23,27 +23,25 @@ func (t transcripts) Start(ref model.SourceRef) (*checkpoint, error) {
 	if !ok {
 		return nil, fmt.Errorf("grokbuild: invalid source %s: %w", ref.Path, provider.ErrBroken)
 	}
-	return &checkpoint{
-		Timeline: assemble.NewTimeline(model.Session{Key: model.SessionKey{Agent: Agent, NativeID: source.id}, ParentID: source.parent}),
-		Project:  source.project,
-	}, nil
+	return &checkpoint{Timeline: assemble.NewTimeline(model.Session{Key: model.SessionKey{Agent: Agent, NativeID: source.id}, ParentID: source.parent})}, nil
 }
 
 func (transcripts) Resume(_ model.SourceRef, c *checkpoint) bool { return c.Timeline.Consistent() }
 
 var errRecord = errors.New("invalid Grok Build transcript record")
 
-func (transcripts) Line(_ model.SourceRef, c *checkpoint, _ int64, line []byte, b *model.Batch) error {
+func (t transcripts) Line(ref model.SourceRef, c *checkpoint, _ int64, line []byte, b *model.Batch) error {
 	r, kind, valid := decodeRecord(line)
 	if !valid {
 		return errRecord
 	}
 	Catalog.Check(kind, b)
-	c.consume(r, b)
+	source, _ := t.source(ref)
+	c.consume(source.project, r, b)
 	return nil
 }
 
-func (c *checkpoint) consume(r record, b *model.Batch) {
+func (c *checkpoint) consume(project string, r record, b *model.Batch) {
 	switch {
 	case r.Type == "turn_ended":
 		c.ended(r.Status, b)
@@ -51,7 +49,7 @@ func (c *checkpoint) consume(r record, b *model.Batch) {
 	case r.Role == "user":
 		c.user(r.Message.Content, b)
 	case r.Role == "assistant":
-		c.assistant(r.Message.Content, b)
+		c.assistant(project, r.Message.Content, b)
 	}
 }
 
@@ -59,7 +57,7 @@ func (c *checkpoint) user(blocks []block, b *model.Batch) {
 	in := userInput(blocks)
 	if in.context {
 		if in.at != nil {
-			c.Pending = in.at
+			c.ContextAt = in.at
 		}
 		c.unknownBlocks(blocks, b, "text")
 		return
@@ -67,16 +65,16 @@ func (c *checkpoint) user(blocks []block, b *model.Batch) {
 	c.Close(model.TurnUnknown, b)
 	text, at := in.text, in.at
 	if at == nil {
-		at = c.Pending
+		at = c.ContextAt
 	}
-	c.Pending = nil
+	c.ContextAt = nil
 	t := c.Begin(at, b)
 	t.Add(model.ItemUserMessage, text, 0, at, b)
 	c.unknownBlocks(blocks, b, "text")
 	b.Turns = append(b.Turns, t.Turn)
 }
 
-func (c *checkpoint) assistant(blocks []block, b *model.Batch) {
+func (c *checkpoint) assistant(project string, blocks []block, b *model.Batch) {
 	t := c.Open(nil, b)
 	for _, blk := range blocks {
 		switch blk.Type {
@@ -92,7 +90,7 @@ func (c *checkpoint) assistant(blocks []block, b *model.Batch) {
 		}
 	}
 	c.unknownBlocks(blocks, b, "text", "tool_use")
-	c.locate(blocks, b)
+	c.locate(project, blocks, b)
 }
 
 func (c *checkpoint) ended(status string, b *model.Batch) {

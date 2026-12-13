@@ -36,7 +36,7 @@ func New(home string) *Provider {
 			Match:   isRollout,
 			Sources: map[filesource.Kind]filesource.Source{
 				rolloutSource: {Parser: linefile.NewSource(rollouts{}, linefile.Options{Catalog: Catalog})},
-				zstdSource:    {Parser: linefile.NewSource(rollouts{}, linefile.Options{Decoder: linefile.Zstd, Catalog: Catalog})},
+				zstdSource:    {Parser: linefile.NewSource(rollouts{decoder: linefile.Zstd}, linefile.Options{Decoder: linefile.Zstd, Catalog: Catalog})},
 				indexSource:   {Mode: provider.Annotation, Parser: linefile.NewSource(sessionIndex{}, linefile.Options{})},
 			},
 		},

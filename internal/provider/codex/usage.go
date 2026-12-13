@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"asx/internal/model"
+	"asx/internal/provider/assemble"
 )
 
 type tokens struct{ In, Out, CacheRead, CacheWrite *int64 }
@@ -18,7 +19,7 @@ func (t tokens) empty() bool {
 	return t.In == nil && t.Out == nil && t.CacheRead == nil && t.CacheWrite == nil
 }
 
-func (c *checkpoint) tokenCount(info object, ordinal json.RawMessage, turn *turnState, b *model.Batch) {
+func (c *checkpoint) tokenCount(info object, ordinal json.RawMessage, turn *assemble.Turn, b *model.Batch) {
 	last := readTokens(obj(info["last_token_usage"]))
 	var total *tokens
 	if t := readTokens(obj(info["total_token_usage"])); !t.empty() {
@@ -62,7 +63,7 @@ func (c *checkpoint) tokenCount(info object, ordinal json.RawMessage, turn *turn
 	emitUsage(amount, "ordinal:"+string(ordinal), turn, b)
 }
 
-func emitUsage(t tokens, key string, turn *turnState, b *model.Batch) {
+func emitUsage(t tokens, key string, turn *assemble.Turn, b *model.Batch) {
 	if turn == nil || t.empty() || key == "" {
 		return
 	}

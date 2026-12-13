@@ -9,8 +9,6 @@ import (
 	"asx/internal/provider/assemble"
 )
 
-type turnState = assemble.Turn
-
 func text(v json.RawMessage) string {
 	if len(v) == 0 {
 		return ""
@@ -35,7 +33,7 @@ func text(v json.RawMessage) string {
 	}
 	return ""
 }
-func item(c *turnState, o object, t *time.Time, b *model.Batch) *model.Item {
+func item(c *assemble.Turn, o object, t *time.Time, b *model.Batch) *model.Item {
 	typ, id := str(o["type"]), str(o["id"])
 	if id == "" {
 		return nil
@@ -82,7 +80,7 @@ func item(c *turnState, o object, t *time.Time, b *model.Batch) *model.Item {
 	return nil
 }
 
-func tool(c *turnState, o object, typ, id string, t *time.Time, b *model.Batch) {
+func tool(c *assemble.Turn, o object, typ, id string, t *time.Time, b *model.Batch) {
 	if !c.Awaits(id) {
 		if c.HasSeen(id) {
 			return

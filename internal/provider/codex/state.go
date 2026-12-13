@@ -7,31 +7,27 @@ import (
 	"asx/internal/provider/assemble"
 )
 
-func (c *checkpoint) ensureTurn(id string, t *time.Time, b *model.Batch) *turnState {
-	if c.TurnStates == nil {
-		c.TurnStates = make(map[string]*turnState)
+func (c *checkpoint) ensureTurn(id string, t *time.Time, b *model.Batch) *assemble.Turn {
+	seq, created := c.Turns.Ensure(id, model.Turn{Session: c.Session.Key, StartedAt: t, End: model.TurnOpen})
+	if created {
+		b.Turns = append(b.Turns, c.Turns.List[seq].Turn)
 	}
-	if turn := c.TurnStates[id]; turn != nil {
-		return turn
+	c.Turns.Current = seq
+	return &c.Turns.List[seq]
+}
+
+func (c *checkpoint) resolveTurn(id string) *assemble.Turn {
+	if id == "" {
+		return c.Turns.Active()
 	}
-	state := assemble.NewTurn(model.Turn{Session: c.Session.Key, Seq: len(c.TurnStates), NativeID: new(id), StartedAt: t, End: model.TurnOpen})
-	turn := &state
-	c.TurnStates[id] = turn
-	b.Turns = append(b.Turns, turn.Turn)
+	turn, _ := c.Turns.Find(id)
 	return turn
 }
 
-func (c *checkpoint) resolveTurn(id string) *turnState {
-	if id == "" {
-		id = c.CurrentTurn
-	}
-	return c.TurnStates[id]
-}
-
-func (c *checkpoint) consume(r record, o object, b *model.Batch) {
+func (c *checkpoint) consume(p place, r record, o object, b *model.Batch) {
 	t := assemble.Time(r.Timestamp)
 	if r.Type == "session_meta" {
-		c.metadata(o, t)
+		c.metadata(rolloutID(p.ref.Path), o, t)
 		return
 	}
 	if c.Session.Key.NativeID == "" {
@@ -41,15 +37,14 @@ func (c *checkpoint) consume(r record, o object, b *model.Batch) {
 		c.Session.LastActiveAt = t
 	}
 	turnID := str(o["turn_id"])
-	if c.Pending != nil && !awaitsUserMessage(r.Type, o) {
-		c.Pending = nil
+	if c.PendingImagesAt != nil && !awaitsUserMessage(r.Type, o) {
+		c.PendingImagesAt, c.pendingImages = nil, nil
 	}
 	switch r.Type {
 	case "event_msg":
 		switch str(o["type"]) {
 		case "task_started":
 			c.ensureTurn(turnID, timestamp(o, "started_at", time.Second, t), b)
-			c.CurrentTurn = turnID
 		case "task_complete", "turn_aborted":
 			if turn := c.resolveTurn(turnID); turn != nil && turn.Turn.End == model.TurnOpen {
 				turn.Turn.End = model.TurnCompleted
@@ -66,16 +61,15 @@ func (c *checkpoint) consume(r record, o object, b *model.Batch) {
 			turn := c.resolveTurn(turnID)
 			if turn == nil {
 				turn = c.ensureTurn(turnID, t, b)
-				c.CurrentTurn = turnID
 			}
 			added, calls := len(b.Items), len(b.ToolCalls)
 			c.LastReasoning = item(turn, obj(o["item"]), timestamp(o, "completed_at_ms", time.Millisecond, t), b)
 			c.rememberResults(b.ToolCalls[calls:])
-			if c.Pending != nil && !c.attachPending(b.Items[added:], b) {
-				c.Pending = nil
+			if c.PendingImagesAt != nil && !c.attachPending(p, b.Items[added:], b) {
+				c.PendingImagesAt, c.pendingImages = nil, nil
 			}
 		case "token_count":
-			if !c.Records {
+			if !c.PerResponseUsage {
 				c.tokenCount(obj(o["info"]), r.Ordinal, c.resolveTurn(turnID), b)
 			}
 		}
@@ -85,7 +79,7 @@ func (c *checkpoint) consume(r record, o object, b *model.Batch) {
 			b.Turns = append(b.Turns, turn.Turn)
 		}
 	case "token_usage_record":
-		c.Records = true
+		c.PerResponseUsage = true
 		key := str(o["response_id"])
 		if key == "" && len(r.Ordinal) > 0 && string(r.Ordinal) != "null" {
 			key = "ordinal:" + string(r.Ordinal)
@@ -95,10 +89,10 @@ func (c *checkpoint) consume(r record, o object, b *model.Batch) {
 		switch str(o["type"]) {
 		case "message":
 			if str(o["role"]) == "user" {
-				c.userImages(o["content"], b)
+				c.userImages(o["content"], p.offset, b)
 			}
 		case "function_call_output", "custom_tool_call_output":
-			c.toolImages(str(o["call_id"]), o["output"], b)
+			c.toolImages(str(o["call_id"]), o["output"], p.offset, b)
 		}
 		if str(o["type"]) == "reasoning" && c.LastReasoning != nil {
 			item := *c.LastReasoning
@@ -111,23 +105,23 @@ func (c *checkpoint) consume(r record, o object, b *model.Batch) {
 			c.LastReasoning = nil
 		}
 	}
-	if len(c.TurnStates) > 0 {
+	if len(c.Turns.List) > 0 {
 		b.Sessions = []model.Session{c.Session}
 	}
 }
 
-func (c *checkpoint) metadata(o object, t *time.Time) {
+func (c *checkpoint) metadata(fileID string, o object, t *time.Time) {
 	id := str(o["id"])
 	if id == "" || c.OwnHeader {
 		return
 	}
-	own := c.fileID == "" || id == c.fileID
+	own := fileID == "" || id == fileID
 	if !own && c.Session.Key.NativeID != "" {
 		return
 	}
 	key := id
-	if c.fileID != "" {
-		key = c.fileID
+	if fileID != "" {
+		key = fileID
 	}
 	c.OwnHeader = own
 	c.Session = model.Session{Key: model.SessionKey{Agent: Agent, NativeID: key}, Cwd: optional(o["cwd"]), AgentVersion: optional(o["cli_version"]), StartedAt: assemble.Time(str(o["timestamp"]))}

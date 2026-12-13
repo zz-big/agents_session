@@ -5,14 +5,14 @@ import (
 	"encoding/hex"
 
 	"asx/internal/model"
+	"asx/internal/provider/assemble"
 	"asx/internal/provider/linefile"
 )
 
 type checkpoint struct {
 	linefile.Checkpoint
 	Session          model.Session
-	Current          int
-	Turns            []turnState
+	Turns            assemble.Turns
 	Anchors          map[string]int
 	Responses        map[string]int
 	AssistantRecords map[string]int
@@ -28,7 +28,7 @@ type blockRef struct {
 func newCheckpoint(source transcriptPath) *checkpoint {
 	return &checkpoint{
 		Session:          model.Session{Key: model.SessionKey{Agent: Agent, NativeID: source.id}, ParentID: source.parent},
-		Current:          -1,
+		Turns:            assemble.NewTurns(),
 		Anchors:          map[string]int{},
 		Responses:        map[string]int{},
 		AssistantRecords: map[string]int{},
@@ -40,27 +40,21 @@ func newCheckpoint(source transcriptPath) *checkpoint {
 func blockHash(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:8]) }
 
 func (c *checkpoint) consistent() bool {
-	if c.Current < -1 || c.Current >= len(c.Turns) {
+	if !c.Turns.Consistent() {
 		return false
 	}
 	if c.Anchors == nil || c.Responses == nil || c.Blocks == nil || c.Inputs == nil || c.AssistantRecords == nil {
 		return false
 	}
-	validTurn := func(seq int) bool { return seq >= 0 && seq < len(c.Turns) }
 	for _, owners := range []map[string]int{c.AssistantRecords, c.Inputs, c.Anchors, c.Responses} {
 		for _, seq := range owners {
-			if !validTurn(seq) {
+			if !c.Turns.Has(seq) {
 				return false
 			}
 		}
 	}
 	for _, b := range c.Blocks {
-		if !validTurn(b.Turn) || b.Item < 0 || b.Item >= c.Turns[b.Turn].NextItem {
-			return false
-		}
-	}
-	for i, t := range c.Turns {
-		if t.Turn.Seq != i || t.NextItem < 0 || t.Pending == nil {
+		if !c.Turns.Has(b.Turn) || b.Item < 0 || b.Item >= c.Turns.List[b.Turn].NextItem {
 			return false
 		}
 	}

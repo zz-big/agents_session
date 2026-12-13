@@ -7,41 +7,34 @@ import (
 	"regexp"
 
 	"asx/internal/model"
+	"asx/internal/provider/assemble"
+	"asx/internal/provider/linefile"
 )
 
-type rollouts struct{}
+type rollouts struct{ decoder linefile.Decoder }
 
-func (rollouts) Start(ref model.SourceRef) (*checkpoint, error) {
-	c := &checkpoint{}
-	c.bind(ref)
-	return c, nil
+type place struct {
+	ref     model.SourceRef
+	decoder linefile.Decoder
+	offset  int64
 }
 
-func (rollouts) Resume(ref model.SourceRef, c *checkpoint) bool {
-	for _, turn := range c.TurnStates {
-		if turn == nil || turn.NextItem < 0 || turn.Turn.Seq < 0 {
-			return false
-		}
-	}
-	c.bind(ref)
-	return true
+func (rollouts) Start(model.SourceRef) (*checkpoint, error) {
+	return &checkpoint{Turns: assemble.NewTurns()}, nil
 }
 
-func (c *checkpoint) bind(ref model.SourceRef) {
-	c.fileID = rolloutID(ref.Path)
-}
+func (rollouts) Resume(_ model.SourceRef, c *checkpoint) bool { return c.Turns.Consistent() }
 
 var errRollout = errors.New("invalid rollout record")
 
-func (rollouts) Line(_ model.SourceRef, c *checkpoint, offset int64, line []byte, b *model.Batch) error {
+func (m rollouts) Line(ref model.SourceRef, c *checkpoint, offset int64, line []byte, b *model.Batch) error {
 	var r record
 	if json.Unmarshal(line, &r) != nil || r.Type == "" {
 		return errRollout
 	}
 	o := obj(r.Payload)
 	Catalog.Check(kindOf(r.Type, o), b)
-	c.offset = offset
-	c.consume(r, o, b)
+	c.consume(place{ref: ref, decoder: m.decoder, offset: offset}, r, o, b)
 	return nil
 }
 

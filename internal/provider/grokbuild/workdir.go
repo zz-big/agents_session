@@ -10,7 +10,7 @@ import (
 
 var pathKeys = []string{"path", "working_directory", "target_directory"}
 
-func (c *checkpoint) locate(blocks []block, b *model.Batch) {
+func (c *checkpoint) locate(project string, blocks []block, b *model.Batch) {
 	if c.Session.ParentID != nil {
 		return
 	}
@@ -29,7 +29,7 @@ func (c *checkpoint) locate(blocks []block, b *model.Batch) {
 				continue
 			}
 			for dir := filepath.Clean(path); dir != "/"; dir = filepath.Dir(dir) {
-				if encodeProject(dir) == c.Project {
+				if encodeProject(dir) == project {
 					found[dir] = true
 				}
 			}

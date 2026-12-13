@@ -30,9 +30,9 @@ func (c *checkpoint) user(r record, offset int64, at *time.Time, b *model.Batch)
 	}
 	blocks := contentBlocks(r.Message.Content)
 	if r.IsCompactSummary {
-		if c.Current >= 0 {
-			c.Turns[c.Current].Add(model.ItemCompaction, blocksText(blocks), 0, at, b)
-			c.anchor(r, c.Current)
+		if t := c.Turns.Active(); t != nil {
+			t.Add(model.ItemCompaction, blocksText(blocks), 0, at, b)
+			c.anchor(r, c.Turns.Current)
 		}
 		return
 	}
@@ -109,16 +109,16 @@ func (c *checkpoint) startInput(r record, offset int64, value string, at *time.T
 		}
 	}
 	if seq < 0 {
-		if c.Current >= 0 && c.Turns[c.Current].Turn.End == model.TurnOpen {
-			c.Turns[c.Current].Turn.End = model.TurnUnknown
-			b.Turns = append(b.Turns, c.Turns[c.Current].Turn)
+		if t := c.Turns.Active(); t != nil && t.Turn.End == model.TurnOpen {
+			t.Turn.End = model.TurnUnknown
+			b.Turns = append(b.Turns, t.Turn)
 		}
 		seq = c.newTurn(r, at, model.TurnOpen)
-		item, created = c.Turns[seq].Add(model.ItemUserMessage, value, 0, at, b), true
-		b.Turns = append(b.Turns, c.Turns[seq].Turn)
-	} else if c.Turns[seq].Turn.NativeID == nil && r.PromptID != "" {
-		c.Turns[seq].Turn.NativeID = new(r.PromptID)
-		b.Turns = append(b.Turns, c.Turns[seq].Turn)
+		item, created = c.Turns.List[seq].Add(model.ItemUserMessage, value, 0, at, b), true
+		b.Turns = append(b.Turns, c.Turns.List[seq].Turn)
+	} else if c.Turns.List[seq].Turn.NativeID == nil && r.PromptID != "" {
+		c.Turns.List[seq].Turn.NativeID = new(r.PromptID)
+		b.Turns = append(b.Turns, c.Turns.List[seq].Turn)
 	}
 	for _, id := range ids {
 		c.Inputs[id] = seq

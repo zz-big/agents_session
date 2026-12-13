@@ -7,8 +7,6 @@ import (
 	"asx/internal/provider/assemble"
 )
 
-type turnState = assemble.Turn
-
 func (c *checkpoint) consume(r record, offset int64, b *model.Batch) {
 	if r.IsSidechain && c.Session.ParentID == nil {
 		return
@@ -41,8 +39,8 @@ func (c *checkpoint) consume(r record, offset int64, b *model.Batch) {
 	case "system":
 		switch r.Subtype {
 		case "compact_boundary":
-			if c.Current >= 0 {
-				c.Turns[c.Current].Add(model.ItemCompaction, "Context compacted", 0, at, b)
+			if t := c.Turns.Active(); t != nil {
+				t.Add(model.ItemCompaction, "Context compacted", 0, at, b)
 			}
 		case "api_error":
 		}
@@ -68,21 +66,18 @@ func (c *checkpoint) metadata(r record, at *time.Time) {
 	}
 }
 func (c *checkpoint) newTurn(r record, at *time.Time, end model.TurnEnd) int {
-	seq := len(c.Turns)
-	turn := model.Turn{Session: c.Session.Key, Seq: seq, StartedAt: at, End: end}
+	turn := model.Turn{Session: c.Session.Key, StartedAt: at, End: end}
 	if r.PromptID != "" {
 		turn.NativeID = new(r.PromptID)
 	}
-	c.Turns = append(c.Turns, assemble.NewTurn(turn))
-	c.Current = seq
-	return seq
+	return c.Turns.Begin(turn)
 }
 
 func (c *checkpoint) interruptTurn(seq int, at *time.Time, b *model.Batch) {
 	if seq < 0 {
 		return
 	}
-	turn := &c.Turns[seq].Turn
+	turn := &c.Turns.List[seq].Turn
 	switch turn.End {
 	case model.TurnOpen, model.TurnUnknown:
 		turn.End = model.TurnInterrupted
@@ -108,7 +103,7 @@ func (c *checkpoint) contextTurn(r record) int {
 	if seq, ok := c.Anchors[r.ParentUUID]; r.ParentUUID != "" && ok {
 		return seq
 	}
-	return c.Current
+	return c.Turns.Current
 }
 func (c *checkpoint) anchor(r record, seq int) {
 	if r.UUID != "" {
@@ -131,7 +126,7 @@ func (c *checkpoint) assistant(r record, offset int64, at *time.Time, b *model.B
 		contextSeq = seq
 	}
 	c.anchor(r, contextSeq)
-	t := &c.Turns[seq]
+	t := &c.Turns.List[seq]
 	if r.Message.Model != "" {
 		t.Turn.Model = new(r.Message.Model)
 	}

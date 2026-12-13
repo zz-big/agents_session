@@ -2,32 +2,25 @@ package codex
 
 import (
 	"asx/internal/model"
+	"asx/internal/provider/assemble"
 	"asx/internal/provider/linefile"
 )
 
 type checkpoint struct {
 	linefile.Checkpoint
-	Session       model.Session
-	CurrentTurn   string
-	TurnStates    map[string]*turnState
-	LastReasoning *model.Item
-	PrevTotal     *tokens
-	Records       bool
-	OwnHeader     bool
+	Session          model.Session
+	Turns            assemble.Turns
+	LastReasoning    *model.Item
+	PrevTotal        *tokens
+	PerResponseUsage bool
+	OwnHeader        bool
+	PendingImagesAt  *int64
+	RecentResults    []toolResult
 
-	Pending       *pendingImages
-	RecentResults []toolResult
-
-	fileID string
-	offset int64
+	pendingImages []model.Attachment
 }
 
 type toolResult struct {
 	ID            string
 	Turn, ItemSeq int
-}
-
-type pendingImages struct {
-	Offset int64
-	Images []model.Attachment
 }

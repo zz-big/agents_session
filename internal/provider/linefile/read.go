@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"os"
 
@@ -172,4 +173,31 @@ func Zstd(r io.Reader) (io.Reader, func(), error) {
 		return nil, nil, err
 	}
 	return d, d.Close, nil
+}
+
+func LineAt(path string, dec Decoder, offset int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var input io.Reader = f
+	if dec != nil {
+		r, closeDec, err := dec(f)
+		if err != nil {
+			return nil, err
+		}
+		if closeDec != nil {
+			defer closeDec()
+		}
+		input = r
+	}
+	if _, err := io.CopyN(io.Discard, input, offset); err != nil {
+		return nil, fmt.Errorf("linefile: line at %d of %s: %w", offset, path, err)
+	}
+	line, err := bufio.NewReader(input).ReadBytes('\n')
+	if err != nil {
+		return nil, fmt.Errorf("linefile: line at %d of %s: %w", offset, path, err)
+	}
+	return line, nil
 }

@@ -8,6 +8,7 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider/assemble"
+	"asx/internal/provider/linefile"
 )
 
 func dataURL(value string) (string, []byte, bool) {
@@ -27,7 +28,7 @@ func dataURL(value string) (string, []byte, bool) {
 	return media, data, true
 }
 
-func (c *checkpoint) inputImages(content json.RawMessage, b *model.Batch) []model.Attachment {
+func (c *checkpoint) inputImages(content json.RawMessage, offset int64, b *model.Batch) []model.Attachment {
 	var parts []object
 	if json.Unmarshal(content, &parts) != nil {
 		return nil
@@ -39,7 +40,7 @@ func (c *checkpoint) inputImages(content json.RawMessage, b *model.Batch) []mode
 		}
 		media, data, ok := dataURL(str(part["image_url"]))
 		if !ok {
-			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "image:" + strconv.FormatInt(c.offset, 10) + ":" + strconv.Itoa(position), Code: model.DiagnosticUnsupportedAttachment, Message: "image is not an inline base64 data URL"})
+			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "image:" + strconv.FormatInt(offset, 10) + ":" + strconv.Itoa(position), Code: model.DiagnosticUnsupportedAttachment, Message: "image is not an inline base64 data URL"})
 			continue
 		}
 		v := assemble.Attachment(model.AttachmentImage, media, data)
@@ -49,25 +50,43 @@ func (c *checkpoint) inputImages(content json.RawMessage, b *model.Batch) []mode
 	return images
 }
 
-func (c *checkpoint) userImages(content json.RawMessage, b *model.Batch) {
-	if images := c.inputImages(content, b); len(images) > 0 {
-		c.Pending = &pendingImages{Offset: c.offset, Images: images}
+func (c *checkpoint) userImages(content json.RawMessage, offset int64, b *model.Batch) {
+	if images := c.inputImages(content, offset, b); len(images) > 0 {
+		c.PendingImagesAt, c.pendingImages = &offset, images
 	}
 }
 
-func (c *checkpoint) attachPending(added []model.Item, b *model.Batch) bool {
+func (c *checkpoint) attachPending(p place, added []model.Item, b *model.Batch) bool {
 	for _, item := range added {
 		if item.Kind != model.ItemUserMessage {
 			continue
 		}
-		for _, v := range c.Pending.Images {
+		for _, v := range c.takePendingImages(p, b) {
 			v.TurnSeq, v.ItemSeq = item.TurnSeq, item.Seq
 			b.Attachments = append(b.Attachments, v)
 		}
-		c.Pending = nil
 		return true
 	}
 	return false
+}
+
+func (c *checkpoint) takePendingImages(p place, b *model.Batch) []model.Attachment {
+	offset := *c.PendingImagesAt
+	images := c.pendingImages
+	c.PendingImagesAt, c.pendingImages = nil, nil
+	if images != nil {
+		return images
+	}
+	line, err := linefile.LineAt(p.ref.Path, p.decoder, offset)
+	var r record
+	if err == nil && json.Unmarshal(line, &r) != nil {
+		err = errRollout
+	}
+	if err != nil {
+		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "image:" + strconv.FormatInt(offset, 10), Code: model.DiagnosticBadRecord, Message: "rereading the user message with images: " + err.Error()})
+		return nil
+	}
+	return c.inputImages(obj(r.Payload)["content"], offset, &model.Batch{})
 }
 
 const recentResultLimit = 8
@@ -84,7 +103,7 @@ func (c *checkpoint) rememberResults(calls []model.ToolCall) {
 	}
 }
 
-func (c *checkpoint) toolImages(callID string, output json.RawMessage, b *model.Batch) {
+func (c *checkpoint) toolImages(callID string, output json.RawMessage, offset int64, b *model.Batch) {
 	if callID == "" {
 		return
 	}
@@ -92,7 +111,7 @@ func (c *checkpoint) toolImages(callID string, output json.RawMessage, b *model.
 		if result.ID != callID {
 			continue
 		}
-		for _, v := range c.inputImages(output, b) {
+		for _, v := range c.inputImages(output, offset, b) {
 			v.TurnSeq, v.ItemSeq = result.Turn, result.ItemSeq
 			b.Attachments = append(b.Attachments, v)
 		}

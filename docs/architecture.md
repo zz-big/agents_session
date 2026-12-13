@@ -125,7 +125,7 @@ Go 版本以 `go.mod` 为准；前端精确版本与解析结果以 `frontend/pa
 **标准组合**：文件型 provider 嵌入 `filesource.Layout`，在 `Sources` 里为每种来源登记模式与 `linefile.NewSource(machine, options)`（整文件读取的用 `filesource.WholeFile`），`Layout` 据此统一实现 `Parse`、`Identify` 与记录目录；provider 自己只写路径规则、`Machine` 和记录目录。归属由 `Machine.Identity` 从同一个状态读出。需要特殊处理的方法由 provider 覆盖；不适合的 agent 直接实现 `provider.Provider`。
 
 **刻意不共享**
-- 轮次划分：Codex 有显式轮次 ID，Claude Code 靠父链与输入身份推断，合并只会增加分支开关，两者只共用轮次内的组装（`assemble.Turn`）。DeepSeek、Kimi、Grok Build 按开始与结束记录顺序划分，共用 `assemble.Timeline`，何时开始、结束仍由各自决定。OpenCode 整读一个会话，不需要续读状态，不用它。
+- 轮次划分：Codex 有显式轮次 ID，Claude Code 靠父链与输入身份推断，合并只会增加分支开关，两者共用轮次表（`assemble.Turns`）与轮次内的组装（`assemble.Turn`），各自决定何时开新轮次、晚到记录归哪个轮次。DeepSeek、Kimi、Grok Build 按开始与结束记录顺序划分，共用 `assemble.Timeline`，何时开始、结束仍由各自决定。OpenCode 整读一个会话，不需要续读状态，不用它。
 - 几行的小函数（指针、JSON 取值）：至少三个适配器以相同行为使用时再抽取。时间解析例外，它承载“库中统一存 UTC 毫秒”的规则，放在 `assemble`。
 
 **适配器内的文件**

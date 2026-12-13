@@ -33,7 +33,7 @@ func providerPlacements(name string) []placement {
 
 var fileProviderPlacements = []placement{
 	{regexp.MustCompile(`(?m)^type checkpoint struct`), "cursor.go"},
-	{regexp.MustCompile(`(?m)^func \([^)]*\) Start\(ref model\.SourceRef\) \(\*checkpoint, error\)`), "parse.go"},
+	{regexp.MustCompile(`(?m)^func \([^)]*\) Start\((\w+ )?model\.SourceRef\) \(\*checkpoint, error\)`), "parse.go"},
 	{regexp.MustCompile(`(?m)^var Catalog\b`), "record.go"},
 }
 

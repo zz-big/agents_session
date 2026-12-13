@@ -49,17 +49,17 @@ func (c *checkpoint) assistantBlock(r record, part block, index int, offset int6
 	}
 	itemSeq := old.Item
 	if !exists {
-		itemSeq = c.Turns[seq].NextItem
-		c.Turns[seq].NextItem++
+		itemSeq = c.Turns.List[seq].NextItem
+		c.Turns.List[seq].NextItem++
 	}
 	var hidden int64
 	if part.Type == "redacted_thinking" {
 		hidden = int64(len(part.Data))
 	}
-	b.Items = append(b.Items, assemble.Item(c.Turns[seq].Turn, itemSeq, kind, value, hidden, at))
+	b.Items = append(b.Items, assemble.Item(c.Turns.List[seq].Turn, itemSeq, kind, value, hidden, at))
 	c.Blocks[key] = blockRef{Turn: seq, Item: itemSeq, Hash: hash}
 	if kind == model.ItemToolCall && part.ID != "" {
-		c.Turns[seq].Call(part.ID, part.Name, assemble.CompactJSON(part.Input), itemSeq, b)
+		c.Turns.List[seq].Call(part.ID, part.Name, assemble.CompactJSON(part.Input), itemSeq, b)
 	}
 }
 func (c *checkpoint) result(r record, part block, at *time.Time, b *model.Batch) {
@@ -77,18 +77,18 @@ func (c *checkpoint) result(r record, part block, at *time.Time, b *model.Batch)
 	}
 	seq := contextSeq
 	linked := false
-	if owner, ok := c.Blocks["call:"+part.ToolUseID]; ok && c.Turns[owner.Turn].Awaits(part.ToolUseID) {
+	if owner, ok := c.Blocks["call:"+part.ToolUseID]; ok && c.Turns.List[owner.Turn].Awaits(part.ToolUseID) {
 		seq, linked = owner.Turn, true
 	}
 	if seq < 0 {
 		return
 	}
 	parts := contentBlocks(part.Content)
-	itemSeq := c.Turns[seq].Add(model.ItemToolResult, blocksText(parts), 0, at, b)
+	itemSeq := c.Turns.List[seq].Add(model.ItemToolResult, blocksText(parts), 0, at, b)
 	c.attachments(parts, seq, itemSeq, b)
 	c.Blocks[key] = blockRef{Turn: seq, Item: itemSeq}
 	if linked {
-		c.Turns[seq].Result(part.ToolUseID, itemSeq, !part.IsError, nil, b)
+		c.Turns.List[seq].Result(part.ToolUseID, itemSeq, !part.IsError, nil, b)
 	}
 	if contextSeq < 0 {
 		contextSeq = seq
