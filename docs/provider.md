@@ -8,7 +8,9 @@
 - 由五个角色接口组成，每个 provider 都要全部实现：`Identity`（`Info`）、`Locator`（`Detect`、`WatchRoots`、`Discover`、`SourceFor`）、`Changes`（`Fingerprint`）、`Owner`（`DescribeProject`）、`Parser`（`Parse`）。消费方只依赖用到的角色：`projects.Source` 是 `Identity`、`Locator`、`Changes`、`Owner`，其解析入口只收 `Parser`；`capture` 持有完整 `Provider`，因为它把同一个 provider 交给范围与解析两边。
 - 只读：解析 agent 数据为统一模型，不写、不调用 agent 程序。
 - panic 不会让进程退出：`provider/all` 交出的每个 provider 都经过保护层，返回错误的方法里发生的 panic 变成该方法的错误（含 agent 与方法名），按普通错误处理（解析时即来源错误）。`Info` 与 `SourceFor` 没有错误返回值，不受保护，实现不能 panic。
-- `Info` 给出 agent 标识、展示名、解析器版本与能力，取值固定；`asx status` 输出展示名（`display_name`）。`provider/all` 的测试要求已登记的 agent 互不重复、展示名非空、解析器版本至少为 1。
+- `Info` 给出 agent 标识、展示名、解析器版本与采集覆盖（`Coverage`），取值固定；`asx status` 输出展示名（`display_name`），它的四个能力布尔值由覆盖推导（`turn.model`、`usage.tokens`、`session.branch`、`session.parent` 是否为已采集）。`provider/all` 的测试要求已登记的 agent 互不重复、展示名非空、解析器版本至少为 1。
+- **采集覆盖**：`provider.Fields` 列出统一模型中可能缺失的每个字段，每个 provider 对每个字段声明 `Captured`（已采集）、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。`providertest.Coverage` 对该 provider 全部样例的合集检查：声明已采集的字段至少有一个样例产出，未声明已采集的字段没有样例产出；`provider/all` 的测试要求每个字段都有声明，且每个 `Missing` 字段在该 agent 一节的“采集覆盖”里写明原因。样例不能区分 `Absent` 与 `Missing`，这一区分依据真实数据的核实，写在各 agent 一节。
+- **快照不变量**（`providertest.RunFile` 对每个样例检查，与覆盖声明无关）：provider 不填 `RepoID`；会话的最后活跃时间不早于开始时间；条目正文不长于记录的字节数，正文短于字节数只允许出现在工具条目（截断）和推理条目（隐藏或加密内容只计长度）；工具调用有名称，`ResultItemSeq` 指向同一轮里的工具结果条目。时间可以未知：格式缺时间戳时保持为空，不作为不变量。
 - `Detect` 读取记录里的版本，不调用 agent；没装不是错误。空安装仍算已安装，有会话文件前版本可能未知。
 - `Info().ParserVersion` 在解析逻辑变化时递增，引擎随之重建该 agent 的来源。
 - `Parse` 从 cursor（nil 为开头）读一批完整记录。返回错误表示暂时不可读，调用方之后重试；来源本身不能解析（不属于该 provider、结构损坏）时返回包装 `provider.ErrBroken` 的错误，引擎在来源变化前不再重试。数据中的坏记录不是错误，记为诊断。`MaxBytes` 是每批的软上限，至少一条记录，`<= 0` 不限。`More` 表示还有完整记录，用 `Next` 继续调用；`Reset` 表示 cursor 不再适合这个来源，此时其他字段都不设置。每次调用都满足：`Reset` 单独出现，`More` 要求 cursor 前进（`providertest` 每次调用都检查）。
@@ -76,6 +78,12 @@
 - cursor 只保存身份与待关联信息（记录 UUID → 输入上下文、`message.id` 与记录 UUID → 响应归属、输入别名 → 轮次、每块 64 位内容哈希），从不保存消息正文或排队输入的正文；已完成的轮次仍可被迟到的结果和用量找到。64 位哈希只需区分同一块键的不同版本，碰撞无实际影响，且每块条目很小。
 - cursor 保留全部身份查找表，不按轮次回收：真实数据中有上千次查找回溯 10–49 轮（重复出现的旧响应及其块、很晚返回的工具结果），安全窗口至少 50 轮，而会话平均约 44 轮，按轮次回收几乎省不下空间，却会让迟到记录重复或丢失关联。实测 cursor 约为文件大小的 3%，最大 3 MiB。若以后成为瓶颈，再考虑按内容压缩，而不是丢弃轮次。
 
+**采集覆盖**
+- 格式里没有：`session.repo`（记录不含 remote URL，不调用 git）、`turn.error`（可重试的 `system/api_error` 不结束轮次，没有表示轮次以错误结束的记录）。
+- 未采集 `attachment.file`：`@文件` 不备份，原因见“轮次与条目”的附件一条。
+- 未采集 `usage.cost`：`cost-state` 记录被忽略；它是会话累计值还是逐响应费用尚未在样本中核实，核实后再决定按哪个键写入用量。
+- 未采集 `tool.duration`：工具结果记录的 `toolUseResult` 可能带耗时，尚未在样本中核实字段与单位；核实后从工具结果补写调用耗时。
+
 ## Codex
 
 以下来自本机抽样（CLI 0.118 到 0.167 共 35 个压缩会话，外加最近 40 个未压缩会话）。
@@ -105,6 +113,10 @@
 - 项目识别（`DescribeProject`）与解析取同一份头部：先出现的头部给出会话元数据，键仍取文件名末尾的 ID；之后出现的、`id` 与文件名相同的自有头部覆盖它。分叉文件先写自有头部，所以不会把父会话的项目授予子会话。新版本的恢复文件命名为 `rollout-<时间>-<原会话ID>_<新会话ID>.jsonl[.zst]`，只带原会话的头部，项目与工作目录都取这个头部。自有头部落在 `ProbeMetadata` 的读取范围之外时，项目识别只能用较早的头部，可能与完整解析不同；本机分叉文件都先写自有头部，未见这种情况。
 - 仓库：`session_meta.git.repository_url` 原样保存；规范化标识 `RepoID` 由 capture 写入前用 `internal/repoid` 推导，provider 不填。
 - 其余类型（`world_state`、`inter_agent_communication_metadata`、`thread_settings_applied` 等）忽略。
+
+**采集覆盖**
+- 格式里没有：`usage.cost`（用量记录只有 token 数）、`attachment.document`（本机样本中没有文档输入）。
+- 未采集 `attachment.file`：用户消息的 `local_image` 只是剪贴板临时文件路径，本机所见均已删除；`~/.codex/attachments` 的粘贴文件没有被会话引用。原因见上方“用户图片”一条。
 
 ## OpenCode
 

@@ -44,7 +44,7 @@ type Info struct {
 	Agent         model.Agent
 	DisplayName   string
 	ParserVersion int
-	Capabilities  Capabilities
+	Coverage      Coverage
 }
 
 type Limits struct {
@@ -56,10 +56,6 @@ type ParseResult struct {
 	Next  model.Cursor
 	More  bool
 	Reset bool
-}
-
-type Capabilities struct {
-	Model, Tokens, GitBranch, Subagents bool
 }
 
 type Detection struct {

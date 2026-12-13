@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"asx/internal/config"
+	"asx/internal/provider"
 	"asx/internal/provider/all"
 )
 
@@ -31,9 +32,14 @@ func Detect(ctx context.Context, cfg config.Config) ([]AgentInfo, error) {
 		}
 		d, err := p.Detect(ctx)
 		info := p.Info()
-		caps := info.Capabilities
+		cov := info.Coverage
 		row := AgentInfo{Agent: string(info.Agent), DisplayName: info.DisplayName, Installed: d.Installed, DataDir: d.DataDir, Version: d.Version,
-			Capabilities: AgentCapabilities{Model: caps.Model, Tokens: caps.Tokens, GitBranch: caps.GitBranch, Subagents: caps.Subagents}}
+			Capabilities: AgentCapabilities{
+				Model:     cov.Captures(provider.TurnModel),
+				Tokens:    cov.Captures(provider.UsageTokens),
+				GitBranch: cov.Captures(provider.SessionBranch),
+				Subagents: cov.Captures(provider.SessionParent),
+			}}
 		if err != nil {
 			message := err.Error()
 			row.Error = &message

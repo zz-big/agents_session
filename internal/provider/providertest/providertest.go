@@ -105,6 +105,12 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 				}
 			})
 
+			t.Run("snapshot invariants hold", func(t *testing.T) {
+				for _, problem := range invariantProblems(Parse(t, newProvider, c)) {
+					t.Error(problem)
+				}
+			})
+
 			t.Run("snapshot does not depend on home", func(t *testing.T) {
 				if a, b := Parse(t, newProvider, c), Parse(t, newProvider, c); !reflect.DeepEqual(a, b) {
 					t.Fatal("same fixture under two homes gives different snapshots")

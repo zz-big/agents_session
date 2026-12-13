@@ -41,7 +41,7 @@ var rules = map[string][]string{
 	"internal/export":          {"internal/model", "internal/store"},
 	"internal/service":         {"internal/model", "internal/store", "internal/capture", "internal/export", "internal/projects"},
 	"internal/app": {
-		"internal/capture", "internal/config", "internal/fswatch", "internal/provider/all",
+		"internal/capture", "internal/config", "internal/fswatch", "internal/provider", "internal/provider/all",
 		"internal/service", "internal/store", "internal/store/sqlite", "internal/projects", "internal/model",
 	},
 	"internal/archtest": {},

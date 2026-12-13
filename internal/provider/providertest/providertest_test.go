@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/store"
+	"asx/internal/store/storetest"
 )
 
 func TestMutationCountIsBoundedForLargeCursors(t *testing.T) {
@@ -41,6 +44,57 @@ func TestDiagnosticsMustNameTheParsedSource(t *testing.T) {
 		problem := resultProblem(ref, res, nil)
 		if (problem == "") != tc.ok || (!tc.ok && !strings.Contains(problem, "diagnostic")) {
 			t.Errorf("%s: problem %q", tc.name, problem)
+		}
+	}
+}
+
+func TestEveryFieldHasAProducedPredicate(t *testing.T) {
+	for _, f := range provider.Fields {
+		if produces[f] == nil {
+			t.Errorf("no predicate for %s", f)
+		}
+	}
+	if len(produces) != len(provider.Fields) {
+		t.Errorf("%d predicates for %d fields", len(produces), len(provider.Fields))
+	}
+}
+
+func TestCoverageFlagsUndeclaredUnproducedAndUndeclaredCapture(t *testing.T) {
+	cov := provider.Coverage{}
+	for _, f := range provider.Fields {
+		cov[f] = provider.Absent
+	}
+	cov[provider.TurnModel] = provider.Captured
+	delete(cov, provider.SessionCwd)
+	problems := coverageProblems(cov, map[provider.Field]bool{provider.ToolOK: true})
+	want := []string{
+		"session.cwd is not declared",
+		"tool.ok is produced by a fixture but not declared captured",
+		"turn.model is declared captured but no fixture produces it",
+	}
+	if strings.Join(problems, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("problems:\n%s", strings.Join(problems, "\n"))
+	}
+}
+
+func TestInvariantsFlagRepoIDTruncatedMessagesAndDanglingResults(t *testing.T) {
+	key := model.SessionKey{Agent: "fake", NativeID: "s"}
+	text := "short"
+	repo := "example.com/team/project"
+	result := 3
+	early, late := time.Unix(10, 0), time.Unix(5, 0)
+	snap := storetest.Snapshot{Sessions: []storetest.Content{{
+		SessionDetail: store.SessionDetail{Session: model.Session{Key: key, RepoID: &repo, StartedAt: &early, LastActiveAt: &late}},
+		Items: []model.Item{
+			{Session: key, Seq: 0, Kind: model.ItemUserMessage, Text: &text, Bytes: 99},
+			{Session: key, Seq: 1, Kind: model.ItemToolResult, Text: &text, Bytes: 1},
+		},
+		ToolCalls: []model.ToolCall{{Session: key, ItemSeq: 2, ResultItemSeq: &result}},
+	}}}
+	got := strings.Join(invariantProblems(snap), "\n")
+	for _, want := range []string{"RepoID", "last active", "of kind user_message is shorter", "text is longer", "has no name", "result 3 is not a tool_result"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
 		}
 	}
 }

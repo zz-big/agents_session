@@ -1,0 +1,5 @@
+{"timestamp":"2026-01-05T00:00:00Z","type":"session_meta","payload":{"id":"session-outcomes","cwd":"/workspace/demo","timestamp":"2026-01-05T00:00:00Z","cli_version":"0.160.0"},"ordinal":0}
+{"timestamp":"2026-01-05T00:00:01Z","type":"event_msg","payload":{"type":"task_started","turn_id":"turn-fail","started_at":1767571201},"ordinal":1}
+{"timestamp":"2026-01-05T00:00:02Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-fail","item":{"type":"UserMessage","id":"u-fail","content":[{"type":"text","text":"Run the slow check"}]}},"ordinal":2}
+{"timestamp":"2026-01-05T00:00:04Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-fail","item":{"type":"CommandExecution","id":"cmd-slow","command":["make","check"],"status":"completed","exit_code":0,"aggregated_output":"done","duration":{"secs":1,"nanos":500000000}}},"ordinal":3}
+{"timestamp":"2026-01-05T00:00:05Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-fail","completed_at":1767571205,"error":{"message":"fake model failure"}},"ordinal":4}

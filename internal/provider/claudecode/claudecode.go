@@ -44,7 +44,7 @@ func (*Provider) Info() provider.Info {
 		Agent:         Agent,
 		DisplayName:   "Claude Code",
 		ParserVersion: 5,
-		Capabilities:  provider.Capabilities{Model: true, Tokens: true, GitBranch: true, Subagents: true},
+		Coverage:      coverage,
 	}
 }
 

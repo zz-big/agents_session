@@ -38,7 +38,7 @@ func (*Provider) Info() provider.Info {
 		Agent:         Agent,
 		DisplayName:   "Codex",
 		ParserVersion: 6,
-		Capabilities:  provider.Capabilities{Model: true, Tokens: true, GitBranch: true, Subagents: true},
+		Coverage:      coverage,
 	}
 }
 
