@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 
 	"asx/internal/model"
 	"asx/internal/provider"
@@ -13,11 +12,12 @@ import (
 )
 
 func (p *Provider) DescribeProject(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
-	if own, ok := p.SourceFor(ref.Path); !ok || own != ref {
-		return provider.SourceProject{}, fmt.Errorf("%w: unsupported Codex source", provider.ErrProjectUnknown)
-	}
-	if filepath.Clean(ref.Path) == p.index() {
+	switch kind, _ := p.KindOf(ref); kind {
+	case indexSource:
 		return provider.SourceProject{Kind: provider.ProjectMetadata}, nil
+	case rolloutSource:
+	default:
+		return provider.SourceProject{}, fmt.Errorf("%w: unsupported Codex source", provider.ErrProjectUnknown)
 	}
 	var out provider.SourceProject
 	fileID := rolloutID(ref.Path)

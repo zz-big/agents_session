@@ -7,6 +7,7 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/linefile"
 )
 
 type exploding struct{ provider.Provider }
@@ -51,8 +52,23 @@ func TestGuardTurnsProviderPanicsIntoErrorsNamingAgentAndMethod(t *testing.T) {
 
 func TestRegisteredProvidersAreGuarded(t *testing.T) {
 	for _, p := range Providers("/Users/me") {
-		if _, ok := p.(guarded); !ok {
+		switch p.(type) {
+		case guarded, guardedCatalog:
+		default:
 			t.Errorf("%s is not guarded", p.Info().Agent)
 		}
+	}
+}
+
+func TestGuardKeepsTheRecordCatalogOfTheProviderItWraps(t *testing.T) {
+	for _, p := range registered("/Users/me") {
+		_, inner := p.(linefile.Cataloged)
+		_, outer := guard(p).(linefile.Cataloged)
+		if inner != outer {
+			t.Errorf("%s: catalog before guard %v, after %v", p.Info().Agent, inner, outer)
+		}
+	}
+	if _, ok := guard(exploding{}).(linefile.Cataloged); ok {
+		t.Error("guard added a catalog to a provider without one")
 	}
 }

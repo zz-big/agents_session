@@ -11,7 +11,7 @@
 - `Info` 给出 agent 标识、展示名、解析器版本与采集覆盖（`Coverage`），取值固定；`asx status` 输出展示名（`display_name`），它的四个能力布尔值由覆盖推导（`turn.model`、`usage.tokens`、`session.branch`、`session.parent` 是否为已采集）。`provider/all` 的测试要求已登记的 agent 互不重复、展示名非空、解析器版本至少为 1。
 - **采集覆盖**：`provider.Fields` 列出统一模型中可能缺失的每个字段，每个 provider 对每个字段声明 `Captured`（已采集）、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。`providertest.Coverage` 对该 provider 全部样例的合集检查：声明已采集的字段至少有一个样例产出，未声明已采集的字段没有样例产出；`provider/all` 的测试要求每个字段都有声明，且每个 `Missing` 字段在该 agent 一节的“采集覆盖”里写明原因。样例不能区分 `Absent` 与 `Missing`，这一区分依据真实数据的核实，写在各 agent 一节。
 - **归属与解析一致**：`providertest.RunFile` 对每个样例建一个选中根目录的 `projects.Manager`，每个来源依次 `Admit`、`Parse`、`Apply`；`Apply` 报 `ErrConflict`（归属探测给出的会话或工作目录与解析结果不同）即失败。归属未知被排除的来源跳过。
-- **记录目录**：行格式的 provider 用可选方法 `Catalogs()`（列出用到的目录）与 `CatalogFor(ref)`（某个来源的目录与解码器，不适用的来源返回 false）提供 `linefile.Catalog`，`provider/all` 据此做统计和文档检查，没有这两个方法的 provider（如数据库型）跳过。目录声明每种记录类型是处理还是忽略（`<父>/*` 通配只覆盖直接下一级，只能用于忽略），解析器把解码时已得到的类型交给 `Catalog.Report`，目录外的类型以 `kind:<类型>` 为键记 `unknown_record`；目录的 `Kind` 函数（统计与样例检查用）复用解析器同一个取类型函数，不另写一份。`providertest.Catalog` 对全部样例检查：样例里的每种类型都已登记（刻意测试未知类型的列在 `Unknown` 里，且必须真的报出诊断），每个处理类型至少出现在一个样例里；再逐个类型做消融：把该类型的行替换为等长的空对象后重新解析，处理类型至少在一个样例里改变结果，忽略类型在任何样例里都不改变结果（替换行产生的 `bad_record` 不计）。Claude Code 的忽略记录仍贡献父链公共头（见下文），现有样例里去掉它们不改变结果；若将来某个样例因此不通过，说明父链确实依赖它，届时给消融提供保留公共头的替换方式。`provider/all` 的测试要求每个忽略类型都在该 agent 一节里点名并写明原因；`archtest` 要求调用 `RunFile` 的 provider 测试也调用 `providertest.Coverage`，有 `CatalogFor` 的也调用 `providertest.Catalog`。
+- **记录目录**：行格式的 provider 实现可选接口 `linefile.Cataloged`：`Catalogs()`（列出用到的目录）与 `CatalogFor(ref)`（某个来源的目录与解码器，不适用的来源返回 false）。`provider/all` 的保护层只在被包装的 provider 实现它时透传它，统计和文档检查都经过保护层，没有这两个方法的 provider（如数据库型）跳过。目录声明每种记录类型是处理还是忽略（`<父>/*` 通配只覆盖直接下一级，只能用于忽略），解析器把解码时已得到的类型交给 `Catalog.Report`，目录外的类型以 `kind:<类型>` 为键记 `unknown_record`；目录的 `Kind` 函数（统计与样例检查用）复用解析器同一个取类型函数，不另写一份。`providertest.Catalog` 对全部样例检查：样例里的每种类型都已登记（刻意测试未知类型的列在 `Unknown` 里，且必须真的报出诊断），每个处理类型至少出现在一个样例里；再逐个类型做消融：把该类型的行替换为等长的空对象后重新解析，处理类型至少在一个样例里改变结果，忽略类型在任何样例里都不改变结果（替换行产生的 `bad_record` 不计）。Claude Code 的忽略记录仍贡献父链公共头（见下文），现有样例里去掉它们不改变结果；若将来某个样例因此不通过，说明父链确实依赖它，届时给消融提供保留公共头的替换方式。`provider/all` 的测试要求每个忽略类型都在该 agent 一节里点名并写明原因；`archtest` 要求调用 `RunFile` 的 provider 测试也调用 `providertest.Coverage`，有 `CatalogFor` 的也调用 `providertest.Catalog`。
 - **组装规则**：条目、工具调用、附件与记录时间经 `assemble` 构造，规则只有一处：RFC 3339 时间转为 UTC 并截到毫秒（`assemble.Time`，解析失败为未知）；工具调用与结果的正文截断到 64 KiB（`assemble.ToolTextLimit`），其他条目正文完整保存；`Bytes` 是截断前长度加上只计长度的隐藏内容（加密推理、`redacted_thinking`）；空正文只有用户消息保留空串，其余为空；工具参数摘要截断到 512 字节（`ArgSummaryLimit`）；调用登记在所在轮次的 `assemble.Turn` 里等待结果，结果到达时写入 `ResultItemSeq`、`OK` 和可选耗时；附件缺媒体类型时记为 `application/octet-stream`，超过 `model.MaxAttachmentBytes` 只记大小不存内容。轮次如何划分、哪条记录成为哪种条目仍由各 provider 决定。
 - **轮次结束只前进**：同一轮次在先后批次里的 `End` 只能按 `open` → `unknown` → 终态（`completed`、`interrupted`、`error`）前进，终态确定后不再改变，`EndedAt` 设置后不再清空。`providertest.RunFile` 逐条记录解析并检查每次变化。
 - **快照不变量**（`providertest.RunFile` 对每个样例检查，与覆盖声明无关）：provider 不填 `RepoID`；会话的最后活跃时间不早于开始时间；条目正文不长于记录的字节数，正文短于字节数只允许出现在工具条目（截断）和推理条目（隐藏或加密内容只计长度）；工具调用有名称，`ResultItemSeq` 指向同一轮里的工具结果条目。时间可以未知：格式缺时间戳时保持为空，不作为不变量。
@@ -25,7 +25,7 @@
 **项目归属（`provider.Owner`）**
 - 必须实现：生产中按项目采集，归属未知的来源不采集。`providertest.RunFile` 对每个来源调用 `DescribeProject`，只接受成功或 `ErrProjectUnknown`。
 - `SourceProject` 描述来源归属，不产生采集数据；元数据来源包含共享事实，按会话身份过滤。
-- `ProbeMetadata` 最多读 64 条完整记录、1 MiB 解码后输入。超限、残缺和缺失的元数据保持未知，不退回到“全部项目”。调用方负责只读文件和压缩流解码器。
+- 文件型 provider 用 `linefile.Probe` 做有界探测（见下文文件型续读）：最多读 64 条完整记录、1 MiB 解码后输入。超限、残缺和缺失的元数据保持未知（`ErrProjectUnknown`），不退回到“全部项目”。
 - `ErrProjectUnknown` 表示有界的元数据检查无法确定来源的项目；它从不等于允许无限制解析该来源。
 
 **附件**
@@ -40,13 +40,14 @@
 - `Decoder` 把原始文件转成偏移所指的字节流（如解压器）；此时偏移按解码后字节计，续读时重放到偏移而不是 seek，内存有界，不解压到磁盘。
 - cursor 外壳带校验和与状态结构指纹：校验不符的 cursor 整体拒绝，不部分信任。外壳内状态类型归 provider，内嵌 `linefile.Checkpoint`（`Position`）。结构指纹由状态的 Go 类型反射得出（导出字段名、JSON 标签与类型，递归到 `assemble.Turn` 等嵌套类型；实现了 JSON 或文本编码的类型按类型名计），任何字段增删、改名或改类型都使旧 cursor 解码失败并重置，不需要手工维护版本号，也就不会因为忘记升版本而把旧状态读成零值。只改字段含义而不改结构属于解析语义变化，递增 `ParserVersion`。
 - `linefile.Parse` 是文件型 `Parse` 的驱动，provider 只实现 `Machine` 的三步：`Start` 给出新来源的初始状态（来源不属于该 provider 时返回错误）；`Resume` 校验解码出的状态内容并恢复不进 cursor 的字段；`Line` 把一行并入状态和批次，行不能解码为记录时返回错误，驱动据此记一条以行偏移为键、错误文本为消息的 `bad_record`。需要在一批有进展时收尾的 provider 另实现可选的 `linefile.Finisher`。驱动负责其余步骤，包括收尾之后把本批每条诊断的 `Source` 设为被解析的来源（provider 不填），顺序固定：cursor 解码到全新的零值状态，再依次检查校验和与结构指纹、`Position.Valid`、`Resume`，任何一项不过都单独返回 `Reset`；没有新的完整行时原样返回传入的 cursor 和空批次，不收尾；否则写入新位置并编码。
-- `linefile.Probe` 为归属探测打开文件：原始字节最多读 `1 MiB + 1`，可选 `Decoder`（`linefile.Zstd` 是 Codex 用的 zstd 解码器，单线程、解码窗口上限 128 MiB），再交给 `ProbeMetadata`。
+- `linefile.Probe` 为归属探测打开文件：原始字节最多读 `1 MiB + 1`，可选 `Decoder`（`linefile.Zstd` 是 Codex 用的 zstd 解码器，单线程、解码窗口上限 128 MiB），再按上文项目归属的上限逐行交给探测回调。上限与读取机制属于行文件，`provider` 包只定义 `ErrProjectUnknown` 与 `SourceProject`；数据库型 provider 用自己的有界查询。
 
 **文件布局（`provider/filesource`）**
 - `Layout` 为文件型 provider 提供 `Detect`、`WatchRoots`、`Discover`、`SourceFor`、`Fingerprint`，provider 嵌入它并只声明路径规则。
 - `Watch` 目录存在即视为已安装，也是唯一的监听根；`DataDir` 只用于展示与另存时的目录排除。`Version` 可选，只在已安装时对发现的来源调用，错误照常返回。
-- `Discover` 遍历 `Roots`，`Descend` 为假的目录整棵跳过，只接受普通文件（符号链接与特殊文件不算）且 `Match` 为真；`Files` 是固定位置的单个文件，存在就加入。遍历途中消失的目录或文件忽略，其他错误返回；结果按路径排序。
-- `SourceFor` 与 `Discover` 用同一个 `Match`：先清理路径，`Files` 精确匹配，否则取它相对某个根的路径（不能是根本身，不能越出根）再交给 `Match`；所以 `Discover` 找到的来源 `SourceFor` 一定接受。`Rel` 公开这一步，供 provider 从相对路径解释会话身份。
+- 来源种类（`filesource.Kind`）：`Match` 返回相对路径是否是来源以及它的种类，`Files` 的每个固定文件自带种类。同一 provider 有多种来源（如 Codex 的会话文件与标题索引）时，每种来源一个 `linefile.Machine` 与一个 cursor 类型，`Parse`、`DescribeProject`、`CatalogFor` 按 `KindOf(ref)` 分派，不在状态机里分支。`KindOf` 只接受本 agent、路径已清理且 `Classify` 认得的来源，其余来源 `Parse` 报 `ErrBroken`。
+- `Discover` 遍历 `Roots`，`Descend` 为假的目录整棵跳过，只接受普通文件（符号链接与特殊文件不算）且 `Match` 认得；`Files` 存在就加入。遍历途中消失的目录或文件忽略，其他错误返回；结果按路径排序。
+- `Classify` 是路径到来源种类的唯一解释，`SourceFor` 与 `Discover` 都用它背后的同一个 `Match`：先清理路径，`Files` 精确匹配，否则取它相对某个根的路径（不能是根本身，不能越出根）再交给 `Match`；所以 `Discover` 找到的来源 `SourceFor` 一定接受。`Rel` 公开这一步，供 provider 从相对路径解释会话身份。
 - `Fingerprint` 是文件大小与修改时间。
 
 ## 诊断分类
@@ -126,8 +127,8 @@
 - 累计值不能当作核对基准：分叉或接续的会话开头就带着继承的累计值，累计值也会被重置。
 - `Reasoning` 完成条目之后的原始推理记录用于补充同一条目的加密长度，不新增第二条条目；缺少对应完成条目的原始推理不单独生成条目。
 - 推理块的 `encrypted_content` 约占文件体积 20%，只记长度；`compacted` 记录含加密压缩块。
-- 标题不在会话文件里，而在 `~/.codex/session_index.jsonl`：每行 `id`、`thread_name`、`updated_at`，同一会话以最后一行为准（本机 641 行，只有部分会话有标题）。它是独立的来源，只产生标题记录。
-- 项目识别（`DescribeProject`）与解析取同一份头部：先出现的头部给出会话元数据，键仍取文件名末尾的 ID；之后出现的、`id` 与文件名相同的自有头部覆盖它。分叉文件先写自有头部，所以不会把父会话的项目授予子会话。新版本的恢复文件命名为 `rollout-<时间>-<原会话ID>_<新会话ID>.jsonl[.zst]`，只带原会话的头部，项目与工作目录都取这个头部。自有头部落在 `ProbeMetadata` 的读取范围之外时，项目识别只能用较早的头部，可能与完整解析不同；本机分叉文件都先写自有头部，未见这种情况。
+- 标题不在会话文件里，而在 `~/.codex/session_index.jsonl`：每行 `id`、`thread_name`、`updated_at`，同一会话以最后一行为准（本机 641 行，只有部分会话有标题）。它是独立的来源（种类 `session_index`），有自己的状态机与只含续读位置的 cursor，只产生标题记录。
+- 项目识别（`DescribeProject`）与解析取同一份头部：先出现的头部给出会话元数据，键仍取文件名末尾的 ID；之后出现的、`id` 与文件名相同的自有头部覆盖它。分叉文件先写自有头部，所以不会把父会话的项目授予子会话。新版本的恢复文件命名为 `rollout-<时间>-<原会话ID>_<新会话ID>.jsonl[.zst]`，只带原会话的头部，项目与工作目录都取这个头部。自有头部落在 `linefile.Probe` 的读取范围之外时，项目识别只能用较早的头部，可能与完整解析不同；本机分叉文件都先写自有头部，未见这种情况。
 - 仓库：`session_meta.git.repository_url` 原样保存；规范化标识 `RepoID` 由 capture 写入前用 `internal/repoid` 推导，provider 不填。
 - 其余类型（`world_state`、`inter_agent_communication_metadata`、`thread_settings_applied` 等）忽略。
 

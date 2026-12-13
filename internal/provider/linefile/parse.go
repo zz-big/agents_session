@@ -3,7 +3,6 @@ package linefile
 import (
 	"context"
 	"io"
-	"os"
 	"strconv"
 
 	"asx/internal/model"
@@ -79,26 +78,4 @@ func Zstd(r io.Reader) (io.Reader, func(), error) {
 		return nil, nil, err
 	}
 	return d, d.Close, nil
-}
-
-const probeRawBytes = (1 << 20) + 1
-
-func Probe(ctx context.Context, path string, dec Decoder, visit func(line []byte) (bool, error)) error {
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	var input io.Reader = io.LimitReader(f, probeRawBytes)
-	if dec != nil {
-		r, closeDec, err := dec(input)
-		if err != nil {
-			return err
-		}
-		if closeDec != nil {
-			defer closeDec()
-		}
-		input = r
-	}
-	return provider.ProbeMetadata(ctx, input, visit)
 }

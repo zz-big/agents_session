@@ -18,6 +18,8 @@ import (
 
 const Agent model.Agent = "claudecode"
 
+const transcriptSource filesource.Kind = "transcript"
+
 var _ provider.Provider = (*Provider)(nil)
 
 type Provider struct {
@@ -34,7 +36,7 @@ func New(home string) *Provider {
 		Watch:   root,
 		Roots:   []string{root},
 		Descend: descendProjects,
-		Match:   func(_, rel string) bool { _, ok := transcriptFrom(rel); return ok },
+		Match:   func(_, rel string) (filesource.Kind, bool) { _, ok := transcriptFrom(rel); return transcriptSource, ok },
 		Version: firstRecordedVersion,
 	}
 	return p

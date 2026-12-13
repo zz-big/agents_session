@@ -19,8 +19,11 @@ type checkpoint struct {
 	RecentResults []toolResult
 
 	fileID string
-	index  bool
 	offset int64
+}
+
+type indexCheckpoint struct {
+	linefile.Checkpoint
 }
 
 type toolResult struct {

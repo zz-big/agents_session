@@ -2,7 +2,6 @@ package codex
 
 import (
 	"encoding/json"
-	"path/filepath"
 
 	"asx/internal/model"
 	"asx/internal/provider/linefile"
@@ -58,7 +57,7 @@ var Catalog = linefile.Catalog{Kind: recordKind, Roles: map[string]linefile.Role
 }}
 
 func (p *Provider) CatalogFor(ref model.SourceRef) (linefile.Catalog, linefile.Decoder, bool) {
-	if filepath.Base(ref.Path) == "session_index.jsonl" {
+	if kind, _ := p.KindOf(ref); kind != rolloutSource {
 		return linefile.Catalog{}, nil, false
 	}
 	return Catalog, decoder(ref.Path), true

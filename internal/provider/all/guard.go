@@ -6,11 +6,28 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/linefile"
 )
 
 type guarded struct{ p provider.Provider }
 
-func guard(p provider.Provider) provider.Provider { return guarded{p} }
+type guardedCatalog struct {
+	guarded
+	c linefile.Cataloged
+}
+
+func guard(p provider.Provider) provider.Provider {
+	if c, ok := p.(linefile.Cataloged); ok {
+		return guardedCatalog{guarded{p}, c}
+	}
+	return guarded{p}
+}
+
+func (g guardedCatalog) Catalogs() []linefile.Catalog { return g.c.Catalogs() }
+
+func (g guardedCatalog) CatalogFor(ref model.SourceRef) (linefile.Catalog, linefile.Decoder, bool) {
+	return g.c.CatalogFor(ref)
+}
 
 func (g guarded) contain(method string, err *error) {
 	if r := recover(); r != nil {

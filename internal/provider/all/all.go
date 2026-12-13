@@ -11,11 +11,6 @@ import (
 	"asx/internal/provider/linefile"
 )
 
-type cataloged interface {
-	Catalogs() []linefile.Catalog
-	CatalogFor(model.SourceRef) (linefile.Catalog, linefile.Decoder, bool)
-}
-
 func registered(home string) []provider.Provider {
 	return []provider.Provider{codex.New(home), claudecode.New(home)}
 }
@@ -30,8 +25,8 @@ func Providers(home string) []provider.Provider {
 
 func Census(ctx context.Context, home string) (map[model.Agent]*linefile.Census, error) {
 	out := map[model.Agent]*linefile.Census{}
-	for _, p := range registered(home) {
-		c, ok := p.(cataloged)
+	for _, p := range Providers(home) {
+		c, ok := p.(linefile.Cataloged)
 		if !ok {
 			continue
 		}

@@ -3,6 +3,7 @@ package filesource_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -18,6 +19,11 @@ import (
 
 const agent model.Agent = "toy"
 
+const (
+	sessions filesource.Kind = "sessions"
+	titles   filesource.Kind = "titles"
+)
+
 type toy struct {
 	filesource.Layout
 	root string
@@ -30,9 +36,9 @@ func newToy(home string) provider.Provider {
 		DataDir: root,
 		Watch:   root,
 		Roots:   []string{filepath.Join(root, "sessions")},
-		Files:   []string{filepath.Join(root, "titles.log")},
+		Files:   []filesource.File{{Path: filepath.Join(root, "titles.log"), Kind: titles}},
 		Descend: func(_, rel string) bool { return !strings.HasPrefix(filepath.Base(rel), "skip") },
-		Match:   func(_, rel string) bool { return strings.HasSuffix(rel, ".log") },
+		Match:   func(_, rel string) (filesource.Kind, bool) { return sessions, strings.HasSuffix(rel, ".log") },
 	}}
 }
 
@@ -41,10 +47,13 @@ func (*toy) Info() provider.Info {
 }
 
 func (t *toy) DescribeProject(_ context.Context, ref model.SourceRef) (provider.SourceProject, error) {
-	if filepath.Base(ref.Path) == "titles.log" {
+	switch kind, _ := t.KindOf(ref); kind {
+	case titles:
 		return provider.SourceProject{Kind: provider.ProjectMetadata}, nil
+	case sessions:
+		return provider.SourceProject{Kind: provider.ProjectSession, Session: key(ref), Cwd: "/work"}, nil
 	}
-	return provider.SourceProject{Kind: provider.ProjectSession, Session: key(ref), Cwd: "/work"}, nil
+	return provider.SourceProject{}, fmt.Errorf("%w: not a toy source", provider.ErrProjectUnknown)
 }
 
 func (t *toy) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
@@ -145,6 +154,31 @@ func TestSourceForRejectsPathsOutsideRootsAndTheRootItself(t *testing.T) {
 	}
 }
 
+func TestClassifyGivesTheKindDiscoverAndSourceForAgreeOn(t *testing.T) {
+	home := t.TempDir()
+	p := newToy(home).(*toy)
+	session := filepath.Join(home, ".toy", "sessions", "2026", "a.log")
+	index := filepath.Join(home, ".toy", "titles.log")
+	for path, want := range map[string]filesource.Kind{session: sessions, index: titles} {
+		if got, ok := p.Classify(path); !ok || got != want {
+			t.Errorf("Classify(%s) = %q, %v; want %q", path, got, ok, want)
+		}
+		ref, _ := p.SourceFor(path)
+		if got, ok := p.KindOf(ref); !ok || got != want {
+			t.Errorf("KindOf(%v) = %q, %v; want %q", ref, got, ok, want)
+		}
+	}
+	for _, ref := range []model.SourceRef{
+		{Agent: "other", Path: session},
+		{Agent: agent, Path: filepath.Join(home, ".toy", "sessions") + "/x/../a.log"},
+		{Agent: agent, Path: filepath.Join(home, ".toy", "notes.txt")},
+	} {
+		if kind, ok := p.KindOf(ref); ok {
+			t.Errorf("KindOf(%v) accepted %q", ref, kind)
+		}
+	}
+}
+
 func TestDetectReadsVersionOnlyWhenInstalled(t *testing.T) {
 	home := t.TempDir()
 	calls := 0
@@ -152,7 +186,7 @@ func TestDetectReadsVersionOnlyWhenInstalled(t *testing.T) {
 	l := filesource.Layout{
 		Agent: agent, DataDir: filepath.Join(home, ".toy"), Watch: filepath.Join(home, ".toy"),
 		Roots: []string{filepath.Join(home, ".toy", "sessions")},
-		Match: func(_, rel string) bool { return true },
+		Match: func(_, rel string) (filesource.Kind, bool) { return sessions, true },
 		Version: func(context.Context, []model.SourceRef) (*string, error) {
 			calls++
 			return &version, nil
@@ -175,7 +209,7 @@ func TestDetectReportsVersionErrors(t *testing.T) {
 	broken := errors.New("unreadable")
 	l := filesource.Layout{
 		Agent: agent, Watch: filepath.Join(home, ".toy"), Roots: []string{filepath.Join(home, ".toy")},
-		Match:   func(_, rel string) bool { return true },
+		Match:   func(_, rel string) (filesource.Kind, bool) { return sessions, true },
 		Version: func(context.Context, []model.SourceRef) (*string, error) { return nil, broken },
 	}
 	if _, err := l.Detect(context.Background()); !errors.Is(err, broken) {

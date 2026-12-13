@@ -19,6 +19,11 @@ type Catalog struct {
 	Roles map[string]Role
 }
 
+type Cataloged interface {
+	Catalogs() []Catalog
+	CatalogFor(ref model.SourceRef) (Catalog, Decoder, bool)
+}
+
 const Wildcard = "*"
 
 func (c Catalog) Role(kind string) (Role, bool) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -44,7 +45,13 @@ func timestamp(o object, key string, unit time.Duration, fallback *time.Time) *t
 }
 
 func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
-	return linefile.Parse(ctx, ref, cur, lim, decoder(ref.Path), rollouts{})
+	switch kind, _ := p.KindOf(ref); kind {
+	case rolloutSource:
+		return linefile.Parse(ctx, ref, cur, lim, decoder(ref.Path), rollouts{})
+	case indexSource:
+		return linefile.Parse(ctx, ref, cur, lim, nil, sessionIndex{})
+	}
+	return provider.ParseResult{}, fmt.Errorf("codex: invalid source %s: %w", ref.Path, provider.ErrBroken)
 }
 
 func decoder(path string) linefile.Decoder {
@@ -74,7 +81,6 @@ func (rollouts) Resume(ref model.SourceRef, c *checkpoint) bool {
 
 func (c *checkpoint) bind(ref model.SourceRef) {
 	c.fileID = rolloutID(ref.Path)
-	c.index = filepath.Base(ref.Path) == "session_index.jsonl"
 }
 
 var (
@@ -83,12 +89,6 @@ var (
 )
 
 func (rollouts) Line(_ model.SourceRef, c *checkpoint, offset int64, line []byte, b *model.Batch) error {
-	if c.index {
-		if !indexEntry(line, b) {
-			return errIndexEntry
-		}
-		return nil
-	}
 	var r record
 	if json.Unmarshal(line, &r) != nil || r.Type == "" {
 		return errRollout
@@ -108,6 +108,19 @@ func rolloutID(path string) string {
 		return ""
 	}
 	return ids[len(ids)-1]
+}
+
+type sessionIndex struct{}
+
+func (sessionIndex) Start(model.SourceRef) (*indexCheckpoint, error) { return &indexCheckpoint{}, nil }
+
+func (sessionIndex) Resume(model.SourceRef, *indexCheckpoint) bool { return true }
+
+func (sessionIndex) Line(_ model.SourceRef, _ *indexCheckpoint, _ int64, line []byte, b *model.Batch) error {
+	if !indexEntry(line, b) {
+		return errIndexEntry
+	}
+	return nil
 }
 
 func indexEntry(line []byte, b *model.Batch) bool {

@@ -13,21 +13,24 @@ const Agent model.Agent = "codex"
 
 var _ provider.Provider = (*Provider)(nil)
 
+const (
+	rolloutSource filesource.Kind = "rollout"
+	indexSource   filesource.Kind = "session_index"
+)
+
 type Provider struct {
 	filesource.Layout
-	root string
 }
 
 func New(home string) *Provider {
 	root := filepath.Join(home, ".codex")
 	return &Provider{
-		root: root,
 		Layout: filesource.Layout{
 			Agent:   Agent,
 			DataDir: root,
 			Watch:   root,
 			Roots:   []string{filepath.Join(root, "sessions"), filepath.Join(root, "archived_sessions")},
-			Files:   []string{filepath.Join(root, "session_index.jsonl")},
+			Files:   []filesource.File{{Path: filepath.Join(root, "session_index.jsonl"), Kind: indexSource}},
 			Match:   isRollout,
 		},
 	}
@@ -42,9 +45,7 @@ func (*Provider) Info() provider.Info {
 	}
 }
 
-func (p *Provider) index() string { return filepath.Join(p.root, "session_index.jsonl") }
-
-func isRollout(_, rel string) bool {
+func isRollout(_, rel string) (filesource.Kind, bool) {
 	base := filepath.Base(rel)
-	return strings.HasPrefix(base, "rollout-") && (strings.HasSuffix(base, ".jsonl") || strings.HasSuffix(base, ".jsonl.zst"))
+	return rolloutSource, strings.HasPrefix(base, "rollout-") && (strings.HasSuffix(base, ".jsonl") || strings.HasSuffix(base, ".jsonl.zst"))
 }

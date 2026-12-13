@@ -2,6 +2,7 @@ package codex_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -81,6 +82,21 @@ func TestSessionIndexTitles(t *testing.T) {
 		t.Fatal("an index outside the Codex root was accepted")
 	}
 }
+func TestParseRejectsSourcesOutsideItsLayoutAsBroken(t *testing.T) {
+	home := t.TempDir()
+	p := codex.New(home)
+	sessions := filepath.Join(home, ".codex", "sessions")
+	for _, ref := range []model.SourceRef{
+		{Agent: codex.Agent, Path: filepath.Join(home, "notes.jsonl")},
+		{Agent: "claudecode", Path: filepath.Join(sessions, "rollout-a.jsonl")},
+		{Agent: codex.Agent, Path: sessions + "/x/../rollout-a.jsonl"},
+	} {
+		if _, err := p.Parse(context.Background(), ref, nil, provider.Limits{}); !errors.Is(err, provider.ErrBroken) {
+			t.Errorf("Parse(%v) error = %v, want ErrBroken", ref, err)
+		}
+	}
+}
+
 func TestSemanticsAndGolden(t *testing.T) {
 	for _, c := range cases(t) {
 		t.Run(c.Name, func(t *testing.T) {

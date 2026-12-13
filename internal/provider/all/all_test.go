@@ -50,8 +50,8 @@ func agentSection(t *testing.T, name string) (string, bool) {
 }
 
 func TestCatalogIgnoredKindsAreExplainedInTheAgentSection(t *testing.T) {
-	for _, p := range registered("/Users/me") {
-		c, ok := p.(cataloged)
+	for _, p := range Providers("/Users/me") {
+		c, ok := p.(linefile.Cataloged)
 		if !ok {
 			continue
 		}

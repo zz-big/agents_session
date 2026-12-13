@@ -9,10 +9,10 @@
 | `internal/model` | 统一数据模型，各层共享的唯一类型来源 | 不依赖任何项目内包 | 规则见 [data-model.md](data-model.md) |
 | `internal/provider` | 适配器接口 | — | 文件型：`providertest.RunFile` |
 | `internal/provider/<agent>` | 发现来源，从 cursor 增量解析为 `model.Batch` | 不写库、不监听 | 同上 + golden 文件 |
-| `internal/provider/all` | 已启用的 provider 清单；每个 provider 包一层保护，把方法中的 panic 转成带 agent 与方法名的错误 | — | `guard_test.go` |
-| `internal/provider/linefile` | 文件型 provider 共用的续读机制：偏移 + 前 4 KiB 哈希、只交付完整行、批次上限、`More` 探测、带校验和与状态结构指纹的 cursor 外壳；`Parse` 驱动（`Line` 报错记 `bad_record`，可选收尾，之后 `Compact`）、归属探测 `Probe`、zstd 解码器、记录目录 `Catalog`（类型 → 处理 / 忽略，目录外类型记 `unknown_record`） | 不解释行内容、不定义 cursor 内容 | `linefile_test.go` + 各 provider 的 `RunFile` |
+| `internal/provider/all` | 已启用的 provider 清单；每个 provider 包一层保护，把方法中的 panic 转成带 agent 与方法名的错误，并透传被包装者实现的可选接口（`linefile.Cataloged`）；`Census` 也经过保护层 | — | `guard_test.go` |
+| `internal/provider/linefile` | 文件型 provider 共用的续读机制：偏移 + 前 4 KiB 哈希、只交付完整行、批次上限、`More` 探测、带校验和与状态结构指纹的 cursor 外壳；`Parse` 驱动（`Line` 报错记 `bad_record`，可选收尾，之后 `Compact`）、归属探测 `Probe`（有界读取的上限也在这里）、zstd 解码器、记录目录 `Catalog`（类型 → 处理 / 忽略，目录外类型记 `unknown_record`）与可选接口 `Cataloged` | 不解释行内容、不定义 cursor 内容 | `linefile_test.go` + 各 provider 的 `RunFile` |
 | `internal/provider/assemble` | 把解析结果组装成模型行的共用规则：记录时间转 UTC 毫秒；条目编号、工具文本按 `ToolTextLimit` 截断、字节数含隐藏内容、空正文只给用户消息留空串；轮次状态 `Turn`（待配对调用、已见条目 ID）与工具调用 / 结果配对（参数摘要按 `ArgSummaryLimit` 截断）；附件的默认媒体类型与大小上限 | 不决定轮次如何划分、哪条记录是哪种条目 | `assemble_test.go` + 各 provider 的 golden |
-| `internal/provider/filesource` | 文件型 provider 的路径布局：安装检测、监听根、发现、路径到来源、指纹 | 不打开会话文件内容（版本探测由 provider 提供） | `filesource_test.go`（含用 `Layout` + `linefile.Parse` 组装的最小 provider 跑 `RunFile`） |
+| `internal/provider/filesource` | 文件型 provider 的路径布局：安装检测、监听根、发现、路径到来源种类（`Classify`/`KindOf`）、指纹 | 不打开会话文件内容（版本探测由 provider 提供） | `filesource_test.go`（含用 `Layout` + `linefile.Parse` 组装的最小 provider 跑 `RunFile`） |
 | `internal/fswatch` | 报告目录变更，事件丢失时报 Overflow | 不解析、不过滤 agent | 实现自测 |
 | `internal/store` | 存储接口，语义见 [store.md](store.md) | — | `storetest.Run` |
 | `internal/store/sqlite` | SQLite 实现，拥有表结构及其版本；结构见 [store.md](store.md#sqlite-实现) | 不调用 provider | 同上 |
@@ -92,7 +92,7 @@ Go 版本以 `go.mod` 为准；前端精确版本与解析结果以 `frontend/pa
 
 ### provider
 
-原则：机制相同且能用契约测试固定的，放公共模块；语义解释（轮次如何划分、用量如何计、输入如何分类）留在各自适配器。依赖单向：`model` ← `provider` ← 公共机制（`linefile` ← `filesource`；`assemble` 只依赖 `model`）← 各适配器 ← `provider/all` ← `app`；`capture` 依赖 `provider` 接口和自己定义的 `Scope` 接口（`projects.Manager` 实现；capture 只借用 `projects.Lease`、`projects.Source` 与错误值），`projects` 只依赖 `provider/model`，并只通过角色接口使用 provider（见 [provider.md](provider.md#接口语义)）；适配器之间不互相导入（`archtest` 检查）。
+原则：机制相同且能用契约测试固定的，放公共模块；语义解释（轮次如何划分、用量如何计、输入如何分类）留在各自适配器。依赖单向：`model` ← `provider` ← 公共机制（`linefile` 与 `filesource` 并列，只依赖 `provider`；`filesource` 的契约测试借 `linefile.Parse` 组装最小 provider，所以分层规则允许它导入 `linefile`；`assemble` 只依赖 `model`）← 各适配器 ← `provider/all` ← `app`；`capture` 依赖 `provider` 接口和自己定义的 `Scope` 接口（`projects.Manager` 实现；capture 只借用 `projects.Lease`、`projects.Source` 与错误值），`projects` 只依赖 `provider/model`，并只通过角色接口使用 provider（见 [provider.md](provider.md#接口语义)）；适配器之间不互相导入（`archtest` 检查）。
 
 公共部分：`provider`（接口）、`linefile`（文件续读、cursor 外壳与 `Parse` 驱动）、`filesource`（路径布局）、`assemble`（条目、工具配对与附件的组装规则）、`providertest`（契约）、`all`（登记），职责见上方包表，语义见 [provider.md](provider.md#接口语义)。一个文件型 provider 嵌入 `filesource.Layout`，`Parse` 交给 `linefile.Parse` 并实现 `linefile.Machine`，自己只写路径规则、记录目录、行的语义和归属探测；不适合的 agent 可以只用其中一层，直接实现 `provider.Provider`。刻意不共享：
 
@@ -103,14 +103,14 @@ Go 版本以 `go.mod` 为准；前端精确版本与解析结果以 `frontend/pa
 
 | 文件 | 负责 |
 |---|---|
-| `<agent>.go` | `Info`、`filesource.Layout` 的路径规则（`Match` 是路径到会话身份的唯一解释）、版本探测（读数据，不调用程序） |
+| `<agent>.go` | `Info`、`filesource.Layout` 的路径规则（`Match` 给出来源种类，`Classify` 是路径到来源种类的唯一解释）、版本探测（读数据，不调用程序） |
 | `parse.go` | `linefile.Machine` 实现：把行送入状态机，收尾批次 |
 | `cursor.go` | cursor 内容（内嵌 `linefile.Checkpoint`）与内容校验 |
 | `record.go` | 原始格式解码；未知类型不透明忽略（Codex 的记录类型较少，放在 `parse.go`） |
 | 状态文件 | 该 agent 独有的语义 |
 | `testdata/` 与测试 | 脱敏样例、golden、手写语义断言 |
 
-Codex 状态文件：`state.go` 按轮次 ID 路由事件，`turn.go` 负责轮次内条目与工具关联，`usage.go` 负责两种用量流；结束事件、模型和用量与条目使用同一套轮次身份。zstd 解码作为 `linefile.Decoder` 传入。
+Codex 状态文件：`state.go` 按轮次 ID 路由事件，`turn.go` 负责轮次内条目与工具关联，`usage.go` 负责两种用量流；结束事件、模型和用量与条目使用同一套轮次身份。zstd 解码作为 `linefile.Decoder` 传入。标题索引是另一种来源，`parse.go` 里的 `sessionIndex` 是它的状态机。
 
 Claude Code 状态文件：`record.go` 另负责公共记录头与正文分类；`state.go` 的入口先统一继承父链上下文，再解释载荷，使忽略正文不丢失父链；`input.go` 负责普通/排队输入归一化、原生身份去重和建轮次，`state.go` 分开维护响应存储归属与父链输入上下文并产生用量，`blocks.go` 负责块身份及工具关联。版本探测每个文件只读前 64 行；每个批次只带每个会话和轮次的最终状态。
 
