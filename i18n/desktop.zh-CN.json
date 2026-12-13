@@ -1,5 +1,5 @@
 {
-  "sessions": "项目",
+  "projects": "项目",
   "search": "搜索",
   "query": "搜索会话标题和消息…",
   "searchPrompt": "搜索已采集会话的标题、用户输入和助手回复",

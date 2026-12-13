@@ -24,7 +24,7 @@ export function Sidebar({ open, children, theme, onTheme, onToggle, onSearch, on
         <button onClick={onSearch}><Icon name="search" /><span>{labels.search}</span><kbd>⌘K</kbd></button>
         <button onClick={onAddProject}><Icon name="folderPlus" /><span>{labels.addProject}</span></button>
       </nav>
-      <h2 className="sidebar-label">{labels.sessions}</h2>
+      <h2 className="sidebar-label">{labels.projects}</h2>
       <div className="sidebar-content">{children}</div>
       <footer className="sidebar-footer">
         <button className="settings-trigger" popoverTarget="app-settings" aria-label={labels.settings} title={labels.settings}><Icon name="settings" /><span>{labels.settings}</span></button>

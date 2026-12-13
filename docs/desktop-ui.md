@@ -339,6 +339,8 @@ Pause/Resume/ReconcileNow 当前返回 void，只代表请求已送出。按钮�
 | 会话列表 / 项目 | `Desktop.Sessions`、`Desktop.Projects`、`Desktop.SelectProjects`，文件夹对话框由 App 的 `Folders.Choose` 提供 | 按项目分页、只含主会话；项目内没有按目录再分组 |
 | 详情/轮次/用量 | `Desktop.Session` | 返回概要、轮次数、模型、token 合计；底层读全部元数据，量随轮次增长，不承诺常量内存 |
 | 正文/工具/按轮跳转 | `Desktop.Items` | 支持 Kinds、FromTurn、前向 cursor；无反向、精确条目直取或 ToTurn；页内带附件引用 |
+| 轮次目录 | `Desktop.Outline` | 一次返回全部轮次及每轮第一条用户输入的截断前缀；服务内仍读出每条用户输入全文再截断 |
+| agent 名称 | `Desktop.Agents` | 已登记 agent 的标识与展示名，来自 provider 的 `Info` |
 | 附件 | `Desktop.Attachment` 取内容（base64 传输）；另存为由 App 的 `Files.SaveAttachment` 弹系统对话框，由 `service.SaveAttachment` 读一次附件、弹框取路径、检查后写入；写入不作为 `Desktop` 方法暴露给前端，前端无法指定路径 | 一次读入整个附件（最多 5 MiB）；路径落在 agent 数据目录内时拒绝 |
 | 全库搜索 | `Desktop.Search` | 文本与分页，命中带会话标题、项目与最近活动；筛选与字段未暴露，无命中偏移与 SessionKey 筛选 |
 | 统计 | `Sessions.Stats`（未暴露给桌面） | 支持 agent/model/RepoID/day 聚合，不含精确 Cwd 项目聚合；Location 需要 Web 可传输的输入适配，时间过滤语义见第 7 节 |

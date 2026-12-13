@@ -75,7 +75,7 @@ Go 版本以 `go.mod` 为准；前端精确版本与解析结果以 `frontend/pa
 | modernc.org/sqlite | 纯 Go，免 cgo，含 FTS5 |
 | github.com/klauspost/compress/zstd | 流式读取 Codex 压缩会话，BSD-3-Clause |
 | @assistant-ui/react / @assistant-ui/core | 消息 runtime、parts 与复制状态；0.15.38 / 0.3.38，MIT；接现有只读历史，不启用模型或云端适配器 |
-| @assistant-ui/react-markdown | 官方 Markdown 消息 primitive，0.14.26，MIT；替换自写纯文本展示 |
+| @assistant-ui/react-markdown | 官方 Markdown 消息 primitive，0.14.26，MIT；Markdown、代码块与表格渲染，与消息 runtime 同源 |
 | remark-gfm / rehype-highlight | 表格、列表扩展与本地代码高亮，4.0.1 / 7.0.2，MIT；不解析原始 HTML，不执行代码 |
 | radix-ui | 与 assistant-ui 一致的无障碍折叠原语，1.8.1，MIT；只用 Collapsible，复用 runtime 已需要的包 |
 | react / react-dom | 桌面组件与渲染，19.3.1，MIT；不引入模型运行时 |
