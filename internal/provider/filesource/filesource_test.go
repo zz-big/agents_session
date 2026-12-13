@@ -211,15 +211,12 @@ func TestRouteRejectsPathsOutsideRootsAndTheRootItself(t *testing.T) {
 	}
 }
 
-func TestClassifyGivesTheKindInventoryAndRouteAgreeOn(t *testing.T) {
+func TestKindOfGivesTheKindInventoryAndRouteAgreeOn(t *testing.T) {
 	home := t.TempDir()
 	p := newToy(home).(*toy)
 	session := filepath.Join(home, ".toy", "sessions", "2026", "a.log")
 	index := filepath.Join(home, ".toy", "titles.log")
 	for path, want := range map[string]filesource.Kind{session: sessions, index: titles} {
-		if got, ok := p.Classify(path); !ok || got != want {
-			t.Errorf("Classify(%s) = %q, %v; want %q", path, got, ok, want)
-		}
 		ref := p.Route(path).Refs[0]
 		if got, ok := p.KindOf(ref); !ok || got != want {
 			t.Errorf("KindOf(%v) = %q, %v; want %q", ref, got, ok, want)
@@ -354,5 +351,16 @@ func TestLayoutTreatsAMatchedKindWithoutASourceAsNoSource(t *testing.T) {
 	}
 	if r := l.Route(filepath.Join(home, "x.b")); len(r.Refs) != 0 {
 		t.Errorf("route %+v", r)
+	}
+}
+
+func TestWholeFileDiagnosticsNameTheParsedSource(t *testing.T) {
+	ref := model.SourceRef{Agent: agent, Path: "/fake/state.json"}
+	w := filesource.WholeFile(func(context.Context, model.SourceRef) (provider.ParseResult, error) {
+		return provider.ParseResult{Batch: model.Batch{Diagnostics: []model.Diagnostic{{Key: "k", Code: model.DiagnosticBadRecord}}}}, nil
+	})
+	res, err := w.Parse(context.Background(), ref, nil, provider.Limits{})
+	if err != nil || len(res.Batch.Diagnostics) != 1 || res.Batch.Diagnostics[0].Source != ref {
+		t.Fatalf("diagnostics %+v %v", res.Batch.Diagnostics, err)
 	}
 }

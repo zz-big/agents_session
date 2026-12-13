@@ -41,7 +41,7 @@ func titleRuns(project string) ([]string, error) {
 	return runs, nil
 }
 
-func generatedTitle(project, conversationKey string, ref model.SourceRef, b *model.Batch) (*model.SessionTitle, error) {
+func generatedTitle(project, conversationKey string, b *model.Batch) (*model.SessionTitle, error) {
 	runs, err := titleRuns(project)
 	if err != nil {
 		return nil, err
@@ -63,7 +63,7 @@ func generatedTitle(project, conversationKey string, ref model.SourceRef, b *mod
 		case errors.Is(err, fs.ErrNotExist):
 			continue
 		case errors.Is(err, errTitleRun):
-			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: "title_run:" + filepath.Base(dir), Code: model.DiagnosticBadRecord, Message: err.Error()})
+			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "title_run:" + filepath.Base(dir), Code: model.DiagnosticBadRecord, Message: err.Error()})
 			continue
 		case err != nil:
 			return nil, err

@@ -4,6 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"net/url"
+	"strconv"
+	"time"
+
+	"asx/internal/model"
+	"asx/internal/provider"
+	_ "modernc.org/sqlite"
 )
 
 type sessionRow struct {
@@ -129,4 +137,52 @@ type partData struct {
 	Time struct {
 		Created *int64 `json:"created"`
 	} `json:"time"`
+}
+
+var errNoSnapshots = errors.New("opencode: no snapshot directory")
+
+func (p *Provider) query(ctx context.Context, fn func(*sql.DB) error) error {
+	if p.snaps == nil {
+		return errNoSnapshots
+	}
+	files, release, err := p.snaps.Acquire(ctx, []string{p.db, p.db + "-wal"})
+	if err != nil {
+		return err
+	}
+	defer release()
+	u := url.URL{Scheme: "file", Path: files[0]}
+	q := u.Query()
+	q.Add("_pragma", "query_only(1)")
+	q.Add("_pragma", "busy_timeout(5000)")
+	u.RawQuery = q.Encode()
+	db, err := sql.Open("sqlite", u.String())
+	if err != nil {
+		return err
+	}
+	err = fn(db)
+	return errors.Join(err, db.Close())
+}
+
+const unitQuery = `SELECT s.id, s.time_updated,
+	(SELECT count(*) || ':' || coalesce(max(m.time_updated), 0) || ':' || coalesce(sum(m.time_updated - m.time_created), 0) FROM session_message m WHERE m.session_id = s.id),
+	(SELECT count(*) || ':' || coalesce(max(p.time_updated), 0) || ':' || coalesce(sum(p.time_updated - p.time_created), 0) FROM session_part p WHERE p.session_id = s.id),
+	max(s.time_updated,
+		coalesce((SELECT max(m.time_updated) FROM session_message m WHERE m.session_id = s.id), 0),
+		coalesce((SELECT max(p.time_updated) FROM session_part p WHERE p.session_id = s.id), 0))
+	FROM session_v2 s`
+
+type scanner interface{ Scan(dest ...any) error }
+
+func (p *Provider) scanUnit(row scanner) (provider.Unit, error) {
+	var id, messages, parts string
+	var updated, latest int64
+	if err := row.Scan(&id, &updated, &messages, &parts, &latest); err != nil {
+		return provider.Unit{}, err
+	}
+	return provider.Unit{
+		Ref:         model.SourceRef{Agent: Agent, Path: p.db, Unit: id},
+		Mode:        provider.Replace,
+		Fingerprint: model.Fingerprint(strconv.FormatInt(updated, 10) + "/" + messages + "/" + parts),
+		Modified:    time.UnixMilli(latest).UTC(),
+	}, nil
 }

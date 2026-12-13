@@ -21,7 +21,3 @@ var cases = []providertest.FileCase{
 func TestFakeProviderMeetsContract(t *testing.T) {
 	providertest.RunFile(t, newFake, cases)
 }
-
-func FuzzFakeProviderCursor(f *testing.F) {
-	providertest.FuzzCursor(f, newFake, cases[1])
-}

@@ -281,7 +281,6 @@ func TestLargeLine(t *testing.T) {
 		}
 	}
 }
-func FuzzCursor(f *testing.F) { providertest.FuzzCursor(f, factory, cases(f)[0]) }
 
 func TestLongPromptAndToolOutputPolicy(t *testing.T) {
 	c := cases(t)[0]

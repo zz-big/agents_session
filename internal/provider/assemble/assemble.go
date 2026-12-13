@@ -14,7 +14,7 @@ const (
 	ArgSummaryLimit = 512
 )
 
-func Bounded(s string, limit int) string {
+func bounded(s string, limit int) string {
 	if len(s) > limit {
 		return strings.ToValidUTF8(s[:limit], "")
 	}
@@ -34,7 +34,7 @@ func CompactJSON(raw []byte) string {
 func Item(turn model.Turn, seq int, kind model.ItemKind, text string, hidden int64, at *time.Time) model.Item {
 	item := model.Item{Session: turn.Session, TurnSeq: turn.Seq, Seq: seq, Kind: kind, Bytes: int64(len(text)) + hidden, At: at}
 	if kind == model.ItemToolCall || kind == model.ItemToolResult {
-		text = Bounded(text, ToolTextLimit)
+		text = bounded(text, ToolTextLimit)
 	}
 	if text != "" || kind == model.ItemUserMessage {
 		item.Text = &text
@@ -70,7 +70,7 @@ func (t *Turn) Add(kind model.ItemKind, text string, hidden int64, at *time.Time
 func (t *Turn) Call(id, name, args string, itemSeq int, b *model.Batch) model.ToolCall {
 	call := model.ToolCall{Session: t.Turn.Session, TurnSeq: t.Turn.Seq, ItemSeq: itemSeq, Name: name}
 	if args != "" {
-		summary := Bounded(args, ArgSummaryLimit)
+		summary := bounded(args, ArgSummaryLimit)
 		call.ArgSummary = &summary
 	}
 	if id != "" {

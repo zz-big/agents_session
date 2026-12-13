@@ -33,7 +33,7 @@
   - 返回错误表示暂时不可读，之后重试；来源本身不能解析时返回包装 `ErrBroken` 的错误，来源变化前不再重试。坏记录不是错误，记为诊断。
   - 对 `Incremental`：cursor 为 nil 从头读；`MaxBytes` 是每批软上限（至少一条记录，`<= 0` 不限）；`More` 表示还有完整记录，用 `Next` 继续，且要求 cursor 前进；`Reset` 表示 cursor 不再适用，单独出现。
   - 同一批次可以多次带同一主键的记录，最后一份必须是最终状态；不去重，由存储按顺序覆盖（[store.md](store.md)）。
-  - 诊断的 `Source` 是被解析的单元，`Code` 取自[诊断分类](#诊断分类)。
+  - 诊断的 `Source` 是被解析的单元，由 `linefile.Parse` 与 `filesource.WholeFile` 统一填写，provider 不写；`Code` 取自[诊断分类](#诊断分类)。
 - **保护层**：`provider/all` 给每个 provider 包一层保护，方法里的 panic 变成带 agent 与方法名的 `ErrBroken`。保护放在登记处而不是分散的调用点，免得漏掉一处。`Info` 与 `Route` 没有错误返回值，实现不能 panic。`Census` 按 agent 运行在同一保护下，记录目录与取类型函数里的 panic 也变成该 agent 的错误。
 
 ### 项目归属（`Identify`）
@@ -75,7 +75,7 @@
 ### 文件布局（`provider/filesource`）
 
 - `Layout` 提供 `Detect`、`Inventory`、`Route`、`Stat`，provider 嵌入它并只声明路径规则：`Watch`（存在即已安装，也是唯一的监听根）、`DataDir`、`Roots`、`Match`/`Files`（相对路径 → 来源种类）、`Sources`（种类 → 来源）。
-- `Classify` 是路径到种类的唯一解释，只认 `Sources` 里登记过的种类；`Inventory`、`Route`、`Stat` 共用它，三者因此一致。指纹由大小与修改时间编码；`Route` 从不报 `Rescan`。
+- `Layout` 内部的路径分类是路径到种类的唯一解释（对外经 `KindOf`），只认 `Sources` 里登记过的种类；`Inventory`、`Route`、`Stat` 共用它，三者因此一致。指纹由大小与修改时间编码；`Route` 从不报 `Rescan`。
 - `Sources` 是每种来源唯一的登记处，每项是 `filesource.Source{Mode, Parser}`：`Mode` 缺省为 `Incremental`；`Parser` 是一个 `linefile.Source`，行文件用 `linefile.NewSource(machine, linefile.Options{Decoder, Catalog})`，一种来源一个解码方式（压缩与不压缩的分成两种），整文件读取的 `Annotation` 来源用 `filesource.WholeFile`。`Layout` 据此统一实现 `Parse`（先查 ctx，不认得的 ref 报 `ErrBroken`）、`Identify`（`Annotation` 与不认得的 ref 报 `ErrProjectUnknown`，其余错误包装为 `project metadata`）、`CatalogFor` 与 `Catalogs`，provider 不再各写一遍。需要特殊处理的方法由 provider 覆盖（如 Kimi 的 `Identify`），用多个 `Layout` 的 provider 自己选出 ref 所属的那个再委托（如 Grok Build）。
 - `Layout` 依赖 `linefile.Source`，所以分层规则允许 `filesource` 导入 `linefile`。
 
@@ -88,7 +88,7 @@
 ### 契约测试
 
 - **`providertest.Suite`** 是文件型 provider 唯一的测试入口：`Contract` 跑 `RunFile`，`Golden` 逐个比对 `testdata/<Name>.golden.json`，`Coverage`（缺省同 `Contract`）跑采集覆盖，`Catalog` 跑记录目录检查；provider 声明了记录目录却没给 `Catalog`（或反之）时直接失败。`Fixture` 读 `testdata/<名字>.jsonl`，`WriteHome` 建临时 home。`archtest` 要求嵌入 `filesource.Layout` 的 provider 跑 `Suite`。
-- **`providertest.RunFile`** 检查上述 `Parse` 规则与诊断、`Inventory`/`Route`/`Stat` 一致、`Identify` 与完整解析一致、轮次 `End` 只按 `open` → `unknown` → 终态前进、压缩前后入库相同、只读冻结 home，以及快照不变量（不填 `RepoID`、时间有序、正文不长于字节数、工具关联指向同一轮的结果）。完整清单见 `providertest` 源码。
+- **`providertest.RunFile`** 检查上述 `Parse` 规则与诊断、`Inventory`/`Route`/`Stat` 一致、`Identify` 与完整解析一致、轮次 `End` 只按 `open` → `unknown` → 终态前进、压缩前后入库相同、只读冻结 home，以及快照不变量（不填 `RepoID`、时间有序、正文不长于字节数、工具关联指向同一轮的结果）。完整清单是 `internal/provider/providertest/runfile.go` 的 `fileChecks` 表，每项一个具名检查函数。损坏的 cursor 由确定性的变异集检查，不另设模糊测试：cursor 外壳带校验和，变异到不了 provider 的状态。
 - **编码样例**：样例的 `Files` 是明文；只有编码格式的来源设置 `FileCase.Encode`，截断、改写与消融都作用在明文上再编码。逐字节截断编码后文件的情况由 provider 自己测试。
 - **采集覆盖**：`provider.Fields` 的每个字段声明 `Captured`、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。`providertest.Coverage` 检查已采集的字段有样例产出、其余没有。样例分不出 `Absent` 与 `Missing`，这一区分来自真实数据的核实，写在各 agent 的“采集覆盖”里，`provider/all` 的测试要求每个都在那里点名；汇总见[采集覆盖矩阵](#采集覆盖矩阵)。
 - **记录目录**：`providertest.Catalog` 检查样例里的类型都已登记、每个处理类型都有样例，并逐类型消融（换成等长空对象）：处理类型至少改变一个样例的结果，忽略类型从不改变。`provider/all` 的测试要求每个忽略类型在该 agent 一节点名并写明原因。

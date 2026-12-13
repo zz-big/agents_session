@@ -32,7 +32,7 @@ func TestItemBoundsOnlyToolTextAndCountsHiddenBytes(t *testing.T) {
 }
 
 func TestBoundedKeepsValidUTF8(t *testing.T) {
-	if got := Bounded("abé", 3); got != "ab" {
+	if got := bounded("abé", 3); got != "ab" {
 		t.Fatalf("got %q", got)
 	}
 }

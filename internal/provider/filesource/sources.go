@@ -80,7 +80,11 @@ func (l Layout) Catalogs() []linefile.Catalog {
 type WholeFile func(ctx context.Context, ref model.SourceRef) (provider.ParseResult, error)
 
 func (w WholeFile) Parse(ctx context.Context, ref model.SourceRef, _ model.Cursor, _ provider.Limits) (provider.ParseResult, error) {
-	return w(ctx, ref)
+	res, err := w(ctx, ref)
+	for i := range res.Batch.Diagnostics {
+		res.Batch.Diagnostics[i].Source = ref
+	}
+	return res, err
 }
 
 func (WholeFile) Identify(_ context.Context, ref model.SourceRef) (provider.SourceProject, error) {

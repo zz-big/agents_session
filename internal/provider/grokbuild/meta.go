@@ -51,11 +51,11 @@ func (p *Provider) parseMeta(_ context.Context, ref model.SourceRef) (provider.P
 	var m meta
 	switch {
 	case len(data) > maxMetaBytes:
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: "meta", Code: model.DiagnosticBadRecord, Message: fmt.Sprintf("session metadata exceeds %d bytes", maxMetaBytes)})
+		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "meta", Code: model.DiagnosticBadRecord, Message: fmt.Sprintf("session metadata exceeds %d bytes", maxMetaBytes)})
 	case json.Unmarshal(data, &m) != nil:
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: "meta", Code: model.DiagnosticBadRecord, Message: "session metadata is not JSON"})
+		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "meta", Code: model.DiagnosticBadRecord, Message: "session metadata is not JSON"})
 	case m.SessionID != id:
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: "meta", Code: model.DiagnosticIdentityConflict, Message: "session metadata names another session"})
+		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "meta", Code: model.DiagnosticIdentityConflict, Message: "session metadata names another session"})
 	case strings.TrimSpace(m.Title) != "":
 		b.Titles = append(b.Titles, model.SessionTitle{Session: model.SessionKey{Agent: Agent, NativeID: id}, Title: strings.TrimSpace(m.Title), UpdatedAt: assemble.Millis(m.UpdatedAtMs)})
 	}

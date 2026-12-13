@@ -56,7 +56,7 @@ func TestCursorFromAnotherStateShapeDoesNotDecode(t *testing.T) {
 }
 
 func TestShapeHandlesRecursiveTypes(t *testing.T) {
-	if Shape(&node{}) == "" || Shape(&node{}) != Shape(&node{Next: &node{}}) {
+	if shape(&node{}) == "" || shape(&node{}) != shape(&node{Next: &node{}}) {
 		t.Fatal("recursive shape unstable")
 	}
 }

@@ -10,7 +10,7 @@ import (
 
 var shapes sync.Map
 
-func Shape(v any) string {
+func shape(v any) string {
 	t := reflect.TypeOf(v)
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()

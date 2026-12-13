@@ -30,13 +30,13 @@ func (transcripts) Identity(c *checkpoint) (model.Session, bool) { return c.Sess
 
 var errRecord = errors.New("invalid DeepSeek Harness session record")
 
-func (transcripts) Line(at linefile.Location, c *checkpoint, line []byte, b *model.Batch) error {
+func (transcripts) Line(_ linefile.Location, c *checkpoint, line []byte, b *model.Batch) error {
 	r, ok := decodeRecord(line)
 	if !ok {
 		return errRecord
 	}
 	Catalog.Check(r.Type, b)
-	return c.consume(at.Ref, r, assemble.Millis(r.Time), b)
+	return c.consume(r, assemble.Millis(r.Time), b)
 }
 
 func data[T any](r record) (T, error) {
@@ -47,10 +47,10 @@ func data[T any](r record) (T, error) {
 	return v, nil
 }
 
-func (c *checkpoint) consume(ref model.SourceRef, r record, at *time.Time, b *model.Batch) error {
+func (c *checkpoint) consume(r record, at *time.Time, b *model.Batch) error {
 	switch r.Type {
 	case "session":
-		c.header(ref, r, b)
+		c.header(r, b)
 	case "turn/start":
 		d, err := data[turnData](r)
 		if err != nil {
@@ -130,13 +130,13 @@ func (c *checkpoint) consume(ref model.SourceRef, r record, at *time.Time, b *mo
 	return nil
 }
 
-func (c *checkpoint) header(ref model.SourceRef, r record, b *model.Batch) {
+func (c *checkpoint) header(r record, b *model.Batch) {
 	if c.Header {
 		return
 	}
 	c.Header = true
 	if r.ID != c.Session.Key.NativeID {
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: "session_id", Code: model.DiagnosticIdentityConflict, Message: fmt.Sprintf("session header names %q, directory names %q", r.ID, c.Session.Key.NativeID)})
+		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "session_id", Code: model.DiagnosticIdentityConflict, Message: fmt.Sprintf("session header names %q, directory names %q", r.ID, c.Session.Key.NativeID)})
 	}
 	if r.Cwd != "" {
 		c.Session.Cwd = new(r.Cwd)

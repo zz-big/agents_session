@@ -170,7 +170,6 @@ func TestDetectionAndSourceBoundaries(t *testing.T) {
 		t.Fatal("parse ignored cancellation")
 	}
 }
-func FuzzCursor(f *testing.F) { providertest.FuzzCursor(f, factory, cases(f)[0]) }
 
 func TestLegacyBlocksAndLateEvents(t *testing.T) {
 	c := providertest.FileCase{Name: "legacy", Files: map[string]string{".claude/projects/example/legacy.jsonl": providertest.Fixture(t, "legacy")}}

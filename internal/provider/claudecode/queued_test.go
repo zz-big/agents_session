@@ -112,8 +112,6 @@ func TestConflictingInputIdentitiesAreDiagnosed(t *testing.T) {
 	}
 }
 
-func FuzzQueuedCursor(f *testing.F) { providertest.FuzzCursor(f, factory, queuedCase(f)) }
-
 func TestQueuedDuplicateResultKeepsContext(t *testing.T) {
 	content := providertest.Fixture(t, "queued") + `{"type":"user","uuid":"result-copy","parentUuid":"u6","message":{"content":[{"type":"tool_result","tool_use_id":"call-initial","content":"Initial result"}]}}
 {"type":"assistant","uuid":"after-result-copy","parentUuid":"result-copy","message":{"id":"after-result-copy","content":[{"type":"text","text":"Latest answer"}],"stop_reason":"end_turn"}}

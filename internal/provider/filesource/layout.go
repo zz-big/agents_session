@@ -153,7 +153,7 @@ func (l Layout) walk(ctx context.Context, visit func(path string, kind Kind, inf
 
 func (l Layout) Route(path string) provider.Route {
 	path = filepath.Clean(path)
-	if _, ok := l.Classify(path); !ok {
+	if _, ok := l.classify(path); !ok {
 		return provider.Route{}
 	}
 	return provider.Route{Refs: []model.SourceRef{{Agent: l.Agent, Path: path}}}
@@ -185,7 +185,7 @@ func fingerprint(info fs.FileInfo) model.Fingerprint {
 	return model.Fingerprint(strconv.FormatInt(info.Size(), 10) + ":" + strconv.FormatInt(info.ModTime().UnixNano(), 10))
 }
 
-func (l Layout) Classify(path string) (Kind, bool) {
+func (l Layout) classify(path string) (Kind, bool) {
 	path = filepath.Clean(path)
 	for _, file := range l.Files {
 		if path == file.Path {
@@ -204,7 +204,7 @@ func (l Layout) KindOf(ref model.SourceRef) (Kind, bool) {
 	if ref.Agent != l.Agent || ref.Unit != "" || filepath.Clean(ref.Path) != ref.Path {
 		return "", false
 	}
-	return l.Classify(ref.Path)
+	return l.classify(ref.Path)
 }
 
 func (l Layout) Rel(path string) (root, rel string, ok bool) {
