@@ -17,7 +17,7 @@ func (sessionIndex) Start(model.SourceRef) (*indexCheckpoint, error) { return &i
 
 func (sessionIndex) Resume(model.SourceRef, *indexCheckpoint) bool { return true }
 
-func (sessionIndex) Line(_ model.SourceRef, _ *indexCheckpoint, _ int64, line []byte, b *model.Batch) error {
+func (sessionIndex) Line(_ linefile.Location, _ *indexCheckpoint, line []byte, b *model.Batch) error {
 	if !indexEntry(line, b) {
 		return errIndexEntry
 	}

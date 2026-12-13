@@ -22,7 +22,7 @@ type counter struct{}
 
 func (counter) Start(model.SourceRef) (*counted, error)   { return &counted{}, nil }
 func (counter) Resume(_ model.SourceRef, s *counted) bool { return s.Lines >= 0 }
-func (counter) Line(_ model.SourceRef, s *counted, _ int64, line []byte, _ *model.Batch) error {
+func (counter) Line(_ linefile.Location, s *counted, line []byte, _ *model.Batch) error {
 	text := strings.TrimSuffix(string(line), "\n")
 	if text == "bad" {
 		return errors.New("not a record")

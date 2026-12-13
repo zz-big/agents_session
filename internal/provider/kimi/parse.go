@@ -37,7 +37,7 @@ func (transcripts) Identity(c *checkpoint) (model.Session, bool) { return c.Sess
 
 var errRecord = errors.New("invalid Kimi wire record")
 
-func (transcripts) Line(_ model.SourceRef, c *checkpoint, _ int64, line []byte, b *model.Batch) error {
+func (transcripts) Line(_ linefile.Location, c *checkpoint, line []byte, b *model.Batch) error {
 	r, kind, valid := decodeRecord(line)
 	if !valid {
 		return errRecord

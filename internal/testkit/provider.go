@@ -143,12 +143,12 @@ type logs struct{}
 func (logs) Start(model.SourceRef) (*lines, error)   { return &lines{}, nil }
 func (logs) Resume(_ model.SourceRef, s *lines) bool { return s.Turns >= 0 }
 func (logs) Identity(*lines) (model.Session, bool)   { return model.Session{}, false }
-func (logs) Line(ref model.SourceRef, s *lines, _ int64, line []byte, b *model.Batch) error {
+func (logs) Line(at linefile.Location, s *lines, line []byte, b *model.Batch) error {
 	text := strings.TrimSuffix(string(line), "\n")
 	if strings.HasPrefix(text, "!") {
 		return errors.New("bad record")
 	}
-	key := model.SessionKey{Agent: Agent, NativeID: sessionID(ref.Path)}
+	key := model.SessionKey{Agent: Agent, NativeID: sessionID(at.Ref.Path)}
 	b.Sessions = append(b.Sessions, model.Session{Key: key})
 	b.Items = append(b.Items, model.Item{Session: key, TurnSeq: s.Turns, Kind: model.ItemUserMessage, Text: &text, Bytes: int64(len(text))})
 	b.Turns = append(b.Turns, model.Turn{Session: key, Seq: s.Turns, End: model.TurnCompleted})

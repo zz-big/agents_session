@@ -5,6 +5,7 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider/assemble"
+	"asx/internal/provider/linefile"
 )
 
 func (c *checkpoint) ensureTurn(id string, t *time.Time, b *model.Batch) *assemble.Turn {
@@ -24,10 +25,10 @@ func (c *checkpoint) resolveTurn(id string) *assemble.Turn {
 	return turn
 }
 
-func (c *checkpoint) consume(p place, r record, o object, b *model.Batch) {
+func (c *checkpoint) consume(at linefile.Location, r record, o object, b *model.Batch) {
 	t := assemble.Time(r.Timestamp)
 	if r.Type == "session_meta" {
-		c.metadata(rolloutID(p.ref.Path), o, t)
+		c.metadata(rolloutID(at.Ref.Path), o, t)
 		return
 	}
 	if c.Session.Key.NativeID == "" {
@@ -65,7 +66,7 @@ func (c *checkpoint) consume(p place, r record, o object, b *model.Batch) {
 			added, calls := len(b.Items), len(b.ToolCalls)
 			c.LastReasoning = item(turn, obj(o["item"]), timestamp(o, "completed_at_ms", time.Millisecond, t), b)
 			c.rememberResults(b.ToolCalls[calls:])
-			if c.PendingImagesAt != nil && !c.attachPending(p, b.Items[added:], b) {
+			if c.PendingImagesAt != nil && !c.attachPending(at, b.Items[added:], b) {
 				c.PendingImagesAt, c.pendingImages = nil, nil
 			}
 		case "token_count":
@@ -89,10 +90,10 @@ func (c *checkpoint) consume(p place, r record, o object, b *model.Batch) {
 		switch str(o["type"]) {
 		case "message":
 			if str(o["role"]) == "user" {
-				c.userImages(o["content"], p.offset, b)
+				c.userImages(o["content"], at.Offset, b)
 			}
 		case "function_call_output", "custom_tool_call_output":
-			c.toolImages(str(o["call_id"]), o["output"], p.offset, b)
+			c.toolImages(str(o["call_id"]), o["output"], at.Offset, b)
 		}
 		if str(o["type"]) == "reasoning" && c.LastReasoning != nil {
 			item := *c.LastReasoning

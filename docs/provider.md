@@ -67,9 +67,9 @@
 
 - 位置是最后一个完整行之后的偏移，加文件前缀的 sha256，用来发现重写或截断（超出前缀的部分只能靠长度）。没有换行的末行留到下次读。
 - 一批至少一行，行长度不限；回调不能保留行内容。
-- 压缩文件经 `Decoder`（如 `linefile.Zstd`）转成字节流，续读时重放到偏移，不解压到磁盘。`LineAt` 按解码后的偏移读回一整行。
+- 压缩文件经 `Decoder`（如 `linefile.Zstd`）转成字节流，续读时重放到偏移，不解压到磁盘。
 - cursor 外壳带校验和与状态结构指纹（由状态 Go 类型反射得出），结构变化自动使旧 cursor 失效并重置，不靠手工版本号；只改字段含义属于语义变化，递增 `ParserVersion`。状态类型归 provider，内嵌 `linefile.Checkpoint`；`Checkpoint` 记下写它的来源路径，所以 provider 的状态不必再存会话身份或任何由路径决定的值，也不存当前行偏移这类临时值：它们作为参数传给处理函数。
-- `linefile.Parse` 驱动 `Machine`（`Start`、`Resume`、`Line`、`Identity`，可选 `Finisher`）：cursor 的校验和、结构指纹、来源路径或位置不符，或 `Resume` 判定状态不自洽，即 `Reset`；`Resume` 只检查状态内部是否自洽；`Line` 报错时记以偏移为键的 `bad_record`；没有新行时原样返回 cursor。
+- `linefile.Parse` 驱动 `Machine`（`Start`、`Resume`、`Line`、`Identity`，可选 `Finisher`）。`Line` 收到 `linefile.Location`：来源、行偏移，以及用同一解码器读回本来源更早一行的 `LineAt`，所以 machine 不需要知道自己的解码器。cursor 的校验和、结构指纹、来源路径或位置不符，或 `Resume` 判定状态不自洽，即 `Reset`；`Resume` 只检查状态内部是否自洽；`Line` 报错时记以偏移为键的 `bad_record`；没有新行时原样返回 cursor。
 - `linefile.Identify` 在有界前缀上（原始 `1 MiB + 1` 字节、解码后 64 条记录与 1 MiB）把行交给同一个 `Line`，`Identity` 确定即停；到上限仍未确定时用状态里已有的会话。决定归属的记录落在上限之外时探测与解析会不同，写入前的校验报为冲突。
 
 ### 文件布局（`provider/filesource`）
@@ -188,7 +188,7 @@
 **解析的坑**
 - 轮次按 `turn_id` 路由，迟到事件归回原轮；评审模式的 `turn_id` 没有 `task_started`，单独成一轮并一直为 `open`。
 - 条目只取 `event_msg/item_completed` 一套流；`response_item` 是模型原始输入输出，混有注入上下文，两套同取会重复。
-- 用户图片不在 `UserMessage` 里（`local_image` 指向已删除的剪贴板文件），而在之前 `response_item` 的 `input_image` data URL 里；cursor 只存这条消息的偏移（`PendingImagesAt`），不存图片字节，避免单张 5 MiB 的图片进 cursor。同一次 `Parse` 内直接用已解码的图片；跨批恢复后用 `linefile.LineAt` 回读那一行，`.zst` 要从头解压，但只在批次边界恰好落在消息与完成事件之间时发生。
+- 用户图片不在 `UserMessage` 里（`local_image` 指向已删除的剪贴板文件），而在之前 `response_item` 的 `input_image` data URL 里；cursor 只存这条消息的偏移（`PendingImagesAt`），不存图片字节，避免单张 5 MiB 的图片进 cursor。同一次 `Parse` 内直接用已解码的图片；跨批恢复后用 `Location.LineAt` 回读那一行，`.zst` 要从头解压，但只在批次边界恰好落在消息与完成事件之间时发生。
 - 工具输出图片按 `call_id` 挂到工具结果；`McpToolCall` 的完成事件总在输出前几行，所以 cursor 只留最近 8 个结果。
 - 用量：有 `token_usage_record` 的会话只用它，否则用 `token_count`；两者不能合并（`token_count` 会漏报响应）。`token_count` 的累计值不能用来核对：分叉或接续的会话带着继承的累计值。
 - 已知缺口：`exec`、`view_image`、`wait` 等没有完成事件的工具不采集，其图片也不备份；要支持需先证明从 `response_item` 补建不会与事件流重复。

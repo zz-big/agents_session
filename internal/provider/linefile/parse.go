@@ -8,10 +8,18 @@ import (
 	"asx/internal/provider"
 )
 
+type Location struct {
+	Ref     model.SourceRef
+	Offset  int64
+	decoder Decoder
+}
+
+func (l Location) LineAt(offset int64) ([]byte, error) { return lineAt(l.Ref.Path, l.decoder, offset) }
+
 type Machine[S State] interface {
 	Start(ref model.SourceRef) (S, error)
 	Resume(ref model.SourceRef, s S) bool
-	Line(ref model.SourceRef, s S, offset int64, line []byte, b *model.Batch) error
+	Line(at Location, s S, line []byte, b *model.Batch) error
 	Identity(s S) (session model.Session, final bool)
 }
 
@@ -36,7 +44,7 @@ func Parse[T any, S interface {
 	}
 	var b model.Batch
 	res, err := Read(ctx, ref.Path, s.Base().Position, lim.MaxBytes, dec, func(offset int64, line []byte) {
-		if err := m.Line(ref, s, offset, line, &b); err != nil {
+		if err := m.Line(Location{Ref: ref, Offset: offset, decoder: dec}, s, line, &b); err != nil {
 			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Code: model.DiagnosticBadRecord, Message: err.Error()})
 		}
 	})

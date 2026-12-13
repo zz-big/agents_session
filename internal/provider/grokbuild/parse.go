@@ -30,13 +30,13 @@ func (transcripts) Resume(_ model.SourceRef, c *checkpoint) bool { return c.Time
 
 var errRecord = errors.New("invalid Grok Build transcript record")
 
-func (t transcripts) Line(ref model.SourceRef, c *checkpoint, _ int64, line []byte, b *model.Batch) error {
+func (t transcripts) Line(at linefile.Location, c *checkpoint, line []byte, b *model.Batch) error {
 	r, kind, valid := decodeRecord(line)
 	if !valid {
 		return errRecord
 	}
 	Catalog.Check(kind, b)
-	source, _ := t.source(ref)
+	source, _ := t.source(at.Ref)
 	c.consume(source.project, r, b)
 	return nil
 }

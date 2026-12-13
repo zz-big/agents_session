@@ -30,13 +30,13 @@ func (transcripts) Identity(c *checkpoint) (model.Session, bool) { return c.Sess
 
 var errRecord = errors.New("invalid DeepSeek Harness session record")
 
-func (transcripts) Line(ref model.SourceRef, c *checkpoint, _ int64, line []byte, b *model.Batch) error {
+func (transcripts) Line(at linefile.Location, c *checkpoint, line []byte, b *model.Batch) error {
 	r, ok := decodeRecord(line)
 	if !ok {
 		return errRecord
 	}
 	Catalog.Check(r.Type, b)
-	return c.consume(ref, r, assemble.Millis(r.Time), b)
+	return c.consume(at.Ref, r, assemble.Millis(r.Time), b)
 }
 
 func data[T any](r record) (T, error) {

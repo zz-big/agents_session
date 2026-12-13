@@ -6,6 +6,7 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/linefile"
 )
 
 type transcripts struct{ p *Provider }
@@ -27,13 +28,13 @@ func (transcripts) Resume(_ model.SourceRef, c *checkpoint) bool { return c.cons
 
 var errRecord = errors.New("invalid Claude transcript record")
 
-func (transcripts) Line(_ model.SourceRef, c *checkpoint, offset int64, line []byte, b *model.Batch) error {
+func (transcripts) Line(at linefile.Location, c *checkpoint, line []byte, b *model.Batch) error {
 	r, kind, valid := decodeRecord(line)
 	if !valid {
 		return errRecord
 	}
 	Catalog.Check(kind, b)
-	c.consume(r, offset, b)
+	c.consume(r, at.Offset, b)
 	return nil
 }
 

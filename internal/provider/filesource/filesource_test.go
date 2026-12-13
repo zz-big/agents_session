@@ -80,13 +80,13 @@ func (lines) Identity(s *state) (model.Session, bool) {
 	return model.Session{Key: s.Key, Cwd: &cwd}, true
 }
 
-func (lines) Line(ref model.SourceRef, s *state, _ int64, line []byte, b *model.Batch) error {
+func (lines) Line(at linefile.Location, s *state, line []byte, b *model.Batch) error {
 	text := strings.TrimSuffix(string(line), "\n")
 	if strings.HasPrefix(text, "!") {
 		return errors.New("bad line")
 	}
-	b.Turns = append(b.Turns, model.Turn{Session: key(ref), Seq: s.Turns, End: model.TurnCompleted})
-	b.Items = append(b.Items, model.Item{Session: key(ref), TurnSeq: s.Turns, Kind: model.ItemUserMessage, Text: &text, Bytes: int64(len(text))})
+	b.Turns = append(b.Turns, model.Turn{Session: key(at.Ref), Seq: s.Turns, End: model.TurnCompleted})
+	b.Items = append(b.Items, model.Item{Session: key(at.Ref), TurnSeq: s.Turns, Kind: model.ItemUserMessage, Text: &text, Bytes: int64(len(text))})
 	s.Turns++
 	return nil
 }
@@ -105,7 +105,7 @@ type titleLines struct{}
 func (titleLines) Start(model.SourceRef) (*titleState, error) { return &titleState{}, nil }
 func (titleLines) Resume(model.SourceRef, *titleState) bool   { return true }
 func (titleLines) Identity(*titleState) (model.Session, bool) { return model.Session{}, false }
-func (titleLines) Line(_ model.SourceRef, _ *titleState, _ int64, line []byte, b *model.Batch) error {
+func (titleLines) Line(_ linefile.Location, _ *titleState, line []byte, b *model.Batch) error {
 	id, title, ok := strings.Cut(strings.TrimSuffix(string(line), "\n"), "=")
 	if !ok {
 		return errors.New("bad title")

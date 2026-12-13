@@ -175,7 +175,7 @@ func Zstd(r io.Reader) (io.Reader, func(), error) {
 	return d, d.Close, nil
 }
 
-func LineAt(path string, dec Decoder, offset int64) ([]byte, error) {
+func lineAt(path string, dec Decoder, offset int64) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err

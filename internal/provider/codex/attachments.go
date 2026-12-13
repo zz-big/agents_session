@@ -56,12 +56,12 @@ func (c *checkpoint) userImages(content json.RawMessage, offset int64, b *model.
 	}
 }
 
-func (c *checkpoint) attachPending(p place, added []model.Item, b *model.Batch) bool {
+func (c *checkpoint) attachPending(at linefile.Location, added []model.Item, b *model.Batch) bool {
 	for _, item := range added {
 		if item.Kind != model.ItemUserMessage {
 			continue
 		}
-		for _, v := range c.takePendingImages(p, b) {
+		for _, v := range c.takePendingImages(at, b) {
 			v.TurnSeq, v.ItemSeq = item.TurnSeq, item.Seq
 			b.Attachments = append(b.Attachments, v)
 		}
@@ -70,14 +70,14 @@ func (c *checkpoint) attachPending(p place, added []model.Item, b *model.Batch) 
 	return false
 }
 
-func (c *checkpoint) takePendingImages(p place, b *model.Batch) []model.Attachment {
+func (c *checkpoint) takePendingImages(at linefile.Location, b *model.Batch) []model.Attachment {
 	offset := *c.PendingImagesAt
 	images := c.pendingImages
 	c.PendingImagesAt, c.pendingImages = nil, nil
 	if images != nil {
 		return images
 	}
-	line, err := linefile.LineAt(p.ref.Path, p.decoder, offset)
+	line, err := at.LineAt(offset)
 	var r record
 	if err == nil && json.Unmarshal(line, &r) != nil {
 		err = errRollout

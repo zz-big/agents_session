@@ -18,7 +18,7 @@ func Identify[T any, S interface {
 	}
 	_, err = Head(ctx, ref.Path, dec, func(offset int64, line []byte) bool {
 		var discard model.Batch
-		_ = m.Line(ref, s, offset, line, &discard)
+		_ = m.Line(Location{Ref: ref, Offset: offset, decoder: dec}, s, line, &discard)
 		_, final := m.Identity(s)
 		return final
 	})

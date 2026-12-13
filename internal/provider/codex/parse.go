@@ -11,13 +11,7 @@ import (
 	"asx/internal/provider/linefile"
 )
 
-type rollouts struct{ decoder linefile.Decoder }
-
-type place struct {
-	ref     model.SourceRef
-	decoder linefile.Decoder
-	offset  int64
-}
+type rollouts struct{}
 
 func (rollouts) Start(model.SourceRef) (*checkpoint, error) {
 	return &checkpoint{Turns: assemble.NewTurns()}, nil
@@ -27,14 +21,14 @@ func (rollouts) Resume(_ model.SourceRef, c *checkpoint) bool { return c.Turns.C
 
 var errRollout = errors.New("invalid rollout record")
 
-func (m rollouts) Line(ref model.SourceRef, c *checkpoint, offset int64, line []byte, b *model.Batch) error {
+func (rollouts) Line(at linefile.Location, c *checkpoint, line []byte, b *model.Batch) error {
 	var r record
 	if json.Unmarshal(line, &r) != nil || r.Type == "" {
 		return errRollout
 	}
 	o := obj(r.Payload)
 	Catalog.Check(kindOf(r.Type, o), b)
-	c.consume(place{ref: ref, decoder: m.decoder, offset: offset}, r, o, b)
+	c.consume(at, r, o, b)
 	return nil
 }
 
