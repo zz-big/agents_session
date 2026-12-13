@@ -1,80 +1,46 @@
 # 前端工程
 
-桌面 WebView 前端（`frontend/`）的模块划分、数据所有权、外部边界与构建。页面长什么样、怎么交互见 [desktop-ui.md](desktop-ui.md)；用到的依赖及理由见 [architecture.md](architecture.md#依赖)。
+桌面 WebView 前端（`frontend/`）的模块划分、数据所有权、外部边界与构建。页面约束见 [desktop-ui.md](desktop-ui.md)，依赖及理由见 [architecture.md](architecture.md#依赖)；具体实现以 `frontend/src` 与 `frontend/tests` 为准。
 
 ## 关键决定
 
-- **React + TypeScript + Vite，消息展示用 assistant-ui**：Thread/Message/MessagePart primitives、ExternalStoreRuntime、Markdown primitive 与复制 hook；折叠用它采用的 Radix Collapsible。Markdown 组合与代码头改编自 assistant-ui 官方 element，来源见 `THIRD_PARTY_NOTICES.md`。未引入 Tailwind 或 shadcn/ui：同类基础组件只选一个来源，不同时引入多套弹窗、主题、Markdown 或高亮实现；库满足不了时先记下具体缺口，再决定封装或替换。
-- **业务语义归 asx**：历史事实与分页由 history/timeline 拥有，不经过库的相邻消息合并；轮次、归属、未知状态、搜索定位不从第三方组件的默认聊天状态推断。
-- **历史核心持有唯一的条目与工具元数据**：React hook 只观察不可变快照并拥有组件生命周期；时间线是纯转换，不做 I/O。
-- **只走一个后端入口**：所有调用经 bridge 到 `service.Desktop`；前端不读 SQLite、不调用 CLI、不读 agent 文件。
-- **未实现的页面不建空壳或伪服务**，也不引入通用状态框架或全局查询缓存库。
+- **React + TypeScript + Vite，消息展示用 assistant-ui**（Thread/Message primitives、ExternalStoreRuntime、Markdown primitive、复制 hook），折叠用 Radix Collapsible。Markdown 组合与代码头改编自 assistant-ui 官方 element，来源见 `THIRD_PARTY_NOTICES.md`。同类基础组件只选一个来源（因此不引入 Tailwind 或 shadcn/ui）；库满足不了时先记下具体缺口，再决定封装或替换。
+- **业务语义归 asx**：轮次、归属、未知状态、工具关联、搜索定位由 history/timeline 拥有，不用库的相邻消息合并或默认聊天状态推断。
+- **只走一个后端入口**：所有调用经 bridge 到 `service.Desktop`；前端不读 SQLite、不调用 CLI、不读 agent 文件。CLI 的 readview 是预算窗口，不是桌面全文接口。
+- **不引入全局状态库或查询缓存库**：查询状态用模块内互斥状态与 React 组合。未实现的功能不建目录、空壳或伪服务。
 
 ## 模块
 
-模块按业务概念组织。下面是目标结构，没有真实行为的模块不先建目录。
-
-```text
-frontend/
-  src/
-    app/                 应用壳、导航、主题、跨页面定位的组合
-    bridge/              Wails 外部边界、传输值校验与转换
-    features/
-      projects/          项目文件夹的选择、移除与范围确认
-      sessions/          会话浏览、历史读取与阅读交互
-      search/            查询、命中页与定位目标
-      capture/           采集状态、控制与来源/解析诊断
-      stats/             统计查询与部分小计展示
-      settings/          外观、只读配置与关于
-      export/            格式、保存与取消/失败生命周期
-    components/ui/       无业务依赖的基础控件
-  tests/                 从模块公开入口验证行为，外部调用可替换
-  dist/                  构建产物，由现有 embed.go 内嵌
-i18n/                    项目根目录的语言资源
-```
-
-| 模块 | 拥有的数据与职责 | 对外边界与禁止事项 |
+| 模块 | 拥有 | 边界 |
 |---|---|---|
-| app | 页面、当前会话与定位意图、主题 | 协调 search → sessions 导航，不处理 cursor、工具关联或采集派生逻辑 |
-| sessions | 每个已选项目的主会话分页、元数据、正文与过程记录的独立加载、阅读位置 | 接受会话身份和可选原始条目定位；隐藏加载顺序、分页与重试；不猜测调用/结果关联 |
-| search | 搜索条件、命中分页和返回位置 | 输出有类型的会话/轮次/条目定位意图；不访问 sessions 内部缓存，不为每条命中无界 Get |
-| capture | 状态查询与控制请求、来源错误和解析诊断各自的加载状态 | 消费唯一桌面状态投影；请求提交不等于采集完成；不复制 Go 派生规则 |
-| stats | 范围、分组、查询结果与未知值展示 | 使用后端聚合；不从已加载列表计算全库统计，不将 RepoID 分组冒充精确 Cwd 项目分组 |
-| settings | UI 偏好、只读配置和版本展示 | 不写采集配置；配置投影未接通时不显示假路径 |
-| export | 格式选择、保存请求及取消/失败/重试状态 | Go 桌面适配拥有对话框、路径保护和文件写入；不在浏览器拼接全会话导出 |
-| bridge | Wails 调用、传输类型解析、错误和取消转换；可替换的假边界 | 不拥有 feature 缓存，不改变原始 Seq、轮次归属或采集语义；不向 Web 暴露完整 Sources、io.Writer 或 time.Location |
-| components/ui | 按需引入的控件及可访问性 | 不调用 bridge，不认识会话或采集数据；业务消息展示留在 sessions |
+| `app` | 应用壳、当前会话与定位意图、主题、通知 | 协调 search → sessions 导航，不处理 cursor 或工具关联 |
+| `features/projects` | 项目文件夹的选择与移除 | 范围语义归后端 |
+| `features/sessions` | 每个项目的会话分页、历史读取、时间线、阅读位置 | 接受会话身份与可选原始条目定位；隐藏分页、加载顺序与重试 |
+| `features/search` | 查询、命中分页与返回位置 | 输出有类型的定位意图，不访问 sessions 的缓存 |
+| `bridge` | Wails 调用、传输值校验与转换、可替换的假边界 | 不拥有 feature 缓存，不改原始 Seq 或归属 |
+| `components/ui` | 无业务依赖的基础控件 | 不调用 bridge，不认识会话数据 |
 
-## sessions 的内部职责
+依赖方向：app → feature 公开入口 → 读取边界与基础控件；Wails 适配由 app 注入。feature 之间不循环导入，不用全局事件总线绕过组合边界。
 
-先在同一领域模块内封装，只有出现独立变更原因才拆目录，不建立每个 hook 一层接口：
+## 数据所有权（sessions）
 
-- 项目浏览拥有每个已选项目的独立分页与展开；项目身份是所选文件夹路径。
-- 时间线按轮折叠：每轮最后一条助手消息是回复，用户输入和回复之外的条目收进过程折叠（`foldTurn`）；工具行的名称与主参数由 `tools.ts` 从参数摘要中取。
-- 历史读取拥有查询代次、cursor、条目与工具元数据合并、失败重试和失效。正文与过程类型使用独立读取覆盖状态；同一结果只保存一份，组件不另复制正文。
-- 时间线纯逻辑从已加载事实组织用户消息、回复、调用与结果。条目按原始 `(TurnSeq, Seq)` 定位；同一身份完整覆盖更新，不按文本去重。跨页结果未到与类型尚未加载分别保留未知，不把未关联结果丢掉。
-- 阅读交互拥有滚动跟随（`follow.ts`）、轮次目录与当前轮标记、工具展开；换会话时丢弃全部已读内容，不留缓存。定位缺口由历史读取模块补齐，组件不循环读页。
-- 历史读取对每页做原子校验：整页满足请求的会话、类型和范围之前，没有任何记录进入所有者。新页对同一身份做完整替换，包括缺失的元数据。刷新丢弃所有 cursor 与覆盖事实（包括已读完的类型）；被取代的响应即使加载器无法中止也会被忽略。调用外部边界前先登记在途所有权，边界同步抛错时也要释放在途位置。
-- 条目逐条独立转换给 assistant-ui：相邻回复和跨轮工具结果都不由 UI runtime 合并，关联仍归时间线；工具参数展示的是已存储摘要，不声称还原原始 JSON。时间线只用同轮显式结果身份关联；完成状态描述读取覆盖范围，不代表工具执行或成功。隐藏的过程条目不产生空轮次，也不压制空视图；每个请求的流都报告失败，包括全过程模式关闭时单独打开的工具结果。
-- 历史已是提交过的文本：关闭流式动画与延迟解析，阅读器定位视口时搜索目标已经存在。assistant-ui 在提交后才发布外部快照，所以阅读器观察渲染后的位置，不假设数据到达与 DOM 到达同时发生。React 只观察不可变快照；适配 hook 拥有请求启动、取消与可见的读取策略，组件从不自行顺序读页；读取失败变成阅读器可见的错误状态，不作为 React 事件处理中的未处理 Promise 逃逸。
-- 会话浏览：后端目录拥有项目文件夹，即使采集尚未提交第一条会话也能显示；会话页从不冒充项目索引。每个项目只拥有自己已读的会话页及其不透明 cursor，从不扫描全库，也不在已读页上按目录再分组；自动刷新规则见 [desktop-ui.md](desktop-ui.md#3-会话列表)。
-- 折叠、焦点与无障碍由 Radix 负责，与上游 assistant-ui 元素一致；本模块只放历史相关的标签与数据。窗口外观与应用偏好属于应用壳，不属于会话浏览；内容隐藏时同一个开关仍可触达。
+- **历史读取**拥有查询代次、cursor、条目与工具元数据合并、重试与失效；同一条目只存一份，组件不复制正文、不自行顺序读页。
+- 每页先原子校验（会话、类型、范围都符合请求）才进入所有者；新页对同一身份 `(TurnSeq, Seq)` 完整替换，不按文本去重。
+- 刷新丢弃所有 cursor 与覆盖事实；被取代的响应即使无法中止也被忽略。调用外部边界前先登记在途所有权，边界同步抛错时也要释放。
+- 失败保留已成功内容与原 cursor，重试不跳页；取消不显示为空结果；读取失败变成可见错误，不作为未处理 Promise 逃逸。
+- **时间线**是纯转换，不做 I/O：只按同轮显式结果身份关联，未到的结果与未加载的类型分别保留未知，未关联结果不丢弃。条目逐条交给 assistant-ui，相邻回复与跨轮结果不由 UI runtime 合并。
+- 历史是已提交文本：关闭流式动画。assistant-ui 在提交后才发布外部快照，所以阅读器观察渲染后的位置，不假设数据到达与 DOM 到达同时发生。
+- 换会话时丢弃全部已读内容。每个项目只拥有自己已读的会话页及其不透明 cursor，不扫描全库。
 
-## 依赖与错误所有权
+## 外部边界（bridge）
 
-- 依赖方向为 app → feature 公开入口；feature → 其读取边界与基础控件；Wails 适配由 app 注入。feature 之间不循环导入，也不通过全局事件总线绕过组合边界。
-- 查询条件、请求状态和 cursor 由同一所有者管理。筛选或刷新产生新代次；迟到的成功与失败都不得覆盖当前查询。失败保留原 cursor 和已成功内容，重试不能跳页；取消不会伪装为空结果。
-- bridge 的所有调用都去往唯一的桌面服务，传输为 camelCase；所有解析都在这一外部边界完成，`Sources`、writer、用量整数或 `time.Location` 不进入 feature 模块，不支持的位置值直接失败而不是取整。运行时从 Wails 自带的虚拟资源端点动态导入（不是网络服务），因此带 `/* @vite-ignore */`。假边界必须显式选择；Wails 或数据库查询失败时生产代码从不回退到它。
-- 搜索高亮返回文本节点而不是 HTML：渲染从不把搜索词插入标记或正则表达式，包括恶意或不完整的输入。标题命中没有位置；序号 0 是真实的原始序号。
-- 消息正文不能加载图片或跳转本地文件：只有 http(s) 与页内 `#` 链接可点击，渲染器的常规 URL 转换保留，再叠加更严格的应用策略。附件只经 `AttachmentAccess`（由 app 用 bridge 注入）读取，`Attachments.tsx` 为每个已加载内容建一个 `blob:` URL，组件卸载或换内容时撤销。
-- 外部值在 bridge 校验成有类型的领域输入。SessionKey 是 `{agent, nativeId}`，原始 Seq 与字节数必须是非负安全整数，nil 保持为 `null`，时间以 RFC 3339 字符串传入、展示时解析（无效即报错），Go 枚举按已知字符串集合校验；超出 JS 安全整数的值不得静默舍入。
-- service 是 Go 查询入口。禁止前端读 SQLite、调用 CLI、读取 agent 文件。CLI 的 readview 面向预算窗口与输出 writer，不能当作桌面结构化全文接口。
-- 查询状态先用模块内互斥状态与 React 组合，不引入全局状态库/查询缓存库。测试从公开行为入口验证，替换外部读取边界，不 mock 模块内部调用顺序。
+- 外部值在 bridge 校验成有类型的领域输入：SessionKey 为 `{agent, nativeId}`；原始 Seq 与字节数必须是非负安全整数，超出 JS 安全整数的值不得静默舍入；nil 保持 `null`；时间以 RFC 3339 字符串传入，无效即报错；Go 枚举按已知集合校验。
+- 运行时从 Wails 自带的虚拟资源端点动态导入（不是网络服务），因此带 `/* @vite-ignore */`。假边界必须显式选择，生产代码失败时从不回退到它。
+- 搜索高亮返回文本节点而不是 HTML，搜索词从不插入标记或正则。
+- 消息里只有 http(s) 与页内 `#` 链接可点击，不加载图片、不跳转本地文件。附件只经 `AttachmentAccess` 读取，`blob:` URL 在卸载或换内容时撤销。
 
 ## 构建与生成产物
 
-- 命令与 Node 版本要求见 [dev.md](dev.md#desktop-前端工程)；`make all` 与 `make app` 都先生成前端。
-- `frontend` Go 包内嵌生成的 `frontend/dist`；产物只由构建生成、不进版本控制，直接编译桌面入口前先运行 `make app` 或 `make all`。构建顺序为前端 typecheck/test → 清理并重建 dist → Go vet/race/build，开发与发布复用同一入口。
-- `i18n/` 是中文 UI 文案的唯一来源；打包进 JS/JSON 后属于生成产物，不能因此允许在 TS/TSX 源码中硬编码中文。
-- 源码语言检查只豁免仓库根下精确的 `frontend/dist/`，`frontend/src`、测试、配置、手写 HTML 及同名嵌套目录照常检查；只读、分层、个人数据检查和离线约束不放宽。由 `internal/archtest/nocjk_test.go` 的 `TestCJKGeneratedFrontendBoundary` 验证。
-- 前端依赖的许可证只允许 MIT、Apache-2.0、ISC、BSD-3-Clause（因此不用 Vite 8 的 MPL-2.0 必需依赖和带 CC-BY 数据包的构建插件）；provider 图标为打包的官方 SVG，来源见 `THIRD_PARTY_NOTICES.md`。
+- 命令与 Node 版本见 [dev.md](dev.md#desktop-前端工程)。构建顺序为前端 typecheck/test → 重建 `frontend/dist` → Go vet/race/build；`dist` 只由构建生成、不进版本控制，由 `frontend` Go 包内嵌。
+- `i18n/` 是 UI 文案的唯一来源。源码语言检查只豁免仓库根下精确的 `frontend/dist/`，由 `TestCJKGeneratedFrontendBoundary` 验证。
+- 前端依赖许可证只允许 MIT、Apache-2.0、ISC、BSD-3-Clause（因此不用 Vite 8 的 MPL-2.0 必需依赖与带 CC-BY 数据包的构建插件）；provider 图标为打包的官方 SVG。

@@ -13,14 +13,14 @@
 - **共享来源**：全局索引类来源（`Annotation` 单元，如共享标题）的解析诊断不含未选会话正文；标题按已选会话过滤，范围变化时整读索引，但不删除旧标题。
 - **归属发现**：只读取判定归属所需的来源字节，不调用完整 `Parse`，有记录数、读取量与取消上限。缺少 Cwd 时只按同 provider 明确的父会话身份继承；无法确认、超限或冲突明确报告，不按文件夹编码或相邻来源猜测。发现错误只留在项目快照的 issues，不写入派生库。项目快照只列已选项目，每个附上在其下发现会话的 agent。
 
-生产组合根使用 `capture.NewScoped`，传入实现 `capture.Scope` 的 `projects.Manager`；`capture.New` 用内置的无范围实现，只是测试与机制入口：它覆盖全部会话、不调用 `Identify`，交出的 `Grant` 归属为空；归属为空时批次校验只要求所有行属于同一个会话。暂停/继续不能绕过范围。引擎依赖 `Scope` 接口而不是 `projects.Manager`，范围路径因此可以用假对象测试。引擎依赖的约定：
+生产用 `capture.NewScoped` 接 `projects.Manager`；`capture.New` 的无范围实现只给测试与机制用（覆盖全部会话，批次校验只要求属于同一会话）。暂停/继续不能绕过范围。引擎依赖的 `Scope` 约定：
 
 - `Observe` 在准入之前看到 `Inventory` 的全部单元，指纹变了才重新 `Identify`（失败结果同样按指纹记住，取消不记）；只更新归属目录。
 - `Admit` 对范围外的单元返回 `projects.ErrExcluded`（这是策略决定，不是来源或存储故障）；引擎随后既不解析，也不为它记录错误。
-- 解析不持范围锁。所有写入（批次、重置、来源错误）经 `Commit`：在读锁下按此刻的选择复查该单元，仍在范围内才写，并交给写入 `projects.Grant`（已解析的归属与 `Covers`；放在 `projects` 是因为 capture 已导入它，反向导入会成环）；否则返回 `projects.ErrExcluded`，引擎丢弃这次工作，不推进 cursor、不记错误。因此范围变化只丢弃真正被移出的单元的工作。
+- 解析不持范围锁。所有写入（批次、重置、来源错误）经 `Commit`：在读锁下按此刻的选择复查该单元，仍在范围内才写，并交给写入 `projects.Grant`（放在 `projects` 是因为反向导入会成环）；否则返回 `projects.ErrExcluded`，引擎丢弃这次工作，不推进 cursor、不记错误。因此范围变化只丢弃真正被移出的单元的工作。
 - `Generation` 随选择变化递增，引擎据此重读 `Annotation` 单元。
 
-这些约定由 `internal/capture/scope_test.go` 用假范围验证；项目归属由 `internal/projects` 与 `internal/app` 的 `projects_test.go` 验证。已知限制：“确认范围时等待正在提交的批次退出”由 `TestSelectionWaitsForAnActiveCommitAndExcludesLaterCommits` 以 30 ms 内未返回来判断，是唯一靠时间的并发断言；Go 无法不靠时间观察另一个 goroutine 正阻塞在锁上，改成确定性测试需要在 `Select` 里加只为测试存在的等待点，不值得。
+约定由 `internal/capture/scope_test.go` 验证。已知限制：`TestSelectionWaitsForAnActiveCommitAndExcludesLaterCommits` 以短时间内未返回判断“确认范围等待在途提交”，是唯一靠时间的并发断言；Go 无法不靠时间观察 goroutine 阻塞在锁上，改成确定性测试需要在 `Select` 里加只为测试的等待点，不值得。
 
 ## 何时解析
 
@@ -41,14 +41,14 @@
 - **来源消失**：数据保留，不重置，也不记来源错误。`Stat` 或 `Parse` 的错误满足 `errors.Is(err, fs.ErrNotExist)` 即视为消失，provider 可以包装该错误。
 - **并发**：同一来源不并发；总并发受限；补齐时最近修改的来源优先。
 - **暂停**：不再启动新的解析，进行中的批次写完；恢复时立即对账。
-- **调度所有权**：`Run` 独占调度状态（队列、活动任务表），活动任务数就是工作者数，所以派发、完成与退出对在途工作的看法不会不一致；每个工作者负责一批。公开控制与状态快照只用引擎的互斥锁，暂停与派发共用它：`Pause` 返回后不会再启动新的工作者。文件读取与队列选择从不持有这把锁。
+- **调度所有权**：`Run` 独占队列与活动任务表，活动任务数就是工作者数。暂停与派发共用引擎互斥锁，所以 `Pause` 返回后不会再启动新的工作者；文件读取与队列选择从不持有这把锁。
 - **仓库标识**：写入前由 capture 根据 `Repo` 推导每个会话的 `RepoID`，覆盖 provider 填的任何值；筛选和权限只依赖这一处推导。诊断时间也由 capture 填写，provider 的解析保持确定性。
 - **退出**：不再启动新的解析，也不再安排后续来源读取；`Parse` 已经产出的批次，用不随退出而取消的 context 提交完，再返回。存储遇到已取消的 context 会拒绝写入，所以写入的生命周期由引擎负责。
 
 ## 状态与变化通知
 
-- `Engine.Status` 返回快照：状态、各 agent 检测与错误计数、待处理数、上次对账时间、本次运行已提交的批次数 `Commits`，以及当前失败的来源 `Failures`（来源、错误文本、是否损坏、失败时间，按 agent 与路径排序）。来源成功解析、被移出范围、文件消失或不再被发现时离开 `Failures`。它只反映本次运行的内存状态；跨进程持久的来源错误以存储的 `SourceErrors` 为准。
-- `Engine.Changes(ctx)` 给每个调用者一个容量为 1 的信号通道：状态、待处理数、对账结果、失败来源或已提交批次数变化时发出，来不及读的信号合并为一个，因此信号只表示“再读一次 `Status`”，不携带内容也不计数。通道在 `ctx` 结束后不再收到信号，但不会关闭，读取方同时等待自己的 `ctx`。`service.Control.Changes` 原样转发；`service.Capture.UntilIdle` 先订阅再启动引擎，按信号复查状态，不轮询。
+- `Engine.Status` 是本次运行的内存快照；`Failures` 只列当前仍失败的来源（成功、移出范围或消失后离开）。跨进程持久的来源错误以存储的 `SourceErrors` 为准。`AgentStatus.Errors` 是累计计数，不等于当前失败来源数。
+- `Engine.Changes(ctx)` 给每个调用者一个容量为 1 的信号通道，状态变化时发出，来不及读的合并为一个：信号只表示“再读一次 `Status`”。通道在 `ctx` 结束后不再收信号但不关闭，读取方同时等待自己的 `ctx`。`service.Control.Changes` 原样转发；`service.Capture.UntilIdle` 先订阅再启动引擎，按信号复查状态，不轮询。
 
 ## 本地库
 
