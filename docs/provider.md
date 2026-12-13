@@ -26,7 +26,7 @@
 
 **契约测试**
 - `providertest.RunFile`：每次调用检查上述 `Parse` 规则与诊断；`Inventory`、`Route`、`Stat` 三者一致；每个会话单元的 `Identify` 只能成功或 `ErrProjectUnknown`，成功时会话键与工作目录和完整解析一致；轮次的 `End` 只按 `open` → `unknown` → 终态（`completed`、`interrupted`、`error`）前进，`EndedAt` 设置后不清空；压缩前后入库相同；只读冻结的 home 上运行；快照不变量：provider 不填 `RepoID`，最后活跃不早于开始，正文不长于字节数（只有工具与推理条目可以更短），工具调用有名称且 `ResultItemSeq` 指向同一轮的工具结果。时间可以未知。
-- **采集覆盖**：`provider.Fields` 的每个字段，provider 声明 `Captured`、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。`providertest.Coverage` 检查已采集的字段至少有一个样例产出，其余字段没有样例产出。样例分不出 `Absent` 与 `Missing`，这一区分来自真实数据的核实，写在各 agent 的“采集覆盖”里；`provider/all` 的测试要求每个 `Missing` 字段在那里点名。
+- **采集覆盖**：`provider.Fields` 的每个字段，provider 声明 `Captured`、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。`providertest.Coverage` 检查已采集的字段至少有一个样例产出，其余字段没有样例产出。样例分不出 `Absent` 与 `Missing`，这一区分来自真实数据的核实，写在各 agent 的“采集覆盖”里；`provider/all` 的测试要求每个 `Absent` 与 `Missing` 字段在那里点名。
 - 样例的 `Files` 是明文；磁盘上只有编码格式的来源（如 zstd 多帧）设置 `FileCase.Encode`，契约测试写盘前都经它编码，截断、改写前缀、逐段写入都先作用在明文上再编码，行数与目录消融也按明文计。逐字节截断编码后文件的情况由该 provider 自己的测试覆盖。
 - **记录目录**：行格式的 provider 实现可选接口 `linefile.Cataloged`（`Catalogs()`、`CatalogFor(ref)`），保护层透传它。目录声明每种记录类型处理或忽略（`<父>/*` 只覆盖直接下一级，只能用于忽略）；解析器把已解码的类型交给 `Catalog.Report`，目录外的类型以 `kind:<类型>` 为键记 `unknown_record`；目录的 `Kind` 复用解析器的取类型函数。`providertest.Catalog` 检查样例里的类型都已登记（刻意测试的未知类型列在 `Unknown` 里且必须报出诊断）、每个处理类型都有样例，并逐类型消融：把该类型的行换成等长空对象，处理类型至少在一个样例里改变结果，忽略类型从不改变结果。`provider/all` 的测试要求每个忽略类型在该 agent 一节点名并写明原因；`archtest` 要求跑 `RunFile` 的也跑 `Coverage`，有 `CatalogFor` 的也跑 `Catalog`。
 
@@ -202,7 +202,7 @@ Grok Build 是 Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.ap
 - `grokbuild.Catalog` 处理 `user`、`assistant`、`turn_ended`，没有忽略的记录种类；cursor 只存当前轮次与会话元数据。
 
 **采集覆盖**
-- 格式里没有：`session.repo`、`session.version`、`turn.native_id`、`turn.model`、`turn.ended_at`、`item.reasoning`、`item.compaction`、`tool.result`、`tool.ok`、`tool.duration`、`usage.*`。
+- 格式里没有：`session.repo`、`session.version`、`turn.native_id`、`turn.model`、`turn.ended_at`、`item.reasoning`、`item.compaction`、`tool.result`、`tool.ok`、`tool.duration`、`usage.tokens`、`usage.cache_read`、`usage.cache_write`、`usage.cost`。
 - 格式里没有附件内容：`<image_files>` 里只有外部文件路径，provider 不跟随读取，所以 `attachment.image`、`attachment.document`、`attachment.file` 都没有。
 - 未采集 `session.branch`：`SetActiveBranch` 工具的 `branchName` 是 agent 切换的分支，未必是会话所在分支；需要先核实它与会话开始时分支的关系。
 

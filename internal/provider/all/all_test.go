@@ -70,7 +70,9 @@ func TestCatalogIgnoredKindsAreExplainedInTheAgentSection(t *testing.T) {
 	}
 }
 
-func TestRegisteredCoverageDeclaresEveryFieldAndDocumentsMissingOnes(t *testing.T) {
+var supportName = map[provider.Support]string{provider.Absent: "absent", provider.Missing: "missing"}
+
+func TestRegisteredCoverageDeclaresEveryFieldAndDocumentsUncapturedOnes(t *testing.T) {
 	for _, p := range Providers("/Users/me", nil) {
 		info := p.Info()
 		section, ok := agentSection(t, info.DisplayName)
@@ -82,8 +84,8 @@ func TestRegisteredCoverageDeclaresEveryFieldAndDocumentsMissingOnes(t *testing.
 			if !ok {
 				t.Errorf("%s does not declare %s", info.Agent, f)
 			}
-			if s == provider.Missing && !strings.Contains(section, "`"+string(f)+"`") {
-				t.Errorf("%s declares %s missing, but its docs/provider.md section does not explain it", info.Agent, f)
+			if (s == provider.Missing || s == provider.Absent) && !strings.Contains(section, "`"+string(f)+"`") {
+				t.Errorf("%s declares %s %s, but its docs/provider.md section does not explain it", info.Agent, f, supportName[s])
 			}
 		}
 	}
