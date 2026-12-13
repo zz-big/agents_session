@@ -296,7 +296,7 @@ func TestCrashRecovery(t *testing.T) {
 		wrapped := testkit.NewStore(c.store)
 		wrapped.SetParkAfter(1)
 		c.store = wrapped
-		c.engine = capture.New(cfg, all.Providers(cfg.Home), wrapped, fswatch.New())
+		c.engine = capture.New(captureOptions(cfg), all.Providers(cfg.Home), wrapped, fswatch.New())
 		c.Start()
 		wrapped.Gate.AwaitArrival(t, timeout)
 		fmt.Println("ready")
@@ -383,7 +383,7 @@ func TestStopWaitsForCommitAndInterruptedBackfill(t *testing.T) {
 	wrapper := testkit.NewStore(c.store)
 	wrapper.Gate.Close()
 	c.store = wrapper
-	c.engine = capture.New(cfg, all.Providers(cfg.Home), wrapper, fswatch.New())
+	c.engine = capture.New(captureOptions(cfg), all.Providers(cfg.Home), wrapper, fswatch.New())
 	c.Start()
 	t.Cleanup(func() { wrapper.Gate.Open(); c.Stop() })
 	wrapper.Gate.AwaitArrival(t, timeout)

@@ -15,7 +15,7 @@
 | `internal/store` | 存储接口 | — | `storetest.Run` |
 | `internal/store/sqlite` | SQLite 实现，拥有表结构及其版本 | 不调用 provider | 同上 |
 | `internal/projects` | 项目候选、明确父子归属、独立设置与授权栅栏 | 不解析正文、不操作 store | `projects_test.go`、app 集成测试 |
-| `internal/capture` | 采集调度：对账、去抖、重置、重试、并发；暂停/恢复；状态；写入前统一由 `Repo` 推导 `RepoID` | 不认识任何 agent 格式 | [capture.md](capture.md)；用 `testkit` + `memstore` 测 |
+| `internal/capture` | 采集调度：对账、去抖、重置、重试、并发；暂停/恢复；状态；写入前统一由 `Repo` 推导 `RepoID` | 不认识任何 agent 格式；不读路径配置（只收 `capture.Options`，由 `app` 从 `config` 映射） | [capture.md](capture.md)；用 `testkit` + `memstore` 测，项目范围用实现 `capture.Scope` 的假对象测（`scope_test.go`） |
 | `internal/readview` | agent 历史读取的选择、整轮预算窗口、脱敏与文本/JSON 展示 | 不解析命令引用、不打开数据库或 agent 文件 | 包内语义与并发变化测试 |
 | `internal/redact` | 高置信度凭据形式的纯文本匹配及替换位置 | 不访问文件或网络，不负责截断 | 每条规则正反例与重叠测试 |
 | `internal/export` | Markdown / JSON 流式导出、可移植输出类型与转换 | 不读 agent 文件、不拥有输出 writer | 包内语义与失败路径测试 |
@@ -83,7 +83,7 @@ CLI 通过 `app.OpenReadOnly` 装配 `service`，不获取写锁；SQLite 在只
 
 ## Provider 模块划分
 
-原则：机制相同且能用契约测试固定的，放公共模块；语义解释（轮次如何划分、用量如何计、输入如何分类）留在各自适配器。依赖单向：`model` ← `provider` ← 公共机制（`linefile`）← 各适配器 ← `provider/all` ← `app`；`capture` 依赖 `provider` 接口和 `projects` 授权，`projects` 只依赖 `provider/model`；适配器之间不互相导入（`archtest` 检查）。
+原则：机制相同且能用契约测试固定的，放公共模块；语义解释（轮次如何划分、用量如何计、输入如何分类）留在各自适配器。依赖单向：`model` ← `provider` ← 公共机制（`linefile`）← 各适配器 ← `provider/all` ← `app`；`capture` 依赖 `provider` 接口和自己定义的 `Scope` 接口（`projects.Manager` 实现；capture 只借用 `projects.Lease` 与错误值），`projects` 只依赖 `provider/model`；适配器之间不互相导入（`archtest` 检查）。
 
 公共部分：`provider`（接口）、`linefile`（文件续读与 cursor 外壳）、`providertest`（契约）、`all`（登记），职责见上方包表。刻意不共享：
 

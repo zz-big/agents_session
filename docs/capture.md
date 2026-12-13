@@ -1,6 +1,6 @@
 # 采集语义
 
-`internal/capture` 必须满足的规则。默认值（去抖、对账间隔、批次大小、并发数）以 `internal/config` 为准。
+`internal/capture` 必须满足的规则。默认值（去抖、对账间隔、批次大小、并发数）以 `internal/config` 为准，由 `app` 映射为 `capture.Options`。
 
 ## 项目范围
 
@@ -13,7 +13,7 @@
 - **共享来源**：全局索引类来源（如共享标题）的解析诊断不含未选会话正文；标题按已选会话过滤，范围变化时重放索引，但不删除旧标题。
 - **候选发现**：只读取判定归属所需的来源字节，不调用完整 `Parse`，有记录数、读取量与取消上限。缺少 Cwd 时只按同 provider 明确的父会话身份继承；无法确认、超限或冲突明确报告，不按文件夹编码或相邻来源猜测。发现错误只留在候选快照，不写入派生库。
 
-生产组合根使用 `capture.NewScoped`；`capture.New` 只是无范围的测试与机制入口。暂停/继续不能绕过范围。行为由 `internal/projects` 与 `internal/app` 的 `projects_test.go` 验证。
+生产组合根使用 `capture.NewScoped`，传入实现 `capture.Scope` 的 `projects.Manager`；`capture.New` 只是无范围的测试与机制入口。暂停/继续不能绕过范围。引擎对范围的约定写在 `Scope` 的注释里，由 `internal/capture/scope_test.go` 用假范围验证（排除来源、提交时授权失效、归属冲突）；项目归属与共享元数据重放由 `internal/projects` 与 `internal/app` 的 `projects_test.go` 验证。
 
 ## 何时解析
 

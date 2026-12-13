@@ -39,7 +39,7 @@ var rules = map[string][]string{
 	"internal/memstore":        {"internal/model", "internal/store", "internal/textindex"},
 	"internal/testkit":         {"internal/model", "internal/provider", "internal/fswatch", "internal/store"},
 	"internal/store/sqlite":    {"internal/model", "internal/store", "internal/textindex"},
-	"internal/capture":         {"internal/model", "internal/config", "internal/fswatch", "internal/provider", "internal/store", "internal/projects", "internal/repoid"},
+	"internal/capture":         {"internal/model", "internal/fswatch", "internal/provider", "internal/store", "internal/projects", "internal/repoid"},
 	"internal/redact":          {},
 	"internal/readview":        {"internal/model", "internal/store", "internal/export", "internal/redact"},
 	"internal/export":          {"internal/model", "internal/store"},

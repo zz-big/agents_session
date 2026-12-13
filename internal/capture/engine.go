@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"asx/internal/config"
 	"asx/internal/fswatch"
 	"asx/internal/model"
 	"asx/internal/projects"
@@ -16,10 +15,10 @@ import (
 )
 
 type Engine struct {
-	cfg       config.Config
+	cfg       Options
 	providers []provider.Provider
 	store     store.Store
-	projects  *projects.Manager
+	projects  Scope
 	watcher   fswatch.Watcher
 	mu        sync.Mutex
 	status    Status
@@ -30,7 +29,7 @@ type Engine struct {
 
 // New is the unrestricted low-level engine constructor used by engine tests.
 // Application and developer entry points must use NewScoped through app.New.
-func New(cfg config.Config, providers []provider.Provider, st store.Store, w fswatch.Watcher) *Engine {
+func New(cfg Options, providers []provider.Provider, st store.Store, w fswatch.Watcher) *Engine {
 	if cfg.ReconcileInterval <= 0 {
 		cfg.ReconcileInterval = time.Hour
 	}
@@ -45,7 +44,7 @@ func New(cfg config.Config, providers []provider.Provider, st store.Store, w fsw
 
 // NewScoped is the production constructor. A missing project manager is a
 // programming error, never a request for unrestricted capture.
-func NewScoped(cfg config.Config, ps []provider.Provider, st store.Store, w fswatch.Watcher, scope *projects.Manager) *Engine {
+func NewScoped(cfg Options, ps []provider.Provider, st store.Store, w fswatch.Watcher, scope Scope) *Engine {
 	if scope == nil {
 		panic("capture: project scope is required")
 	}

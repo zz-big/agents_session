@@ -72,7 +72,7 @@ func New(cfg config.Config) (*Core, error) {
 		lock.Close()
 		return nil, err
 	}
-	eng := capture.NewScoped(cfg, ps, st, fswatch.New(), scope)
+	eng := capture.NewScoped(captureOptions(cfg), ps, st, fswatch.New(), scope)
 	control := service.NewControl(eng)
 	return &Core{
 		Sessions: service.NewSessions(st),
@@ -83,6 +83,17 @@ func New(cfg config.Config) (*Core, error) {
 		engine:   eng,
 		scope:    scope,
 	}, nil
+}
+
+// captureOptions maps the configured defaults onto the engine's own options,
+// so capture does not depend on paths it never uses.
+func captureOptions(cfg config.Config) capture.Options {
+	return capture.Options{
+		ReconcileInterval: cfg.ReconcileInterval,
+		Debounce:          cfg.Debounce,
+		MaxParallelParse:  cfg.MaxParallelParse,
+		MaxBatchBytes:     cfg.MaxBatchBytes,
+	}
 }
 
 func (c *Core) Start() {

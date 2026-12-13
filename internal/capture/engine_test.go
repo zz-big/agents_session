@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"asx/internal/capture"
-	"asx/internal/config"
 	"asx/internal/fswatch"
 	"asx/internal/memstore"
 	"asx/internal/model"
@@ -70,7 +69,7 @@ func newRig(t *testing.T, files int) *rig {
 	}
 	s := testkit.NewStore(memstore.New())
 	w := testkit.NewWatcher()
-	e := capture.New(config.Config{ReconcileInterval: time.Hour, Debounce: 10 * time.Millisecond, MaxParallelParse: 2, MaxBatchBytes: 1}, []provider.Provider{p}, s, w)
+	e := capture.New(capture.Options{ReconcileInterval: time.Hour, Debounce: 10 * time.Millisecond, MaxParallelParse: 2, MaxBatchBytes: 1}, []provider.Provider{p}, s, w)
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &rig{e: e, p: p, w: w, s: s, cancel: cancel, done: make(chan error, 1), ref: ref, ctx: ctx}
 	t.Cleanup(func() {
@@ -138,7 +137,7 @@ func TestStopCommitsParkedBatchAndRestart(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	e := capture.New(config.Config{ReconcileInterval: time.Hour, MaxBatchBytes: 1}, []provider.Provider{r.p}, r.s, testkit.NewWatcher())
+	e := capture.New(capture.Options{ReconcileInterval: time.Hour, MaxBatchBytes: 1}, []provider.Provider{r.p}, r.s, testkit.NewWatcher())
 	done := make(chan error, 1)
 	go func() { done <- e.Run(ctx) }()
 	wait(t, func() bool { return e.Status().State == capture.StateIdle && e.Status().LastReconcile != nil })
@@ -322,7 +321,7 @@ func TestPeriodicReconcile(t *testing.T) {
 	p := testkit.NewProvider(home)
 	path := filepath.Join(p.Root(), "a.log")
 	write(t, path, "first\n")
-	e := capture.New(config.Config{ReconcileInterval: 10 * time.Millisecond}, []provider.Provider{p}, memstore.New(), testkit.NewWatcher())
+	e := capture.New(capture.Options{ReconcileInterval: 10 * time.Millisecond}, []provider.Provider{p}, memstore.New(), testkit.NewWatcher())
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- e.Run(ctx) }()
@@ -339,7 +338,7 @@ func (p resetting) Parse(context.Context, model.SourceRef, model.Cursor, provide
 }
 func TestRepeatedResetBecomesSourceError(t *testing.T) {
 	r := newRig(t, 1)
-	r.e = capture.New(config.Config{ReconcileInterval: time.Hour}, []provider.Provider{resetting{r.p}}, r.s, r.w)
+	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour}, []provider.Provider{resetting{r.p}}, r.s, r.w)
 	r.run()
 	r.idle(t)
 	st, ok, err := r.s.SourceState(context.Background(), r.ref)
