@@ -8,10 +8,6 @@ import (
 	"asx/internal/model"
 )
 
-func (transcripts) Identity(c *checkpoint) (model.Session, bool) {
-	return c.Session, c.Session.Cwd != nil || c.Session.ParentID != nil
-}
-
 var pathKeys = []string{"path", "working_directory", "target_directory"}
 
 func (c *checkpoint) locate(blocks []block, b *model.Batch) {

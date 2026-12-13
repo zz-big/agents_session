@@ -21,13 +21,10 @@ func (t transcripts) Start(ref model.SourceRef) (*checkpoint, error) {
 	if !ok {
 		return nil, fmt.Errorf("deepseek: invalid source %s: %w", ref.Path, provider.ErrBroken)
 	}
-	return &checkpoint{Timeline: assemble.NewTimeline(model.Session{Key: model.SessionKey{Agent: Agent, NativeID: id}}), Identity: id, Durations: map[string]int64{}}, nil
+	return &checkpoint{Timeline: assemble.NewTimeline(model.Session{Key: model.SessionKey{Agent: Agent, NativeID: id}}), Durations: map[string]int64{}}, nil
 }
 
-func (t transcripts) Resume(ref model.SourceRef, c *checkpoint) bool {
-	id, ok := t.p.sessionID(ref)
-	return ok && c.resumes(id)
-}
+func (transcripts) Resume(_ model.SourceRef, c *checkpoint) bool { return c.consistent() }
 
 func (transcripts) Identity(c *checkpoint) (model.Session, bool) { return c.Session, c.Header }
 
@@ -138,8 +135,8 @@ func (c *checkpoint) header(ref model.SourceRef, r record, b *model.Batch) {
 		return
 	}
 	c.Header = true
-	if r.ID != c.Identity {
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: "session_id", Code: model.DiagnosticIdentityConflict, Message: fmt.Sprintf("session header names %q, directory names %q", r.ID, c.Identity)})
+	if r.ID != c.Session.Key.NativeID {
+		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: "session_id", Code: model.DiagnosticIdentityConflict, Message: fmt.Sprintf("session header names %q, directory names %q", r.ID, c.Session.Key.NativeID)})
 	}
 	if r.Cwd != "" {
 		c.Session.Cwd = new(r.Cwd)

@@ -2,6 +2,7 @@ package codex
 
 import (
 	"encoding/json"
+	"time"
 
 	"asx/internal/provider/linefile"
 )
@@ -54,3 +55,42 @@ var Catalog = linefile.Catalog{Kind: recordKind, Roles: map[string]linefile.Role
 	"inter_agent_communication_metadata":           linefile.Ignored,
 	"thread_settings_applied":                      linefile.Ignored,
 }}
+
+type record struct {
+	Type      string          `json:"type"`
+	Payload   json.RawMessage `json:"payload"`
+	Timestamp string          `json:"timestamp"`
+	Ordinal   json.RawMessage `json:"ordinal"`
+}
+
+type object map[string]json.RawMessage
+
+func obj(v json.RawMessage) object { var o object; _ = json.Unmarshal(v, &o); return o }
+
+func str(v json.RawMessage) string { var s string; _ = json.Unmarshal(v, &s); return s }
+
+func optional(v json.RawMessage) *string {
+	if s := str(v); s != "" {
+		return &s
+	}
+	return nil
+}
+
+func timestamp(o object, key string, unit time.Duration, fallback *time.Time) *time.Time {
+	var n int64
+	if json.Unmarshal(o[key], &n) == nil && n > 0 {
+		if unit == time.Second {
+			return new(time.Unix(n, 0).UTC())
+		}
+		return new(time.UnixMilli(n).UTC())
+	}
+	return fallback
+}
+
+func number(o object, key string) *int64 {
+	var n *int64
+	if json.Unmarshal(o[key], &n) != nil {
+		return nil
+	}
+	return n
+}

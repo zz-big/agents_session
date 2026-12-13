@@ -23,10 +23,7 @@ func (t transcripts) Start(ref model.SourceRef) (*checkpoint, error) {
 	return newCheckpoint(source), nil
 }
 
-func (t transcripts) Resume(ref model.SourceRef, c *checkpoint) bool {
-	source, ok := t.source(ref)
-	return ok && c.resumes(source)
-}
+func (transcripts) Resume(_ model.SourceRef, c *checkpoint) bool { return c.consistent() }
 
 var errRecord = errors.New("invalid Claude transcript record")
 
@@ -38,4 +35,8 @@ func (transcripts) Line(_ model.SourceRef, c *checkpoint, offset int64, line []b
 	Catalog.Report(kind, b)
 	c.consume(r, offset, b)
 	return nil
+}
+
+func (transcripts) Identity(c *checkpoint) (model.Session, bool) {
+	return c.Session, c.Session.Cwd != nil
 }

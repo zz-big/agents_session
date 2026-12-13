@@ -25,15 +25,11 @@ func (t transcripts) Start(ref model.SourceRef) (*checkpoint, error) {
 	}
 	return &checkpoint{
 		Timeline: assemble.NewTimeline(model.Session{Key: model.SessionKey{Agent: Agent, NativeID: source.id}, ParentID: source.parent}),
-		Identity: source.id,
 		Project:  source.project,
 	}, nil
 }
 
-func (t transcripts) Resume(ref model.SourceRef, c *checkpoint) bool {
-	source, ok := t.source(ref)
-	return ok && c.resumes(source)
-}
+func (transcripts) Resume(_ model.SourceRef, c *checkpoint) bool { return c.Timeline.Consistent() }
 
 var errRecord = errors.New("invalid Grok Build transcript record")
 
@@ -122,4 +118,8 @@ func (c *checkpoint) unknownBlocks(blocks []block, b *model.Batch, known ...stri
 			linefile.ReportUnknown(b, "content/"+blk.Type)
 		}
 	}
+}
+
+func (transcripts) Identity(c *checkpoint) (model.Session, bool) {
+	return c.Session, c.Session.Cwd != nil || c.Session.ParentID != nil
 }

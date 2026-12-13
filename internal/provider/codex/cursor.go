@@ -22,10 +22,6 @@ type checkpoint struct {
 	offset int64
 }
 
-type indexCheckpoint struct {
-	linefile.Checkpoint
-}
-
 type toolResult struct {
 	ID            string
 	Turn, ItemSeq int

@@ -122,7 +122,7 @@ Go 版本以 `go.mod` 为准；前端精确版本与解析结果以 `frontend/pa
 
 **放哪里**：机制相同、能用契约测试固定的放公共模块；语义解释（轮次如何划分、用量如何计、输入如何分类）留在各适配器。公共模块的职责见上方包表，语义见 [provider.md](provider.md#接口语义)。
 
-**标准组合**：文件型 provider 嵌入 `filesource.Layout`，在 `Sources` 里为每种来源登记一个 `linefile.Bind(machine, options)`（整文件读取的用 `filesource.Whole`），`Layout` 据此统一实现 `Parse`、`Identify` 与记录目录；provider 自己只写路径规则、`Machine` 和记录目录。归属由 `Machine.Identity` 从同一个状态读出。需要特殊处理的方法由 provider 覆盖；不适合的 agent 直接实现 `provider.Provider`。
+**标准组合**：文件型 provider 嵌入 `filesource.Layout`，在 `Sources` 里为每种来源登记一个 `linefile.NewSource(machine, options)`（整文件读取的用 `filesource.WholeFile`），`Layout` 据此统一实现 `Parse`、`Identify` 与记录目录；provider 自己只写路径规则、`Machine` 和记录目录。归属由 `Machine.Identity` 从同一个状态读出。需要特殊处理的方法由 provider 覆盖；不适合的 agent 直接实现 `provider.Provider`。
 
 **刻意不共享**
 - 轮次划分：Codex 有显式轮次 ID，Claude Code 靠父链与输入身份推断，合并只会增加分支开关，两者只共用轮次内的组装（`assemble.Turn`）。DeepSeek、Kimi、Grok Build 按开始与结束记录顺序划分，共用 `assemble.Timeline`，何时开始、结束仍由各自决定。OpenCode 整读一个会话，不需要续读状态，不用它。
@@ -130,16 +130,21 @@ Go 版本以 `go.mod` 为准；前端精确版本与解析结果以 `frontend/pa
 
 **适配器内的文件**
 
-| 文件 | 负责 |
-|---|---|
-| `<agent>.go` | `Info`、`filesource.Layout` 的路径规则（`Classify` 是路径到来源种类的唯一解释）、版本探测（读数据，不调用程序） |
-| `parse.go` | `linefile.Machine` 实现：把行送入状态机，收尾批次 |
-| `cursor.go` | cursor 内容（内嵌 `linefile.Checkpoint`）与续读校验 |
-| `record.go` | 原始格式解码与记录目录 |
-| 状态文件 | 该 agent 独有的语义 |
-| `testdata/` 与测试 | 脱敏样例、golden、手写语义断言 |
+| 文件 | 负责 | 必有的声明 |
+|---|---|---|
+| `<agent>.go` | `Info`、`New`（`filesource.Layout` 的路径规则与 `Sources`）、路径解析、版本探测（读数据，不调用程序） | `func New`、`Info` |
+| `coverage.go` | 采集覆盖声明 | `var coverage` |
+| `cursor.go` | cursor 状态（内嵌 `linefile.Checkpoint`）与状态自洽检查 | `type checkpoint` |
+| `parse.go` | 主 `linefile.Machine` 的全部方法：`Start`、`Resume`、`Line`、`Identity`、`Finish` | 返回 `*checkpoint` 的 `Start` |
+| `record.go` | 原始格式解码、JSON 取值小工具与记录目录 | `var Catalog` |
+| 其余文件 | 按语义命名，只放该 agent 独有的一块语义 | — |
+| `testdata/` 与测试 | 脱敏样例、golden、手写语义断言 | `providertest.Suite` |
 
-- **Codex**：`state.go` 按轮次 ID 路由事件，`turn.go` 负责轮次内条目与工具关联，`usage.go` 负责两种用量流；结束事件、模型和用量与条目共用一套轮次身份。标题索引的状态机是 `parse.go` 里的 `sessionIndex`。
+“必有的声明”一列由 `TestProviderPackagesRunTheSuiteAndPlaceDeclarations` 检查，数据库型 provider 只要求前两行。
+
+- **Codex**：`state.go` 按轮次 ID 路由事件，`turn.go` 负责轮次内条目与工具关联，`usage.go` 负责两种用量流；结束事件、模型和用量与条目共用一套轮次身份。`index.go` 是标题索引的状态机 `sessionIndex`；压缩会话是单独的来源种类，只是解码方式不同。
+- **Grok Build**：`migration.go` 合并新旧两个目录的 `Layout`，同一会话迁移后只采新位置；`workdir.go` 从工具路径反推工作目录；`meta.go` 读会话元数据。
+- **Kimi**：`state.go` 读 `state.json` 并负责归属；`title.go` 负责标题运行，包括把标题运行的变化折进 `state.json` 单元的指纹与路由。
 - **Claude Code**：`record.go` 另负责公共记录头与正文分类；`state.go` 先继承父链上下文再解释载荷，使被忽略的记录不丢父链，并分开维护响应的存储归属与父链输入上下文；`input.go` 负责普通与排队输入的归一化、原生身份去重和建轮次；`blocks.go` 负责块身份及工具关联。
 
 ## 扩展

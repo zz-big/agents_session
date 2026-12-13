@@ -50,7 +50,7 @@
 - **时间线**（`assemble.Timeline`，内嵌在 cursor 状态里）：
   - `Begin` 开新轮次并放宽会话开始时间；`Open` 在没有进行中的轮次时开一个起点未知的轮次。
   - `End` 设置终态与结束时间，先到的为准；`Close` 在新输入到来时把未结束的轮次记为给定状态，结束时间保持未知。
-  - 每次推进最后活跃时间，并把会话最新状态放进批次。`Resumes` 检查续读的状态属于同一会话且轮次计数与当前轮次一致。
+  - 每次推进最后活跃时间，并把会话最新状态放进批次。`Consistent` 检查轮次计数与当前轮次一致。
 - 轮次如何划分、哪条记录成为哪种条目由各 provider 决定。
 
 ### 附件
@@ -67,15 +67,15 @@
 - 位置是最后一个完整行之后的偏移，加文件前缀的 sha256，用来发现重写或截断（超出前缀的部分只能靠长度）。没有换行的末行留到下次读。
 - 一批至少一行，行长度不限；回调不能保留行内容。
 - 压缩文件经 `Decoder`（如 `linefile.Zstd`）转成字节流，续读时重放到偏移，不解压到磁盘。
-- cursor 外壳带校验和与状态结构指纹（由状态 Go 类型反射得出），结构变化自动使旧 cursor 失效并重置，不靠手工版本号；只改字段含义属于语义变化，递增 `ParserVersion`。状态类型归 provider，内嵌 `linefile.Checkpoint`。
-- `linefile.Parse` 驱动 `Machine`（`Start`、`Resume`、`Line`、`Identity`，可选 `Finisher`）：cursor 任一校验不过即 `Reset`；`Line` 报错时记以偏移为键的 `bad_record`；没有新行时原样返回 cursor。
+- cursor 外壳带校验和与状态结构指纹（由状态 Go 类型反射得出），结构变化自动使旧 cursor 失效并重置，不靠手工版本号；只改字段含义属于语义变化，递增 `ParserVersion`。状态类型归 provider，内嵌 `linefile.Checkpoint`；`Checkpoint` 记下写它的来源路径，所以 provider 的状态不必再存会话身份。
+- `linefile.Parse` 驱动 `Machine`（`Start`、`Resume`、`Line`、`Identity`，可选 `Finisher`）：cursor 的校验和、结构指纹、来源路径或位置不符，或 `Resume` 判定状态不自洽，即 `Reset`；`Resume` 只检查状态内部是否自洽；`Line` 报错时记以偏移为键的 `bad_record`；没有新行时原样返回 cursor。
 - `linefile.Identify` 在有界前缀上（原始 `1 MiB + 1` 字节、解码后 64 条记录与 1 MiB）把行交给同一个 `Line`，`Identity` 确定即停；到上限仍未确定时用状态里已有的会话。决定归属的记录落在上限之外时探测与解析会不同，写入前的校验报为冲突。
 
 ### 文件布局（`provider/filesource`）
 
 - `Layout` 提供 `Detect`、`Inventory`、`Route`、`Stat`，provider 嵌入它并只声明路径规则：`Watch`（存在即已安装，也是唯一的监听根）、`DataDir`、`Roots`、`Match`/`Files`（相对路径 → 来源种类）、`Mode`（按种类，缺省 `Incremental`）。
 - `Classify` 是路径到种类的唯一解释，`Inventory`、`Route`、`Stat` 共用它，三者因此一致。指纹由大小与修改时间编码；`Route` 从不报 `Rescan`。
-- `Sources` 为每种来源登记一个 `linefile.Source`：行文件用 `linefile.Bind(machine, linefile.Options{Decoder 或 DecoderFor, Catalog})`，整文件读取的 `Annotation` 来源用 `filesource.Whole`。`Layout` 据此统一实现 `Parse`（先查 ctx，不认得的 ref 报 `ErrBroken`）、`Identify`（`Annotation` 与不认得的 ref 报 `ErrProjectUnknown`，其余错误包装为 `project metadata`）、`CatalogFor` 与 `Catalogs`，provider 不再各写一遍。需要特殊处理的方法由 provider 覆盖（如 Kimi 的 `Identify`），用多个 `Layout` 的 provider 自己选出 ref 所属的那个再委托（如 Grok Build）。
+- `Sources` 为每种来源登记一个 `linefile.Source`：行文件用 `linefile.NewSource(machine, linefile.Options{Decoder, Catalog})`，一种来源一个解码方式（压缩与不压缩的分成两种），整文件读取的 `Annotation` 来源用 `filesource.WholeFile`。`Layout` 据此统一实现 `Parse`（先查 ctx，不认得的 ref 报 `ErrBroken`）、`Identify`（`Annotation` 与不认得的 ref 报 `ErrProjectUnknown`，其余错误包装为 `project metadata`）、`CatalogFor` 与 `Catalogs`，provider 不再各写一遍。需要特殊处理的方法由 provider 覆盖（如 Kimi 的 `Identify`），用多个 `Layout` 的 provider 自己选出 ref 所属的那个再委托（如 Grok Build）。
 - `Layout` 依赖 `linefile.Source`，所以分层规则允许 `filesource` 导入 `linefile`。
 
 ### 记录目录
@@ -96,8 +96,8 @@
 
 | 步骤 | 内容 | 由谁检查 |
 |---|---|---|
-| 1. 包 | `internal/provider/<agent>/`：`<agent>.go`（`Info`、`Layout` 路径规则与 `Sources`）、`coverage.go`、`cursor.go`、`record.go`（记录目录）、`parse.go`（`Machine`）；文件约定见 [architecture.md](architecture.md#包内划分) | 编译 |
-| 2. 测试 | 脱敏样例放 `testdata/`，跑 `providertest.Suite`，再写手写语义断言；`go test ./internal/provider/<agent> -update` 生成 golden | `TestFileProvidersRunTheProviderSuite`、`Suite` 自身 |
+| 1. 包 | `internal/provider/<agent>/`，文件约定见 [architecture.md](architecture.md#包内划分) | `TestProviderPackagesRunTheSuiteAndPlaceDeclarations` |
+| 2. 测试 | 脱敏样例放 `testdata/`，跑 `providertest.Suite`，再写手写语义断言；`go test ./internal/provider/<agent> -update` 生成 golden | `TestProviderPackagesRunTheSuiteAndPlaceDeclarations`、`Suite` 自身 |
 | 3. 登记 | `provider/all` 的 `registered`，加进 `archtest` 的 `provider/all` 规则；需要外部依赖的加进 `all.Deps` | `TestLayering`、`TestProviderDocCoverageMatrixMatchesDeclaredCoverage` |
 | 4. 文档 | 本文加一节 `## <DisplayName>`：读哪些文件、身份规则、坑、记录目录（每个忽略类型写原因）、采集覆盖（每个 `Absent`、`Missing` 点名）；按测试输出更新覆盖矩阵 | `provider/all` 的文档测试 |
 | 5. 界面 | 名称来自 `Info().DisplayName`，不改前端；有可核实的官方图标时加进 `AgentIcon` 并在 `THIRD_PARTY_NOTICES.md` 记录来源 | — |

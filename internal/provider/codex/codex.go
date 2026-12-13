@@ -16,6 +16,7 @@ var _ provider.Provider = (*Provider)(nil)
 
 const (
 	rolloutSource filesource.Kind = "rollout"
+	zstdSource    filesource.Kind = "rollout_zstd"
 	indexSource   filesource.Kind = "session_index"
 )
 
@@ -35,8 +36,9 @@ func New(home string) *Provider {
 			Match:   isRollout,
 			Mode:    modeOf,
 			Sources: map[filesource.Kind]linefile.Source{
-				rolloutSource: linefile.Bind(rollouts{}, linefile.Options{DecoderFor: decoder, Catalog: &Catalog}),
-				indexSource:   linefile.Bind(sessionIndex{}, linefile.Options{}),
+				rolloutSource: linefile.NewSource(rollouts{}, linefile.Options{Catalog: Catalog}),
+				zstdSource:    linefile.NewSource(rollouts{}, linefile.Options{Decoder: linefile.Zstd, Catalog: Catalog}),
+				indexSource:   linefile.NewSource(sessionIndex{}, linefile.Options{}),
 			},
 		},
 	}
@@ -60,5 +62,13 @@ func modeOf(kind filesource.Kind) provider.Mode {
 
 func isRollout(_, rel string) (filesource.Kind, bool) {
 	base := filepath.Base(rel)
-	return rolloutSource, strings.HasPrefix(base, "rollout-") && (strings.HasSuffix(base, ".jsonl") || strings.HasSuffix(base, ".jsonl.zst"))
+	switch {
+	case !strings.HasPrefix(base, "rollout-"):
+		return "", false
+	case strings.HasSuffix(base, ".jsonl"):
+		return rolloutSource, true
+	case strings.HasSuffix(base, ".jsonl.zst"):
+		return zstdSource, true
+	}
+	return "", false
 }

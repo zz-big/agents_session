@@ -43,7 +43,7 @@ func encoded(t *testing.T, v any) []byte {
 }
 
 func TestCursorFromAnotherStateShapeDoesNotDecode(t *testing.T) {
-	cur := encoded(t, &stateV1{Checkpoint: Checkpoint{Position{Offset: 4}}, Pending: map[string]pendingV1{"c": {Name: "run"}}})
+	cur := encoded(t, &stateV1{Checkpoint: Checkpoint{Position: Position{Offset: 4}}, Pending: map[string]pendingV1{"c": {Name: "run"}}})
 	if !Decode(cur, &stateV1{}) || !Decode(cur, &stateSame{}) {
 		t.Fatal("cursor of the same shape did not decode")
 	}

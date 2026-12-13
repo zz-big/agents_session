@@ -41,8 +41,8 @@ func newToy(home string) provider.Provider {
 		Match:   func(_, rel string) (filesource.Kind, bool) { return sessions, strings.HasSuffix(rel, ".log") },
 		Mode:    modeOf,
 		Sources: map[filesource.Kind]linefile.Source{
-			sessions: linefile.Bind(lines{}, linefile.Options{Catalog: &lineCatalog}),
-			titles:   linefile.Bind(titleLines{}, linefile.Options{}),
+			sessions: linefile.NewSource(lines{}, linefile.Options{Catalog: lineCatalog}),
+			titles:   linefile.NewSource(titleLines{}, linefile.Options{}),
 		},
 	}}
 }
@@ -314,9 +314,9 @@ func TestLayoutCatalogsComeFromSourcesOnceEach(t *testing.T) {
 		Roots: []string{home},
 		Match: func(_, rel string) (filesource.Kind, bool) { return filesource.Kind(filepath.Ext(rel)), true },
 		Sources: map[filesource.Kind]linefile.Source{
-			".a": linefile.Bind(lines{}, linefile.Options{Catalog: &lineCatalog}),
-			".b": linefile.Bind(lines{}, linefile.Options{Catalog: &lineCatalog}),
-			".c": linefile.Bind(titleLines{}, linefile.Options{}),
+			".a": linefile.NewSource(lines{}, linefile.Options{Catalog: lineCatalog}),
+			".b": linefile.NewSource(lines{}, linefile.Options{Catalog: lineCatalog}),
+			".c": linefile.NewSource(titleLines{}, linefile.Options{}),
 		},
 	}
 	if got := l.Catalogs(); len(got) != 1 {
@@ -330,8 +330,8 @@ func TestLayoutCatalogsComeFromSourcesOnceEach(t *testing.T) {
 	}
 }
 
-func TestWholeSourcesHaveNoProjectOrCatalog(t *testing.T) {
-	w := filesource.Whole(func(context.Context, model.SourceRef) (provider.ParseResult, error) {
+func TestWholeFileSourcesHaveNoProjectOrCatalog(t *testing.T) {
+	w := filesource.WholeFile(func(context.Context, model.SourceRef) (provider.ParseResult, error) {
 		return provider.ParseResult{Batch: model.Batch{Titles: []model.SessionTitle{{Title: "t"}}}}, nil
 	})
 	got, err := w.Parse(context.Background(), model.SourceRef{}, model.Cursor("ignored"), provider.Limits{MaxBytes: 1})
@@ -341,7 +341,7 @@ func TestWholeSourcesHaveNoProjectOrCatalog(t *testing.T) {
 	if _, err := w.Identify(context.Background(), model.SourceRef{}); !errors.Is(err, provider.ErrProjectUnknown) {
 		t.Errorf("identify %v", err)
 	}
-	if _, _, ok := w.Catalog("x"); ok {
+	if _, _, ok := w.Catalog(); ok {
 		t.Error("whole source has a catalog")
 	}
 }

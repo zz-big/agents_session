@@ -36,7 +36,7 @@ func New(home string) *Provider {
 		Descend: descendProjects,
 		Match:   func(_, rel string) (filesource.Kind, bool) { _, ok := transcriptFrom(rel); return transcriptSource, ok },
 		Version: firstRecordedVersion,
-		Sources: map[filesource.Kind]linefile.Source{transcriptSource: linefile.Bind(transcripts{p}, linefile.Options{Catalog: &Catalog})},
+		Sources: map[filesource.Kind]linefile.Source{transcriptSource: linefile.NewSource(transcripts{p}, linefile.Options{Catalog: Catalog})},
 	}
 	return p
 }

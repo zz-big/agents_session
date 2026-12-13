@@ -75,3 +75,19 @@ func TestParseRecordsLineErrorsAsBadRecordsWithoutAFinisher(t *testing.T) {
 		t.Fatalf("state %+v", s)
 	}
 }
+
+func TestParseResetsACursorWrittenForAnotherSource(t *testing.T) {
+	content := "ok\nok\n"
+	ref := model.SourceRef{Agent: "fake", Path: file(t, content)}
+	first, err := linefile.Parse(context.Background(), ref, nil, provider.Limits{MaxBytes: 1 << 20}, nil, counter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res, err := linefile.Parse(context.Background(), ref, first.Next, provider.Limits{MaxBytes: 1 << 20}, nil, counter{}); err != nil || res.Reset {
+		t.Fatalf("same source: %+v, %v", res, err)
+	}
+	other := model.SourceRef{Agent: "fake", Path: file(t, content)}
+	if res, err := linefile.Parse(context.Background(), other, first.Next, provider.Limits{MaxBytes: 1 << 20}, nil, counter{}); err != nil || !res.Reset {
+		t.Fatalf("other source: %+v, %v", res, err)
+	}
+}

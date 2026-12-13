@@ -1,10 +1,11 @@
-// Copyright (c) 2026 Kenn Software LLC, MIT License.
 package claudecode
 
 import (
 	"encoding/json"
 	"strings"
 	"unicode"
+
+	"asx/internal/provider/linefile"
 )
 
 type recordHeader struct {
@@ -32,6 +33,7 @@ type record struct {
 	Origin                    origin         `json:"origin"`
 	Message                   message        `json:"message"`
 }
+
 type origin struct {
 	Kind string `json:"kind"`
 }
@@ -45,6 +47,7 @@ type queuedCommand struct {
 	Origin     origin          `json:"origin"`
 	Timestamp  string          `json:"timestamp"`
 }
+
 type message struct {
 	ID         string          `json:"id"`
 	Model      string          `json:"model"`
@@ -52,12 +55,14 @@ type message struct {
 	StopReason string          `json:"stop_reason"`
 	Usage      tokenUsage      `json:"usage"`
 }
+
 type tokenUsage struct {
 	Input      *int64 `json:"input_tokens"`
 	Output     *int64 `json:"output_tokens"`
 	CacheRead  *int64 `json:"cache_read_input_tokens"`
 	CacheWrite *int64 `json:"cache_creation_input_tokens"`
 }
+
 type block struct {
 	Type      string          `json:"type"`
 	Text      string          `json:"text"`
@@ -111,6 +116,7 @@ func decodeRecord(line []byte) (record, string, bool) {
 		return record{recordHeader: header}, kind, true
 	}
 }
+
 func contentBlocks(raw json.RawMessage) []block {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
@@ -120,6 +126,7 @@ func contentBlocks(raw json.RawMessage) []block {
 	_ = json.Unmarshal(raw, &blocks)
 	return blocks
 }
+
 func blocksText(blocks []block) string {
 	var parts []string
 	for _, b := range blocks {
@@ -129,6 +136,7 @@ func blocksText(blocks []block) string {
 	}
 	return strings.Join(parts, "\n")
 }
+
 func trimEnvelope(value string) string {
 	return strings.TrimLeftFunc(value, func(r rune) bool { return r == '\uFEFF' || unicode.IsSpace(r) })
 }
@@ -165,3 +173,32 @@ func classifyPromptText(value string) (text string, class promptClass) {
 	}
 	return text, promptAccepted
 }
+
+func recordKind(line []byte) (string, bool) {
+	_, kind, ok := decodeRecord(line)
+	return kind, ok
+}
+
+var Catalog = linefile.Catalog{Kind: recordKind, Roles: map[string]linefile.Role{
+	"user":                      linefile.Handled,
+	"assistant":                 linefile.Handled,
+	"system":                    linefile.Handled,
+	"custom-title":              linefile.Handled,
+	"attachment/queued_command": linefile.Handled,
+	"attachment/*":              linefile.Ignored,
+	"agent-name":                linefile.Ignored,
+	"api-request":               linefile.Ignored,
+	"api-request-blob":          linefile.Ignored,
+	"api-request-shape":         linefile.Ignored,
+	"atis-latch":                linefile.Ignored,
+	"cost-state":                linefile.Ignored,
+	"file-history-delta":        linefile.Ignored,
+	"file-history-snapshot":     linefile.Ignored,
+	"last-prompt":               linefile.Ignored,
+	"mode":                      linefile.Ignored,
+	"pr-link":                   linefile.Ignored,
+	"queue-operation":           linefile.Ignored,
+	"relocated":                 linefile.Ignored,
+	"tools-used":                linefile.Ignored,
+	"worktree-state":            linefile.Ignored,
+}}

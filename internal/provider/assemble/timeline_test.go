@@ -62,18 +62,18 @@ func TestTimelineFirstEndWinsAndCloseLeavesEndTimeUnknown(t *testing.T) {
 	}
 }
 
-func TestTimelineResumesOnlyAConsistentStateOfTheSameSession(t *testing.T) {
+func TestTimelineIsConsistentOnlyWhenTheTurnCountMatchesTheCurrentTurn(t *testing.T) {
 	l := NewTimeline(model.Session{Key: key})
 	var b model.Batch
-	if !l.Resumes("s") || l.Resumes("other") {
-		t.Fatal("empty timeline must resume only its own session")
+	if !l.Consistent() {
+		t.Fatal("empty timeline must be consistent")
 	}
 	l.Begin(nil, &b)
-	if !l.Resumes("s") {
+	if !l.Consistent() {
 		t.Fatal("consistent timeline must resume")
 	}
 	l.Turns = 3
-	if l.Resumes("s") {
+	if l.Consistent() {
 		t.Fatal("turn count out of step with the current turn must not resume")
 	}
 }

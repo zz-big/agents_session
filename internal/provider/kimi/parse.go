@@ -28,13 +28,10 @@ func (t transcripts) Start(ref model.SourceRef) (*checkpoint, error) {
 	if dir := state.dir(); dir != "" {
 		session.Cwd = &dir
 	}
-	return &checkpoint{Timeline: assemble.NewTimeline(session), Identity: s.id}, nil
+	return &checkpoint{Timeline: assemble.NewTimeline(session)}, nil
 }
 
-func (t transcripts) Resume(ref model.SourceRef, c *checkpoint) bool {
-	s, ok := t.p.source(ref)
-	return ok && s.kind == wireSource && c.resumes(s)
-}
+func (transcripts) Resume(_ model.SourceRef, c *checkpoint) bool { return c.Timeline.Consistent() }
 
 func (transcripts) Identity(c *checkpoint) (model.Session, bool) { return c.Session, false }
 

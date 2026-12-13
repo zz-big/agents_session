@@ -15,8 +15,8 @@ type Timeline struct {
 
 func NewTimeline(session model.Session) Timeline { return Timeline{Session: session} }
 
-func (l *Timeline) Resumes(id string) bool {
-	if l.Session.Key.NativeID != id || l.Turns < 0 {
+func (l *Timeline) Consistent() bool {
+	if l.Turns < 0 {
 		return false
 	}
 	if l.Current == nil {

@@ -12,6 +12,7 @@ import (
 
 type Checkpoint struct {
 	Position
+	Source string
 }
 
 func (c *Checkpoint) Base() *Checkpoint { return c }
@@ -41,7 +42,7 @@ func Parse[T any, S interface {
 	}
 	if len(cur) > 0 {
 		resumed := S(new(T))
-		if !Decode(cur, resumed) || !resumed.Base().Valid() || !m.Resume(ref, resumed) {
+		if !Decode(cur, resumed) || resumed.Base().Source != ref.Path || !resumed.Base().Valid() || !m.Resume(ref, resumed) {
 			return provider.ParseResult{Reset: true}, nil
 		}
 		s = resumed
@@ -65,6 +66,7 @@ func Parse[T any, S interface {
 		b.Diagnostics[i].Source = ref
 	}
 	s.Base().Position = res.Next
+	s.Base().Source = ref.Path
 	next, err := Encode(s)
 	if err != nil {
 		return provider.ParseResult{}, err

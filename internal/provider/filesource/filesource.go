@@ -257,7 +257,7 @@ func (l Layout) CatalogFor(ref model.SourceRef) (linefile.Catalog, linefile.Deco
 	if !ok {
 		return linefile.Catalog{}, nil, false
 	}
-	return src.Catalog(ref.Path)
+	return src.Catalog()
 }
 
 func (l Layout) Catalogs() []linefile.Catalog {
@@ -269,7 +269,7 @@ func (l Layout) Catalogs() []linefile.Catalog {
 	seen := map[uintptr]bool{}
 	var out []linefile.Catalog
 	for _, kind := range kinds {
-		c, _, ok := l.Sources[kind].Catalog("")
+		c, _, ok := l.Sources[kind].Catalog()
 		if !ok {
 			continue
 		}
@@ -281,16 +281,16 @@ func (l Layout) Catalogs() []linefile.Catalog {
 	return out
 }
 
-type Whole func(ctx context.Context, ref model.SourceRef) (provider.ParseResult, error)
+type WholeFile func(ctx context.Context, ref model.SourceRef) (provider.ParseResult, error)
 
-func (w Whole) Parse(ctx context.Context, ref model.SourceRef, _ model.Cursor, _ provider.Limits) (provider.ParseResult, error) {
+func (w WholeFile) Parse(ctx context.Context, ref model.SourceRef, _ model.Cursor, _ provider.Limits) (provider.ParseResult, error) {
 	return w(ctx, ref)
 }
 
-func (Whole) Identify(_ context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+func (WholeFile) Identify(_ context.Context, ref model.SourceRef) (provider.SourceProject, error) {
 	return provider.SourceProject{}, fmt.Errorf("%w: whole-file source %s has no project", provider.ErrProjectUnknown, ref.Path)
 }
 
-func (Whole) Catalog(string) (linefile.Catalog, linefile.Decoder, bool) {
+func (WholeFile) Catalog() (linefile.Catalog, linefile.Decoder, bool) {
 	return linefile.Catalog{}, nil, false
 }

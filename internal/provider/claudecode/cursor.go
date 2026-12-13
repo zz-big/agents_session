@@ -10,7 +10,6 @@ import (
 
 type checkpoint struct {
 	linefile.Checkpoint
-	Identity         string
 	Session          model.Session
 	Current          int
 	Turns            []turnState
@@ -28,7 +27,6 @@ type blockRef struct {
 
 func newCheckpoint(source transcriptPath) *checkpoint {
 	return &checkpoint{
-		Identity:         source.id,
 		Session:          model.Session{Key: model.SessionKey{Agent: Agent, NativeID: source.id}, ParentID: source.parent},
 		Current:          -1,
 		Anchors:          map[string]int{},
@@ -41,8 +39,8 @@ func newCheckpoint(source transcriptPath) *checkpoint {
 
 func blockHash(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:8]) }
 
-func (c *checkpoint) resumes(source transcriptPath) bool {
-	if c.Identity != source.id || c.Current < -1 || c.Current >= len(c.Turns) {
+func (c *checkpoint) consistent() bool {
+	if c.Current < -1 || c.Current >= len(c.Turns) {
 		return false
 	}
 	if c.Anchors == nil || c.Responses == nil || c.Blocks == nil || c.Inputs == nil || c.AssistantRecords == nil {
