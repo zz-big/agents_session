@@ -151,6 +151,6 @@
 
 OpenCode 的数据是 SQLite 库。即使以只读模式打开，WAL 模式下读者也会写 `-shm` 中的读标记，这违反“agent 数据只读”；且 `archtest` 禁止 provider 导入 `database/sql`。计划：
 
-- 新增 provider 包 `sqliteread`（位于 `internal/provider` 下），是唯一允许导入 SQLite 驱动的 provider 包，在 `archtest` 中作为显式登记的例外；其他 provider 包仍禁止。
+- 快照与查询放在 `opencode` 包内，它是唯一允许导入 `database/sql` 与 SQLite 驱动的 provider 包，在 `archtest` 中作为显式登记的例外；其他 provider 包仍禁止。目前只有一个数据库型 agent，抽出公共包没有第二个使用者来校验接口；出现第二个时，把快照与水位续读抽成公共包，例外随之移过去。
 - 先用 `os.Open` 把库文件及 `-wal` 复制为本项目数据目录下的快照，再打开快照读取；agent 文件只被读取，`providertest` 的只读冻结检查照常适用。两个文件不是原子复制，agent 可能在中途检查点：复制前后比较两者的大小与修改时间，不一致则重试，快照打不开按暂时不可读处理。
 - cursor 记录行级水位（如 `time_updated`、行版本），不用字节偏移；契约另写 `providertest.RunDB`，覆盖原地更新、删除、快照落后于 WAL。
