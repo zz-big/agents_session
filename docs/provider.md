@@ -68,7 +68,7 @@
 
 **记录**
 - 每行都有 `type`、`payload`、`timestamp`、`ordinal`（文件内递增，不重复）。
-- `session_meta`（头部）：`id`、`cwd`、`git`、`cli_version`；子 agent 的 `source.subagent.thread_spawn.parent_thread_id` 指向父会话。一个 rollout 文件就是一个会话，键取文件名末尾的线程 ID（`rollout-<时间>-<id>.jsonl[.zst]`），元数据取 `id` 与之相同的头部。本机核实（`make dev-real-codex-audit`）：分叉的子 agent 文件（632 个）先写自己的头部（含 `forked_from_id`、`parent_thread_id`），再写一份父会话头部的副本；恢复会话的新文件（57 个）只有一个头部，`id` 与 `session_id` 都是原会话 ID，带 `history_base`。按文件取键时没有两个文件共用一个键，工具调用都指向本文件的条目。恢复文件与原会话之间没有关联字段，作为独立会话保存。
+- `session_meta`（头部）：`id`、`cwd`、`git`、`cli_version`；子 agent 的 `source.subagent.thread_spawn.parent_thread_id` 指向父会话。一个 rollout 文件就是一个会话，键取文件名末尾的线程 ID（`rollout-<时间>-<id>.jsonl[.zst]`），元数据取 `id` 与之相同的头部。本机核实（`make dev-codex-audit`）：分叉的子 agent 文件（632 个）先写自己的头部（含 `forked_from_id`、`parent_thread_id`），再写一份父会话头部的副本；恢复会话的新文件（57 个）只有一个头部，`id` 与 `session_id` 都是原会话 ID，带 `history_base`。按文件取键时没有两个文件共用一个键，工具调用都指向本文件的条目。恢复文件与原会话之间没有关联字段，作为独立会话保存。
 - 轮次：`event_msg` 的 `task_started` 开始，`task_complete` 或 `turn_aborted`（中断）结束，都带 `turn_id`。
 - 前一轮的 `item_completed` 可能在下一轮 `task_started` 之后才到（本机 16 个文件共 28 条），按 `turn_id` 归回原来那一轮；`turn_id` 与当前轮不同的结束事件不改当前轮。评审模式的条目带一个没有 `task_started` 的 `turn_id`，单独成一轮，因为没有结束事件，这一轮一直是 `open`。`started_at` / `completed_at` 使用 Unix 秒；条目的 `completed_at_ms` 使用 Unix 毫秒。
 - 条目有两套流，**只能取一套**，否则重复：
@@ -81,7 +81,7 @@
 - `Reasoning` 完成条目之后的原始推理记录用于补充同一条目的加密长度，不新增第二条条目；缺少对应完成条目的原始推理不单独生成条目。
 - 推理块的 `encrypted_content` 约占文件体积 20%，只记长度；`compacted` 记录含加密压缩块。
 - 标题不在会话文件里，而在 `~/.codex/session_index.jsonl`：每行 `id`、`thread_name`、`updated_at`，同一会话以最后一行为准（本机 641 行，只有部分会话有标题）。它是独立的来源，只产生标题记录。
-- 分叉的 rollout 开头可能带复制来的父会话头部：文件名标识的是另一个会话时，从不把父会话的项目授予它。
+- 项目识别（`DescribeProject`）与解析取同一份头部：先出现的头部给出会话元数据，键仍取文件名末尾的 ID；之后出现的、`id` 与文件名相同的自有头部覆盖它。分叉文件先写自有头部，所以不会把父会话的项目授予子会话。新版本的恢复文件命名为 `rollout-<时间>-<原会话ID>_<新会话ID>.jsonl[.zst]`，只带原会话的头部，项目与工作目录都取这个头部。自有头部落在 `ProbeMetadata` 的读取范围之外时，项目识别只能用较早的头部，可能与完整解析不同；本机分叉文件都先写自有头部，未见这种情况。
 - 仓库：`session_meta.git.repository_url` 原样保存；规范化标识 `RepoID` 由 capture 写入前用 `internal/repoid` 推导，provider 不填。
 - 其余类型（`world_state`、`inter_agent_communication_metadata`、`thread_settings_applied` 等）忽略。
 

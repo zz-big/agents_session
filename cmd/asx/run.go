@@ -45,7 +45,7 @@ const helpText = `usage: asx <command> [flags]
   export     export <ref> [--format markdown|json]
   status     agents, database, selected projects and capture errors
 A <ref> is agent/ID as printed by list and search, or latest, latest~N (N-th before latest among main
-sessions matching the filters; --subagents all or only to include subagents).
+sessions matching the filters). list and latest skip subagent sessions unless --subagents all or only.
 Inside an agent, latest is usually its own session; latest~1 is the one before.
 Start with: asx projects add . && asx capture && asx list --here
 Use asx <command> --help for flags. Flags may follow positional arguments.
@@ -61,10 +61,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, deps depe
 		fmt.Fprintln(stderr, "asx:", message)
 		return code
 	}
-	if len(args) == 0 {
-		return fail(2, errors.New("missing command; use --help"))
-	}
-	if args[0] == "--help" || args[0] == "-h" {
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		if _, err := io.WriteString(stdout, helpText); err != nil {
 			return fail(1, err)
 		}

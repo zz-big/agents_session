@@ -4,6 +4,7 @@ import (
 	"asx/internal/model"
 	"asx/internal/provider"
 	"asx/internal/provider/codex"
+	"asx/internal/provider/providertest"
 	"context"
 	"github.com/klauspost/compress/zstd"
 	"os"
@@ -44,5 +45,31 @@ func TestProjectMetadataCompressionAndOwnHeader(t *testing.T) {
 		if err != nil || string(after) != string(content) {
 			t.Fatal("probe modified source")
 		}
+	}
+}
+
+func TestResumedRolloutProjectMatchesParsedSession(t *testing.T) {
+	const original, resumed = "11111111-1111-4111-8111-111111111111", "44444444-4444-4444-8444-444444444444"
+	data, err := os.ReadFile("testdata/resumed.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := ".codex/sessions/2026/01/04/rollout-2026-01-04T00-00-00-" + original + "_" + resumed + ".jsonl"
+	c := providertest.FileCase{Name: "resumed", Files: map[string]string{name: string(data)}}
+	snap := providertest.Parse(t, factory, c)
+	if len(snap.Sessions) != 1 || snap.Sessions[0].Session.Key.NativeID != resumed || snap.Sessions[0].Session.Cwd == nil {
+		t.Fatalf("parsed %+v", snap.Sessions)
+	}
+	home := t.TempDir()
+	path := filepath.Join(home, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0400); err != nil {
+		t.Fatal(err)
+	}
+	description, err := codex.New(home).DescribeProject(context.Background(), model.SourceRef{Agent: codex.Agent, Path: path})
+	if err != nil || description.Session.NativeID != resumed || description.Cwd != *snap.Sessions[0].Session.Cwd || description.ParentID != "" {
+		t.Fatalf("project %+v %v, want the parsed session %s in %s", description, err, resumed, *snap.Sessions[0].Session.Cwd)
 	}
 }

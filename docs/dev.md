@@ -11,7 +11,7 @@
 
 ```
 ~/.asx/                 生产库与项目选择（make run、未设环境变量的 bin/asx）
-~/.asx-dev/             开发库与项目选择（make dev、dev-env 之后的 bin/asx）
+~/.asx-dev/             开发库与项目选择（make dev、make dev-shell 里的 asx）
 bin/                    asx-app、asx
 ```
 
@@ -20,8 +20,9 @@ bin/                    asx-app、asx
 | 命令 | 作用 |
 |---|---|
 | `make dev` | 用开发库启动桌面应用；首次在项目选择页勾选目录 |
-| `eval "$(make -s dev-env)"` | 让当前 shell 的 `bin/asx` 用开发库，之后 `bin/asx projects add .`、`capture`、`list` 等照常使用 |
+| `make dev-shell` | 先编译，再进入子 shell：`asx` 即 `bin/asx`，使用开发库；`exit` 返回 |
 | `make dev-asx ARGS="..." [RUNNER="/usr/bin/time -l"]` | 先编译，再对开发库运行一条 `asx` 命令；计时器只计 CLI 进程 |
+| `make install` / `make uninstall` | 安装或移除 `~/.local/bin/asx` 与 asx skill，见 [client.md](client.md#命令与-mcp) |
 | `make dev-claude-audit [MODE=...]` / `dev-codex-audit` | 只读的格式核对，见下文 |
 | `make stack-test` | 全链路：生成假数据 → 产品 CLI 选择项目并采集 → 查询 → 检查第二个写入进程被拒绝 |
 
@@ -55,13 +56,13 @@ Codex 的只读身份核对：`make dev-codex-audit` 统计 rollout 文件的头
 命令行为（退出码、分页、未知值、并发读取）见 [client.md](client.md#命令行行为)。
 
 ```bash
-make cli
-eval "$(make -s dev-env)"
-bin/asx projects add .
-bin/asx capture
-bin/asx list --here --json
-bin/asx search 解析 --json
-bin/asx read latest~1 --here --json
+make dev-shell
+asx projects add .
+asx capture
+asx list --here --json
+asx search 解析 --json
+asx read latest~1 --here --json
+exit
 make dev-asx ARGS="stats --by day --json" RUNNER="/usr/bin/time -l"
 ```
 

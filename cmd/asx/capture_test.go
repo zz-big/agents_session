@@ -60,7 +60,7 @@ func TestProjectsAddCaptureThenQuery(t *testing.T) {
 	}
 	page := decode[struct {
 		Sessions []sessionRow `json:"sessions"`
-	}](t, successful(t, d, "list", "--json"))
+	}](t, successful(t, d, "list", "--subagents", "all", "--json"))
 	if len(page.Sessions) != 2 {
 		t.Fatalf("captured %d sessions, want the selected project's 2", len(page.Sessions))
 	}
@@ -82,7 +82,7 @@ func TestProjectsAddCaptureThenQuery(t *testing.T) {
 	}
 	if page := decode[struct {
 		Sessions []sessionRow `json:"sessions"`
-	}](t, successful(t, d, "list", "--json")); len(page.Sessions) != 2 {
+	}](t, successful(t, d, "list", "--subagents", "all", "--json")); len(page.Sessions) != 2 {
 		t.Fatal("removing a project deleted its history")
 	}
 	for _, args := range [][]string{{"projects", "remove", "/Users/me/team/project"}, {"projects", "add", "/Users/me/elsewhere"}} {
@@ -140,4 +140,23 @@ func TestCaptureWatchStopsOnInterrupt(t *testing.T) {
 		t.Fatal(err)
 	}
 	successful(t, d, "capture")
+}
+
+func TestProjectsTextSummarizesChangesAndIssues(t *testing.T) {
+	cfg := seeded(t)
+	put(t, filepath.Join(cfg.Home, ".codex/sessions/2026/01/01/rollout-headerless.jsonl"), []byte("{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\"}}\n"))
+	d := depsFor(cfg)
+	listing := decode[projectListing](t, successful(t, d, "projects", "--json"))
+	if len(listing.Issues) != 1 {
+		t.Fatalf("issues %+v", listing.Issues)
+	}
+	text := string(successful(t, d, "projects"))
+	if !strings.Contains(text, "- /workspace/demo  codex") || strings.Contains(text, "rollout-headerless") || !strings.Contains(text, "1 source without a known project (asx projects --json lists them)") {
+		t.Fatalf("listing text:\n%s", text)
+	}
+	text = string(successful(t, d, "projects", "add", "/Users/me/team/project"))
+	want := "+ /Users/me/team/project  claudecode\nselected 1 of 2 candidate directories; asx projects lists all\n1 source without a known project (asx projects --json lists them)\n"
+	if text != want {
+		t.Fatalf("add text:\n%s\nwant:\n%s", text, want)
+	}
 }

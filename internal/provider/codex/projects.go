@@ -3,6 +3,7 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -43,20 +44,28 @@ func (p *Provider) DescribeProject(ctx context.Context, ref model.SourceRef) (pr
 			return false, nil
 		}
 		o := obj(r.Payload)
-		id, cwd := str(o["id"]), str(o["cwd"])
-		if id == "" || (fileID != "" && id != fileID) {
+		id := str(o["id"])
+		own := fileID == "" || id == fileID
+		if id == "" || (!own && out.Session.NativeID != "") {
 			return false, nil
+		}
+		key := id
+		if fileID != "" {
+			key = fileID
 		}
 		parent := str(obj(obj(obj(o["source"])["subagent"])["thread_spawn"])["parent_thread_id"])
 		if parent == "" {
 			parent = str(o["parent_thread_id"])
 		}
-		if cwd == "" && parent == "" {
-			return false, nil
-		}
-		out = provider.SourceProject{Kind: provider.ProjectSession, Session: model.SessionKey{Agent: Agent, NativeID: id}, Cwd: cwd, ParentID: parent}
-		return true, nil
+		out = provider.SourceProject{Kind: provider.ProjectSession, Session: model.SessionKey{Agent: Agent, NativeID: key}, Cwd: str(o["cwd"]), ParentID: parent}
+		return own, nil
 	})
+	if errors.Is(err, provider.ErrProjectUnknown) && out.Session.NativeID != "" {
+		err = nil
+	}
+	if err == nil && out.Cwd == "" && out.ParentID == "" {
+		err = fmt.Errorf("%w: header has no cwd or parent", provider.ErrProjectUnknown)
+	}
 	if err != nil {
 		return provider.SourceProject{}, fmt.Errorf("codex: project metadata: %w", err)
 	}

@@ -50,6 +50,7 @@ M2 不做“跨 agent 转交”，而是给所有 agent 同一个**读取历史�
 ## 命令与 MCP
 
 - **`asx read`**：人和 agent 共用的读取命令，按上文默认精简、默认脱敏、有总上限、支持多个会话；完整导出用 `asx export`，两者共用 `export.Walk` 的分页读取。
+- **skill**：`skills/asx/SKILL.md` 告诉 agent 何时、如何调用 `asx`，格式为 Codex 与 Claude Code 共用的 `SKILL.md`。参数以 CLI 为准，CLI 行为变化时同步修改。`make install` 把 CLI 装到 `~/.local/bin/asx`，把 skill 装到 `~/.agents/skills/asx`（Codex 等读取），并从 `~/.claude/skills/asx` 建软链接（Claude Code 不读 `~/.agents`）；`make uninstall` 移除这三处。装好的 `asx` 使用正式库 `~/.asx/`，需要 App 或 `asx capture` 采集后 agent 才能读到会话。
 - **`asx mcp`**（之后）：同一能力的薄包装。stdio 传输，由 agent 启动，不开端口，只读。工具：`list_sessions`、`search_sessions`、`read_sessions`（参数同 `asx read`），结果有上限并可分页；入参与输出字段有 golden 测试。MCP 依赖须宽松许可并写入依赖表。
 
 ## 脱敏
@@ -68,7 +69,9 @@ M2 不做“跨 agent 转交”，而是给所有 agent 同一个**读取历史�
 
 命令：`projects`、`capture`、`list`、`search`、`read`、`stats`、`export`、`status`。首次使用：`asx projects add .`（或其他目录）→ `asx capture` → `asx list --here`。
 
-`bin/asx --help` 及 `bin/asx <command> --help` 显示命令和参数，不要求数据库存在。各命令接受位置参数前后的选项，`--` 结束选项解析；`list/search/stats/read/export` 共用过滤参数与 `--here`。会话引用统一为 `agent/ID`、`latest` 或 `latest~N`（`read` 可多个，`export` 一个）；过滤参数只用于解析 `latest`。退出码：0 成功，1 运行失败，2 用法错误；错误写 stderr。`list/search` 的文本输出提供下一页命令，JSON 返回 `next`；`export` 自动读完条目页，只写 stdout，文件重定向由调用者负责。流式输出中途失败可能留下不完整文档，调用者需检查退出码。导出先读一次元数据，再按条目页流式输出，正文内存为一页（可能含一条超大条目）；未知会话、格式或首次读取错误不产生输出，写失败最迟在下一页边界停止读取。可移植 JSON 的字段名属于 `export`，`model` 与 `store` 类型只是存储契约。
+`bin/asx`（不带命令）、`bin/asx --help` 及 `bin/asx <command> --help` 显示命令和参数，不要求数据库存在。各命令接受位置参数前后的选项，`--` 结束选项解析；`list/search/stats/read/export` 共用过滤参数与 `--here`。会话引用统一为 `agent/ID`、`latest` 或 `latest~N`（`read` 可多个，`export` 一个）；过滤参数只用于解析 `latest`。退出码：0 成功，1 运行失败，2 用法错误；错误写 stderr。`list/search` 的文本输出提供下一页命令，JSON 返回 `next`；`export` 自动读完条目页，只写 stdout，文件重定向由调用者负责。流式输出中途失败可能留下不完整文档，调用者需检查退出码。导出先读一次元数据，再按条目页流式输出，正文内存为一页（可能含一条超大条目）；未知会话、格式或首次读取错误不产生输出，写失败最迟在下一页边界停止读取。可移植 JSON 的字段名属于 `export`，`model` 与 `store` 类型只是存储契约。
+
+`list` 与 `latest` 默认只含主会话，`--subagents all` 或 `only` 才显示子 agent 会话；`search`、`stats` 默认包含子 agent。
 
 未知字段以 `unknown/null` 表示；`stats` 明确输出已知小计和未知轮次数，不把小计冒充完整用量。文本时间用本地时区，JSON 用 UTC。`status` 汇报已选项目、agent 探测、库（`database.bytes` 仅计算主数据库文件）、计数与最近的来源错误和诊断；即使数据库缺失、损坏或版本不匹配、项目设置损坏，它仍报告其余部分并返回 0。查询命令在库缺失时返回 1，不建库。
 
@@ -80,6 +83,7 @@ M2 不做“跨 agent 转交”，而是给所有 agent 同一个**读取历史�
 
 - `asx projects` 列出发现的候选目录与已选状态（`+` 已选，`-` 未选），只读，不拿写锁、不建库，App 运行时也可用。
 - `asx projects add <dir>...` / `remove <dir>...` 修改范围。相对路径按当前目录转为绝对路径；只能添加已发现会话的目录，移除未选的目录报错；移除只停止未来采集，保留历史。
+- 文本输出：`asx projects` 列出全部候选；`add` / `remove` 只列出已选目录，并汇总已选数与候选数。无法确定项目的来源只汇总为一行计数，明细在 `--json` 的 `issues`。
 - `asx capture` 按已选范围采集，首次对账排空后退出并打印每个 agent 的来源数和错误数；没有已选项目时报错。`--watch` 之后持续监听，Ctrl-C 正常退出（返回 0）。
 - 修改范围和采集需要数据目录写锁，与 App 或另一个 `asx capture` 互斥：此时报错并提示先退出 App，不排队、不通知 App。agent 也能运行这些命令；希望 agent 只读历史时，在给 agent 的说明里只写 `list`、`search`、`read`。
 

@@ -143,7 +143,7 @@ func parseOptions(command string, args []string, loc *time.Location) (options, *
 	if err != nil {
 		return o, fs, err
 	}
-	if (command == "read" || command == "export") && filters.subagents == "" {
+	if (command == "list" || command == "read" || command == "export") && filters.subagents == "" {
 		mainOnly := false
 		o.filter.Subagent = &mainOnly
 	}

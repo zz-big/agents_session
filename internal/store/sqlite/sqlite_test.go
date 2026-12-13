@@ -241,3 +241,37 @@ func TestReadOnlyRejectsSchemaMismatch(t *testing.T) {
 		t.Fatal("read-only open modified the database")
 	}
 }
+
+func TestClosedWriterLeavesDatabaseReadableWithoutWriteAccess(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "test.db")
+	rw, err := Open(path, ReadWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.SourceState{Ref: model.SourceRef{Agent: "codex", Path: "/sample"}, Cursor: model.Cursor("saved")}
+	if err = rw.Apply(ctx, st, model.Batch{}); err != nil {
+		t.Fatal(err)
+	}
+	if err = rw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if _, err := os.Stat(path + suffix); err != nil {
+			t.Fatalf("closing the writer removed %s: %v", suffix, err)
+		}
+	}
+	if err = os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+	ro, err := Open(path, ReadOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ro.Close()
+	if got, ok, err := ro.SourceState(ctx, st.Ref); err != nil || !ok || string(got.Cursor) != "saved" {
+		t.Fatalf("read without write access: %+v %v %v", got, ok, err)
+	}
+}

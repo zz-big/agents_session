@@ -65,14 +65,32 @@ $(error HOME is not set)
 endif
 DEV_ENV := ASX_DATA_DIR=$(HOME)/.asx-dev
 
-.PHONY: dev dev-env dev-asx dev-claude-audit dev-codex-audit stack-test
+# Install the CLI into ~/.local/bin and the asx skill where agents find it:
+# ~/.agents/skills (Codex and others) plus a link from ~/.claude/skills. The
+# only writes to agent directories; they touch nothing but the asx skill.
+SKILL_HOME := $(HOME)/.agents/skills/asx
+CLAUDE_SKILL := $(HOME)/.claude/skills/asx
+.PHONY: install uninstall
+install: cli
+	install -d $(HOME)/.local/bin $(SKILL_HOME) $(HOME)/.claude/skills
+	install -m 0755 bin/asx $(HOME)/.local/bin/asx
+	install -m 0644 skills/asx/SKILL.md $(SKILL_HOME)/SKILL.md
+	@if [ -e $(CLAUDE_SKILL) ] && [ ! -L $(CLAUDE_SKILL) ]; then echo "$(CLAUDE_SKILL) exists and is not a link; move it away first"; exit 1; fi
+	ln -sfn $(SKILL_HOME) $(CLAUDE_SKILL)
+
+uninstall:
+	rm -f $(HOME)/.local/bin/asx $(CLAUDE_SKILL) $(SKILL_HOME)/SKILL.md
+	-rmdir $(SKILL_HOME)
+
+.PHONY: dev dev-shell dev-asx dev-claude-audit dev-codex-audit stack-test
 
 dev: build
 	$(DEV_ENV) bin/asx-app
 
-# eval "$(make -s dev-env)" points bin/asx in this shell at the dev database.
-dev-env:
-	@echo export $(DEV_ENV)
+# A subshell where asx is bin/asx on the dev database; exit returns.
+dev-shell: cli
+	@echo "asx dev shell: asx uses $(HOME)/.asx-dev; type exit to leave"
+	@$(DEV_ENV) PATH="$(CURDIR)/bin:$$PATH" $${SHELL:-/bin/sh}
 
 # make dev-asx ARGS="list --json" [RUNNER="/usr/bin/time -l"]; the timer covers only the CLI.
 dev-asx:

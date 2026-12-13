@@ -213,7 +213,7 @@ func TestCommandJSONContracts(t *testing.T) {
 	}
 	listing = decode[struct {
 		Sessions []sessionRow `json:"sessions"`
-	}](t, successful(t, d, "list", "--json"))
+	}](t, successful(t, d, "list", "--subagents", "all", "--json"))
 	if len(listing.Sessions) != 3 {
 		t.Fatalf("session count %d", len(listing.Sessions))
 	}
@@ -330,13 +330,13 @@ func TestPagingFiltersAndTextGroups(t *testing.T) {
 func TestUsageErrorsBeforeDatabaseAccess(t *testing.T) {
 	d := defaults()
 	d.config = func() (config.Config, error) { t.Fatal("usage accessed configuration"); return config.Config{}, nil }
-	for _, args := range [][]string{nil, {"unknown"}, {"export", "codex"}, {"export", "codex/a", "codex/b"}, {"read", "codex/x", "--turn", "-1"}, {"projects", "add"}, {"projects", "rename", "x"}, {"capture", "x"}, {"show", "codex", "x"}, {"doctor"}, {"list", "--nope"}, {"search", "x", "--fields", "bad"}, {"search", "x", "--sort", "bad"}, {"stats", "--by", "bad"}, {"list", "--since", "bad"}, {"list", "--since", "2026-02-01", "--until", "2026-01-01"}, {"export", "codex/x", "--format", "bad"}, {"export", "codex/x", "--format", "markdown", "--json"}} {
+	for _, args := range [][]string{{"unknown"}, {"export", "codex"}, {"export", "codex/a", "codex/b"}, {"read", "codex/x", "--turn", "-1"}, {"projects", "add"}, {"projects", "rename", "x"}, {"capture", "x"}, {"show", "codex", "x"}, {"doctor"}, {"list", "--nope"}, {"search", "x", "--fields", "bad"}, {"search", "x", "--sort", "bad"}, {"stats", "--by", "bad"}, {"list", "--since", "bad"}, {"list", "--since", "2026-02-01", "--until", "2026-01-01"}, {"export", "codex/x", "--format", "bad"}, {"export", "codex/x", "--format", "markdown", "--json"}} {
 		code, out, stderr := invoke(t, d, args...)
 		if code != 2 || len(out) != 0 || !strings.HasPrefix(stderr, "asx:") {
 			t.Fatalf("usage %v: %d %s %s", args, code, out, stderr)
 		}
 	}
-	for _, args := range [][]string{{"--help"}, {"read", "--help"}, {"projects", "--help"}, {"capture", "--help"}} {
+	for _, args := range [][]string{{}, {"--help"}, {"read", "--help"}, {"projects", "--help"}, {"capture", "--help"}} {
 		code, _, stderr := invoke(t, d, args...)
 		if code != 0 || stderr != "" {
 			t.Fatal("help needs database")

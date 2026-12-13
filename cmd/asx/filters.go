@@ -20,7 +20,7 @@ func (f *filterOptions) bind(fs *flag.FlagSet) {
 	fs.Var(&f.models, "model", "model filter (repeatable)")
 	fs.StringVar(&f.repo, "repo", "", "canonical repository ID")
 	fs.StringVar(&f.branch, "branch", "", "branch")
-	fs.StringVar(&f.subagents, "subagents", "", "only, exclude or all (latest defaults to exclude, other commands to all)")
+	fs.StringVar(&f.subagents, "subagents", "", "only, exclude or all (list and latest default to exclude, search and stats to all)")
 	fs.StringVar(&f.since, "since", "", "inclusive local date or RFC3339")
 	fs.StringVar(&f.until, "until", "", "exclusive local date or RFC3339")
 }

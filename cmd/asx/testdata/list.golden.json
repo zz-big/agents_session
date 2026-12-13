@@ -28,20 +28,6 @@
       "started_at": "2026-01-01T00:00:00Z",
       "title": "Claude final name",
       "turn_count": 4
-    },
-    {
-      "agent": "claudecode",
-      "agent_version": "2.1.0",
-      "branch": "main",
-      "cwd": "/Users/me/team/project",
-      "last_active_at": "2026-01-01T00:00:00Z",
-      "parent_id": "session-main",
-      "repo": null,
-      "repo_id": null,
-      "session_id": "session-main/agent-worker",
-      "started_at": "2026-01-01T00:00:00Z",
-      "title": null,
-      "turn_count": 1
     }
   ]
 }

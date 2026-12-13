@@ -86,10 +86,15 @@ func projectsCommand(ctx context.Context, w io.Writer, cfg config.Config, o opti
 			Issues   []projectIssue `json:"issues"`
 		}{append([]projectRow{}, rows...), append([]projectIssue{}, issues...)})
 	}
+	changed := len(o.args) > 0
+	selected := 0
 	for _, r := range rows {
 		mark := "-"
 		if r.Selected {
 			mark = "+"
+			selected++
+		} else if changed {
+			continue
 		}
 		agents := strings.Join(r.Agents, ",")
 		if !r.Available {
@@ -97,8 +102,15 @@ func projectsCommand(ctx context.Context, w io.Writer, cfg config.Config, o opti
 		}
 		fmt.Fprintf(w, "%s %s  %s\n", mark, r.Cwd, agents)
 	}
-	for _, v := range issues {
-		fmt.Fprintf(w, "issue %s %s: %s\n", v.Agent, v.Path, clipLine(v.Message, 160))
+	if changed {
+		fmt.Fprintf(w, "selected %d of %d candidate directories; asx projects lists all\n", selected, len(rows))
+	}
+	switch len(issues) {
+	case 0:
+	case 1:
+		fmt.Fprintln(w, "1 source without a known project (asx projects --json lists them)")
+	default:
+		fmt.Fprintf(w, "%d sources without a known project (asx projects --json lists them)\n", len(issues))
 	}
 	return nil
 }

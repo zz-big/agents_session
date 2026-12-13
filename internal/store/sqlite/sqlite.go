@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 
 	"asx/internal/store"
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 )
 
 type Mode int
@@ -26,6 +26,21 @@ type database struct {
 
 var errReadOnly = errors.New("sqlite: store is read-only")
 
+const writerDriver = "asx-sqlite-writer"
+
+func init() {
+	d := &sqlite.Driver{}
+	d.RegisterConnectionHook(func(c sqlite.ExecQuerierContext, _ string) error {
+		fc, ok := c.(sqlite.FileControl)
+		if !ok {
+			return errors.New("sqlite: driver connection lacks file control")
+		}
+		_, err := fc.FileControlPersistWAL("main", 1)
+		return err
+	})
+	sql.Register(writerDriver, d)
+}
+
 var _ store.Store = (*database)(nil)
 
 func Open(path string, mode Mode) (store.Store, error) {
@@ -38,12 +53,12 @@ func Open(path string, mode Mode) (store.Store, error) {
 	}
 	s := &database{}
 	if mode == ReadWrite {
-		if s.w, err = open(abs, "rwc", 1, "journal_mode(WAL)", "synchronous(NORMAL)"); err == nil {
+		if s.w, err = open(writerDriver, abs, "rwc", 1, "journal_mode(WAL)", "synchronous(NORMAL)"); err == nil {
 			err = s.initialize()
 		}
 	}
 	if err == nil {
-		s.r, err = open(abs, "ro", readConns, "query_only(1)")
+		s.r, err = open("sqlite", abs, "ro", readConns, "query_only(1)")
 	}
 	if err == nil && mode == ReadOnly {
 		var version int
@@ -59,7 +74,7 @@ func Open(path string, mode Mode) (store.Store, error) {
 	return s, nil
 }
 
-func open(path, mode string, conns int, pragmas ...string) (*sql.DB, error) {
+func open(driver, path, mode string, conns int, pragmas ...string) (*sql.DB, error) {
 	u := url.URL{Scheme: "file", Path: path}
 	q := u.Query()
 	q.Set("mode", mode)
@@ -67,7 +82,7 @@ func open(path, mode string, conns int, pragmas ...string) (*sql.DB, error) {
 		q.Add("_pragma", p)
 	}
 	u.RawQuery = q.Encode()
-	db, err := sql.Open("sqlite", u.String())
+	db, err := sql.Open(driver, u.String())
 	if err != nil {
 		return nil, err
 	}

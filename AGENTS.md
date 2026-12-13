@@ -9,7 +9,7 @@ asx collects coding-agent sessions (Codex, Claude Code; OpenCode planned) on mac
 
 ## Never
 
-- Write, create, delete, rename, or change permissions or times of agent files or configuration; run an agent's program; use the network. Agent data is the user's.
+- Write, create, delete, rename, or change permissions or times of agent files or configuration; run an agent's program; use the network. Agent data is the user's. The one exception is `make install`/`make uninstall`, which the user runs: they add or remove only `skills/asx` in the user's skill directories, never other agent files; asx itself never writes them.
 - Point a test at real agent data, or a dev command at anything but the dev database (`ASX_DATA_DIR=~/.asx-dev`, set only by the Makefile); dev commands read agent data and never write it.
 - Put personal data in code, fixtures or docs: real names, account names, host aliases, home paths, emails, real session IDs. Use placeholders (`/Users/me`, `example.com`, `team/project`). Fixtures are short excerpts with fake paths, prompts, contents and IDs, and no secrets.
 

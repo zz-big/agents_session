@@ -226,7 +226,7 @@ func TestReadLatestOffsets(t *testing.T) {
 	var all struct {
 		Sessions []sessionRow `json:"sessions"`
 	}
-	json.Unmarshal(successful(t, d, "list", "--json"), &all)
+	json.Unmarshal(successful(t, d, "list", "--subagents", "all", "--json"), &all)
 	if len(all.Sessions) < 3 {
 		t.Fatalf("fixture has %d sessions", len(all.Sessions))
 	}
@@ -253,6 +253,25 @@ func TestReadLatestOffsets(t *testing.T) {
 	}
 }
 
+func TestListHidesSubagentsByDefault(t *testing.T) {
+	cfg, core := captured(t)
+	core.Stop()
+	d := depsFor(cfg)
+	type page struct {
+		Sessions []sessionRow `json:"sessions"`
+	}
+	main := decode[page](t, successful(t, d, "list", "--json")).Sessions
+	all := decode[page](t, successful(t, d, "list", "--subagents", "all", "--json")).Sessions
+	only := decode[page](t, successful(t, d, "list", "--subagents", "only", "--json")).Sessions
+	if len(only) == 0 || len(main)+len(only) != len(all) {
+		t.Fatalf("main=%d only=%d all=%d", len(main), len(only), len(all))
+	}
+	for _, s := range main {
+		if s.ParentID != nil {
+			t.Fatalf("default list shows subagent %s", s.SessionID)
+		}
+	}
+}
 func TestReadLatestSkipsSubagentsByDefault(t *testing.T) {
 	cfg, core := captured(t)
 	core.Stop()
