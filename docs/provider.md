@@ -178,3 +178,29 @@
 - 未采集 `tool.duration`：part 的 `time.ran` 与 `time.completed` 的含义尚未核实。
 - 未采集 `usage.cost`：`cost` 的单位与是否逐响应计费尚未核实。
 - 未采集 `attachment.image`、`attachment.document`、`attachment.file`：`files[]` 与 `blob`/`blob_ref` 在本机都为空。
+
+## Grok Build
+
+Grok Build 是 Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.app`）。来自本机两个目录的结构统计（只计键、类型与枚举值）：新目录 141 个会话，旧目录 173 个主会话与 511 个子 agent 文件；实现与语义断言见 `internal/provider/grokbuild/`。
+
+**文件与身份**
+- 新版写 `~/.grok/agent-host-daemon/projects/<编码后的目录>/agent-transcripts/<会话ID>/<会话ID>.jsonl`；改名前写 `~/.cursor/projects/` 下的同样结构，子 agent 在 `…/<父会话ID>/subagents/<会话ID>.jsonl`（新目录本机没有子 agent 文件）。两个目录格式相同，同一个 provider 读取，agent 标识 `grokbuild`；任一目录存在即已安装，`DataDir` 为 `~/.grok/agent-host-daemon`，格式里没有版本。只追加；会话键取文件名，子 agent 的 `ParentID` 取父目录名。
+- 改名时旧会话被复制到新目录，ID 不变：本机 136 个里 111 个与旧文件逐字节相同，25 个原在 `empty-window` 下的被重新生成并放进真实项目目录，内容与旧文件不同。所以同一个主会话 ID 两边都有时只读新目录：清单里去掉旧文件；旧文件的事件不路由；旧文件 `Stat` 报 `fs.ErrNotExist`，使已采集的旧来源被移除；新文件的事件同时路由旧文件，迁移发生在采集期间时旧来源随之移除。按 ID 查找另一边的文件要列出该根目录下的项目目录（本机几十个），所以只在主会话上做；子 agent 只在旧目录，总是读取。没迁移的旧会话照常从旧目录读。
+- 不读旧版 IDE 库 `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`（本机约 10 GB）与 cursor-agent CLI 的 `~/.cursor/chats/*/*/store.db`：前者按快照方式读每次要复制整个库，后者样本太少、格式未核实。
+- 两个目录各用一个 `filesource.Layout`，清单合并两边的 `Watch`：它们的共同上级只有 home，不能用一个监听目录。
+- 标题取新目录的 `sessions/<会话ID>/meta.json`：每个文件是一个 `Annotation` 单元（会被整体重写，所以整读），`title` 去掉首尾空白后非空才写标题，时间为 `updatedAtMs`；`sessionId` 与目录名不同记 `identity_conflict`，不是 JSON 或超过 1 MiB 记 `bad_record`。新目录的监听点因此是 `~/.grok/agent-host-daemon`（`projects` 与 `sessions` 的上级），同目录的 `session.sqlite` 及其 WAL、`versions/` 等文件不路由。迁移来的旧会话也有 `meta.json`，所以旧目录里没迁移对话记录的会话同样能拿到标题。
+- 同一文件的 `workspacePaths` 不用作工作目录：会话单元的归属要在对话记录里确定，改用它需要让归属读第二个文件；本机 132 个与目录名一致、9 个不同，差异原因未核实。`session.sqlite` 不读。
+- 每行是 `{role, message: {content: [...]}}` 或 `{type: "turn_ended", status}`；没有 ID、时间戳、模型与用量字段。
+- 工作目录不在记录里，项目目录名把绝对路径里除 ASCII 字母数字外的字符都换成 `-`，有损（`/a/b-c` 与 `/a/b/c` 同名）。所以从助手 `tool_use` 参数的绝对路径（`path`、`working_directory`、`target_directory`）里找上级目录中编码后恰好等于目录名的一个，同一条记录里唯一才采用；只看记录、不探测文件系统，结果不随磁盘变化。之后的记录得出另一个目录时记 `identity_conflict`，不改归属。找不到时会话归属未知：旧目录约四分之一的主会话如此（没打开文件夹的窗口目录名是数字或临时目录，或会话里没有绝对路径）。用 `meta.json` 的 `workspacePaths` 或探测文件系统可以补一部分；后者让归属随磁盘变化，所以不做。子 agent 经父会话归属，不需要自己的工作目录。
+
+**轮次与条目**
+- `user` 记录开始一轮，`turn_ended` 结束：`success` 完成、`aborted` 中断、`error` 出错，其他状态记 `unknown` 并诊断 `kind:turn_ended/<状态>`。较早的文件（本机 37 个）完全没有 `turn_ended`，另有一部分文件只在部分轮次后写它，这些轮次只能记 `unknown`。新的 `user` 到来时未结束的轮次记 `unknown`，最后一轮没有结束记录为 `open`；`turn_ended` 之后、下一个 `user` 之前的助手记录放进起点未知的轮次。
+- 没有 `<user_query>`、正文只由 `<标签>…</标签>` 块组成的 `user` 记录是注入的上下文（单独的 `<timestamp>`、`<dynamic_tools>` 等工具目录），不开轮次、不结束上一轮；其中最近的时间给下一个没有自带时间的输入。本机约 440 条这种记录，都在真实输入之前。
+- 用户正文取 `<user_query>` 内文字，没有该标签时取去掉 `<timestamp>` 的全文（子 agent 的任务就是不带标签的纯文本）。轮次开始时间取 `<timestamp>`（如 `Thursday, Jan 1, 2026, 9:05 AM (UTC+8)`），按括号里的偏移换算为 UTC，只精确到分钟；解析不了时为未知。会话开始与最后活动时间取轮次开始时间的最小与最大值。
+- 助手 `text` 为助手消息，`tool_use` 为工具调用，`name` 为名称，`input` 压缩为参数摘要；记录里没有工具结果，调用都没有结果条目。其他内容块诊断为 `kind:content/<类型>`。
+- `grokbuild.Catalog` 处理 `user`、`assistant`、`turn_ended`，没有忽略的记录种类；cursor 只存当前轮次与会话元数据。
+
+**采集覆盖**
+- 格式里没有：`session.repo`、`session.version`、`turn.native_id`、`turn.model`、`turn.ended_at`、`item.reasoning`、`item.compaction`、`tool.result`、`tool.ok`、`tool.duration`、`usage.*`。
+- 格式里没有附件内容：`<image_files>` 里只有外部文件路径，provider 不跟随读取，所以 `attachment.image`、`attachment.document`、`attachment.file` 都没有。
+- 未采集 `session.branch`：`SetActiveBranch` 工具的 `branchName` 是 agent 切换的分支，未必是会话所在分支；需要先核实它与会话开始时分支的关系。

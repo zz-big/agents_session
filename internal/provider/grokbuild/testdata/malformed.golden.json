@@ -1,0 +1,65 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "grokbuild",
+          "NativeID": "session-partial"
+        },
+        "ParentID": null,
+        "Cwd": null,
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": null,
+        "LastActiveAt": null
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-partial"
+          },
+          "Seq": 0,
+          "NativeID": null,
+          "StartedAt": null,
+          "EndedAt": null,
+          "End": "open",
+          "Model": null
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-partial"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Real prompt",
+          "Bytes": 11,
+          "At": null
+        }
+      ],
+      "ToolCalls": null,
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "grokbuild",
+        "Path": ".grok/agent-host-daemon/projects/work-example/agent-transcripts/session-partial/session-partial.jsonl",
+        "Unit": ""
+      },
+      "Key": "0",
+      "Code": "bad_record",
+      "Message": "invalid Grok Build transcript record",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

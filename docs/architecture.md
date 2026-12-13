@@ -116,7 +116,7 @@ Claude Code 状态文件：`record.go` 另负责公共记录头与正文分类�
 
 ## 扩展
 
-- **新增 agent**：实现 `provider.Provider`，包内按上文“包内划分”中 provider 的约定分文件，按 `AGENTS.md` 的 provider 规则测试（文件型通过 `providertest.RunFile`、`Coverage`，行格式再加记录目录与 `Catalog`，见 [provider.md](provider.md#接口语义)）；在 `provider/all` 登记；在 `archtest` 的 `provider/all` 规则中加入。桌面前端的 agent 名称来自 `Desktop.Agents`（即各 provider 的 `Info().DisplayName`），新 agent 不需要改前端即可显示名称；有官方品牌图标时在 `AgentIcon` 的图标表里按 agent 标识加一项并本地打包，否则显示中性图标（见 [desktop-ui.md](desktop-ui.md)）。
+- **新增 agent**：实现 `provider.Provider`，包内按上文“包内划分”中 provider 的约定分文件，按 `AGENTS.md` 的 provider 规则测试（文件型通过 `providertest.RunFile`、`Coverage`，行格式再加记录目录与 `Catalog`，见 [provider.md](provider.md#接口语义)）；在 `provider/all` 登记；在 `archtest` 的 `provider/all` 规则中加入。桌面前端的 agent 名称来自 `Desktop.Agents`（即各 provider 的 `Info().DisplayName`），新 agent 不需要改前端即可显示名称；有官方品牌图标时在 `AgentIcon` 的图标表里按 agent 标识加一项并本地打包，否则不显示图标（见 [desktop-ui.md](desktop-ui.md)）。
 - **新增界面功能**：在 `service` 加方法；桌面用的在 `Desktop` 上加，并给出 camelCase 传输类型，命令行继续用 `Sessions` 与 `export` 类型。
 - **改表结构**：在 `store/sqlite` 升版本；派生数据重建，不做原地迁移。
 

@@ -41,6 +41,20 @@
       "error": null,
       "installed": false,
       "version": null
+    },
+    {
+      "agent": "grokbuild",
+      "capabilities": {
+        "git_branch": false,
+        "model": false,
+        "subagents": true,
+        "tokens": false
+      },
+      "data_dir": "/agent-home/.grok/agent-host-daemon",
+      "display_name": "Grok Build",
+      "error": null,
+      "installed": false,
+      "version": null
     }
   ],
   "data_dir": "/data",

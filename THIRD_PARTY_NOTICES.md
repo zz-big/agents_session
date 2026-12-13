@@ -38,11 +38,12 @@ SOFTWARE.
 
 ## Desktop provider marks
 
-The unmodified provider marks are bundled locally for identification only:
+The official macOS app icons of the providers are bundled locally for identification only. Each is the 64×64 (`icon_32x32@2x`) rendition taken from the app's icon file with `iconutil`, without other changes; Claude's icon file has no 64×64 rendition, so its 128×128 rendition is scaled down with `sips`:
 
-- `frontend/src/components/ui/assets/openai.svg`: OpenAI, https://openai.com/favicon.svg
-- `frontend/src/components/ui/assets/claude.svg`: Anthropic, https://claude.com/icon.svg
-- `frontend/src/components/ui/assets/opencode.svg`: OpenCode, `out/renderer/favicon.svg` in the official OpenCode desktop app 2.4.3 (`ai.opencode.desktop`)
+- `frontend/src/components/ui/assets/codex.png`: OpenAI Codex desktop app 26.1209.41427 (`ChatGPT.app`, `com.openai.codex`), `Contents/Resources/electron.icns`
+- `frontend/src/components/ui/assets/claude.png`: Anthropic Claude desktop app 19.9903.1 (`com.anthropic.claudefordesktop`), `Contents/Resources/electron.icns`
+- `frontend/src/components/ui/assets/opencode.png`: OpenCode desktop app 2.4.3 (`ai.opencode.desktop`), `Contents/Resources/icon.icns`
+- `frontend/src/components/ui/assets/grokbuild.png`: Grok Build desktop app 3.34.14 (bundled as `Cursor.app`, `com.todesktop.230313mzl4w4u92`), `Contents/Resources/Cursor.icns`
 
 These are provider brand assets, not MIT-licensed application components. All rights in these marks remain with their respective owners. No remote asset is loaded at runtime.
 

@@ -1,0 +1,4 @@
+{"role":"user","message":{"content":[{"type":"text","text":"<timestamp>Friday, Jan 2, 2026, 11:00 PM (UTC-5:30)</timestamp><user_query>Look around</user_query>"},{"type":"image","path":"/work/example/shot.png"}]}}
+{"type":"future_marker","value":1}
+{"role":"assistant","message":{"content":[{"type":"thinking","text":"hidden"},{"type":"tool_use","name":"Read","input":{"path":"/work-example/a.go"}},{"type":"tool_use","name":"Read","input":{"path":"/work/example/b.go"}}]}}
+{"type":"turn_ended","status":"paused"}

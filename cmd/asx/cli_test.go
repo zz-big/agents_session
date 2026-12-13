@@ -375,7 +375,7 @@ func TestReadOnlyMissingDatabaseAndRuntimeErrors(t *testing.T) {
 		}
 	}
 	report := decode[statusView](t, successful(t, d, "status", "--json"))
-	if report.Database.Readable || report.Database.Error == nil || report.Database.Counts != nil || len(report.Agents) != 3 {
+	if report.Database.Readable || report.Database.Error == nil || report.Database.Counts != nil || len(report.Agents) != 4 {
 		t.Fatal("status stopped on missing database")
 	}
 	if !reflect.DeepEqual(before, directoryState(t, cfg.DataDir)) {

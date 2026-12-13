@@ -742,7 +742,7 @@ func TestDetectWithoutDatabaseOrCapture(t *testing.T) {
 	cfg := settings(t)
 	put(t, filepath.Join(cfg.Home, ".claude/projects/example/session-main.jsonl"), []byte(`{"type":"user","version":"2.1.0"}`+"\n"))
 	rows, err := Detect(context.Background(), cfg)
-	if err != nil || len(rows) != 3 {
+	if err != nil || len(rows) != 4 {
 		t.Fatalf("detection %+v %v", rows, err)
 	}
 	found := false
@@ -774,7 +774,7 @@ func TestDetectReportsOneProviderFailure(t *testing.T) {
 	}
 	t.Cleanup(func() { os.Chmod(unreadable, 0o700) })
 	rows, err := Detect(context.Background(), cfg)
-	if err != nil || len(rows) != 3 {
+	if err != nil || len(rows) != 4 {
 		t.Fatalf("detection stopped %+v %v", rows, err)
 	}
 	for _, r := range rows {

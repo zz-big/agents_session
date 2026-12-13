@@ -1,0 +1,151 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "grokbuild",
+          "NativeID": "session-future"
+        },
+        "ParentID": null,
+        "Cwd": null,
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-03T04:30:00Z",
+        "LastActiveAt": "2026-01-03T04:30:00Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-future"
+          },
+          "Seq": 0,
+          "NativeID": null,
+          "StartedAt": "2026-01-03T04:30:00Z",
+          "EndedAt": null,
+          "End": "unknown",
+          "Model": null
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-future"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Look around",
+          "Bytes": 11,
+          "At": "2026-01-03T04:30:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-future"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "tool_call",
+          "Text": "Read {\"path\":\"/work-example/a.go\"}",
+          "Bytes": 34,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-future"
+          },
+          "TurnSeq": 0,
+          "Seq": 2,
+          "Kind": "tool_call",
+          "Text": "Read {\"path\":\"/work/example/b.go\"}",
+          "Bytes": 34,
+          "At": null
+        }
+      ],
+      "ToolCalls": [
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-future"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 1,
+          "NativeID": null,
+          "Name": "Read",
+          "ArgSummary": "{\"path\":\"/work-example/a.go\"}",
+          "ResultItemSeq": null,
+          "OK": null,
+          "Duration": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-future"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 2,
+          "NativeID": null,
+          "Name": "Read",
+          "ArgSummary": "{\"path\":\"/work/example/b.go\"}",
+          "ResultItemSeq": null,
+          "OK": null,
+          "Duration": null
+        }
+      ],
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "grokbuild",
+        "Path": ".grok/agent-host-daemon/projects/work-example/agent-transcripts/session-future/session-future.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:content/image",
+      "Code": "unknown_record",
+      "Message": "record kind \"content/image\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "grokbuild",
+        "Path": ".grok/agent-host-daemon/projects/work-example/agent-transcripts/session-future/session-future.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:content/thinking",
+      "Code": "unknown_record",
+      "Message": "record kind \"content/thinking\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "grokbuild",
+        "Path": ".grok/agent-host-daemon/projects/work-example/agent-transcripts/session-future/session-future.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:future_marker",
+      "Code": "unknown_record",
+      "Message": "record kind \"future_marker\" is not in the catalog",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "grokbuild",
+        "Path": ".grok/agent-host-daemon/projects/work-example/agent-transcripts/session-future/session-future.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:turn_ended/paused",
+      "Code": "unknown_record",
+      "Message": "record kind \"turn_ended/paused\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

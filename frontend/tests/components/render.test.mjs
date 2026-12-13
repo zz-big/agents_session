@@ -168,13 +168,12 @@ test('an image-only prompt shows its attachment without an empty text line', () 
   assert(!markup.includes('message-text'));
 });
 
-test('agent icons use the backend display name and fall back for unknown agents', () => {
-  const names = new Map([['codex', 'Codex'], ['claudecode', 'Claude Code'], ['opencode', 'OpenCode'], ['future', 'Future Agent']]);
+test('agent icons use the backend display name and render nothing for agents without a mark', () => {
+  const names = new Map([['codex', 'Codex'], ['claudecode', 'Claude Code'], ['opencode', 'OpenCode'], ['grokbuild', 'Grok Build'], ['future', 'Future Agent']]);
   const render = agent => renderToStaticMarkup(createElement(AgentNames.Provider, { value: names }, createElement(AgentIcon, { agent })));
   for (const [agent, name] of names) if (agent !== 'future') assert.match(render(agent), new RegExp(`<img[^>]*alt="${name}"`));
-  const future = render('future');
-  assert(!future.includes('<img') && future.includes('aria-label="Future Agent"') && future.includes('title="Future Agent"') && future.includes('<svg'));
-  assert(render('unlisted').includes('aria-label="unlisted"'));
+  assert.equal(render('future'), '');
+  assert.equal(render('unlisted'), '');
 });
 
 test('the agent list in copy comes from the backend and never names agents itself', () => {

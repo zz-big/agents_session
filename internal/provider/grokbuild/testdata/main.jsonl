@@ -1,0 +1,16 @@
+{"role":"user","message":{"content":[{"type":"text","text":"<timestamp>Thursday, Jan 1, 2026, 9:05 AM (UTC+8)</timestamp>\n<user_query>\nExplain the parser\n</user_query>"}]}}
+{"role":"assistant","message":{"content":[{"type":"text","text":"Reading the files."},{"type":"tool_use","name":"Read","input":{"path":"/work/example/src/parser.go","limit":40}}]}}
+{"role":"assistant","message":{"content":[{"type":"tool_use","name":"Shell","input":{"command":"go test ./...","working_directory":"/work/example"}},{"type":"text","text":"The parser reads one line at a time."}]}}
+{"type":"turn_ended","status":"success"}
+{"role":"user","message":{"content":[{"type":"text","text":"<timestamp>Thursday, Jan 1, 2026, 9:12 AM (UTC+8)</timestamp>\n<user_query>Rename the type</user_query>"}]}}
+{"role":"assistant","message":{"content":[{"type":"tool_use","name":"StrReplace","input":{"path":"/work/example/src/parser.go","old_string":"Old","new_string":"New"}}]}}
+{"type":"turn_ended","status":"aborted"}
+{"role":"user","message":{"content":[{"type":"text","text":"<timestamp>Thursday, Jan 1, 2026, 10:00 AM (UTC+8)</timestamp>\n<user_query>Try again</user_query>"}]}}
+{"type":"turn_ended","status":"error","error":"provider unavailable"}
+{"role":"user","message":{"content":[{"type":"text","text":"<timestamp>Thursday, Jan 1, 2026, 10:29 AM (UTC+8)</timestamp>"}]}}
+{"role":"user","message":{"content":[{"type":"text","text":"<dynamic_tools>\n<tool>example</tool>\n</dynamic_tools>\n<dynamic_tool_namespaces>example</dynamic_tool_namespaces>"}]}}
+{"role":"user","message":{"content":[{"type":"text","text":"<timestamp>Thursday, Jan 1, 2026, 10:30 AM (UTC+8)</timestamp>"}]}}
+{"role":"user","message":{"content":[{"type":"text","text":"<user_query>Summarize</user_query>"}]}}
+{"role":"assistant","message":{"content":[{"type":"text","text":"Work in progress"}]}}
+{"role":"user","message":{"content":[{"type":"text","text":"plain prompt without tags"}]}}
+{"role":"assistant","message":{"content":[{"type":"text","text":"Finished"}]}}

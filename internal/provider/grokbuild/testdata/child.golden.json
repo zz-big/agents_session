@@ -1,0 +1,363 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "grokbuild",
+          "NativeID": "session-main"
+        },
+        "ParentID": null,
+        "Cwd": "/work/example",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T01:05:00Z",
+        "LastActiveAt": "2026-01-01T02:30:00Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "Seq": 0,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T01:05:00Z",
+          "EndedAt": null,
+          "End": "completed",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "Seq": 1,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T01:12:00Z",
+          "EndedAt": null,
+          "End": "interrupted",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "Seq": 2,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T02:00:00Z",
+          "EndedAt": null,
+          "End": "error",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "Seq": 3,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T02:30:00Z",
+          "EndedAt": null,
+          "End": "unknown",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "Seq": 4,
+          "NativeID": null,
+          "StartedAt": null,
+          "EndedAt": null,
+          "End": "open",
+          "Model": null
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Explain the parser",
+          "Bytes": 18,
+          "At": "2026-01-01T01:05:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Reading the files.",
+          "Bytes": 18,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 2,
+          "Kind": "tool_call",
+          "Text": "Read {\"path\":\"/work/example/src/parser.go\",\"limit\":40}",
+          "Bytes": 54,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 3,
+          "Kind": "tool_call",
+          "Text": "Shell {\"command\":\"go test ./...\",\"working_directory\":\"/work/example\"}",
+          "Bytes": 69,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 4,
+          "Kind": "assistant_message",
+          "Text": "The parser reads one line at a time.",
+          "Bytes": 36,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 1,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Rename the type",
+          "Bytes": 15,
+          "At": "2026-01-01T01:12:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 1,
+          "Seq": 1,
+          "Kind": "tool_call",
+          "Text": "StrReplace {\"path\":\"/work/example/src/parser.go\",\"old_string\":\"Old\",\"new_string\":\"New\"}",
+          "Bytes": 87,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 2,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Try again",
+          "Bytes": 9,
+          "At": "2026-01-01T02:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 3,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Summarize",
+          "Bytes": 9,
+          "At": "2026-01-01T02:30:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 3,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Work in progress",
+          "Bytes": 16,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 4,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "plain prompt without tags",
+          "Bytes": 25,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 4,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Finished",
+          "Bytes": 8,
+          "At": null
+        }
+      ],
+      "ToolCalls": [
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 2,
+          "NativeID": null,
+          "Name": "Read",
+          "ArgSummary": "{\"path\":\"/work/example/src/parser.go\",\"limit\":40}",
+          "ResultItemSeq": null,
+          "OK": null,
+          "Duration": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 3,
+          "NativeID": null,
+          "Name": "Shell",
+          "ArgSummary": "{\"command\":\"go test ./...\",\"working_directory\":\"/work/example\"}",
+          "ResultItemSeq": null,
+          "OK": null,
+          "Duration": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 1,
+          "ItemSeq": 1,
+          "NativeID": null,
+          "Name": "StrReplace",
+          "ArgSummary": "{\"path\":\"/work/example/src/parser.go\",\"old_string\":\"Old\",\"new_string\":\"New\"}",
+          "ResultItemSeq": null,
+          "OK": null,
+          "Duration": null
+        }
+      ],
+      "Attachments": null
+    },
+    {
+      "Session": {
+        "Key": {
+          "Agent": "grokbuild",
+          "NativeID": "session-worker"
+        },
+        "ParentID": "session-main",
+        "Cwd": null,
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": null,
+        "LastActiveAt": null
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-worker"
+          },
+          "Seq": 0,
+          "NativeID": null,
+          "StartedAt": null,
+          "EndedAt": null,
+          "End": "completed",
+          "Model": null
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-worker"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Search the repository for parsers",
+          "Bytes": 33,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-worker"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "tool_call",
+          "Text": "Grep {\"pattern\":\"Parse\",\"path\":\"/work/example\"}",
+          "Bytes": 47,
+          "At": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-worker"
+          },
+          "TurnSeq": 0,
+          "Seq": 2,
+          "Kind": "assistant_message",
+          "Text": "Found two.",
+          "Bytes": 10,
+          "At": null
+        }
+      ],
+      "ToolCalls": [
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-worker"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 1,
+          "NativeID": null,
+          "Name": "Grep",
+          "ArgSummary": "{\"pattern\":\"Parse\",\"path\":\"/work/example\"}",
+          "ResultItemSeq": null,
+          "OK": null,
+          "Duration": null
+        }
+      ],
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": null
+}
