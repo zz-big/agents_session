@@ -79,15 +79,7 @@ func captured(t *testing.T) (config.Config, *app.Core) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot, err := core.Desktop.Projects(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	paths := make([]string, 0, len(snapshot.Projects))
-	for _, project := range snapshot.Projects {
-		paths = append(paths, project.Cwd)
-	}
-	if _, err := core.Desktop.SelectProjects(context.Background(), paths); err != nil {
+	if _, err := core.Desktop.SelectProjects(context.Background(), []string{"/Users/me/team/project", "/workspace/demo"}); err != nil {
 		t.Fatal(err)
 	}
 	core.Start()

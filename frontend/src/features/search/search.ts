@@ -3,6 +3,9 @@ import type { HistoryLocation, SessionIdentity } from '../sessions/history.ts';
 export type SearchTarget = HistoryLocation;
 export type SearchHit = Readonly<{
   target: SearchTarget;
+  title: string | null;
+  project: string;
+  at: string | null;
   text: string;
   field: 'title' | 'user_input' | 'assistant';
 }>;
@@ -13,15 +16,26 @@ export function searchTarget(session: SessionIdentity, turnSeq: number | null, i
   }
   return Object.freeze({ session: Object.freeze({ ...session }), position: turnSeq === null || itemSeq === null ? null : Object.freeze({ turnSeq, itemSeq }) });
 }
+export function plainSnippet(text: string): string {
+  return text
+    .replace(/```[^\n]*\n?/g, ' ')
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+    .replace(/\*\*|__|`/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 export type HighlightPart = Readonly<{ text: string; match: boolean }>;
 export function highlight(text: string, query: string): readonly HighlightPart[] {
   if (!query) return Object.freeze([{ text, match: false }]);
   const parts: HighlightPart[] = [];
-  let start = 0, index = text.indexOf(query);
+  const folds = text.toLowerCase().length === text.length && query.toLowerCase().length === query.length;
+  const haystack = folds ? text.toLowerCase() : text, needle = folds ? query.toLowerCase() : query;
+  let start = 0, index = haystack.indexOf(needle);
   while (index !== -1) {
     if (start < index) parts.push(Object.freeze({ text: text.slice(start, index), match: false }));
-    parts.push(Object.freeze({ text: text.slice(index, index + query.length), match: true }));
-    start = index + query.length; index = text.indexOf(query, start);
+    parts.push(Object.freeze({ text: text.slice(index, index + needle.length), match: true }));
+    start = index + needle.length; index = haystack.indexOf(needle, start);
   }
   if (start < text.length || parts.length === 0) parts.push(Object.freeze({ text: text.slice(start), match: false }));
   return Object.freeze(parts);

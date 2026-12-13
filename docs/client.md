@@ -81,9 +81,9 @@ M2 不做“跨 agent 转交”，而是给所有 agent 同一个**读取历史�
 
 项目范围的语义见 [capture.md](capture.md#项目范围)，CLI 只是它的另一个入口：
 
-- `asx projects` 列出发现的候选目录与已选状态（`+` 已选，`-` 未选），只读，不拿写锁、不建库，App 运行时也可用。
-- `asx projects add <dir>...` / `remove <dir>...` 修改范围。相对路径按当前目录转为绝对路径；只能添加已发现会话的目录，移除未选的目录报错；移除只停止未来采集，保留历史。
-- 文本输出：`asx projects` 列出全部候选；`add` / `remove` 只列出已选目录，并汇总已选数与候选数。无法确定项目的来源只汇总为一行计数，明细在 `--json` 的 `issues`。
+- `asx projects` 列出已选项目及在其下发现会话的 agent（还没有会话时写 `no sessions yet`），只读，不拿写锁、不建库，App 运行时也可用。
+- `asx projects add <dir>...` / `remove <dir>...` 修改范围。相对路径按当前目录转为绝对路径；任何目录都能添加（包括还没有会话的），它的子目录一并采集；移除未选的目录报错；移除只停止未来采集，保留历史。
+- 文本输出：`asx projects`、`add`、`remove` 都只列已选项目。无法确定项目的来源只汇总为一行计数，明细在 `--json` 的 `issues`。
 - `asx capture` 按已选范围采集，首次对账排空后退出并打印每个 agent 的来源数和错误数；没有已选项目时报错。`--watch` 之后持续监听，Ctrl-C 正常退出（返回 0）。
 - 修改范围和采集需要数据目录写锁，与 App 或另一个 `asx capture` 互斥：此时报错并提示先退出 App，不排队、不通知 App。agent 也能运行这些命令；希望 agent 只读历史时，在给 agent 的说明里只写 `list`、`search`、`read`。
 

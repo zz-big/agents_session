@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"asx/internal/memstore"
 	"asx/internal/model"
+	"asx/internal/projects"
 	"asx/internal/store"
 )
 
@@ -17,10 +19,12 @@ func desktopFixture(t *testing.T) *Desktop {
 	key := model.SessionKey{Agent: "codex", NativeID: "session-a"}
 	cwd, title, text, args := "/work/example", "Example", "find the prompt", "ls"
 	result, ok := 1, true
+	started, active := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC)
+	model5 := "model-a"
 	batch := model.Batch{
-		Sessions: []model.Session{{Key: key, Cwd: &cwd}},
+		Sessions: []model.Session{{Key: key, Cwd: &cwd, StartedAt: &started, LastActiveAt: &active}},
 		Titles:   []model.SessionTitle{{Session: key, Title: title}},
-		Turns:    []model.Turn{{Session: key, Seq: 0, End: model.TurnCompleted}},
+		Turns:    []model.Turn{{Session: key, Seq: 0, End: model.TurnCompleted, Model: &model5}},
 		Items: []model.Item{
 			{Session: key, TurnSeq: 0, Seq: 0, Kind: model.ItemUserMessage, Text: &text, Bytes: int64(len(text))},
 			{Session: key, TurnSeq: 0, Seq: 1, Kind: model.ItemToolResult, Text: nil},
@@ -32,7 +36,14 @@ func desktopFixture(t *testing.T) *Desktop {
 	if err := st.Apply(context.Background(), store.SourceState{Ref: ref}, batch); err != nil {
 		t.Fatal(err)
 	}
-	return NewDesktop(st, nil, nil)
+	scope, err := projects.New(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := scope.Select(context.Background(), []string{"/work"}); err != nil {
+		t.Fatal(err)
+	}
+	return NewDesktop(st, scope, nil)
 }
 
 func wire(t *testing.T, v any) string {
@@ -53,7 +64,7 @@ func TestDesktopWireNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := wire(t, summary), `{"session":{"agent":"codex","nativeId":"session-a"},"title":"Example","cwd":"/work/example"}`; got != want {
+	if got, want := wire(t, summary), `{"session":{"agent":"codex","nativeId":"session-a"},"title":"Example","cwd":"/work/example","project":"/work","branch":null,"startedAt":"2026-01-01T00:00:00Z","lastActiveAt":"2026-01-01T00:05:00Z","turns":1,"agentVersion":null,"models":["model-a"],"inputTokens":0,"outputTokens":0,"cacheRead":0}`; got != want {
 		t.Fatalf("summary:\n%s\nwant:\n%s", got, want)
 	}
 
@@ -81,7 +92,7 @@ func TestDesktopWireNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(hits.Hits) != 1 || !strings.Contains(wire(t, hits), `"field":"user_input","turnSeq":0,"itemSeq":0`) {
+	if len(hits.Hits) != 1 || !strings.Contains(wire(t, hits), `"title":"Example","project":"/work","at":"2026-01-01T00:05:00Z","field":"user_input","turnSeq":0,"itemSeq":0`) {
 		t.Fatalf("search: %s", wire(t, hits))
 	}
 }
@@ -102,5 +113,17 @@ func TestDesktopEmptyPagesAreArrays(t *testing.T) {
 	}
 	if got := wire(t, hits); got != `{"hits":[],"next":""}` {
 		t.Fatalf("search: %s", got)
+	}
+}
+
+func TestDesktopSessionsPageOneSelectedProject(t *testing.T) {
+	d := desktopFixture(t)
+	ctx := context.Background()
+	page, err := d.Sessions(ctx, SessionsRequest{Project: "/work"})
+	if err != nil || len(page.Sessions) != 1 || page.Sessions[0].Project != "/work" || page.Sessions[0].Turns != 1 {
+		t.Fatalf("project page: %+v %v", page, err)
+	}
+	if _, err := d.Sessions(ctx, SessionsRequest{Project: "/work/example"}); err == nil {
+		t.Fatal("unselected project listed")
 	}
 }

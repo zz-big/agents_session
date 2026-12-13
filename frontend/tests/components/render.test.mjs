@@ -5,76 +5,61 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import labels from '../../../i18n/desktop.zh-CN.json' with { type: 'json' };
 
-let SessionBrowser, Reader, App, Sidebar, ProjectPicker, Conversation;
+let ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog;
 before(async () => {
   await build({ configFile: false, logLevel: 'silent', build: {
     ssr: 'tests/render-entry.tsx', outDir: 'build/component-tests', emptyOutDir: true,
     rollupOptions: { output: { entryFileNames: 'render-entry.js' } },
   } });
-  ({ SessionBrowser, Reader, App, Sidebar, ProjectPicker, Conversation } = await import('../../build/component-tests/render-entry.js'));
+  ({ ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog } = await import('../../build/component-tests/render-entry.js'));
 });
 const session = { agent: 'example', nativeId: 'fixture' };
-const summary = { session, provider: 'codex', title: '<img src="https://example.com/track" onerror="alert(1)">', cwd: '/work/example' };
+const summary = { session, provider: 'codex', title: '<img src="https://example.com/track" onerror="alert(1)">', cwd: '/work/example', project: '/work/example', branch: null, startedAt: null, lastActiveAt: null, turns: 0 };
+const ssrOnly = async () => { throw new Error('unexpected SSR I/O'); };
 
-test('untrusted session titles are text, with only bundled provider images rendered', () => {
-  const markup = renderToStaticMarkup(createElement(SessionBrowser, { sessions: [summary], projects: [summary.cwd], selected: session, onSelect() {} }));
-  assert(markup.includes('&lt;img'));
-  assert(!markup.includes('<img src="https://'));
-  assert(!markup.includes('onerror="'));
-  assert(!markup.includes('<iframe'));
+test('project sections render the folder name and untrusted titles as text', () => {
+  const markup = renderToStaticMarkup(createElement(ProjectSection, { project: '/work/example', load: async () => ({ sessions: [], next: '' }), selected: session, now: 0, onSelect() {}, onRemove() {} }));
+  assert(markup.includes('>example<'));
+  assert(markup.includes(`${labels.removeProject} example`));
   assert(!markup.includes('<script'));
 });
 
 test('reader header escapes untrusted metadata before any message request', () => {
   let reads = 0;
-  const markup = renderToStaticMarkup(createElement(Reader, { summary, loadPage: async () => { reads++; throw new Error('unexpected SSR I/O'); }, target: null, onBack() {} }));
+  const markup = renderToStaticMarkup(createElement(Reader, { summary, loadDetail: ssrOnly, loadPage: async () => { reads++; throw new Error('unexpected SSR I/O'); }, target: null, onBack() {} }));
   assert.equal(reads, 0);
   assert(markup.includes('&lt;img'));
   assert(!markup.includes('<img src="https://'));
   assert(markup.includes('aria-expanded="false"'));
 });
 
-
-test('application shell keeps the navigation rail separate from the collapsible project sidebar', () => {
+test('application shell offers folder selection and search without a candidate list', () => {
   const markup = renderToStaticMarkup(createElement(App, { client: {
-    projects: async () => { throw new Error('unexpected SSR I/O'); },
-    selectProjects: async () => { throw new Error('unexpected SSR I/O'); },
-    sessions: async () => ({ sessions: [], next: '' }),
-    summary: async () => { throw new Error('unexpected SSR I/O'); },
-    search: async () => ({ hits: [], next: '' }),
-    loadPage: async () => { throw new Error('unexpected SSR I/O'); },
+    projects: ssrOnly, selectProjects: ssrOnly, chooseFolder: ssrOnly,
+    sessions: async () => ({ sessions: [], next: '' }), summary: ssrOnly,
+    search: async () => ({ hits: [], next: '' }), loadPage: ssrOnly,
   } }));
-  assert(markup.includes('icon-rail'));
-  const rail = markup.match(/<nav class="icon-rail"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
-  assert(rail, 'navigation rail is missing');
-  assert(rail.includes('app-settings'));
-  const projectSidebar = markup.match(/<aside[^>]*id="app-sidebar"[^>]*>([\s\S]*?)<\/aside>/)?.[1];
-  assert(projectSidebar);
-  assert(!projectSidebar.includes('settings-trigger'));
-  assert(markup.includes(`aria-label="${labels.collapseSidebar}"`));
-  assert(markup.includes(`aria-label="${labels.connectProject}"`));
-  assert(/<button\b[^>]*\bpopover[Tt]arget="app-settings"/.test(markup));
-  assert(!markup.includes('provider-filters'));
+  const sidebar = markup.match(/<aside[^>]*id="app-sidebar"[^>]*>([\s\S]*?)<\/aside>/)?.[1];
+  assert(sidebar);
+  assert(sidebar.includes(labels.addProject));
+  assert(sidebar.includes(labels.search));
+  assert(/<button\b[^>]*\bpopover[Tt]arget="app-settings"/.test(sidebar));
+  assert(markup.includes('class="search-dialog"'));
+  assert(!markup.includes('type="checkbox"'));
 });
 
-test('closing the project sidebar keeps the navigation rail and expand control', () => {
+test('closing the sidebar keeps an expand control', () => {
   const markup = renderToStaticMarkup(createElement(Sidebar, {
-    open: false, theme: 'system', onTheme() {}, onToggle() {}, onHome() {}, onSearch() {}, onConnect() {}, children: 'projects',
+    open: false, theme: 'system', onTheme() {}, onToggle() {}, onSearch() {}, onAddProject() {}, children: 'projects',
   }));
   assert(/<aside[^>]*hidden=""/.test(markup));
-  assert(markup.includes('class="icon-rail"'));
   assert(markup.includes(`aria-label="${labels.expandSidebar}" aria-expanded="false"`));
 });
 
-test('project picker starts unselected and requires an actual changed selection', () => {
-  const snapshot = { projects: [{ cwd: '/work/example', agents: ['codex'], selected: false, available: true }], selected: [], issues: [] };
-  const gateway = { projects: async () => snapshot, selectProjects: async () => { throw new Error('unexpected SSR I/O'); } };
-  const markup = renderToStaticMarkup(createElement(ProjectPicker, { gateway, initial: snapshot, onChanged() {}, onClose() {} }));
-  assert(!markup.includes('checked=""'));
-  assert(/<button[^>]*disabled=""/.test(markup));
-  assert(markup.includes(labels.saveProjects) || markup.includes(labels.stopProjectCapture));
-  assert(markup.includes(labels.projectConnectionNotice));
-  assert(!markup.includes(labels.previewProjects));
+test('search dialog starts closed with a prompt and no results', () => {
+  const markup = renderToStaticMarkup(createElement(SearchDialog, { open: false, search: ssrOnly, onOpen() {}, onClose() {} }));
+  assert(!markup.includes(' open=""'));
+  assert(markup.includes(labels.searchPrompt));
 });
 
 const messageItem = (seq, kind, text, turnSeq = 0) => ({ session, seq, kind, text, turnSeq });
@@ -100,17 +85,22 @@ test('assistant-ui renders committed Markdown, GFM and syntax highlighting', () 
   assert(!markup.includes('contenteditable="true"'));
 });
 
-test('assistant-ui keeps user text literal and does not merge adjacent reply positions', () => {
+test('each turn shows user text literally and its last reply, folding the process before it', () => {
   const markup = conversation([
     { type: 'item', item: messageItem(0, 'user_message', '**literal** <script>unsafe()</script>') },
-    { type: 'item', item: messageItem(1, 'assistant_message', 'first') },
-    { type: 'item', item: messageItem(2, 'assistant_message', 'second') },
+    { type: 'item', item: messageItem(1, 'assistant_message', 'intermediate note') },
+    { type: 'tool', item: messageItem(2, 'tool_call', '{"command":"ls"}'), call: { session, turnSeq: 0, itemSeq: 2, name: 'mcp__server_x__run', argSummary: '{"command":"ls"}', resultItemSeq: null, ok: true }, result: { status: 'unknown' } },
+    { type: 'item', item: messageItem(3, 'assistant_message', 'final answer') },
     { type: 'item', item: messageItem(0, 'assistant_message', 'next turn', 1) },
   ]);
   assert(markup.includes('**literal** &lt;script&gt;'));
-  for (const position of ['0:0', '0:1', '0:2', '1:0']) assert(markup.includes(`data-position="${position}"`));
-  assert.equal((markup.match(/class="assistant-message"/g) ?? []).length, 3);
-  assert.equal((markup.match(/class="copy-reply"/g) ?? []).length, 3);
+  for (const position of ['0:0', '0:3', '1:0']) assert(markup.includes(`data-position="${position}"`));
+  for (const position of ['0:1', '0:2']) assert(!markup.includes(`data-position="${position}"`));
+  assert(markup.includes(labels.foldTools.replace('{n}', '1')));
+  assert(markup.includes(labels.foldNotes.replace('{n}', '1')));
+  assert(markup.includes('class="process-toggle" aria-expanded="false"'));
+  assert.equal((markup.match(/class="assistant-message"/g) ?? []).length, 2);
+  assert.equal((markup.match(/class="copy-reply"/g) ?? []).length, 2);
 });
 
 test('assistant-ui Markdown never mounts raw HTML, local images or remote trackers', () => {

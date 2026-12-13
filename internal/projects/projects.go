@@ -18,7 +18,6 @@ var ErrConflict = errors.New("projects: source ownership conflict")
 type Project struct {
 	Cwd       string        `json:"cwd"`
 	Agents    []model.Agent `json:"agents"`
-	Selected  bool          `json:"selected"`
 	Available bool          `json:"available"`
 }
 type Issue struct {
@@ -174,11 +173,9 @@ func (m *Manager) Snapshot() Snapshot {
 		if src.description.Kind != provider.ProjectSession {
 			continue
 		}
-		cwd := src.description.Cwd
-		if grouped[cwd] == nil {
-			grouped[cwd] = make(map[model.Agent]bool)
+		if root := m.coveringLocked(src.description.Cwd); root != "" {
+			grouped[root][ref.Agent] = true
 		}
-		grouped[cwd][ref.Agent] = true
 	}
 	for agent, err := range m.discovery {
 		out.Issues = append(out.Issues, Issue{Agent: agent, Message: err.Error()})
@@ -189,7 +186,7 @@ func (m *Manager) Snapshot() Snapshot {
 			agents = append(agents, agent)
 		}
 		sort.Slice(agents, func(i, j int) bool { return agents[i] < agents[j] })
-		out.Projects = append(out.Projects, Project{cwd, agents, m.selected[cwd], len(agents) > 0})
+		out.Projects = append(out.Projects, Project{cwd, agents, len(agents) > 0})
 	}
 	sort.Strings(out.Selected)
 	sort.Slice(out.Projects, func(i, j int) bool { return out.Projects[i].Cwd < out.Projects[j].Cwd })
@@ -201,6 +198,26 @@ func (m *Manager) Snapshot() Snapshot {
 		return a.Path < b.Path
 	})
 	return out
+}
+
+func (m *Manager) coveringLocked(cwd string) string {
+	if cwd == "" {
+		return ""
+	}
+	for path := cwd; ; path = filepath.Dir(path) {
+		if m.selected[path] {
+			return path
+		}
+		if parent := filepath.Dir(path); parent == path {
+			return ""
+		}
+	}
+}
+
+func (m *Manager) Owner(cwd string) string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.coveringLocked(filepath.Clean(cwd))
 }
 
 func (m *Manager) Select(ctx context.Context, paths []string) (Snapshot, error) {
@@ -215,20 +232,6 @@ func (m *Manager) Select(ctx context.Context, paths []string) (Snapshot, error) 
 	if err := ctx.Err(); err != nil {
 		m.mu.Unlock()
 		return Snapshot{}, err
-	}
-	m.catalogMu.Lock()
-	known := make(map[string]bool)
-	for _, src := range m.resolvedLocked() {
-		if src.err == nil && src.description.Kind == provider.ProjectSession {
-			known[src.description.Cwd] = true
-		}
-	}
-	m.catalogMu.Unlock()
-	for _, path := range normalized {
-		if !known[path] && !m.selected[path] {
-			m.mu.Unlock()
-			return Snapshot{}, fmt.Errorf("projects: directory was not discovered")
-		}
 	}
 	if err := saveSettings(ctx, m.path, normalized); err != nil {
 		m.mu.Unlock()
@@ -262,7 +265,7 @@ func (m *Manager) Admit(ctx context.Context, p provider.Provider, ref model.Sour
 	return lease, nil
 }
 func (m *Manager) allowed(l *Lease) bool {
-	return l != nil && l.generation == m.generation && ((l.Shared() && len(m.selected) > 0) || (!l.Shared() && m.selected[l.description.Cwd]))
+	return l != nil && l.generation == m.generation && ((l.Shared() && len(m.selected) > 0) || (!l.Shared() && m.coveringLocked(l.description.Cwd) != ""))
 }
 func (m *Manager) Parse(ctx context.Context, l *Lease, p provider.Provider, cursor model.Cursor, limits provider.Limits) (provider.ParseResult, error) {
 	m.mu.RLock()
@@ -297,7 +300,7 @@ func (m *Manager) Apply(l *Lease, batch model.Batch, write func(model.Batch) err
 		m.catalogMu.Lock()
 		allowed := make(map[model.SessionKey]bool)
 		for _, src := range m.resolvedLocked() {
-			if src.err == nil && src.description.Kind == provider.ProjectSession && m.selected[src.description.Cwd] {
+			if src.err == nil && src.description.Kind == provider.ProjectSession && m.coveringLocked(src.description.Cwd) != "" {
 				allowed[src.description.Session] = true
 			}
 		}
@@ -340,24 +343,6 @@ func (m *Manager) Apply(l *Lease, batch model.Batch, write func(model.Batch) err
 		}
 	}
 	return write(batch)
-}
-
-func (m *Manager) Locate(keys []model.SessionKey) map[model.SessionKey]string {
-	wanted := make(map[model.SessionKey]bool, len(keys))
-	for _, key := range keys {
-		wanted[key] = true
-	}
-	out := make(map[model.SessionKey]string)
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	m.catalogMu.Lock()
-	defer m.catalogMu.Unlock()
-	for _, src := range m.resolvedLocked() {
-		if src.err == nil && src.description.Kind == provider.ProjectSession && wanted[src.description.Session] && m.selected[src.description.Cwd] {
-			out[src.description.Session] = src.description.Cwd
-		}
-	}
-	return out
 }
 
 func (m *Manager) resolvedLocked() map[model.SourceRef]source {

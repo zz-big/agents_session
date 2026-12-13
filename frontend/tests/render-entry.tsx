@@ -1,6 +1,6 @@
-export { SessionBrowser } from '../src/features/sessions/SessionBrowser.tsx';
+export { ProjectSection } from '../src/features/sessions/ProjectSection.tsx';
 export { Reader } from '../src/features/sessions/Reader.tsx';
 export { App } from '../src/app/App.tsx';
 export { Sidebar } from '../src/app/Sidebar.tsx';
-export { ProjectPicker } from '../src/features/projects/ProjectPicker.tsx';
 export { Conversation } from '../src/features/sessions/Conversation.tsx';
+export { SearchDialog } from '../src/features/search/SearchDialog.tsx';

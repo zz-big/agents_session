@@ -1,14 +1,13 @@
 import type { ProjectGateway, ProjectSnapshot } from '../features/projects/projects.ts';
 import type { PageLoader, SessionIdentity, ItemKind } from '../features/sessions/history.ts';
 import { itemKinds } from '../features/sessions/history.ts';
-import type { SessionSummary } from '../features/sessions/browser.ts';
+import type { Provider, SessionDetail, SessionPage, SessionSummary } from '../features/sessions/browser.ts';
 import { searchTarget, type SearchHit } from '../features/search/search.ts';
 
-export type SessionPage = Readonly<{ sessions: readonly SessionSummary[]; next: string }>;
 export type SearchPage = Readonly<{ hits: readonly SearchHit[]; next: string }>;
 export interface DesktopClient extends ProjectGateway {
-  sessions(cursor: string, signal: AbortSignal): Promise<SessionPage>;
-  summary(key: SessionIdentity, signal: AbortSignal): Promise<SessionSummary>;
+  sessions(project: string, cursor: string, signal: AbortSignal): Promise<SessionPage>;
+  summary(key: SessionIdentity, signal: AbortSignal): Promise<SessionDetail>;
   search(text: string, cursor: string, signal: AbortSignal): Promise<SearchPage>;
   loadPage: PageLoader;
 }
@@ -35,19 +34,27 @@ function object(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 function text(value: unknown): string { if (typeof value !== 'string') throw new Error('desktop: expected text'); return value; }
-function nullableText(value: unknown): string | null { return value === null ? null : text(value); }
+function nullableText(value: unknown): string | null { return value === null || value === undefined ? null : text(value); }
 function flag(value: unknown): boolean { if (typeof value !== 'boolean') throw new Error('desktop: expected boolean'); return value; }
+function count(value: unknown): number { if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error('desktop: expected a count'); return value; }
 function sequence(value: unknown): number { if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error('desktop: unsafe item position'); return value; }
 function list(value: unknown): readonly unknown[] { if (value === null) return []; if (!Array.isArray(value)) throw new Error('desktop: expected array'); return value; }
 function identity(value: unknown): SessionIdentity { const key = object(value); return { agent: text(key.agent), nativeId: text(key.nativeId) }; }
-function provider(agent: string): SessionSummary['provider'] {
+function provider(agent: string): Provider {
   if (agent === 'codex' || agent === 'claudecode') return agent;
   return 'unknown';
+}
+function summaryOf(value: unknown): SessionSummary {
+  const row = object(value), session = identity(row.session);
+  return {
+    session, provider: provider(session.agent), title: nullableText(row.title), cwd: nullableText(row.cwd), project: text(row.project),
+    branch: nullableText(row.branch), startedAt: nullableText(row.startedAt), lastActiveAt: nullableText(row.lastActiveAt), turns: count(row.turns),
+  };
 }
 function projectSnapshot(value: unknown): ProjectSnapshot {
   const data = object(value);
   return {
-    projects: list(data.projects).map(value => { const p = object(value); return { cwd: text(p.cwd), agents: list(p.agents).map(text), selected: flag(p.selected), available: flag(p.available) }; }),
+    projects: list(data.projects).map(value => { const p = object(value); return { cwd: text(p.cwd), agents: list(p.agents).map(text), available: flag(p.available) }; }),
     selected: list(data.selected).map(text),
     issues: list(data.issues).map(value => { const issue = object(value); return { agent: text(issue.agent), path: text(issue.path), message: text(issue.message) }; }),
   };
@@ -59,25 +66,26 @@ export function createDesktopClient(call: Invoke = invoke): DesktopClient {
   return {
     async projects(signal) { return projectSnapshot(await call(method('Projects'), [], signal)); },
     async selectProjects(paths, signal) { return projectSnapshot(await call(method('SelectProjects'), [[...paths]], signal)); },
-    async sessions(cursor, signal) {
-      const data = object(await call(method('Sessions'), [cursor], signal));
-      return { sessions: list(data.sessions).map(value => {
-        const row = object(value), session = identity(row.session);
-        return { session, title: nullableText(row.title), cwd: text(row.cwd), provider: provider(session.agent) };
-      }), next: text(data.next) };
+    async chooseFolder(signal) { const path = text(await call('main.Folders.Choose', [], signal)); return path === '' ? null : path; },
+    async sessions(project, cursor, signal) {
+      const data = object(await call(method('Sessions'), [{ project, cursor }], signal));
+      return { sessions: list(data.sessions).map(summaryOf), next: text(data.next) };
     },
     async summary(key, signal) {
       const data = object(await call(method('Session'), [keyArgument(key)], signal));
-      const actual = identity(data.session);
-      if (actual.agent !== key.agent || actual.nativeId !== key.nativeId) throw new Error('desktop: summary belongs to another session');
-      return { session: actual, title: nullableText(data.title), cwd: nullableText(data.cwd), provider: provider(actual.agent) };
+      const summary = summaryOf(data);
+      if (summary.session.agent !== key.agent || summary.session.nativeId !== key.nativeId) throw new Error('desktop: summary belongs to another session');
+      return { ...summary, agentVersion: nullableText(data.agentVersion), models: list(data.models).map(text), inputTokens: count(data.inputTokens), outputTokens: count(data.outputTokens), cacheRead: count(data.cacheRead) };
     },
     async search(query, cursor, signal) {
       const data = object(await call(method('Search'), [{ text: query, cursor, limit: 50 }], signal));
       return { hits: list(data.hits).map(value => {
         const hit = object(value), field = text(hit.field);
         if (field !== 'title' && field !== 'user_input' && field !== 'assistant') throw new Error('desktop: unsupported search field');
-        return { target: searchTarget(identity(hit.session), hit.turnSeq === null ? null : sequence(hit.turnSeq), hit.itemSeq === null ? null : sequence(hit.itemSeq)), text: text(hit.snippet), field };
+        return {
+          target: searchTarget(identity(hit.session), hit.turnSeq === null ? null : sequence(hit.turnSeq), hit.itemSeq === null ? null : sequence(hit.itemSeq)),
+          title: nullableText(hit.title), project: text(hit.project), at: nullableText(hit.at), text: text(hit.snippet), field,
+        };
       }), next: text(data.next) };
     },
     async loadPage(request, signal) {

@@ -64,3 +64,20 @@ export function projectReading(history: ActiveHistory | null, showProcess: boole
   const hasMore = streams.some(([kind, stream]) => stream.status === 'ready' && (showProcess || kind !== 'reasoning'));
   return { turns, loading, errors, hasMore, empty: turns.length === 0 && !loading && !hasMore && errors.length === 0 };
 }
+
+export type TurnFold = Readonly<{ reply: number | null; process: ReadonlySet<number>; tools: number; notes: number; reasoning: number }>;
+export function foldTurn(turn: TimelineTurn): TurnFold {
+  let reply: number | null = null;
+  for (const entry of turn.entries) if (entry.item.kind === 'assistant_message') reply = entry.item.seq;
+  const process = new Set<number>();
+  let tools = 0, notes = 0, reasoning = 0;
+  for (const entry of turn.entries) {
+    const { kind, seq } = entry.item;
+    if (kind === 'user_message' || seq === reply) continue;
+    process.add(seq);
+    if (entry.type === 'tool') tools++;
+    else if (kind === 'assistant_message') notes++;
+    else if (kind === 'reasoning') reasoning++;
+  }
+  return Object.freeze({ reply, process, tools, notes, reasoning });
+}

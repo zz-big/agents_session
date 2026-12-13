@@ -1,20 +1,26 @@
 import './conversation.css';
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActionBarPrimitive, AssistantRuntimeProvider, MessagePartPrimitive, MessagePrimitive,
   ThreadPrimitive, getExternalStoreMessages, useAuiState, useExternalStoreRuntime,
-  type ToolCallMessagePartProps,
 } from '@assistant-ui/react';
 import { useActionBarCopy } from '@assistant-ui/core/react';
 import { Collapsible } from 'radix-ui';
 import labels from '../../../../i18n/desktop.zh-CN.json' with { type: 'json' };
 import { Icon } from '../../components/ui/Icon.tsx';
 import type { HistoryLocation } from './history.ts';
-import type { TimelineEntry, TimelineTurn } from './timeline.ts';
+import { foldTurn, type TimelineEntry, type TimelineTurn, type TurnFold } from './timeline.ts';
 import { assistantMessage } from './assistant-message.ts';
 import { MessageContent } from './MessageContent.tsx';
+import { toolDetail, toolLabel } from './tools.ts';
 
-type Reading = { loadResults: () => void; target: HistoryLocation['position'] };
+type Reading = {
+  loadResults: () => void;
+  target: HistoryLocation['position'];
+  folds: ReadonlyMap<number, TurnFold>;
+  expanded: ReadonlySet<number>;
+  toggle: (turn: number) => void;
+};
 const ReadingContext = createContext<Reading | null>(null);
 function useReading() {
   const reading = useContext(ReadingContext);
@@ -30,14 +36,14 @@ function useEntry() {
 }
 function PlainText() { return <MessagePartPrimitive.Text component="div" className="message-text" smooth={false} />; }
 
-function Disclosure({ title, children, onOpen, resultSeq }: {
-  title: ReactNode; children: ReactNode; onOpen?: () => void; resultSeq?: number;
+function Disclosure({ title, children, onOpen, resultSeq, className }: {
+  title: ReactNode; children: ReactNode; onOpen?: () => void; resultSeq?: number; className?: string;
 }) {
   const entry = useEntry(), { target } = useReading();
   const targeted = target?.turnSeq === entry.item.turnSeq &&
     (target.itemSeq === entry.item.seq || target.itemSeq === resultSeq);
   useEffect(() => { if (targeted) onOpen?.(); }, [targeted, onOpen]);
-  return <Collapsible.Root className="history-disclosure" defaultOpen={targeted} onOpenChange={open => { if (open) onOpen?.(); }}>
+  return <Collapsible.Root className={'history-disclosure' + (className ? ` ${className}` : '')} defaultOpen={targeted} onOpenChange={open => { if (open) onOpen?.(); }}>
     <Collapsible.Trigger className="history-disclosure-trigger"><Icon name="chevron" />{title}</Collapsible.Trigger>
     <Collapsible.Content className="history-disclosure-content">{children}</Collapsible.Content>
   </Collapsible.Root>;
@@ -45,16 +51,17 @@ function Disclosure({ title, children, onOpen, resultSeq }: {
 function Reasoning() {
   return <Disclosure title={labels.reasoning}><MessageContent /></Disclosure>;
 }
-function HistoryTool({ argsText }: ToolCallMessagePartProps) {
+function HistoryTool() {
   const entry = useEntry(), { loadResults } = useReading();
   if (entry.type !== 'tool') throw new Error('conversation: tool part has no tool entry');
-  const result = entry.result;
-  return <Disclosure title={<><span>{entry.call?.name ?? labels.result}</span>
-    <span className="tool-summary">{entry.call?.argSummary}</span>
-    {entry.call && entry.call.ok !== null && <small>{entry.call.ok ? labels.succeeded : labels.failed}</small>}</>}
-    resultSeq={result.status === 'loaded' ? result.item.seq : 'itemSeq' in result ? result.itemSeq : undefined}
+  const result = entry.result, call = entry.call;
+  const args = call?.argSummary ?? entry.item.text;
+  return <Disclosure className="tool-step" title={<><span className="tool-name">{call ? toolLabel(call.name) : labels.result}</span>
+    <span className="tool-summary">{toolDetail(args)}</span>
+    {call?.ok === false && <small className="tool-failed">{labels.failed}</small>}</>}
+    resultSeq={resultSeq(entry)}
     onOpen={result.status === 'not-loaded' ? loadResults : undefined}>
-    {argsText && <pre className="tool-arguments">{argsText}</pre>}
+    {args && <pre className="tool-arguments">{args}</pre>}
     {result.status === 'loaded' ? <pre data-position={`${result.item.turnSeq}:${result.item.seq}`}>{result.item.text ?? labels.unknownText}</pre> :
       <p className="muted">{result.status === 'not-loaded' ? <button onClick={loadResults}>{labels.resultUnloaded} · {labels.loadMore}</button> :
         result.status === 'missing' ? labels.resultMissing : labels.resultUnknown}</p>}
@@ -67,38 +74,81 @@ function ReplyActions() {
     catch (cause) { setFailed(true); throw cause; }
   } });
   return <ActionBarPrimitive.Root className="reply-actions">
-    <button className="copy-reply" disabled={disabled} onClick={copy} aria-live="polite">
-      {failed ? labels.copyFailed : isCopied ? labels.copied : labels.copy}
+    <button className="copy-reply" disabled={disabled} onClick={copy} aria-live="polite" title={labels.copy}>
+      <Icon name={isCopied ? 'check' : 'copy'} /><span>{failed ? labels.copyFailed : isCopied ? labels.copied : labels.copy}</span>
     </button>
   </ActionBarPrimitive.Root>;
+}
+function processSummary(fold: TurnFold): string {
+  const parts: string[] = [];
+  if (fold.tools) parts.push(labels.foldTools.replace('{n}', String(fold.tools)));
+  if (fold.notes) parts.push(labels.foldNotes.replace('{n}', String(fold.notes)));
+  if (fold.reasoning) parts.push(labels.foldReasoning.replace('{n}', String(fold.reasoning)));
+  return parts.join(' · ') || labels.foldOther;
 }
 const parts = { Text: MessageContent, Reasoning, tools: { Fallback: HistoryTool } };
 const plainParts = { Text: PlainText };
 function HistoryMessage() {
   const entry = useEntry(), { item } = entry;
+  const { folds, expanded, toggle } = useReading();
+  const fold = folds.get(item.turnSeq);
+  if (!fold) throw new Error('conversation: entry outside known turns');
   const user = item.kind === 'user_message';
+  const inProcess = fold.process.has(item.seq);
+  const open = expanded.has(item.turnSeq);
+  const first = inProcess && Math.min(...fold.process) === item.seq;
+  const toggleRow = first && <button className="process-toggle" aria-expanded={open} onClick={() => toggle(item.turnSeq)}>
+    <Icon name="chevron" /><span>{processSummary(fold)}</span>
+  </button>;
+  if (inProcess && !open) return <div className="process-fold" data-turn={item.turnSeq}>{toggleRow}</div>;
   let content: ReactNode;
   if (entry.type === 'result') content = <Disclosure title={`${labels.result} · ${entry.relation === 'unresolved' ? labels.unresolved : labels.unlinked}`}>
     <MessagePrimitive.Parts components={plainParts} />
   </Disclosure>;
   else if (item.kind === 'compaction') content = <Disclosure title={labels.compaction}><MessagePrimitive.Parts components={parts} /></Disclosure>;
   else content = <MessagePrimitive.Parts components={user ? plainParts : parts} />;
-  return <MessagePrimitive.Root data-turn={item.turnSeq} data-position={`${item.turnSeq}:${item.seq}`}
-    className={user ? 'user-message' : item.kind === 'assistant_message' ? 'assistant-message' : 'process-message'}>
-    {content}
-    {item.kind === 'assistant_message' && item.text !== null && <ReplyActions />}
-  </MessagePrimitive.Root>;
+  const reply = item.seq === fold.reply;
+  return <>
+    {toggleRow}
+    <MessagePrimitive.Root data-turn={item.turnSeq} data-position={`${item.turnSeq}:${item.seq}`}
+      className={user ? 'user-message' : reply ? 'assistant-message' : 'process-message'}>
+      {content}
+      {reply && item.text !== null && <ReplyActions />}
+    </MessagePrimitive.Root>
+  </>;
 }
 const messageComponents = { Message: HistoryMessage };
+function resultSeq(entry: TimelineEntry): number | undefined {
+  if (entry.type !== 'tool') return undefined;
+  return entry.result.status === 'loaded' ? entry.result.item.seq : 'itemSeq' in entry.result ? entry.result.itemSeq : undefined;
+}
+function targetInProcess(turns: readonly TimelineTurn[], folds: ReadonlyMap<number, TurnFold>, target: NonNullable<HistoryLocation['position']>): boolean {
+  const turn = turns.find(candidate => candidate.seq === target.turnSeq), fold = folds.get(target.turnSeq);
+  if (!turn || !fold) return false;
+  return turn.entries.some(entry => fold.process.has(entry.item.seq) && (entry.item.seq === target.itemSeq || resultSeq(entry) === target.itemSeq));
+}
 async function rejectSend(): Promise<never> { throw new Error('conversation: history is read-only'); }
 
 export function Conversation({ turns, loadResults, target }: {
   turns: readonly TimelineTurn[]; loadResults: () => void; target: HistoryLocation['position'];
 }) {
+  const folds = useMemo(() => new Map(turns.map(turn => [turn.seq, foldTurn(turn)])), [turns]);
+  const initiallyRevealed = target !== null && targetInProcess(turns, folds, target);
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set(initiallyRevealed && target ? [target.turnSeq] : []));
+  const revealed = useRef(initiallyRevealed);
+  useEffect(() => {
+    if (!target || revealed.current || !targetInProcess(turns, folds, target)) return;
+    revealed.current = true;
+    setExpanded(previous => new Set([...previous, target.turnSeq]));
+  }, [target, folds, turns]);
   const messages = useMemo(() => turns.flatMap(turn => turn.entries), [turns]);
   const runtime = useExternalStoreRuntime({ messages, convertMessage: assistantMessage, isRunning: false, isDisabled: true, onNew: rejectSend });
+  const reading = useMemo<Reading>(() => ({
+    loadResults, target, folds, expanded,
+    toggle: turn => setExpanded(previous => { const next = new Set(previous); if (next.has(turn)) next.delete(turn); else next.add(turn); return next; }),
+  }), [loadResults, target, folds, expanded]);
   return <AssistantRuntimeProvider runtime={runtime}>
-    <ReadingContext.Provider value={{ loadResults, target }}>
+    <ReadingContext.Provider value={reading}>
       <ThreadPrimitive.Root><ThreadPrimitive.Messages components={messageComponents} /></ThreadPrimitive.Root>
     </ReadingContext.Provider>
   </AssistantRuntimeProvider>;

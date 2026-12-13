@@ -64,7 +64,7 @@ func TestDiscoveryDoesNotParseOrAuthorize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(snapshot.Projects) != 3 || len(snapshot.Selected) != 0 {
+	if len(snapshot.Projects) != 0 || len(snapshot.Selected) != 0 {
 		t.Fatalf("snapshot: %+v", snapshot)
 	}
 	for _, ref := range refs {
@@ -79,16 +79,25 @@ func TestDiscoveryDoesNotParseOrAuthorize(t *testing.T) {
 		t.Fatal("discovery persisted settings")
 	}
 }
-func TestExactSelectionPersistenceAndClear(t *testing.T) {
+func TestSelectionCoversSubdirectoriesPersistsAndClears(t *testing.T) {
 	m, p, dir, refs := setup(t)
 	selectPaths(t, m, "/work/a/.", "/work/a")
-	if _, err := m.Admit(context.Background(), p, refs["a"]); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"b", "child"} {
-		if _, err := m.Admit(context.Background(), p, refs[name]); !errors.Is(err, projects.ErrExcluded) {
-			t.Fatal("descendant or foreign project admitted")
+	for _, name := range []string{"a", "child"} {
+		if _, err := m.Admit(context.Background(), p, refs[name]); err != nil {
+			t.Fatalf("%s: %v", name, err)
 		}
+	}
+	if _, err := m.Admit(context.Background(), p, refs["b"]); !errors.Is(err, projects.ErrExcluded) {
+		t.Fatal("foreign project admitted")
+	}
+	if _, err := m.Admit(context.Background(), p, model.SourceRef{Agent: testkit.Agent, Path: filepath.Join(p.Root(), "ab.log")}); !errors.Is(err, projects.ErrExcluded) {
+		t.Fatal("missing source admitted")
+	}
+	if got := m.Snapshot().Projects; len(got) != 1 || got[0].Cwd != "/work/a" || !got[0].Available {
+		t.Fatalf("selected projects: %+v", got)
+	}
+	if m.Owner("/work/a/child/deep") != "/work/a" || m.Owner("/work/ab") != "" || m.Owner("/work") != "" {
+		t.Fatal("owner is not the covering selected folder")
 	}
 	restarted, err := projects.New(dir, []provider.Provider{p})
 	if err != nil {
@@ -193,11 +202,16 @@ func TestSharedTitlesOnlySelectedSessionsAndOwnershipConflict(t *testing.T) {
 		t.Fatalf("conflict: %v", err)
 	}
 }
-func TestUnknownSelectionAndCancellationAreExplicit(t *testing.T) {
+func TestFolderWithoutSessionsAndCancellation(t *testing.T) {
 	m, _, _, _ := setup(t)
-	if _, err := m.Select(context.Background(), []string{"/work/missing"}); err == nil {
-		t.Fatal("unknown project selected")
+	snapshot, err := m.Select(context.Background(), []string{"/work/new"})
+	if err != nil || len(snapshot.Projects) != 1 || snapshot.Projects[0].Available {
+		t.Fatalf("folder without sessions: %+v %v", snapshot, err)
 	}
+	if _, err := m.Select(context.Background(), []string{"relative"}); err == nil {
+		t.Fatal("relative folder selected")
+	}
+	selectPaths(t, m)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := m.Select(ctx, []string{"/work/a"}); !errors.Is(err, context.Canceled) {

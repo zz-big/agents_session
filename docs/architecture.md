@@ -14,12 +14,12 @@
 | `internal/fswatch` | 报告目录变更，事件丢失时报 Overflow | 不解析、不过滤 agent | 实现自测 |
 | `internal/store` | 存储接口，语义见 [store.md](store.md) | — | `storetest.Run` |
 | `internal/store/sqlite` | SQLite 实现，拥有表结构及其版本；结构见 [store.md](store.md#sqlite-实现) | 不调用 provider | 同上 |
-| `internal/projects` | 项目候选、明确父子归属、独立设置与授权栅栏 | 不解析正文、不操作 store | `projects_test.go`、app 集成测试 |
+| `internal/projects` | 会话归属目录、已选文件夹覆盖判断、明确父子归属、独立设置与授权栅栏 | 不解析正文、不操作 store | `projects_test.go`、app 集成测试 |
 | `internal/capture` | 采集调度：对账、去抖、重置、重试、并发；暂停/恢复；状态；写入前统一由 `Repo` 推导 `RepoID` | 不认识任何 agent 格式；不读路径配置（只收 `capture.Options`，由 `app` 从 `config` 映射） | [capture.md](capture.md)；用 `testkit` + `memstore` 测，项目范围用实现 `capture.Scope` 的假对象测（`scope_test.go`） |
 | `internal/readview` | agent 历史读取的选择、整轮预算窗口、脱敏与文本/JSON 展示 | 不解析命令引用、不打开数据库或 agent 文件 | 包内语义与并发变化测试 |
 | `internal/redact` | 高置信度凭据形式的纯文本匹配及替换位置 | 不访问文件或网络，不负责截断 | 每条规则正反例与重叠测试 |
 | `internal/export` | Markdown / JSON 流式导出、可移植输出类型与转换 | 不读 agent 文件、不拥有输出 writer | 包内语义与失败路径测试 |
-| `internal/service` | App 与命令行的唯一数据入口：`Sessions`（只读查询，CLI 用）、`Projects`（只读发现候选与读取已选范围，CLI 用）、`Capture`（CLI 修改项目范围并采集到空闲）、`Control`（采集控制）、`Desktop`（桌面 WebView 唯一调用的门面，含项目选择；传输类型为 camelCase JSON，只含前端读取的字段）；新的界面功能在此加方法 | 不装配实现 | `desktop_test.go` 固定桌面传输字段 |
+| `internal/service` | App 与命令行的唯一数据入口：`Sessions`（只读查询，CLI 用）、`Projects`（只读刷新归属并读取已选范围，CLI 用）、`Capture`（CLI 修改项目范围并采集到空闲）、`Control`（采集控制）、`Desktop`（桌面 WebView 唯一调用的门面，含项目选择；传输类型为 camelCase JSON，只含前端读取的字段）；新的界面功能在此加方法 | 不装配实现 | `desktop_test.go` 固定桌面传输字段 |
 | `internal/app` | 组合根：唯一认识具体实现的地方；生命周期与进程一致；数据目录写锁 | 不含业务逻辑 | 集成测试 |
 | `internal/config` | 路径与默认值 | — | — |
 | `internal/repoid` | 仓库地址 → 规范化标识 | 不解析 SSH 别名 | 包内测试 |
@@ -48,11 +48,11 @@
 ## 进程与生命周期
 
 - **组合根**：`app.New` 获取数据目录的写锁，同一目录上的第二个 App 或开发运行器立即失败（`app.ErrInUse`），而不是交错写入。锁是 flock，进程退出时由操作系统释放，崩溃也一样。`Stop` 等待在途写入，再关闭数据库；`Core` 只用一次，重启就是新的 `Core`。采集运行错误目前直接打印到 stderr，尚未接入日志与诊断。
-- **只读入口**：CLI 的查询命令通过 `app.OpenReadOnly` 装配 `service`，不获取写锁；SQLite 在只读打开时检查表结构版本，不匹配则提示由 App 或 `asx capture` 重建。`asx projects` 不带子命令时通过 `app.OpenProjects` 只读取设置并发现候选，不打开派生库、不拿写锁。`status` 的 agent 探测通过独立的 `app.Detect`，即使没有库也能运行。`export` 命令直接委托 `service.Export`。正文按条目页输出，元数据仍随轮次和用量条数增长；跨页不是事务快照。SQLite 自身的 WAL/SHM 协调文件可能因只读连接而变化，agent 文件仍严格只读；使用方式见 [dev.md](dev.md)。`app.OpenReadOnly` 从不启动采集；`app.Detect` 不打开派生库、不拿写锁、不启动采集；单个 agent 的探测失败留在它那一行，其他 agent 照常报告，只有取消是全局错误。
+- **只读入口**：CLI 的查询命令通过 `app.OpenReadOnly` 装配 `service`，不获取写锁；SQLite 在只读打开时检查表结构版本，不匹配则提示由 App 或 `asx capture` 重建。`asx projects` 不带子命令时通过 `app.OpenProjects` 只读取设置并刷新归属，不打开派生库、不拿写锁。`status` 的 agent 探测通过独立的 `app.Detect`，即使没有库也能运行。`export` 命令直接委托 `service.Export`。正文按条目页输出，元数据仍随轮次和用量条数增长；跨页不是事务快照。SQLite 自身的 WAL/SHM 协调文件可能因只读连接而变化，agent 文件仍严格只读；使用方式见 [dev.md](dev.md)。`app.OpenReadOnly` 从不启动采集；`app.Detect` 不打开派生库、不拿写锁、不启动采集；单个 agent 的探测失败留在它那一行，其他 agent 照常报告，只有取消是全局错误。
 - **CLI 写入口**：`asx projects add/remove` 与 `asx capture` 通过 `app.OpenCapture` 得到完整 `Core`，与 App 一样先拿数据目录写锁，因此与 App 或另一个采集进程互斥（`app.ErrInUse`，CLI 提示先退出 App）。`service.Capture.UntilIdle` 启动引擎并轮询状态，直到首次对账后空闲；`--watch` 之后等待中断信号，再由 `Core.Stop` 等待在途写入。CLI 不通知正在运行的 App：那需要进程间通道，与不开端口的约束冲突。
 - **路径**：`ASX_AGENT_HOME`（agent 数据从这里发现，默认用户主目录）与 `ASX_DATA_DIR`（数据库与项目设置位置，默认 `~/.asx`）重定位 App 读写的一切。生产不设置，库在 `~/.asx`；开发环境（Makefile）只把 `ASX_DATA_DIR` 指向 `~/.asx-dev`，与生产读同一份 agent 数据（只读），从不碰生产库。相对路径会转为绝对路径。
 - **文件监听**：FSEvents 原生延迟 200ms。原生串行队列负责全部发送；取消时先排空队列再关闭输出，回调不会与关闭竞争。队列饱和时牺牲一条路径换一个溢出标记，生产者从不等待消费者，丢失的路径由对账补回。sink 运行在串行回调队列上，不能同步调用 `Close`。
-- **桌面服务**：`Desktop.SelectProjects` 保存范围并请求采集，返回表示范围已生效，不表示补采完成。`Desktop.Projects` 刷新候选并附上已记录的采集失败，让选择器能说明来源为什么缺失。`Desktop.Sessions` 是有界、全局分页的投影，不承诺按精确目录分页：一页可能为空而 `Next` 仍有值。`Control` 只在 App 进程可用；`Sessions` 只需要 `store.Reader`，CLI 无需 App 也能用。
+- **桌面服务**：`Desktop.SelectProjects` 保存范围并请求采集，返回表示范围已生效，不表示补采完成。`Desktop.Projects` 刷新归属并返回已选项目与无法归属的来源。`Desktop.Sessions` 按一个已选项目分页（`CwdUnder` 加只含主会话），项目未选时报错。系统文件夹对话框不属于 service：由 `cmd/asx-app` 的 `Folders.Choose` 绑定提供，取消时返回空串。`Control` 只在 App 进程可用；`Sessions` 只需要 `store.Reader`，CLI 无需 App 也能用。
 
 ## 编译
 

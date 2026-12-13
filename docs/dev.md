@@ -75,6 +75,6 @@ make dev-asx ARGS="stats --by day --json" RUNNER="/usr/bin/time -l"
 - `make build` / `make run` / `make dev`：重建 `frontend/dist`（不跑前端检查），再构建/运行。
 - `npm --prefix frontend test`：已安装依赖时单独验证前端行为。组件测试在 `frontend/build/component-tests` 生成临时 SSR 产物，不监听端口。
 
-前端通过 Wails 读取实际 App 服务；`make dev` 使用开发库，未选项目时打开项目选择。失败直接显示，不回落假数据。`projects.json` 与数据库都在对应 DataDir。
+前端通过 Wails 读取实际 App 服务；`make dev` 使用开发库，未选项目时引导添加项目文件夹。失败直接显示，不回落假数据。`projects.json` 与数据库都在对应 DataDir。
 
 应用内置的签名 Node 可能无法加载 Rollup 原生构建模块；可改用已安装的普通 Node 发行版（如 Homebrew Node 22）。必要时在命令环境调整 PATH 选择已有 Node，不修改可执行文件签名或系统安全设置。

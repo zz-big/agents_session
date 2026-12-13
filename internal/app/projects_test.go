@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"asx/internal/service"
 	"asx/internal/store"
 )
 
@@ -35,8 +36,8 @@ func TestProjectSelectionDefaultEmptyAndSharedTitleBackfill(t *testing.T) {
 	c.Control.ReconcileNow()
 	idle(t, c)
 	snapshot, err := c.Desktop.Projects(ctx)
-	if err != nil || len(snapshot.Projects) != 2 || len(snapshot.Selected) != 0 {
-		t.Fatalf("candidates: %+v %v", snapshot, err)
+	if err != nil || len(snapshot.Projects) != 0 || len(snapshot.Selected) != 0 {
+		t.Fatalf("unselected snapshot: %+v %v", snapshot, err)
 	}
 	counts, _ = c.Sessions.Counts(ctx)
 	if counts.Sources != 0 {
@@ -72,7 +73,7 @@ func TestProjectSelectionDefaultEmptyAndSharedTitleBackfill(t *testing.T) {
 	if err != nil || d.Title == nil || *d.Title != "Project A" {
 		t.Fatal("shared replay deleted retained title")
 	}
-	page, err := c.Desktop.Sessions(ctx, "")
+	page, err := c.Desktop.Sessions(ctx, service.SessionsRequest{Project: "/workspace/other"})
 	if err != nil || len(page.Sessions) != 1 || page.Sessions[0].Session.NativeID != "session-b" {
 		t.Fatalf("selected view: %+v %v", page, err)
 	}

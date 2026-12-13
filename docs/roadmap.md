@@ -7,14 +7,13 @@
 | 阶段 | 已有 | 未做 |
 |---|---|---|
 | M0 采集 | Codex（含压缩会话）、Claude Code 增量采集；FSEvents、去抖、对账、事务写入；先选项目再采集（[capture.md](capture.md#项目范围)）；全量冷启动已实测（[store.md](store.md#规模参考)） | OpenCode：数据库型 provider，方案见 [provider.md](provider.md#opencode) |
-| M1 个人 | 存储层搜索、统计、导出、诊断；CLI `projects/capture/list/search/read/stats/export/status`（[client.md](client.md#命令行行为)）；桌面：项目选择、会话浏览与连续阅读、全局搜索（[desktop-ui.md](desktop-ui.md)） | 桌面：项目目录内精确分页、采集状态投影与菜单栏、概览、统计、诊断页、设置、导出与复制命令（接口缺口见 [desktop-ui.md](desktop-ui.md#12-依赖的后端接口)） |
+| M1 个人 | 存储层搜索、统计、导出、诊断；CLI `projects/capture/list/search/read/stats/export/status`（[client.md](client.md#命令行行为)）；桌面：选择项目文件夹、按项目分页的会话浏览、按轮折叠的连续阅读、全局搜索、会话信息与复制读取命令（[desktop-ui.md](desktop-ui.md)） | 桌面：采集状态投影与菜单栏、概览、统计、诊断页、设置、导出（接口缺口见 [desktop-ui.md](desktop-ui.md#12-依赖的后端接口)） |
 | M2 跨 agent | `asx read`（[client.md](client.md)）、agent 用的 skill 与本机安装（`make install`，见 [client.md](client.md#命令与-mcp)） | 打包发布、文件改动事实（`--files`）、`asx mcp`、恢复会话命令 |
 | M3–M6 | — | 全部 |
 
 ## 下一步
 
 1. 桌面采集状态：菜单栏与 Web 共用的状态投影（[desktop-ui.md §9.2](desktop-ui.md#92-采集控制与状态)）。
-2. 项目目录索引与目录内精确分页的存储契约（[desktop-ui.md §3](desktop-ui.md#3-会话列表)）。
 
 ## 待定
 

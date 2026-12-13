@@ -2,7 +2,10 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
+	"sort"
+	"time"
 
 	"asx/internal/model"
 	"asx/internal/projects"
@@ -30,21 +33,34 @@ func (k SessionKey) model() model.SessionKey {
 
 func keyOf(k model.SessionKey) SessionKey { return SessionKey{Agent: k.Agent, NativeID: k.NativeID} }
 
-type ProjectSession struct {
-	Session SessionKey `json:"session"`
-	Title   *string    `json:"title"`
-	Cwd     string     `json:"cwd"`
-}
-
-type ProjectSessionPage struct {
-	Sessions []ProjectSession `json:"sessions"`
-	Next     string           `json:"next"`
+type SessionsRequest struct {
+	Project string `json:"project"`
+	Cursor  string `json:"cursor"`
 }
 
 type SessionSummary struct {
-	Session SessionKey `json:"session"`
-	Title   *string    `json:"title"`
-	Cwd     *string    `json:"cwd"`
+	Session      SessionKey `json:"session"`
+	Title        *string    `json:"title"`
+	Cwd          *string    `json:"cwd"`
+	Project      string     `json:"project"`
+	Branch       *string    `json:"branch"`
+	StartedAt    *time.Time `json:"startedAt"`
+	LastActiveAt *time.Time `json:"lastActiveAt"`
+	Turns        int        `json:"turns"`
+}
+
+type ProjectSessionPage struct {
+	Sessions []SessionSummary `json:"sessions"`
+	Next     string           `json:"next"`
+}
+
+type SessionDetail struct {
+	SessionSummary
+	AgentVersion *string  `json:"agentVersion"`
+	Models       []string `json:"models"`
+	InputTokens  int64    `json:"inputTokens"`
+	OutputTokens int64    `json:"outputTokens"`
+	CacheRead    int64    `json:"cacheRead"`
 }
 
 type SearchRequest struct {
@@ -55,6 +71,9 @@ type SearchRequest struct {
 
 type SearchHit struct {
 	Session SessionKey        `json:"session"`
+	Title   *string           `json:"title"`
+	Project string            `json:"project"`
+	At      *time.Time        `json:"at"`
 	Field   store.SearchField `json:"field"`
 	TurnSeq *int              `json:"turnSeq"`
 	ItemSeq *int              `json:"itemSeq"`
@@ -130,42 +149,69 @@ func (d *Desktop) SelectProjects(ctx context.Context, paths []string) (projects.
 	return snapshot, nil
 }
 
-func (d *Desktop) Sessions(ctx context.Context, cursor string) (ProjectSessionPage, error) {
-	page, err := d.r.ListSessions(ctx, store.SessionQuery{Limit: 100, Cursor: cursor})
+func (d *Desktop) Sessions(ctx context.Context, q SessionsRequest) (ProjectSessionPage, error) {
+	project := filepath.Clean(q.Project)
+	if !d.selected(project) {
+		return ProjectSessionPage{}, fmt.Errorf("desktop: project is not selected: %s", q.Project)
+	}
+	main := false
+	page, err := d.r.ListSessions(ctx, store.SessionQuery{Filter: store.SessionFilter{CwdUnder: &project, Subagent: &main}, Limit: 50, Cursor: q.Cursor})
 	if err != nil {
 		return ProjectSessionPage{}, err
 	}
-	keys := make([]model.SessionKey, 0, len(page.Sessions))
+	out := ProjectSessionPage{Sessions: make([]SessionSummary, 0, len(page.Sessions)), Next: page.Next}
 	for _, row := range page.Sessions {
-		keys = append(keys, row.Session.Key)
-	}
-	owners := d.scope.Locate(keys)
-	selected := make(map[string]bool)
-	for _, path := range d.scope.Snapshot().Selected {
-		selected[path] = true
-	}
-	out := ProjectSessionPage{Sessions: []ProjectSession{}, Next: page.Next}
-	for _, row := range page.Sessions {
-		cwd := owners[row.Session.Key]
-		if cwd == "" && row.Session.Cwd != nil {
-			candidate := filepath.Clean(*row.Session.Cwd)
-			if selected[candidate] {
-				cwd = candidate
-			}
-		}
-		if cwd != "" && selected[cwd] {
-			out.Sessions = append(out.Sessions, ProjectSession{Session: keyOf(row.Session.Key), Title: row.Title, Cwd: cwd})
-		}
+		summary := d.summary(row.Session, row.Title, row.TurnCount)
+		summary.Project = project
+		out.Sessions = append(out.Sessions, summary)
 	}
 	return out, nil
 }
 
-func (d *Desktop) Session(ctx context.Context, key SessionKey) (SessionSummary, error) {
+func (d *Desktop) selected(project string) bool {
+	for _, path := range d.scope.Snapshot().Selected {
+		if path == project {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *Desktop) summary(s model.Session, title *string, turns int) SessionSummary {
+	out := SessionSummary{Session: keyOf(s.Key), Title: title, Cwd: s.Cwd, Branch: s.Branch, StartedAt: s.StartedAt, LastActiveAt: s.LastActiveAt, Turns: turns}
+	if s.Cwd != nil {
+		out.Project = d.scope.Owner(*s.Cwd)
+	}
+	return out
+}
+
+func (d *Desktop) Session(ctx context.Context, key SessionKey) (SessionDetail, error) {
 	detail, err := d.r.GetSession(ctx, key.model())
 	if err != nil {
-		return SessionSummary{}, err
+		return SessionDetail{}, err
 	}
-	return SessionSummary{Session: keyOf(detail.Session.Key), Title: detail.Title, Cwd: detail.Session.Cwd}, nil
+	out := SessionDetail{SessionSummary: d.summary(detail.Session, detail.Title, len(detail.Turns)), AgentVersion: detail.Session.AgentVersion, Models: []string{}}
+	models := make(map[string]bool)
+	for _, turn := range detail.Turns {
+		if turn.Model != nil && !models[*turn.Model] {
+			models[*turn.Model] = true
+			out.Models = append(out.Models, *turn.Model)
+		}
+	}
+	sort.Strings(out.Models)
+	for _, u := range detail.Usage {
+		out.InputTokens += value(u.InputTokens)
+		out.OutputTokens += value(u.OutputTokens)
+		out.CacheRead += value(u.CacheRead)
+	}
+	return out, nil
+}
+
+func value(v *int64) int64 {
+	if v == nil {
+		return 0
+	}
+	return *v
 }
 
 func (d *Desktop) Search(ctx context.Context, q SearchRequest) (SearchPage, error) {
@@ -174,8 +220,17 @@ func (d *Desktop) Search(ctx context.Context, q SearchRequest) (SearchPage, erro
 		return SearchPage{}, err
 	}
 	out := SearchPage{Hits: make([]SearchHit, 0, len(page.Hits)), Next: page.Next}
+	sessions := make(map[model.SessionKey]store.SessionDetail)
 	for _, h := range page.Hits {
-		out.Hits = append(out.Hits, SearchHit{Session: keyOf(h.Session), Field: h.Field, TurnSeq: h.TurnSeq, ItemSeq: h.ItemSeq, Snippet: h.Snippet})
+		detail, ok := sessions[h.Session]
+		if !ok {
+			if detail, err = d.r.GetSession(ctx, h.Session); err != nil {
+				return SearchPage{}, err
+			}
+			sessions[h.Session] = detail
+		}
+		summary := d.summary(detail.Session, detail.Title, len(detail.Turns))
+		out.Hits = append(out.Hits, SearchHit{Session: keyOf(h.Session), Title: summary.Title, Project: summary.Project, At: summary.LastActiveAt, Field: h.Field, TurnSeq: h.TurnSeq, ItemSeq: h.ItemSeq, Snippet: h.Snippet})
 	}
 	return out, nil
 }

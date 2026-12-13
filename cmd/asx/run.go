@@ -36,7 +36,7 @@ func defaults() dependencies {
 }
 
 const helpText = `usage: asx <command> [flags]
-  projects   projects [add|remove <dir>...]  list candidate directories or change what is captured
+  projects   projects [add|remove <dir>...]  list selected projects or change what is captured
   capture    capture [--watch]               capture selected projects until idle, or keep watching
   list       list sessions
   search     search <text>

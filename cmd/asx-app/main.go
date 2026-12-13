@@ -28,12 +28,14 @@ func main() {
 		log.Fatal(err)
 	}
 
+	folders := &Folders{}
 	wapp := application.New(application.Options{
 		Name: "asx",
 		Services: []application.Service{
 			application.NewService(&lifecycle{core: core}),
 			application.NewService(core.Desktop),
 			application.NewService(core.Control),
+			application.NewService(folders),
 		},
 		Assets: application.AssetOptions{Handler: application.BundledAssetFileServer(dist)},
 		Mac: application.MacOptions{
@@ -50,6 +52,7 @@ func main() {
 			TitleBar: application.MacTitleBarHidden,
 		},
 	})
+	folders.window = win
 	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		win.Hide()
 		e.Cancel()
@@ -82,3 +85,14 @@ func (l *lifecycle) ServiceStartup(ctx context.Context, _ application.ServiceOpt
 }
 
 func (l *lifecycle) ServiceShutdown() error { return l.core.Stop() }
+
+type Folders struct{ window application.Window }
+
+func (f *Folders) Choose() (string, error) {
+	return application.Get().Dialog.OpenFile().
+		CanChooseDirectories(true).
+		CanChooseFiles(false).
+		CanCreateDirectories(false).
+		AttachToWindow(f.window).
+		PromptForSingleSelection()
+}

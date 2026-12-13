@@ -83,15 +83,7 @@ func start(t *testing.T, cfg config.Config) *Core {
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot, err := c.Desktop.Projects(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	paths := make([]string, 0, len(snapshot.Projects))
-	for _, project := range snapshot.Projects {
-		paths = append(paths, project.Cwd)
-	}
-	if _, err := c.Desktop.SelectProjects(context.Background(), paths); err != nil {
+	if _, err := c.Desktop.SelectProjects(context.Background(), []string{"/"}); err != nil {
 		t.Fatal(err)
 	}
 	c.Start()

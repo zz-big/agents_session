@@ -16,7 +16,6 @@ import (
 type projectRow struct {
 	Cwd       string   `json:"cwd"`
 	Agents    []string `json:"agents"`
-	Selected  bool     `json:"selected"`
 	Available bool     `json:"available"`
 }
 type projectIssue struct {
@@ -35,12 +34,12 @@ func writableError(err error) error {
 func projectsCommand(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
 	var rows []projectRow
 	var issues []projectIssue
-	add := func(cwd string, agents []model.Agent, selected, available bool) {
+	add := func(cwd string, agents []model.Agent, available bool) {
 		names := make([]string, 0, len(agents))
 		for _, a := range agents {
 			names = append(names, string(a))
 		}
-		rows = append(rows, projectRow{Cwd: cwd, Agents: names, Selected: selected, Available: available})
+		rows = append(rows, projectRow{Cwd: cwd, Agents: names, Available: available})
 	}
 	issue := func(agent model.Agent, path, message string) {
 		issues = append(issues, projectIssue{Agent: string(agent), Path: path, Message: message})
@@ -55,7 +54,7 @@ func projectsCommand(ctx context.Context, w io.Writer, cfg config.Config, o opti
 			return err
 		}
 		for _, v := range snapshot.Projects {
-			add(v.Cwd, v.Agents, v.Selected, v.Available)
+			add(v.Cwd, v.Agents, v.Available)
 		}
 		for _, v := range snapshot.Issues {
 			issue(v.Agent, v.Path, v.Message)
@@ -74,7 +73,7 @@ func projectsCommand(ctx context.Context, w io.Writer, cfg config.Config, o opti
 			return err
 		}
 		for _, v := range snapshot.Projects {
-			add(v.Cwd, v.Agents, v.Selected, v.Available)
+			add(v.Cwd, v.Agents, v.Available)
 		}
 		for _, v := range snapshot.Issues {
 			issue(v.Agent, v.Path, v.Message)
@@ -86,24 +85,15 @@ func projectsCommand(ctx context.Context, w io.Writer, cfg config.Config, o opti
 			Issues   []projectIssue `json:"issues"`
 		}{append([]projectRow{}, rows...), append([]projectIssue{}, issues...)})
 	}
-	changed := len(o.args) > 0
-	selected := 0
+	if len(rows) == 0 {
+		fmt.Fprintln(w, "no projects selected; asx projects add <dir> selects one")
+	}
 	for _, r := range rows {
-		mark := "-"
-		if r.Selected {
-			mark = "+"
-			selected++
-		} else if changed {
-			continue
-		}
 		agents := strings.Join(r.Agents, ",")
 		if !r.Available {
-			agents = "no sessions found"
+			agents = "no sessions yet"
 		}
-		fmt.Fprintf(w, "%s %s  %s\n", mark, r.Cwd, agents)
-	}
-	if changed {
-		fmt.Fprintf(w, "selected %d of %d candidate directories; asx projects lists all\n", selected, len(rows))
+		fmt.Fprintf(w, "%s  %s\n", r.Cwd, agents)
 	}
 	switch len(issues) {
 	case 0:

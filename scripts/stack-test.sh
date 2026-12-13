@@ -26,7 +26,7 @@ cp "$claude/main.jsonl" "$project/session-main.jsonl"
 cp "$claude/child.jsonl" "$project/session-main/subagents/agent-worker.jsonl"
 cp "$claude/queued.jsonl" "$project/session-queued.jsonl"
 
-"$asx" projects add $("$asx" projects | awk '{print $2}')
+"$asx" projects add /
 "$asx" capture
 out=$("$asx" status)
 echo "$out"
