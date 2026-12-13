@@ -171,7 +171,7 @@
 - 默认搜索用户输入、标题、助手回复；推理与工具作为明确可选字段。空查询展示搜索提示，不扫描全库。
 - 输入建议去抖 250ms；Enter 立即查询；中文输入法组合输入结束后才发起查询。旧响应不能覆盖新查询。
 - 复用列表筛选；排序支持现有 time/relevance。展示“最近活动 / 相关度”，不标注不存在的精确评分。
-- 单条命中第一行是 provider 图标、会话标题、项目文件夹名与相对时间，第二行是命中字段与摘要（最多两行）。标题、项目与时间由 `Desktop.Search` 按页内去重后的会话补齐，一页最多 50 次会话读取。
+- 单条命中第一行是 provider 图标、会话标题、项目文件夹名与相对时间，第二行是命中字段与摘要（最多两行）。标题、项目与时间由 `Desktop.Search` 按页内去重后的会话补齐，一页最多 50 次会话读取。已知限制：每次读取用 `GetSession`，会读出该会话全部轮次与用量行，而命中只用其中的标题、cwd 与最近活动，长会话越多越慢；没改是因为需要给 `store.Reader` 加按键批量读会话概要的方法，属于冻结契约变更，等搜索变慢可观测时再加。
 - 按会话组织已加载命中，跨页同会话合并展示，但文案为“已加载 N 个命中”，不称该会话全部命中数。
 - 当前接口没有命中字符偏移。摘要去掉 Markdown 标记后，对查询原文做不区分大小写的字面高亮；分词后才匹配的命中不高亮，准确高亮需另有与 textindex 语义一致的设计。
 - 点击正文命中定位轮次和条目，短暂突出整个条目；若目标在折叠类型中则展开对应类型。标题命中打开概要。
@@ -342,7 +342,7 @@ Pause/Resume/ReconcileNow 当前返回 void，只代表请求已送出。按钮�
 | 附件 | `Desktop.Attachment` 取内容（base64 传输）；另存为由 App 的 `Files.SaveAttachment` 弹系统对话框，由 `service.SaveAttachment` 读一次附件、弹框取路径、检查后写入；写入不作为 `Desktop` 方法暴露给前端，前端无法指定路径 | 一次读入整个附件（最多 5 MiB）；路径落在 agent 数据目录内时拒绝 |
 | 全库搜索 | `Desktop.Search` | 文本与分页，命中带会话标题、项目与最近活动；筛选与字段未暴露，无命中偏移与 SessionKey 筛选 |
 | 统计 | `Sessions.Stats`（未暴露给桌面） | 支持 agent/model/RepoID/day 聚合，不含精确 Cwd 项目聚合；Location 需要 Web 可传输的输入适配，时间过滤语义见第 7 节 |
-| 基础采集状态 | `Control.Status/Pause/Resume/ReconcileNow` | 控制已注册绑定，异步生效、无完成回执；第 9.2 节的菜单栏/Web 共享派生投影待确认与接线 |
+| 基础采集状态 | `Control.Status/Pause/Resume/ReconcileNow` | 只供 App 菜单栏调用，未注册给 Wails：`Control.Changes` 返回通道，不能绑定；采集卡片落地时在 `Desktop` 上加可传输的状态与控制方法。异步生效、无完成回执；第 9.2 节的菜单栏/Web 共享派生投影待确认与接线 |
 | 数量/诊断 | `Sessions.Counts/SourceErrors/Diagnostics` | 可复用，后两者用有限 limit，非分页 |
 | 完整检测/配置/库状态 | `app.Detect`、`config.Config` | 组合根可获得；缺桌面只读投影，不向前端暴露全部配置或 Sources cursor |
 | 导出保存 | `Sessions.Export` | 需桌面对话框、流式保存及统一路径保护；不能绑定 io.Writer，也不能覆盖 agent 或应用运行文件 |

@@ -7,7 +7,7 @@
 - **React + TypeScript + Vite，消息展示用 assistant-ui**：Thread/Message/MessagePart primitives、ExternalStoreRuntime、Markdown primitive 与复制 hook；折叠用它采用的 Radix Collapsible。Markdown 组合与代码头改编自 assistant-ui 官方 element，来源见 `THIRD_PARTY_NOTICES.md`。未引入 Tailwind 或 shadcn/ui：同类基础组件只选一个来源，不同时引入多套弹窗、主题、Markdown 或高亮实现；库满足不了时先记下具体缺口，再决定封装或替换。
 - **业务语义归 asx**：历史事实与分页由 history/timeline 拥有，不经过库的相邻消息合并；轮次、归属、未知状态、搜索定位不从第三方组件的默认聊天状态推断。
 - **历史核心持有唯一的条目与工具元数据**：React hook 只观察不可变快照并拥有组件生命周期；时间线是纯转换，不做 I/O。
-- **只走一个后端入口**：所有调用经 bridge 到 `service.Desktop` 与 `service.Control`；前端不读 SQLite、不调用 CLI、不读 agent 文件。
+- **只走一个后端入口**：所有调用经 bridge 到 `service.Desktop`；前端不读 SQLite、不调用 CLI、不读 agent 文件。
 - **未实现的页面不建空壳或伪服务**，也不引入通用状态框架或全局查询缓存库。
 
 ## 模块

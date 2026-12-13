@@ -161,7 +161,7 @@ func OpenCapture(cfg config.Config) (*service.Capture, func() error, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return service.NewCapture(core.Desktop, core.Start), core.Stop, nil
+	return service.NewCapture(core.scope, core.Control, core.Start), core.Stop, nil
 }
 
 func agentNames(ps []provider.Provider) []service.Agent {

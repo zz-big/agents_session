@@ -36,7 +36,6 @@ func main() {
 		Services: []application.Service{
 			application.NewService(&lifecycle{core: core}),
 			application.NewService(core.Desktop),
-			application.NewService(core.Control),
 			application.NewService(folders),
 			application.NewService(files),
 		},

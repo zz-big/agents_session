@@ -7,7 +7,7 @@ import (
 	"mime"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -177,21 +177,12 @@ func (d *Desktop) Projects(ctx context.Context) (projects.Snapshot, error) {
 }
 
 func (d *Desktop) SelectProjects(ctx context.Context, paths []string) (projects.Snapshot, error) {
-	snapshot, err := d.scope.Select(ctx, paths)
-	if err != nil {
-		return projects.Snapshot{}, err
-	}
-	if len(snapshot.Selected) > 0 {
-		d.control.Resume()
-	} else {
-		d.control.ReconcileNow()
-	}
-	return snapshot, nil
+	return selectProjects(ctx, d.scope, d.control, paths)
 }
 
 func (d *Desktop) Sessions(ctx context.Context, q SessionsRequest) (ProjectSessionPage, error) {
 	project := filepath.Clean(q.Project)
-	if !d.selected(project) {
+	if !slices.Contains(d.scope.Selected(), project) {
 		return ProjectSessionPage{}, fmt.Errorf("desktop: project is not selected: %s", q.Project)
 	}
 	main := false
@@ -208,15 +199,6 @@ func (d *Desktop) Sessions(ctx context.Context, q SessionsRequest) (ProjectSessi
 	return out, nil
 }
 
-func (d *Desktop) selected(project string) bool {
-	for _, path := range d.scope.Snapshot().Selected {
-		if path == project {
-			return true
-		}
-	}
-	return false
-}
-
 func (d *Desktop) summary(s model.Session, title *string, turns int) SessionSummary {
 	out := SessionSummary{Session: keyOf(s.Key), Title: title, Cwd: s.Cwd, Branch: s.Branch, StartedAt: s.StartedAt, LastActiveAt: s.LastActiveAt, Turns: turns}
 	if s.Cwd != nil {
@@ -231,14 +213,13 @@ func (d *Desktop) Session(ctx context.Context, key SessionKey) (SessionDetail, e
 		return SessionDetail{}, err
 	}
 	out := SessionDetail{SessionSummary: d.summary(detail.Session, detail.Title, len(detail.Turns)), AgentVersion: detail.Session.AgentVersion, Models: []string{}}
-	models := make(map[string]bool)
 	for _, turn := range detail.Turns {
-		if turn.Model != nil && !models[*turn.Model] {
-			models[*turn.Model] = true
+		if turn.Model != nil {
 			out.Models = append(out.Models, *turn.Model)
 		}
 	}
-	sort.Strings(out.Models)
+	slices.Sort(out.Models)
+	out.Models = slices.Compact(out.Models)
 	for _, u := range detail.Usage {
 		out.InputTokens += value(u.InputTokens)
 		out.OutputTokens += value(u.OutputTokens)

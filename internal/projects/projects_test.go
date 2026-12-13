@@ -121,10 +121,13 @@ func TestSelectionCoversSubdirectoriesPersistsAndClears(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(restarted.Snapshot().Selected, []string{"/work/a"}) {
+	if !reflect.DeepEqual(restarted.Selected(), []string{"/work/a"}) || !reflect.DeepEqual(restarted.Snapshot().Selected, []string{"/work/a"}) {
 		t.Fatal("selection not restored")
 	}
 	selectPaths(t, restarted)
+	if got := restarted.Selected(); got == nil || len(got) != 0 {
+		t.Fatalf("cleared selection: %#v", got)
+	}
 	if err := restarted.Admit(context.Background(), p, refs["a"]); !errors.Is(err, projects.ErrExcluded) {
 		t.Fatal("clear did not exclude")
 	}

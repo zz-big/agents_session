@@ -189,6 +189,17 @@ func (m *Manager) coveringLocked(cwd string) string {
 	}
 }
 
+func (m *Manager) Selected() []string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]string, 0, len(m.selected))
+	for path := range m.selected {
+		out = append(out, path)
+	}
+	slices.Sort(out)
+	return out
+}
+
 func (m *Manager) Owner(cwd string) string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

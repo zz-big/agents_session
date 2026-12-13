@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"asx/internal/capture"
@@ -24,19 +25,20 @@ func (p *Projects) Discover(ctx context.Context) (projects.Snapshot, error) {
 	return p.scope.Refresh(ctx)
 }
 
-func (p *Projects) Selected() []string { return p.scope.Snapshot().Selected }
+func (p *Projects) Selected() []string { return p.scope.Selected() }
 
 type Capture struct {
-	desktop *Desktop
+	scope   *projects.Manager
+	control *Control
 	start   func()
 }
 
-func NewCapture(d *Desktop, start func()) *Capture {
-	return &Capture{desktop: d, start: start}
+func NewCapture(scope *projects.Manager, control *Control, start func()) *Capture {
+	return &Capture{scope: scope, control: control, start: start}
 }
 
 func (c *Capture) Include(ctx context.Context, paths []string) (projects.Snapshot, error) {
-	return c.desktop.SelectProjects(ctx, append(c.desktop.scope.Snapshot().Selected, paths...))
+	return selectProjects(ctx, c.scope, c.control, append(c.scope.Selected(), paths...))
 }
 
 func (c *Capture) Exclude(ctx context.Context, paths []string) (projects.Snapshot, error) {
@@ -45,7 +47,7 @@ func (c *Capture) Exclude(ctx context.Context, paths []string) (projects.Snapsho
 		drop[filepath.Clean(p)] = true
 	}
 	var keep []string
-	for _, p := range c.desktop.scope.Snapshot().Selected {
+	for _, p := range c.scope.Selected() {
 		if drop[p] {
 			delete(drop, p)
 		} else {
@@ -53,26 +55,22 @@ func (c *Capture) Exclude(ctx context.Context, paths []string) (projects.Snapsho
 		}
 	}
 	if len(drop) > 0 {
-		missing := make([]string, 0, len(drop))
-		for p := range drop {
-			missing = append(missing, p)
-		}
-		sort.Strings(missing)
+		missing := slices.Sorted(maps.Keys(drop))
 		return projects.Snapshot{}, fmt.Errorf("service: not selected: %s", strings.Join(missing, ", "))
 	}
-	return c.desktop.SelectProjects(ctx, append([]string{}, keep...))
+	return selectProjects(ctx, c.scope, c.control, keep)
 }
 
 func (c *Capture) UntilIdle(ctx context.Context) (capture.Status, error) {
-	if len(c.desktop.scope.Snapshot().Selected) == 0 {
+	if len(c.scope.Selected()) == 0 {
 		return capture.Status{}, ErrNoProjects
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	changes := c.desktop.control.Changes(ctx)
+	changes := c.control.Changes(ctx)
 	c.start()
 	for {
-		s := c.desktop.control.Status()
+		s := c.control.Status()
 		switch {
 		case s.State == capture.StateError:
 			return s, errors.New("service: capture stopped with an error")
@@ -87,4 +85,17 @@ func (c *Capture) UntilIdle(ctx context.Context) (capture.Status, error) {
 	}
 }
 
-func (c *Capture) Status() capture.Status { return c.desktop.control.Status() }
+func (c *Capture) Status() capture.Status { return c.control.Status() }
+
+func selectProjects(ctx context.Context, scope *projects.Manager, control *Control, paths []string) (projects.Snapshot, error) {
+	snapshot, err := scope.Select(ctx, paths)
+	if err != nil {
+		return projects.Snapshot{}, err
+	}
+	if len(snapshot.Selected) > 0 {
+		control.Resume()
+	} else {
+		control.ReconcileNow()
+	}
+	return snapshot, nil
+}
