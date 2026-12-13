@@ -83,20 +83,7 @@ type SessionFilter struct {
 	Subagent *bool
 	Since    *time.Time
 	Until    *time.Time
-
-	Owners []string
-	Teams  []string
-	Scope  Scope
 }
-
-type Scope string
-
-const (
-	ScopeMine    Scope = "mine"
-	ScopeDevices Scope = "devices"
-	ScopeTeam    Scope = "team"
-	ScopeOrg     Scope = "org"
-)
 
 type SessionQuery struct {
 	Filter SessionFilter

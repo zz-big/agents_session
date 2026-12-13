@@ -64,18 +64,14 @@ func (s *database) ListItems(ctx context.Context, q store.ItemQuery) (store.Item
 		}); err != nil {
 		return store.ItemPage{}, err
 	}
+	if len(q.Kinds) > 0 && len(out.Items) == 0 {
+		return out, tx.Commit()
+	}
+	positions, positionArgs := itemPositions(out.Items)
 	toolWhere := ""
 	var toolArgs []any
 	if len(q.Kinds) > 0 {
-		if len(out.Items) == 0 {
-			return out, tx.Commit()
-		}
-		var positions []string
-		for _, item := range out.Items {
-			positions = append(positions, "(?, ?)")
-			toolArgs = append(toolArgs, item.TurnSeq, item.Seq)
-		}
-		toolWhere = " AND (turn, item_seq) IN (" + strings.Join(positions, ",") + ")"
+		toolWhere, toolArgs = " AND (turn, item_seq) IN ("+positions+")", positionArgs
 	}
 	if out.ToolCalls, err = collect(ctx, tx, "SELECT "+toolCols+` FROM tool_calls
 		WHERE agent=? AND session=? AND (turn, item_seq) > (?, ?) AND (turn, item_seq) <= (?, ?) `+toolWhere+` ORDER BY turn, item_seq`,
@@ -86,25 +82,15 @@ func (s *database) ListItems(ctx context.Context, q store.ItemQuery) (store.Item
 	if len(out.Items) == 0 {
 		return out, tx.Commit()
 	}
-	var positions []string
-	var attachArgs []any
-	for _, item := range out.Items {
-		positions = append(positions, "(?, ?)")
-		attachArgs = append(attachArgs, item.TurnSeq, item.Seq)
-	}
 	if out.Attachments, err = collect(ctx, tx, `SELECT turn, item_seq, idx, kind, name, media_type, bytes, data IS NOT NULL FROM attachments
-		WHERE agent=? AND session=? AND (turn, item_seq) IN (`+strings.Join(positions, ",")+`) ORDER BY turn, item_seq, idx`,
-		append([]any{k.Agent, k.NativeID}, attachArgs...),
+		WHERE agent=? AND session=? AND (turn, item_seq) IN (`+positions+`) ORDER BY turn, item_seq, idx`,
+		append([]any{k.Agent, k.NativeID}, positionArgs...),
 		func(r scanner) (store.AttachmentRef, error) {
 			v := store.AttachmentRef{Key: store.AttachmentKey{Session: k}}
-			var name sql.NullString
-			if err := r.Scan(&v.Key.TurnSeq, &v.Key.ItemSeq, &v.Key.Index, &v.Kind, &name, &v.MediaType, &v.Bytes, &v.Stored); err != nil {
-				return v, err
-			}
-			if name.Valid {
-				v.Name = &name.String
-			}
-			return v, nil
+			var name sql.Null[string]
+			err := r.Scan(&v.Key.TurnSeq, &v.Key.ItemSeq, &v.Key.Index, &v.Kind, &name, &v.MediaType, &v.Bytes, &v.Stored)
+			v.Name = fromNull(name)
+			return v, err
 		}); err != nil {
 		return store.ItemPage{}, err
 	}
@@ -113,18 +99,23 @@ func (s *database) ListItems(ctx context.Context, q store.ItemQuery) (store.Item
 
 func (s *database) GetAttachment(ctx context.Context, key store.AttachmentKey) (model.Attachment, error) {
 	v := model.Attachment{Session: key.Session, TurnSeq: key.TurnSeq, ItemSeq: key.ItemSeq, Index: key.Index}
-	var name sql.NullString
+	var name sql.Null[string]
 	err := s.r.QueryRowContext(ctx, `SELECT kind, name, media_type, bytes, data FROM attachments
 		WHERE agent=? AND session=? AND turn=? AND item_seq=? AND idx=?`,
 		key.Session.Agent, key.Session.NativeID, key.TurnSeq, key.ItemSeq, key.Index).Scan(&v.Kind, &name, &v.MediaType, &v.Bytes, &v.Data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, fmt.Errorf("sqlite: attachment %v: %w", key, store.ErrNotFound)
 	}
-	if err != nil {
-		return v, err
+	v.Name = fromNull(name)
+	return v, err
+}
+
+func itemPositions(items []model.Item) (string, []any) {
+	marks := make([]string, len(items))
+	args := make([]any, 0, 2*len(items))
+	for i, item := range items {
+		marks[i] = "(?, ?)"
+		args = append(args, item.TurnSeq, item.Seq)
 	}
-	if name.Valid {
-		v.Name = &name.String
-	}
-	return v, nil
+	return strings.Join(marks, ","), args
 }

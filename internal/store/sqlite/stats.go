@@ -1,10 +1,11 @@
 package sqlite
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
-	"sort"
+	"slices"
 	"time"
 
 	"asx/internal/store"
@@ -89,6 +90,6 @@ func (s *database) Stats(ctx context.Context, q store.StatsQuery) ([]store.Stats
 		g.row.Sessions = len(g.sessions)
 		out = append(out, g.row)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	slices.SortFunc(out, func(a, b store.StatsRow) int { return cmp.Compare(a.Key, b.Key) })
 	return out, nil
 }

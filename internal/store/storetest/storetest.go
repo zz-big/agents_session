@@ -458,7 +458,6 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		equal(t, ids(store.SessionFilter{Models: []string{"m3", "m1"}}), []string{"main", "child"})
 		equal(t, ids(store.SessionFilter{Subagent: ptr(true)}), []string{"child"})
 		equal(t, ids(store.SessionFilter{Subagent: ptr(false)}), []string{"main", "bare"})
-		equal(t, ids(store.SessionFilter{Owners: []string{"x"}, Teams: []string{"y"}, Scope: store.ScopeTeam}), []string{"main", "child", "bare"})
 	})
 
 	t.Run("titles belong to their own source", func(t *testing.T) {

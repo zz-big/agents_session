@@ -39,7 +39,6 @@
 - `SessionQuery` 按 `LastActiveAt` 降序，未知排最后，再按 agent 与原生 ID 升序。
 - `SessionFilter` 按 `LastActiveAt` 匹配：`Since` 含、`Until` 不含；`LastActiveAt` 未知的会话不匹配任何时间条件。空字段匹配全部。`Models` 在会话任一轮次用过其中一个模型时匹配。`Subagent`：nil 全部，false 只主会话，true 只子 agent。
 - `CwdUnder` 匹配一个清理过的绝对路径及其子孙，区分大小写；未知 cwd 不匹配，`/` 匹配所有已知 cwd。SQLite 的 `LIKE` 默认只对 ASCII 不区分大小写，因此另做精确前缀比较，与 memstore 的字节语义一致。
-- `Owners`、`Teams`、`Scope` 由服务端根据认证身份和分享记录求值，本地存储忽略。
 
 ## 搜索
 

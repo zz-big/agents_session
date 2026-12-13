@@ -62,15 +62,11 @@ func (w *writeTx) commit() error { return w.tx.Commit() }
 func (w *writeTx) rollback() { w.tx.Rollback() }
 
 func (w *writeTx) sourceID(ref model.SourceRef) (int64, error) {
-	if err := w.exec("INSERT INTO sources(agent,path,unit) VALUES(?,?,?) ON CONFLICT(agent,path,unit) DO NOTHING", ref.Agent, ref.Path, ref.Unit); err != nil {
-		return 0, err
-	}
 	var id int64
-	err := w.queryRow(sourceIDQuery, []any{ref.Agent, ref.Path, ref.Unit}, &id)
+	err := w.queryRow("INSERT INTO sources(agent,path,unit) VALUES(?,?,?) ON CONFLICT(agent,path,unit) DO UPDATE SET agent=excluded.agent RETURNING id",
+		[]any{ref.Agent, ref.Path, ref.Unit}, &id)
 	return id, err
 }
-
-const sourceIDQuery = "SELECT id FROM sources WHERE agent=? AND path=? AND unit=?"
 
 func (s *database) Apply(ctx context.Context, st store.SourceState, b model.Batch) error {
 	w, err := s.beginWrite(ctx)
@@ -269,7 +265,7 @@ func (s *database) ResetSource(ctx context.Context, ref model.SourceRef) error {
 
 func (w *writeTx) reset(ref model.SourceRef) error {
 	var src int64
-	err := w.queryRow(sourceIDQuery, []any{ref.Agent, ref.Path, ref.Unit}, &src)
+	err := w.queryRow("SELECT id FROM sources WHERE agent=? AND path=? AND unit=?", []any{ref.Agent, ref.Path, ref.Unit}, &src)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
