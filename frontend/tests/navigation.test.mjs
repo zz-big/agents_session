@@ -67,8 +67,81 @@ test('a turn folds everything except user input and its last reply', () => {
   const fold = foldTurn(turn);
   assert.equal(fold.reply, 5);
   assert.deepEqual([...fold.process], [1, 2, 3]);
-  assert.deepEqual([fold.tools, fold.notes, fold.reasoning], [1, 1, 1]);
+  assert.deepEqual([fold.tools, fold.notes, fold.reasoning, fold.compactions], [1, 1, 1, 0]);
   const interrupted = foldTurn({ seq: 1, entries: [turn.entries[0], turn.entries[2]] });
   assert.equal(interrupted.reply, null);
   assert.deepEqual([...interrupted.process], [2]);
+});
+
+test('the outline reads every turn prompt across pages, once per turn', async () => {
+  const { readOutline } = await import('../src/features/sessions/outline.ts');
+  const session = { agent: 'example', nativeId: 's' };
+  const user = (turnSeq, seq, text) => ({ session, turnSeq, seq, kind: 'user_message', text });
+  const pages = [
+    { items: [user(0, 0, 'first\n  prompt'), user(0, 3, 'queued in same turn')], toolCalls: [], next: 'p2' },
+    { items: [user(1, 0, 'x'.repeat(200)), user(2, 0, null)], toolCalls: [], next: '' },
+  ];
+  const requests = [], seen = [];
+  await readOutline(session, async request => { requests.push(request); return pages.shift(); }, new AbortController().signal, turns => seen.push(turns));
+  assert.deepEqual(requests.map(r => [r.kind, r.fromTurn, r.cursor]), [['user_message', 0, ''], ['user_message', 0, 'p2']]);
+  const last = seen.at(-1);
+  assert.deepEqual(last.map(t => t.seq), [0, 1, 2]);
+  assert.equal(last[0].prompt, 'first prompt');
+  assert.equal(last[1].prompt.length, 80);
+  assert.equal(seen.length, 2);
+});
+
+test('the outline rejects a repeated cursor instead of looping', async () => {
+  const { readOutline } = await import('../src/features/sessions/outline.ts');
+  const session = { agent: 'example', nativeId: 's' };
+  await assert.rejects(readOutline(session, async () => ({ items: [], toolCalls: [], next: 'same' }), new AbortController().signal, () => {}), /repeated cursor/);
+});
+
+test('following the bottom survives content that renders after the first scroll', async () => {
+  const { createFollow } = await import('../src/features/sessions/follow.ts');
+  const box = { scrollTop: 0, scrollHeight: 1000, clientHeight: 400, offsetOfTurn: () => null, firstVisibleTurn: () => ({ seq: 3, offset: -10 }) };
+  const follow = createFollow({ kind: 'bottom' });
+  assert.equal(follow.apply(box), true);
+  assert.equal(box.scrollTop, 600);
+  box.scrollHeight = 5000;
+  follow.observe(box);
+  assert.deepEqual(follow.target, { kind: 'bottom' });
+  assert.equal(follow.apply(box), true);
+  assert.equal(box.scrollTop, 4600);
+});
+
+test('a user scroll follows the first visible turn and keeps it in place when content changes above it', async () => {
+  const { createFollow } = await import('../src/features/sessions/follow.ts');
+  let turnAt = 3000;
+  const box = { scrollTop: 4600, scrollHeight: 5000, clientHeight: 400, offsetOfTurn: seq => seq === 12 ? turnAt : null, firstVisibleTurn: () => ({ seq: 12, offset: 150 }) };
+  const follow = createFollow({ kind: 'bottom' });
+  box.scrollTop = 2850;
+  follow.observe(box);
+  assert.deepEqual(follow.target, { kind: 'turn', seq: 12, offset: 150 });
+  turnAt = 7000; box.scrollHeight = 9000;
+  assert.equal(follow.apply(box), true);
+  assert.equal(box.scrollTop, 6850);
+  follow.observe(box);
+  assert.deepEqual(follow.target, { kind: 'turn', seq: 12, offset: 150 });
+});
+
+test('a clamp at the bottom caused by shrinking content does not start following the bottom', async () => {
+  const { createFollow } = await import('../src/features/sessions/follow.ts');
+  const box = { scrollTop: 3000, scrollHeight: 5000, clientHeight: 400, offsetOfTurn: () => null, firstVisibleTurn: () => ({ seq: 41, offset: -30 }) };
+  const follow = createFollow(null);
+  follow.observe(box);
+  box.scrollHeight = 2400; box.scrollTop = 2000;
+  follow.observe(box);
+  assert.deepEqual(follow.target, { kind: 'turn', seq: 41, offset: -30 });
+});
+
+test('scrolling back to the bottom resumes following new content', async () => {
+  const { createFollow } = await import('../src/features/sessions/follow.ts');
+  const box = { scrollTop: 1000, scrollHeight: 5000, clientHeight: 400, offsetOfTurn: () => 0, firstVisibleTurn: () => ({ seq: 1, offset: 0 }) };
+  const follow = createFollow(null);
+  follow.observe(box);
+  assert.equal(follow.target.kind, 'turn');
+  box.scrollTop = 4600;
+  follow.observe(box);
+  assert.deepEqual(follow.target, { kind: 'bottom' });
 });

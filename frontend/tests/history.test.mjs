@@ -261,3 +261,20 @@ test('hidden reasoning does not leave phantom turn anchors or hide the empty vie
   assert.equal(hidden.turns.length, 0);
   assert.equal(hidden.empty, true);
 });
+
+test('turns appear only once every conversation stream has read past them', async () => {
+  const { projectReading } = await import('../src/features/sessions/timeline.ts');
+  const source = queued(
+    page([item(0, 'user_message', 'a', 0), item(0, 'user_message', 'b', 1), item(0, 'user_message', 'c', 2)]),
+    page([item(1, 'assistant_message', 'reply a', 0), item(1, 'assistant_message', 'reply b', 1)], 'assistant-next'),
+    page(), page(),
+    page([item(1, 'assistant_message', 'reply c', 2)]));
+  const history = createHistory(session, source.load);
+  for (const kind of ['user_message', 'assistant_message', 'tool_call', 'compaction']) await history.loadMore(kind);
+  const partial = projectReading(history.getSnapshot(), false);
+  assert.deepEqual(partial.turns.map(turn => turn.seq), [0]);
+  assert.equal(partial.hasMore, true);
+  assert.equal(partial.empty, false);
+  await history.loadMore('assistant_message');
+  assert.deepEqual(projectReading(history.getSnapshot(), false).turns.map(turn => turn.seq), [0, 1, 2]);
+});

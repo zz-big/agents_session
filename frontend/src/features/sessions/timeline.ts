@@ -1,4 +1,4 @@
-import type { ActiveHistory, HistoryItem, ToolCall } from './history.ts';
+import type { ActiveHistory, HistoryItem, ItemKind, ToolCall } from './history.ts';
 
 type ResultView =
   | Readonly<{ status: 'unknown' }>
@@ -51,9 +51,23 @@ export function buildTimeline(history: ActiveHistory): readonly TimelineTurn[] {
 export const conversationKinds = ['user_message', 'assistant_message', 'tool_call', 'compaction'] as const;
 export const processKinds = ['reasoning', 'tool_result'] as const;
 
+export function coveredFrontier(history: ActiveHistory, showProcess: boolean): number {
+  let frontier = Number.POSITIVE_INFINITY;
+  const kinds: readonly ItemKind[] = showProcess ? [...conversationKinds, ...processKinds] : conversationKinds;
+  for (const kind of kinds) {
+    const stream = history.streams[kind];
+    if (stream.status === 'complete' || stream.status === 'unloaded') continue;
+    let last = -1;
+    for (const item of history.items) if (item.kind === kind && item.turnSeq > last) last = item.turnSeq;
+    frontier = Math.min(frontier, last < 0 ? history.fromTurn : last);
+  }
+  return frontier;
+}
+
 export function projectReading(history: ActiveHistory | null, showProcess: boolean) {
   if (!history) return { turns: [] as readonly TimelineTurn[], loading: true, errors: [] as readonly { kind: string; error: Error }[], hasMore: false, empty: false };
-  const turns = Object.freeze(buildTimeline(history).flatMap(turn => {
+  const frontier = coveredFrontier(history, showProcess);
+  const turns = Object.freeze(buildTimeline(history).filter(turn => turn.seq < frontier).flatMap(turn => {
     const entries = turn.entries.filter(entry => showProcess || (entry.item.kind !== 'reasoning' && entry.type !== 'result'));
     return entries.length ? [Object.freeze({ seq: turn.seq, entries: Object.freeze(entries) })] : [];
   }));
@@ -65,12 +79,12 @@ export function projectReading(history: ActiveHistory | null, showProcess: boole
   return { turns, loading, errors, hasMore, empty: turns.length === 0 && !loading && !hasMore && errors.length === 0 };
 }
 
-export type TurnFold = Readonly<{ reply: number | null; process: ReadonlySet<number>; tools: number; notes: number; reasoning: number }>;
+export type TurnFold = Readonly<{ reply: number | null; process: ReadonlySet<number>; tools: number; notes: number; reasoning: number; compactions: number }>;
 export function foldTurn(turn: TimelineTurn): TurnFold {
   let reply: number | null = null;
   for (const entry of turn.entries) if (entry.item.kind === 'assistant_message') reply = entry.item.seq;
   const process = new Set<number>();
-  let tools = 0, notes = 0, reasoning = 0;
+  let tools = 0, notes = 0, reasoning = 0, compactions = 0;
   for (const entry of turn.entries) {
     const { kind, seq } = entry.item;
     if (kind === 'user_message' || seq === reply) continue;
@@ -78,6 +92,7 @@ export function foldTurn(turn: TimelineTurn): TurnFold {
     if (entry.type === 'tool') tools++;
     else if (kind === 'assistant_message') notes++;
     else if (kind === 'reasoning') reasoning++;
+    else if (kind === 'compaction') compactions++;
   }
-  return Object.freeze({ reply, process, tools, notes, reasoning });
+  return Object.freeze({ reply, process, tools, notes, reasoning, compactions });
 }

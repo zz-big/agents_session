@@ -71,3 +71,20 @@ test('session detail decodes usage and rejects a different session', async () =>
   const other = createDesktopClient(async () => ({ ...row, session: { agent: 'codex', nativeId: 'other' }, agentVersion: null, models: [], inputTokens: 0, outputTokens: 0, cacheRead: 0 }));
   await assert.rejects(other.summary(key, signal), /another session/);
 });
+
+test('notices keep the newest few, fold repeats of one message and dismiss by id', async () => {
+  const { createNotices } = await import('../src/app/notices.ts');
+  const store = createNotices(2);
+  let changes = 0;
+  store.subscribe(() => changes++);
+  store.push(new Error('a'));
+  store.push('b');
+  const repeated = store.push(new Error('a'));
+  assert.deepEqual(store.snapshot().map(notice => notice.message), ['b', 'a']);
+  store.push(new Error('c'));
+  assert.deepEqual(store.snapshot().map(notice => notice.message), ['a', 'c']);
+  store.dismiss(repeated);
+  store.dismiss(repeated);
+  assert.deepEqual(store.snapshot().map(notice => notice.message), ['c']);
+  assert.equal(changes, 5);
+});

@@ -3,6 +3,8 @@ import labels from '../../../i18n/desktop.zh-CN.json' with { type: 'json' };
 import type { DesktopClient } from '../bridge/desktop.ts';
 import type { ProjectSnapshot } from '../features/projects/projects.ts';
 import { ProjectSection } from '../features/sessions/ProjectSection.tsx';
+import { ErrorBoundary } from './NoticeStack.tsx';
+import { notices } from './notices.ts';
 import { Reader } from '../features/sessions/Reader.tsx';
 import type { SessionSummary } from '../features/sessions/browser.ts';
 import { SearchDialog } from '../features/search/SearchDialog.tsx';
@@ -26,7 +28,6 @@ export function App({ client }: { client: DesktopClient }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [listOpen, setListOpen] = useState(true), [mobileDetail, setMobileDetail] = useState(false);
   const [theme, setTheme] = useState<Theme>('system');
-  const [error, setError] = useState<Error | null>(null);
   const lifetime = useRef(new AbortController()), opening = useRef(new AbortController());
   const snapshot = projects.phase === 'ready' ? projects.snapshot : null;
   const now = useClock(60_000);
@@ -49,30 +50,28 @@ export function App({ client }: { client: DesktopClient }) {
     return () => { controller.abort(); opening.current.abort(); window.removeEventListener('keydown', keydown); };
   }, [client]);
   async function changeProjects(paths: readonly string[]) {
-    setError(null);
     try { setProjects({ phase: 'ready', snapshot: await client.selectProjects(paths, lifetime.current.signal) }); }
-    catch (cause) { if (!lifetime.current.signal.aborted) setError(failure(cause)); }
+    catch (cause) { if (!lifetime.current.signal.aborted) notices.push(failure(cause)); }
   }
   async function addProject() {
-    setError(null);
     try {
       const path = await client.chooseFolder(lifetime.current.signal);
       if (path && snapshot && !snapshot.selected.includes(path)) await changeProjects([...snapshot.selected, path]);
-    } catch (cause) { if (!lifetime.current.signal.aborted) setError(failure(cause)); }
+    } catch (cause) { if (!lifetime.current.signal.aborted) notices.push(failure(cause)); }
   }
   function removeProject(path: string) {
     if (!snapshot) return;
     if (selection?.summary.project === path) setSelection(null);
     void changeProjects(snapshot.selected.filter(candidate => candidate !== path));
   }
-  function select(summary: SessionSummary) { opening.current.abort(); setError(null); setSelection({ summary, position: null }); setMobileDetail(true); }
+  function select(summary: SessionSummary) { opening.current.abort(); setSelection({ summary, position: null }); setMobileDetail(true); }
   async function openHit(target: SearchTarget) {
     opening.current.abort(); opening.current = new AbortController(); const signal = opening.current.signal;
-    setError(null); setSearchOpen(false);
+    setSearchOpen(false);
     try {
       const summary = await client.summary(target.session, signal);
       if (!signal.aborted) { setSelection({ summary, position: target.position }); setMobileDetail(true); }
-    } catch (cause) { if (!signal.aborted) setError(failure(cause)); }
+    } catch (cause) { if (!signal.aborted) notices.push(failure(cause)); }
   }
   function toggleSidebar(open: boolean) { setListOpen(open); if (open) setMobileDetail(false); }
   const target = selection ? { session: selection.summary.session, position: selection.position } : null;
@@ -86,14 +85,17 @@ export function App({ client }: { client: DesktopClient }) {
         selected={selection?.summary.session ?? null} onSelect={select} onRemove={() => removeProject(project)} />)}
       {snapshot && !hasProjects && <p className="empty">{labels.noProjects}</p>}
     </Sidebar>
-    {selection ? <Reader key={JSON.stringify([selection.summary.session, selection.position])} summary={selection.summary} loadDetail={loadDetail} loadPage={client.loadPage} target={target} onBack={() => setMobileDetail(false)} /> :
+    {selection ? <ErrorBoundary key={JSON.stringify([selection.summary.session, selection.position])} fallback={(error, reset) => <section className="reader empty-reader" role="alert">
+        <h1>{labels.readerFailed}</h1><p className="muted">{error.message}</p><button className="primary-button" onClick={reset}>{labels.retry}</button>
+      </section>}>
+      <Reader summary={selection.summary} loadDetail={loadDetail} loadPage={client.loadPage} target={target} onBack={() => setMobileDetail(false)} />
+    </ErrorBoundary> :
       projects.phase !== 'ready' ? <section className="reader empty-reader" /> : <section className="reader empty-reader">
         <h1>{hasProjects ? labels.pickSession : labels.welcome}</h1>
         <p className="muted">{hasProjects ? labels.pickSessionNotice : labels.welcomeNotice}</p>
         {hasProjects ? <button className="primary-button" onClick={() => setSearchOpen(true)}><Icon name="search" />{labels.search}</button> :
           <button className="primary-button" onClick={() => { void addProject(); }}><Icon name="folderPlus" />{labels.addProject}</button>}
       </section>}
-    {error && <div className="app-error" role="alert">{error.message}<button onClick={() => setError(null)}>{labels.close}</button></div>}
     <SearchDialog open={searchOpen} search={client.search} onOpen={target => { void openHit(target); }} onClose={() => setSearchOpen(false)} />
   </main>;
 }

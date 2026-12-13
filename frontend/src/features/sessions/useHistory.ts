@@ -39,6 +39,7 @@ export function useHistory(session: SessionIdentity, loadPage: PageLoader, fromT
   const loadResults = useCallback(() => loadKind('tool_result'), [loadKind]);
   return {
     ...projection,
+    fromTurn: active?.fromTurn ?? null,
     loadMore: () => loadVisible('ready'),
     retry: () => loadVisible('error'),
     loadResults,

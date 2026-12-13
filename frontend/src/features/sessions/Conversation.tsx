@@ -17,7 +17,6 @@ import { toolDetail, toolLabel } from './tools.ts';
 type Reading = {
   loadResults: () => void;
   target: HistoryLocation['position'];
-  folds: ReadonlyMap<number, TurnFold>;
   expanded: ReadonlySet<number>;
   toggle: (turn: number) => void;
 };
@@ -27,9 +26,11 @@ function useReading() {
   if (!reading) throw new Error('conversation: missing reading context');
   return reading;
 }
+type ReadingEntry = Readonly<{ entry: TimelineEntry; fold: TurnFold }>;
+const convertEntry = (value: ReadingEntry) => assistantMessage(value.entry);
 function useEntry() {
   return useAuiState(state => {
-    const originals = getExternalStoreMessages<TimelineEntry>(state.message);
+    const originals = getExternalStoreMessages<ReadingEntry>(state.message);
     if (originals.length !== 1 || !originals[0]) throw new Error('conversation: original entry identity was lost');
     return originals[0];
   });
@@ -39,7 +40,7 @@ function PlainText() { return <MessagePartPrimitive.Text component="div" classNa
 function Disclosure({ title, children, onOpen, resultSeq, className }: {
   title: ReactNode; children: ReactNode; onOpen?: () => void; resultSeq?: number; className?: string;
 }) {
-  const entry = useEntry(), { target } = useReading();
+  const { entry } = useEntry(), { target } = useReading();
   const targeted = target?.turnSeq === entry.item.turnSeq &&
     (target.itemSeq === entry.item.seq || target.itemSeq === resultSeq);
   useEffect(() => { if (targeted) onOpen?.(); }, [targeted, onOpen]);
@@ -52,7 +53,7 @@ function Reasoning() {
   return <Disclosure title={labels.reasoning}><MessageContent /></Disclosure>;
 }
 function HistoryTool() {
-  const entry = useEntry(), { loadResults } = useReading();
+  const { entry } = useEntry(), { loadResults } = useReading();
   if (entry.type !== 'tool') throw new Error('conversation: tool part has no tool entry');
   const result = entry.result, call = entry.call;
   const args = call?.argSummary ?? entry.item.text;
@@ -84,15 +85,14 @@ function processSummary(fold: TurnFold): string {
   if (fold.tools) parts.push(labels.foldTools.replace('{n}', String(fold.tools)));
   if (fold.notes) parts.push(labels.foldNotes.replace('{n}', String(fold.notes)));
   if (fold.reasoning) parts.push(labels.foldReasoning.replace('{n}', String(fold.reasoning)));
+  if (fold.compactions) parts.push(labels.foldCompaction);
   return parts.join(' · ') || labels.foldOther;
 }
 const parts = { Text: MessageContent, Reasoning, tools: { Fallback: HistoryTool } };
 const plainParts = { Text: PlainText };
 function HistoryMessage() {
-  const entry = useEntry(), { item } = entry;
-  const { folds, expanded, toggle } = useReading();
-  const fold = folds.get(item.turnSeq);
-  if (!fold) throw new Error('conversation: entry outside known turns');
+  const { entry, fold } = useEntry(), { item } = entry;
+  const { expanded, toggle } = useReading();
   const user = item.kind === 'user_message';
   const inProcess = fold.process.has(item.seq);
   const open = expanded.has(item.turnSeq);
@@ -141,12 +141,16 @@ export function Conversation({ turns, loadResults, target }: {
     revealed.current = true;
     setExpanded(previous => new Set([...previous, target.turnSeq]));
   }, [target, folds, turns]);
-  const messages = useMemo(() => turns.flatMap(turn => turn.entries), [turns]);
-  const runtime = useExternalStoreRuntime({ messages, convertMessage: assistantMessage, isRunning: false, isDisabled: true, onNew: rejectSend });
+  const messages = useMemo(() => turns.flatMap(turn => {
+    const fold = folds.get(turn.seq);
+    if (!fold) throw new Error('conversation: turn has no fold');
+    return turn.entries.map((entry): ReadingEntry => ({ entry, fold }));
+  }), [turns, folds]);
+  const runtime = useExternalStoreRuntime({ messages, convertMessage: convertEntry, isRunning: false, isDisabled: true, onNew: rejectSend });
   const reading = useMemo<Reading>(() => ({
-    loadResults, target, folds, expanded,
+    loadResults, target, expanded,
     toggle: turn => setExpanded(previous => { const next = new Set(previous); if (next.has(turn)) next.delete(turn); else next.add(turn); return next; }),
-  }), [loadResults, target, folds, expanded]);
+  }), [loadResults, target, expanded]);
   return <AssistantRuntimeProvider runtime={runtime}>
     <ReadingContext.Provider value={reading}>
       <ThreadPrimitive.Root><ThreadPrimitive.Messages components={messageComponents} /></ThreadPrimitive.Root>
