@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,7 +57,7 @@ func descendProjects(_, rel string) bool {
 func firstRecordedVersion(ctx context.Context, refs []model.SourceRef) (*string, error) {
 	for _, ref := range refs {
 		version, err := recordedVersion(ctx, ref.Path)
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {

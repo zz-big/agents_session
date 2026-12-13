@@ -5,9 +5,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -488,7 +490,7 @@ func TestMissingDataDirectoryStaysMissing(t *testing.T) {
 	}
 	successful(t, d, "status", "--json")
 	successful(t, d, "projects", "--json")
-	if _, err := os.Stat(cfg.DataDir); !os.IsNotExist(err) {
+	if _, err := os.Stat(cfg.DataDir); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal("CLI created a missing directory")
 	}
 }

@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -30,7 +32,7 @@ func normalize(paths []string) ([]string, error) {
 }
 func loadSettings(path string) ([]string, error) {
 	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
+	if errors.Is(err, fs.ErrNotExist) {
 		return []string{}, nil
 	}
 	if err != nil {
@@ -70,7 +72,7 @@ func saveSettings(ctx context.Context, path string, paths []string) (err error) 
 	defer func() {
 		_ = f.Close()
 		if err != nil {
-			if removeErr := os.Remove(name); removeErr != nil && !os.IsNotExist(removeErr) {
+			if removeErr := os.Remove(name); removeErr != nil && !errors.Is(removeErr, fs.ErrNotExist) {
 				err = fmt.Errorf("%w; temporary settings cleanup: %v", err, removeErr)
 			}
 		}

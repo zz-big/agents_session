@@ -2,6 +2,7 @@ package filesource
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -29,7 +30,7 @@ func (l Layout) Detect(ctx context.Context) (provider.Detection, error) {
 		return d, err
 	}
 	fi, err := os.Stat(l.Watch)
-	if os.IsNotExist(err) {
+	if errors.Is(err, fs.ErrNotExist) {
 		return d, nil
 	}
 	if err != nil {
@@ -61,7 +62,7 @@ func (l Layout) Discover(ctx context.Context) ([]model.SourceRef, error) {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			if os.IsNotExist(err) {
+			if errors.Is(err, fs.ErrNotExist) {
 				return nil
 			}
 			if err != nil {
@@ -92,7 +93,7 @@ func (l Layout) Discover(ctx context.Context) ([]model.SourceRef, error) {
 	for _, path := range l.Files {
 		if _, err := os.Stat(path); err == nil {
 			refs = append(refs, model.SourceRef{Agent: l.Agent, Path: path})
-		} else if !os.IsNotExist(err) {
+		} else if !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
 	}

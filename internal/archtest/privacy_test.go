@@ -2,6 +2,8 @@ package archtest
 
 import (
 	"bufio"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -92,7 +94,7 @@ func exampleDomain(d string) bool {
 
 func readTerms(t *testing.T, path string) []string {
 	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {

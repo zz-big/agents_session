@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -135,7 +136,7 @@ func (c *Core) Stop() error {
 
 func OpenReadOnly(cfg config.Config) (*service.Sessions, func() error, error) {
 	if _, err := os.Stat(cfg.DBPath); err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil, fmt.Errorf("database not found at %s; start the app to create it: %w", cfg.DBPath, err)
 		}
 		return nil, nil, err

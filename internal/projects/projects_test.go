@@ -3,6 +3,7 @@ package projects_test
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -75,7 +76,7 @@ func TestDiscoveryDoesNotParseOrAuthorize(t *testing.T) {
 			t.Fatalf("unselected admitted: %v", err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(dir, projects.SettingsFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, projects.SettingsFile)); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal("discovery persisted settings")
 	}
 }
