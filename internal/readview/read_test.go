@@ -12,9 +12,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"asx/internal/memstore"
 	"asx/internal/model"
 	"asx/internal/store"
+	"asx/internal/testkit"
 )
 
 func ptr[T any](v T) *T { return &v }
@@ -54,7 +54,7 @@ var testState = store.SourceState{Ref: model.SourceRef{Agent: "example", Path: "
 
 func seed(t *testing.T, n int, items bool) *testReader {
 	t.Helper()
-	s := memstore.New()
+	s := testkit.TempStore(t)
 	t.Cleanup(func() { s.Close() })
 	b := model.Batch{Sessions: []model.Session{{Key: testKey, Cwd: ptr("/work/example"), LastActiveAt: ptr(time.Unix(1, 0))}}}
 	for i := 0; i < n; i++ {

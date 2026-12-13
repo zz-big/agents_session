@@ -1,6 +1,6 @@
 # 存储接口语义
 
-签名以 `internal/store/store.go` 为准，行为由 `storetest.Run` 约束；`memstore` 是参考实现，`store/sqlite` 是生产实现。本文写签名之外、调用方和实现都必须遵守的语义。建模规则（主键、未知、覆盖写）见 [data-model.md](data-model.md)。
+签名以 `internal/store/store.go` 为准，行为由 `storetest.Run` 约束；唯一实现是 `store/sqlite`。本文写签名之外、调用方和实现都必须遵守的语义。建模规则（主键、未知、覆盖写）见 [data-model.md](data-model.md)。
 
 ## 错误
 
@@ -38,14 +38,14 @@
 
 - `SessionQuery` 按 `LastActiveAt` 降序，未知排最后，再按 agent 与原生 ID 升序。
 - `SessionFilter` 按 `LastActiveAt` 匹配：`Since` 含、`Until` 不含；`LastActiveAt` 未知的会话不匹配任何时间条件。空字段匹配全部。`Models` 在会话任一轮次用过其中一个模型时匹配。`Subagent`：nil 全部，false 只主会话，true 只子 agent。
-- `CwdUnder` 匹配一个清理过的绝对路径及其子孙，区分大小写；未知 cwd 不匹配，`/` 匹配所有已知 cwd。SQLite 的 `LIKE` 默认只对 ASCII 不区分大小写，因此另做精确前缀比较，与 memstore 的字节语义一致。
+- `CwdUnder` 匹配一个清理过的绝对路径及其子孙，区分大小写；未知 cwd 不匹配，`/` 匹配所有已知 cwd。SQLite 的 `LIKE` 默认只对 ASCII 不区分大小写，因此另做精确前缀比较，按字节匹配。
 
 ## 搜索
 
 - `SearchQuery` 用 `textindex` 的语义匹配 `Text`（共用分词，各组 AND）；没有词元的文本没有命中。字段为空时搜 `DefaultSearchFields`。`FieldOf` 把条目类型映射到搜索字段（空串表示不可搜），`KindsOf` 是它的反向映射。
 - 工具结果只匹配开头 `ToolResultIndexBytes`：工具输出占文本的大部分，却很少是要找的内容；读取仍返回全文。
 - `SearchHit` 是一个命中的标题或条目；标题命中的 `TurnSeq`、`ItemSeq` 为 nil。`Snippet` 取自原文，宽 `SnippetRunes`。
-- `SortTime`（默认）先按会话排序（同 `SessionQuery`），会话内标题命中在前，再按轮次与条目。`SortRelevance` 返回同样的命中，顺序由实现定义；相关度会随库变化，所以跨页不重复的保证只在已见命中的排名不变时成立。memstore 的相关度就是时间顺序。
+- `SortTime`（默认）先按会话排序（同 `SessionQuery`），会话内标题命中在前，再按轮次与条目。`SortRelevance` 返回同样的命中，顺序由实现定义；相关度会随库变化，所以跨页不重复的保证只在已见命中的排名不变时成立。
 - SQLite 搜索全部在 SQL 中完成（FTS 匹配 textindex 词元、类型与会话筛选、排序、键集分页）：每组渲染为一个带引号的短语，前缀组加星号，各组 AND；多取一行判断是否有下一页；只在相关度排序时计算 FTS 排名。只为本页命中读取正文生成摘要，每读一行就丢弃全文，一页不会同时持有全部原文。
 
 ## 统计

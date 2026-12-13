@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"asx/internal/memstore"
 	"asx/internal/model"
 	"asx/internal/provider"
 	"asx/internal/provider/codex"
 	"asx/internal/provider/providertest"
 	"asx/internal/store/storetest"
+	"asx/internal/testkit"
 	"github.com/klauspost/compress/zstd"
 )
 
@@ -219,29 +219,6 @@ func TestSemanticsAndGolden(t *testing.T) {
 		})
 	}
 }
-func drain(t *testing.T, p provider.Provider, ref model.SourceRef, s *memstore.Store) {
-	t.Helper()
-	var cur model.Cursor
-	for {
-		r, err := p.Parse(context.Background(), ref, cur, provider.Limits{MaxBytes: 1})
-		if err != nil || r.Reset {
-			t.Fatalf("parse: %v reset=%v", err, r.Reset)
-		}
-		state, _, stateErr := s.SourceState(context.Background(), ref)
-		if stateErr != nil {
-			t.Fatal(stateErr)
-		}
-		state.Ref = ref
-		state.Cursor = r.Next
-		if err = s.Apply(context.Background(), state, r.Batch); err != nil {
-			t.Fatal(err)
-		}
-		cur = r.Next
-		if !r.More {
-			return
-		}
-	}
-}
 func TestCompressedAndPlainReplacement(t *testing.T) {
 	for _, c := range cases(t) {
 		t.Run(c.Name, func(t *testing.T) {
@@ -258,9 +235,9 @@ func TestCompressedAndPlainReplacement(t *testing.T) {
 			if err := os.WriteFile(plain, []byte(content), 0600); err != nil {
 				t.Fatal(err)
 			}
-			s := memstore.New()
+			s := testkit.TempStore(t)
 			ref := p.Route(plain).Refs[0]
-			drain(t, p, ref, s)
+			providertest.Drain(t, p, ref, s)
 			base := storetest.Dump(t, s)
 			enc, err := zstd.NewWriter(nil)
 			if err != nil {
@@ -272,8 +249,8 @@ func TestCompressedAndPlainReplacement(t *testing.T) {
 				t.Fatal(err)
 			}
 			ref = p.Route(compressed).Refs[0]
-			other := memstore.New()
-			drain(t, p, ref, other)
+			other := testkit.TempStore(t)
+			providertest.Drain(t, p, ref, other)
 			got := storetest.Dump(t, other)
 			for i := range got.Diagnostics {
 				got.Diagnostics[i].Source.Path = strings.TrimSuffix(got.Diagnostics[i].Source.Path, ".zst")
@@ -284,7 +261,7 @@ func TestCompressedAndPlainReplacement(t *testing.T) {
 			if err = os.Remove(plain); err != nil {
 				t.Fatal(err)
 			}
-			drain(t, p, ref, s)
+			providertest.Drain(t, p, ref, s)
 			list := storetest.Dump(t, s).Sessions
 			if len(list) != 1 {
 				t.Fatal("compression duplicated session")

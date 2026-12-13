@@ -21,10 +21,10 @@ import (
 	"asx/internal/app"
 	"asx/internal/config"
 	"asx/internal/export"
-	"asx/internal/memstore"
 	"asx/internal/model"
 	"asx/internal/service"
 	"asx/internal/store"
+	"asx/internal/testkit"
 )
 
 var update = flag.Bool("update", false, "rewrite CLI golden files")
@@ -421,7 +421,7 @@ func TestOutputFailureAndCancellation(t *testing.T) {
 	}
 }
 func TestExportStreamsLargeSession(t *testing.T) {
-	s := memstore.New()
+	s := testkit.TempStore(t)
 	defer s.Close()
 	key := model.SessionKey{Agent: "example", NativeID: "large"}
 	b := model.Batch{Sessions: []model.Session{{Key: key}}, Turns: []model.Turn{{Session: key, End: model.TurnCompleted}}}
@@ -523,7 +523,7 @@ func (r *countingReader) ListItems(ctx context.Context, q store.ItemQuery) (stor
 }
 
 func TestExportWriteFailureStopsReadingPages(t *testing.T) {
-	s := memstore.New()
+	s := testkit.TempStore(t)
 	defer s.Close()
 	key := model.SessionKey{Agent: "example", NativeID: "large"}
 	b := model.Batch{Sessions: []model.Session{{Key: key}}, Turns: []model.Turn{{Session: key, End: model.TurnCompleted}}}
@@ -551,7 +551,7 @@ func TestExportWriteFailureStopsReadingPages(t *testing.T) {
 }
 
 func TestSearchSnippetsAreRedactedUnlessRaw(t *testing.T) {
-	s := memstore.New()
+	s := testkit.TempStore(t)
 	defer s.Close()
 	key := model.SessionKey{Agent: "example", NativeID: "secret"}
 	secret := "sk-proj-" + strings.Repeat("a", 24)

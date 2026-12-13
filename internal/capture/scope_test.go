@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"asx/internal/capture"
-	"asx/internal/memstore"
 	"asx/internal/model"
 	"asx/internal/projects"
 	"asx/internal/provider"
@@ -153,7 +152,7 @@ type scopedRig struct {
 
 func newScopedRig(t *testing.T, scope *fakeScope, files ...string) *scopedRig {
 	t.Helper()
-	return newScopedRigWith(t, scope, func(p *testkit.Provider) provider.Provider { return p }, memstore.New(), files...)
+	return newScopedRigWith(t, scope, func(p *testkit.Provider) provider.Provider { return p }, testkit.TempStore(t), files...)
 }
 
 func newScopedRigWith(t *testing.T, scope *fakeScope, wrap func(*testkit.Provider) provider.Provider, st store.Store, files ...string) *scopedRig {
@@ -196,7 +195,7 @@ func TestNewScopedRequiresScope(t *testing.T) {
 			t.Fatal("NewScoped without a scope must panic, never capture unrestricted")
 		}
 	}()
-	capture.NewScoped(capture.Options{}, nil, memstore.New(), testkit.NewWatcher(), nil)
+	capture.NewScoped(capture.Options{}, nil, testkit.TempStore(t), testkit.NewWatcher(), nil)
 }
 
 func TestScopedCaptureSkipsExcludedSources(t *testing.T) {
@@ -263,7 +262,7 @@ func TestBatchOfAnotherSessionThanTheGrantIsABrokenSourceError(t *testing.T) {
 func TestAnnotationTitlesAreFilteredByTheGrantAndRereadWhenTheGenerationChanges(t *testing.T) {
 	scope := newFakeScope("a", "index")
 	scope.covered["a"] = true
-	log := &titleLog{Store: memstore.New()}
+	log := &titleLog{Store: testkit.TempStore(t)}
 	r := newScopedRigWith(t, scope, newAnnotated, log, "a", "index")
 	r.idleAfter(t, time.Time{})
 	if got := log.written(); len(got) != 1 || got[0] != "a" {

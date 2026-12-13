@@ -28,7 +28,7 @@ Enforced by tests, so read the failure rather than this list: layering and packa
 
 Explain the trade-off and wait for a yes before:
 
-- Changing a frozen contract: `internal/model`, `internal/provider/provider.go`, `internal/store/store.go`, `storetest`, `providertest`, `memstore`, `archtest`. State the signature, semantics, every caller and the regression scope.
+- Changing a frozen contract: `internal/model`, `internal/provider/provider.go`, `internal/store/store.go`, `storetest`, `providertest`, `archtest`. State the signature, semantics, every caller and the regression scope.
 - Adding a dependency. It must be mature, permissively licensed (MIT, BSD, Apache; ISC for frontend), pinned, and get a row in the dependency table of `docs/architecture.md`.
 - A larger refactor or a new package.
 

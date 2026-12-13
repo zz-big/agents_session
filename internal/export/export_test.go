@@ -12,15 +12,15 @@ import (
 	"time"
 
 	"asx/internal/export"
-	"asx/internal/memstore"
 	"asx/internal/model"
 	"asx/internal/store"
+	"asx/internal/testkit"
 )
 
 func ptr[T any](v T) *T { return &v }
 func seed(t *testing.T, n int) (store.Store, model.SessionKey) {
 	t.Helper()
-	s := memstore.New()
+	s := testkit.TempStore(t)
 	key := model.SessionKey{Agent: "example", NativeID: "session-example"}
 	b := model.Batch{Sessions: []model.Session{{Key: key}}, Turns: []model.Turn{{Session: key, Seq: 0, End: model.TurnUnknown}}, Usage: []model.Usage{{Session: key, Key: "response", InputTokens: ptr(int64(0))}}}
 	for i := 0; i < n; i++ {
@@ -114,7 +114,7 @@ func TestMarkdownIncludesStoredBodiesAndUsage(t *testing.T) {
 }
 
 func TestPortableJSONToolAndMetadata(t *testing.T) {
-	s := memstore.New()
+	s := testkit.TempStore(t)
 	defer s.Close()
 	key := model.SessionKey{Agent: "example", NativeID: "tool-session"}
 	at := time.Date(2026, 1, 1, 1, 0, 0, 0, time.FixedZone("TEST", 3600))

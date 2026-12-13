@@ -29,12 +29,11 @@ var rules = map[string][]string{
 		"internal/model", "internal/provider", "internal/provider/claudecode", "internal/provider/codex", "internal/provider/opencode", "internal/provider/linefile",
 	},
 	"internal/provider/providertest": {
-		"internal/model", "internal/provider", "internal/memstore", "internal/store", "internal/store/storetest", "internal/provider/linefile",
+		"internal/model", "internal/provider", "internal/testkit", "internal/store", "internal/store/storetest", "internal/provider/linefile",
 	},
 	"internal/store":           {"internal/model"},
 	"internal/store/storetest": {"internal/model", "internal/store"},
-	"internal/memstore":        {"internal/model", "internal/store", "internal/textindex"},
-	"internal/testkit":         {"internal/model", "internal/provider", "internal/provider/filesource", "internal/provider/linefile", "internal/fswatch", "internal/store"},
+	"internal/testkit":         {"internal/model", "internal/provider", "internal/provider/filesource", "internal/provider/linefile", "internal/fswatch", "internal/store", "internal/store/sqlite"},
 	"internal/store/sqlite":    {"internal/model", "internal/store", "internal/textindex"},
 	"internal/capture":         {"internal/model", "internal/fswatch", "internal/provider", "internal/store", "internal/projects", "internal/repoid"},
 	"internal/redact":          {},
@@ -53,7 +52,7 @@ var rules = map[string][]string{
 }
 
 var harness = []string{
-	"internal/memstore", "internal/testkit", "internal/store/storetest", "internal/provider/providertest",
+	"internal/testkit", "internal/store/storetest", "internal/provider/providertest",
 }
 
 type importGraph map[string]map[string]bool
@@ -81,7 +80,7 @@ func TestCheckerRejectsViolations(t *testing.T) {
 	prod.add("internal/brandnew", "")
 	test := importGraph{}
 	test.add("internal/capture", "internal/testkit")
-	test.add("internal/capture", "internal/memstore")
+	test.add("internal/capture", "internal/store/storetest")
 	test.add("internal/export", "internal/store/sqlite")
 	got := violations(prod, test)
 	want := []string{

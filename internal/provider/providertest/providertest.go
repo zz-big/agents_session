@@ -15,11 +15,11 @@ import (
 	"sort"
 	"testing"
 
-	"asx/internal/memstore"
 	"asx/internal/model"
 	"asx/internal/provider"
 	"asx/internal/store"
 	"asx/internal/store/storetest"
+	"asx/internal/testkit"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")
@@ -126,7 +126,7 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 			t.Run("progressive appends never reset", func(t *testing.T) {
 				home, p, units := setup(t, newProvider, c)
 				base := parseAll(t, p, units, 0)
-				st := memstore.New()
+				st := testkit.TempStore(t)
 				for _, path := range sortedPaths(units) {
 					u := units[path]
 					if u.Mode != provider.Incremental {
@@ -150,7 +150,7 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 			t.Run("drained source yields nothing", func(t *testing.T) {
 				_, p, units := setup(t, newProvider, c)
 				for _, ref := range incremental(units) {
-					cur := drain(t, p, ref, nil, 0, memstore.New())
+					cur := drain(t, p, ref, nil, 0, testkit.TempStore(t))
 					res := parse(t, p, ref, cur, 0)
 					if res.More || res.Reset || !bytes.Equal(res.Next, cur) || !reflect.DeepEqual(res.Batch, model.Batch{}) {
 						t.Fatalf("re-parse of drained source returned %+v", res)
@@ -191,7 +191,7 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 			t.Run("malformed cursors never panic or error", func(t *testing.T) {
 				_, p, units := setup(t, newProvider, c)
 				for _, ref := range incremental(units) {
-					valid := drain(t, p, ref, nil, 0, memstore.New())
+					valid := drain(t, p, ref, nil, 0, testkit.TempStore(t))
 					EachMutation(valid, func(bad model.Cursor) bool {
 						checkCursor(t, p, ref, bad)
 						return !t.Failed()
@@ -202,7 +202,7 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 			t.Run("cursor that no longer fits resets", func(t *testing.T) {
 				_, p, units := setup(t, newProvider, c)
 				for path, ref := range incremental(units) {
-					cur := drain(t, p, ref, nil, 0, memstore.New())
+					cur := drain(t, p, ref, nil, 0, testkit.TempStore(t))
 					orig, _ := os.ReadFile(path)
 					if len(orig) < 2 {
 						t.Fatal("fixture too small")
@@ -238,7 +238,7 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 							t.Fatalf("Identify on a read-only home: %v", err)
 						}
 					}
-					apply(t, p, u, 0, memstore.New())
+					apply(t, p, u, 0, testkit.TempStore(t))
 				}
 				if after := treeState(t, home); !reflect.DeepEqual(after, before) {
 					t.Fatalf("agent home changed:\nbefore %v\nafter  %v", before, after)
@@ -263,7 +263,7 @@ func ownershipProblem(t *testing.T, p provider.Provider, u provider.Unit) string
 	if err := project.Check(u.Ref.Agent); err != nil {
 		return fmt.Sprintf("invalid ownership %+v: %v", project, err)
 	}
-	st := memstore.New()
+	st := testkit.TempStore(t)
 	apply(t, p, u, 0, st)
 	for _, s := range storetest.Dump(t, st).Sessions {
 		got := s.Session
@@ -398,7 +398,7 @@ func FuzzCursor(f *testing.F, newProvider func(home string) provider.Provider, c
 	_, p, units := setup(f, newProvider, c)
 	refs := incremental(units)
 	for _, ref := range refs {
-		valid := drain(f, p, ref, nil, 0, memstore.New())
+		valid := drain(f, p, ref, nil, 0, testkit.TempStore(f))
 		EachMutation(valid, func(m model.Cursor) bool {
 			f.Add([]byte(m))
 			return true
@@ -483,14 +483,14 @@ func setup(t testing.TB, newProvider func(string) provider.Provider, c FileCase)
 
 func parseAll(t *testing.T, p provider.Provider, units map[string]provider.Unit, maxBytes int64) storetest.Snapshot {
 	t.Helper()
-	st := memstore.New()
+	st := testkit.TempStore(t)
 	for _, path := range sortedPaths(units) {
 		apply(t, p, units[path], maxBytes, st)
 	}
 	return storetest.Dump(t, st)
 }
 
-func apply(t *testing.T, p provider.Provider, u provider.Unit, maxBytes int64, st *memstore.Store) {
+func apply(t *testing.T, p provider.Provider, u provider.Unit, maxBytes int64, st store.Store) {
 	t.Helper()
 	if u.Mode == provider.Incremental {
 		drain(t, p, u.Ref, nil, maxBytes, st)
@@ -507,7 +507,12 @@ func apply(t *testing.T, p provider.Provider, u provider.Unit, maxBytes int64, s
 	}
 }
 
-func drain(t testing.TB, p provider.Provider, ref model.SourceRef, cur model.Cursor, maxBytes int64, st *memstore.Store) model.Cursor {
+func Drain(t testing.TB, p provider.Provider, ref model.SourceRef, st store.Store) {
+	t.Helper()
+	drain(t, p, ref, nil, 1, st)
+}
+
+func drain(t testing.TB, p provider.Provider, ref model.SourceRef, cur model.Cursor, maxBytes int64, st store.Store) model.Cursor {
 	t.Helper()
 	for i := 0; ; i++ {
 		res := parse(t, p, ref, cur, maxBytes)

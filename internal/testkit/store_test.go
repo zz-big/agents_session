@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"asx/internal/memstore"
 	"asx/internal/model"
 	"asx/internal/store"
 	"asx/internal/testkit"
@@ -24,7 +23,7 @@ func parkedApply(t *testing.T, st *testkit.Store, ctx context.Context, s store.S
 }
 
 func TestStoreFailsCommitWhenContextEndsWhileParked(t *testing.T) {
-	st := testkit.NewStore(memstore.New())
+	st := testkit.NewStore(testkit.TempStore(t))
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	ref := model.SourceRef{Agent: "a", Path: "/a"}
@@ -39,7 +38,7 @@ func TestStoreFailsCommitWhenContextEndsWhileParked(t *testing.T) {
 }
 
 func TestStoreCommitsAfterGateOpens(t *testing.T) {
-	st := testkit.NewStore(memstore.New())
+	st := testkit.NewStore(testkit.TempStore(t))
 	ref := model.SourceRef{Agent: "a", Path: "/a"}
 	done := parkedApply(t, st, context.Background(), store.SourceState{Ref: ref, Cursor: model.Cursor("c")})
 	st.Gate.Open()
@@ -53,7 +52,7 @@ func TestStoreCommitsAfterGateOpens(t *testing.T) {
 }
 
 func TestStoreParksAfterNCommits(t *testing.T) {
-	st := testkit.NewStore(memstore.New())
+	st := testkit.NewStore(testkit.TempStore(t))
 	st.SetParkAfter(2)
 	t.Cleanup(st.Gate.Open)
 	apply := func(i int) error {

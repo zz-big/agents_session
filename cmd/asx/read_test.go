@@ -13,11 +13,11 @@ import (
 	"time"
 
 	"asx/internal/config"
-	"asx/internal/memstore"
 	"asx/internal/model"
 	"asx/internal/readview"
 	"asx/internal/service"
 	"asx/internal/store"
+	"asx/internal/testkit"
 )
 
 func textGolden(t *testing.T, name string, data []byte, cfg config.Config) {
@@ -326,7 +326,7 @@ func (r *latestAnchorReader) ListSessions(ctx context.Context, q store.SessionQu
 func TestReadRelativeReferencesShareOneAnchor(t *testing.T) {
 	for _, change := range []string{"append", "reorder"} {
 		t.Run(change, func(t *testing.T) {
-			s := memstore.New()
+			s := testkit.TempStore(t)
 			defer s.Close()
 			ctx := context.Background()
 			for i, id := range []string{"a", "b", "c"} {

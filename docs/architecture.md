@@ -17,7 +17,7 @@
 | `internal/store` | 存储接口，语义见 [store.md](store.md) | — | `storetest.Run` |
 | `internal/store/sqlite` | SQLite 实现，拥有表结构及其版本；结构见 [store.md](store.md#sqlite-实现) | 不调用 provider | 同上 |
 | `internal/projects` | 会话归属目录（按单元指纹缓存 `Identify`）、明确父子归属、已选文件夹覆盖判断、独立设置、提交时的范围栅栏（`Commit`） | 不解析正文、不操作 store、不校验批次内容 | `projects_test.go`、app 集成测试 |
-| `internal/capture` | 采集调度：对账、去抖、按单元模式写入、重置、重试、并发；暂停/恢复；状态；写入前校验批次与归属一致、由 `Repo` 推导 `RepoID` | 不认识任何 agent 格式；不读路径配置（只收 `capture.Options`，由 `app` 从 `config` 映射） | [capture.md](capture.md)；用 `testkit` + `memstore` 测，项目范围用实现 `capture.Scope` 的假对象测（`scope_test.go`） |
+| `internal/capture` | 采集调度：对账、去抖、按单元模式写入、重置、重试、并发；暂停/恢复；状态；写入前校验批次与归属一致、由 `Repo` 推导 `RepoID` | 不认识任何 agent 格式；不读路径配置（只收 `capture.Options`，由 `app` 从 `config` 映射） | [capture.md](capture.md)；用 `testkit`（含临时 SQLite 库）测，项目范围用实现 `capture.Scope` 的假对象测（`scope_test.go`） |
 | `internal/readview` | agent 历史读取的选择、整轮预算窗口、脱敏与文本/JSON 展示 | 不解析命令引用、不打开数据库或 agent 文件 | 包内语义与并发变化测试 |
 | `internal/redact` | 高置信度凭据形式的纯文本匹配及替换位置 | 不访问文件或网络，不负责截断 | 每条规则正反例与重叠测试 |
 | `internal/export` | Markdown / JSON 流式导出、可移植输出类型与转换 | 不读 agent 文件、不拥有输出 writer | 包内语义与失败路径测试 |
@@ -37,8 +37,7 @@
 |---|---|
 | `internal/store/storetest` | 存储契约套件 |
 | `internal/provider/providertest` | 文件型适配器契约套件 + golden 工具 |
-| `internal/memstore` | 内存存储，存储语义的参考实现；自身跑 `storetest` |
-| `internal/testkit` | 假 provider（自身跑 `providertest`）、假 watcher、可卡住 Apply 的 store 包装；`Gate` 控制时序；用法见 [dev.md](dev.md#测试工具) |
+| `internal/testkit` | 假 provider（自身跑 `providertest`）、假 watcher、可卡住 Apply 的 store 包装、临时 SQLite 库；`Gate` 控制时序；用法见 [dev.md](dev.md#测试工具) |
 | `internal/archtest` | 代码规则检查，理由见 [dev.md](dev.md#代码规则检查) |
 
 ## 关键不变量

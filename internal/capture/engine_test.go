@@ -13,7 +13,6 @@ import (
 
 	"asx/internal/capture"
 	"asx/internal/fswatch"
-	"asx/internal/memstore"
 	"asx/internal/model"
 	"asx/internal/provider"
 	"asx/internal/store/storetest"
@@ -70,7 +69,7 @@ func newRig(t *testing.T, files int) *rig {
 	for i := 0; i < files; i++ {
 		write(t, filepath.Join(p.Root(), string(rune('a'+i))+".log"), "first\nsecond\n")
 	}
-	s := testkit.NewStore(memstore.New())
+	s := testkit.NewStore(testkit.TempStore(t))
 	w := testkit.NewWatcher()
 	e := capture.New(capture.Options{ReconcileInterval: time.Hour, Debounce: 10 * time.Millisecond, MaxParallelParse: 2, MaxBatchBytes: 1}, []provider.Provider{p}, s, w)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -330,7 +329,7 @@ func TestPeriodicReconcile(t *testing.T) {
 	p := testkit.NewProvider(home)
 	path := filepath.Join(p.Root(), "a.log")
 	write(t, path, "first\n")
-	e := capture.New(capture.Options{ReconcileInterval: 10 * time.Millisecond}, []provider.Provider{p}, memstore.New(), testkit.NewWatcher())
+	e := capture.New(capture.Options{ReconcileInterval: 10 * time.Millisecond}, []provider.Provider{p}, testkit.TempStore(t), testkit.NewWatcher())
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- e.Run(ctx) }()

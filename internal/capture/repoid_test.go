@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"asx/internal/capture"
-	"asx/internal/memstore"
 	"asx/internal/model"
 	"asx/internal/provider"
 	"asx/internal/testkit"
@@ -34,7 +33,7 @@ func TestRepoIDIsDerivedFromRepoBeforeWrite(t *testing.T) {
 	p := repoProvider{testkit.NewProvider(home)}
 	write(t, filepath.Join(p.Root(), "a.log"), "first\n")
 	write(t, filepath.Join(p.Root(), "b.log"), "first\n")
-	st := memstore.New()
+	st := testkit.TempStore(t)
 	e := capture.New(capture.Options{ReconcileInterval: time.Hour}, []provider.Provider{p}, st, testkit.NewWatcher())
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)

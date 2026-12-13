@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"asx/internal/memstore"
 	"asx/internal/model"
 	"asx/internal/projects"
 	"asx/internal/store"
+	"asx/internal/testkit"
 )
 
 func desktopFixture(t *testing.T) *Desktop {
@@ -23,7 +23,7 @@ func desktopFixture(t *testing.T) *Desktop {
 
 func desktopFixtureWithRoots(t *testing.T, roots []string) *Desktop {
 	t.Helper()
-	st := memstore.New()
+	st := testkit.TempStore(t)
 	key := model.SessionKey{Agent: "codex", NativeID: "session-a"}
 	cwd, title, text, args := "/work/example", "Example", "find the prompt", "ls"
 	result, ok := 1, true
