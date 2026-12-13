@@ -11,12 +11,14 @@
 - `Info` 给出 agent 标识、展示名、解析器版本与采集覆盖（`Coverage`），取值固定；`asx status` 输出展示名（`display_name`），它的四个能力布尔值由覆盖推导（`turn.model`、`usage.tokens`、`session.branch`、`session.parent` 是否为已采集）。`provider/all` 的测试要求已登记的 agent 互不重复、展示名非空、解析器版本至少为 1。
 - **采集覆盖**：`provider.Fields` 列出统一模型中可能缺失的每个字段，每个 provider 对每个字段声明 `Captured`（已采集）、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。`providertest.Coverage` 对该 provider 全部样例的合集检查：声明已采集的字段至少有一个样例产出，未声明已采集的字段没有样例产出；`provider/all` 的测试要求每个字段都有声明，且每个 `Missing` 字段在该 agent 一节的“采集覆盖”里写明原因。样例不能区分 `Absent` 与 `Missing`，这一区分依据真实数据的核实，写在各 agent 一节。
 - **归属与解析一致**：`providertest.RunFile` 对每个样例建一个选中根目录的 `projects.Manager`，每个来源依次 `Admit`、`Parse`、`Apply`；`Apply` 报 `ErrConflict`（归属探测给出的会话或工作目录与解析结果不同）即失败。归属未知被排除的来源跳过。
+- **记录目录**：行格式的 provider 用 `linefile.Catalog` 声明每种记录类型是处理还是忽略（`<父>/*` 通配只覆盖直接下一级，只能用于忽略），解码成功的行先交 `Catalog.Report`，目录外的类型以 `kind:<类型>` 为键记 `unknown_record`。`providertest.Catalog` 对全部样例检查：样例里的每种类型都已登记（刻意测试未知类型的列在 `Unknown` 里，且必须真的报出诊断），每个处理类型至少出现在一个样例里。`provider/all` 的测试要求每个忽略类型都在该 agent 一节里点名并写明原因。`Report` 为取类型把行再解码一次，让目录与样例检查共用同一个取类型函数；这对全量冷启动耗时的影响尚未实测，若成为瓶颈，改为由解析器把已解码的类型交给目录、并用测试保证两者一致。
 - **快照不变量**（`providertest.RunFile` 对每个样例检查，与覆盖声明无关）：provider 不填 `RepoID`；会话的最后活跃时间不早于开始时间；条目正文不长于记录的字节数，正文短于字节数只允许出现在工具条目（截断）和推理条目（隐藏或加密内容只计长度）；工具调用有名称，`ResultItemSeq` 指向同一轮里的工具结果条目。时间可以未知：格式缺时间戳时保持为空，不作为不变量。
 - `Detect` 读取记录里的版本，不调用 agent；没装不是错误。空安装仍算已安装，有会话文件前版本可能未知。
 - `Info().ParserVersion` 在解析逻辑变化时递增，引擎随之重建该 agent 的来源。
 - `Parse` 从 cursor（nil 为开头）读一批完整记录。返回错误表示暂时不可读，调用方之后重试；来源本身不能解析（不属于该 provider、结构损坏）时返回包装 `provider.ErrBroken` 的错误，引擎在来源变化前不再重试。数据中的坏记录不是错误，记为诊断。`MaxBytes` 是每批的软上限，至少一条记录，`<= 0` 不限。`More` 表示还有完整记录，用 `Next` 继续调用；`Reset` 表示 cursor 不再适合这个来源，此时其他字段都不设置。每次调用都满足：`Reset` 单独出现，`More` 要求 cursor 前进（`providertest` 每次调用都检查）。
 - 每批只带每个会话和轮次的最终状态：批次按主键整条替换，同一批里较早的副本只是多余写入。`linefile.Parse` 在 `Finish` 之后调用 `linefile.Compact`，每个主键只留最后一份；诊断不动，因为存储对诊断是先到者胜。`providertest` 用含重复的批次检查压缩前后入库结果相同。
 - 批次里每条诊断的 `Source` 都是被解析的这个来源：`projects.Manager.Apply` 把其他来源（包括空来源）的诊断当作归属冲突拒绝整批，来源因此反复失败。`providertest` 每次调用都检查。
+- 每条诊断带 `model.DiagnosticCode` 分类，取值见下方[诊断分类](#诊断分类)；`providertest` 拒绝空的或未登记的分类。
 
 **项目归属（`provider.Owner`）**
 - 必须实现：生产中按项目采集，归属未知的来源不采集。`providertest.RunFile` 对每个来源调用 `DescribeProject`，只接受成功或 `ErrProjectUnknown`。
@@ -45,6 +47,18 @@
 - `SourceFor` 与 `Discover` 用同一个 `Match`：先清理路径，`Files` 精确匹配，否则取它相对某个根的路径（不能是根本身，不能越出根）再交给 `Match`；所以 `Discover` 找到的来源 `SourceFor` 一定接受。`Rel` 公开这一步，供 provider 从相对路径解释会话身份。
 - `Fingerprint` 是文件大小与修改时间。
 
+## 诊断分类
+
+| Code | 含义 |
+|---|---|
+| `bad_record` | 完整的一行不能解码为该格式的记录 |
+| `unknown_record` | 记录类型不在 provider 的记录目录里（既未处理也未登记为忽略） |
+| `bad_attachment` | 附件块缺少来源或内联数据无效，未备份 |
+| `unsupported_attachment` | 附件来源不是可备份的内联数据（如外部 URL），未备份 |
+| `identity_conflict` | 同一输入的身份字段互相矛盾，未合并 |
+
+诊断以（来源, Key）识别，存储保留首次出现的一条，见 [store.md](store.md)。
+
 ## Claude Code
 
 以下格式事实来自本机只读扫描的 13 个主文件和 5 个子 agent 文件，记录版本由文件提供，不调用 CLI。实现与语义断言见 `internal/provider/claudecode/`；增量契约见 `providertest.RunFile`。
@@ -70,7 +84,7 @@
 **用量、标题与忽略项**
 - 每次响应仅一条用量，键为 `message.id`；分块反复携带 `message.usage`，最后一条整条覆盖，不能累加。字段为 `input_tokens`、`output_tokens`、`cache_read_input_tokens`、`cache_creation_input_tokens`；缺失/null 保持未知，成本未知。模型取 `message.model`。
 - `custom-title.customTitle` 按文件顺序最后一次覆盖，归该会话来源所有。
-- 本机共 20 种记录类型。处理 `user`、`assistant`、`system`、`custom-title` 及 `attachment/queued_command`；其他 attachment 子类型与以下类型忽略：`agent-name`、`api-request`、`api-request-blob`、`api-request-shape`、`atis-latch`、`cost-state`、`file-history-delta`、`file-history-snapshot`、`last-prompt`、`mode`、`pr-link`、`queue-operation`、`relocated`、`tools-used`、`worktree-state`。其他新类型也作为不透明元数据忽略，不因其内部结构不同产生诊断。所有记录先解码公共头（type、uuid、parentUuid、isSidechain）：主文件排除 sidechain 后统一保留父链上下文，再按类型解释载荷。被忽略的正文不产生条目，也不更新会话元数据；普通附件、未知类型和控制事件仍可连接后续响应的父链。
+- 本机共 20 种记录类型。记录目录 `claudecode.Catalog` 处理 `user`、`assistant`、`system`、`custom-title` 及 `attachment/queued_command`；其他 attachment 子类型（`attachment/*`，提示、日期等注入内容）与以下类型忽略：`agent-name`、`api-request`、`api-request-blob`、`api-request-shape`、`atis-latch`、`cost-state`、`file-history-delta`、`file-history-snapshot`、`last-prompt`、`mode`、`pr-link`、`queue-operation`、`relocated`、`tools-used`、`worktree-state`。目录外的新类型每个来源每种记一条 `unknown_record` 诊断，内容仍作为不透明元数据忽略，不因其内部结构不同产生其他诊断。所有记录先解码公共头（type、uuid、parentUuid、isSidechain）：主文件排除 sidechain 后统一保留父链上下文，再按类型解释载荷。被忽略的正文不产生条目，也不更新会话元数据；普通附件、未知类型和控制事件仍可连接后续响应的父链。
 - `attachment.type=queued_command` 是内嵌排队投递，正文在 `attachment.prompt`，不是附件文件路径。本机 110 条投递中，30 条 `origin.kind=human`，78 条 `task-notification`，2 条 `peer`；有一条通知重复投递，没有真实排队输入的同文 user 副本。
 - 排队输入复用普通 user 的正文分类和轮次建立。嵌套 `isMeta`、peer、任务通知及其他明确非 human 来源不作为输入；老格式缺少 origin 时按正文标记判断，系统提醒后有真实输入则保留，空输入忽略。被忽略的 queued 记录仍保留父链上下文，供后续响应引用其 UUID，但不生成用户条目或新轮次。
 - 逻辑输入通过 `source_uuid` 与记录 UUID、`delivery_id` 与 user 的 `deliveryId`、`promptId` 关联；跨载体或重复投递只开一个轮次。无身份字段时使用完整行的字节偏移；不按文本去重，相同文本的不同输入各自保留。重投递旧输入不切换当前输入；身份别名互相矛盾时记录诊断，不合并既有轮次。
@@ -114,6 +128,11 @@
 - 项目识别（`DescribeProject`）与解析取同一份头部：先出现的头部给出会话元数据，键仍取文件名末尾的 ID；之后出现的、`id` 与文件名相同的自有头部覆盖它。分叉文件先写自有头部，所以不会把父会话的项目授予子会话。新版本的恢复文件命名为 `rollout-<时间>-<原会话ID>_<新会话ID>.jsonl[.zst]`，只带原会话的头部，项目与工作目录都取这个头部。自有头部落在 `ProbeMetadata` 的读取范围之外时，项目识别只能用较早的头部，可能与完整解析不同；本机分叉文件都先写自有头部，未见这种情况。
 - 仓库：`session_meta.git.repository_url` 原样保存；规范化标识 `RepoID` 由 capture 写入前用 `internal/repoid` 推导，provider 不填。
 - 其余类型（`world_state`、`inter_agent_communication_metadata`、`thread_settings_applied` 等）忽略。
+
+**记录目录**
+- `codex.Catalog` 按“顶层类型 / `payload.type` / `item.type`”登记 rollout 记录：已处理的逐个列出，每个都有样例；目录外的类型每个来源每种记一条 `unknown_record` 诊断，记录本身照常交给解析器（多数会被忽略）。通配符只覆盖直接下一级，所以 `event_msg/*` 不覆盖 `item_completed` 的条目类型。
+- 忽略：`event_msg/*`（其余事件是流式过程或与 `item_completed` 重复的副本）；`response_item/*`（其余原始输入输出，正文与工具取自事件流，见上方工具输出图片一条）；`event_msg/item_completed/SubAgentActivity`（内容结构未在样本中核实，子 agent 的会话在它自己的 rollout 文件里采集；核实后再决定是否作为工具条目）；`compacted`（加密压缩块，压缩条目取自 `ContextCompaction`）；`world_state`、`inter_agent_communication_metadata`、`thread_settings_applied`（不含会话正文或元数据）。
+- 已知 `item_completed` 还有其他条目类型（文档里的“等”），它们在真实数据上会以 `unknown_record` 出现；按诊断逐个核实后登记为处理或忽略。
 
 **采集覆盖**
 - 格式里没有：`usage.cost`（用量记录只有 token 数）、`attachment.document`（本机样本中没有文档输入）。

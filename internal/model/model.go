@@ -121,9 +121,25 @@ type Usage struct {
 	CostUSD      *float64
 }
 
+type DiagnosticCode string
+
+const (
+	DiagnosticBadRecord             DiagnosticCode = "bad_record"
+	DiagnosticUnknownRecord         DiagnosticCode = "unknown_record"
+	DiagnosticBadAttachment         DiagnosticCode = "bad_attachment"
+	DiagnosticUnsupportedAttachment DiagnosticCode = "unsupported_attachment"
+	DiagnosticIdentityConflict      DiagnosticCode = "identity_conflict"
+)
+
+var DiagnosticCodes = []DiagnosticCode{
+	DiagnosticBadRecord, DiagnosticUnknownRecord, DiagnosticBadAttachment,
+	DiagnosticUnsupportedAttachment, DiagnosticIdentityConflict,
+}
+
 type Diagnostic struct {
 	Source  SourceRef
 	Key     string
+	Code    DiagnosticCode
 	Message string
 	At      time.Time
 }

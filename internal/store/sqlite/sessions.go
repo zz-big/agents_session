@@ -176,7 +176,7 @@ func (s *database) GetSession(ctx context.Context, k model.SessionKey) (store.Se
 }
 
 func (s *database) Diagnostics(ctx context.Context, limit int) ([]model.Diagnostic, error) {
-	q := `SELECT s.agent, s.path, d.key, d.message, d.at FROM diagnostics d JOIN sources s ON s.id=d.source_id
+	q := `SELECT s.agent, s.path, d.key, d.code, d.message, d.at FROM diagnostics d JOIN sources s ON s.id=d.source_id
 		ORDER BY d.at DESC, s.path, d.key`
 	var args []any
 	if limit > 0 {
@@ -185,9 +185,10 @@ func (s *database) Diagnostics(ctx context.Context, limit int) ([]model.Diagnost
 	}
 	return collect(ctx, s.r, q, args, func(r scanner) (model.Diagnostic, error) {
 		var v model.Diagnostic
-		var agent string
+		var agent, code string
 		var at int64
-		err := r.Scan(&agent, &v.Source.Path, &v.Key, &v.Message, &at)
+		err := r.Scan(&agent, &v.Source.Path, &v.Key, &code, &v.Message, &at)
+		v.Code = model.DiagnosticCode(code)
 		v.Source.Agent = model.Agent(agent)
 		v.At = time.UnixMilli(at).UTC()
 		return v, err

@@ -194,7 +194,7 @@ func TestLegacyBlocksAndLateEvents(t *testing.T) {
 	providertest.RunFile(t, factory, []providertest.FileCase{c})
 	snap := providertest.Parse(t, factory, c)
 	d := snap.Sessions[0]
-	if len(snap.Diagnostics) != 0 || len(d.Turns) != 2 || len(d.Items) != 9 || len(d.Usage) != 2 {
+	if !onlyUnknownKind(snap.Diagnostics, "future-metadata") || len(d.Turns) != 2 || len(d.Items) != 9 || len(d.Usage) != 2 {
 		t.Fatalf("legacy %+v", snap)
 	}
 	for _, turn := range d.Turns {

@@ -41,7 +41,7 @@ func (c *checkpoint) inputImages(content json.RawMessage, b *model.Batch) []mode
 		}
 		media, data, ok := dataURL(str(part["image_url"]))
 		if !ok {
-			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "image:" + strconv.FormatInt(c.offset, 10) + ":" + strconv.Itoa(position), Message: "image is not an inline base64 data URL"})
+			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "image:" + strconv.FormatInt(c.offset, 10) + ":" + strconv.Itoa(position), Code: model.DiagnosticUnsupportedAttachment, Message: "image is not an inline base64 data URL"})
 			continue
 		}
 		v := model.Attachment{Session: c.Session.Key, Index: len(images), Kind: model.AttachmentImage, MediaType: media, Bytes: int64(len(data))}

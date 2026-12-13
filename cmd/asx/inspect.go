@@ -22,6 +22,7 @@ type diagnostic struct {
 	Agent   string     `json:"agent"`
 	Path    string     `json:"path"`
 	Key     string     `json:"key"`
+	Code    string     `json:"code"`
 	Message string     `json:"message"`
 	At      *time.Time `json:"at"`
 }
@@ -116,7 +117,7 @@ func status(ctx context.Context, w io.Writer, cfg config.Config, o options, d de
 		fmt.Fprintf(w, "source %s %s: %s\n", v.Agent, v.Path, clipLine(v.Error, 160))
 	}
 	for _, v := range v.Diagnostics {
-		fmt.Fprintf(w, "diagnostic %s %s [%s] %s\n", v.Agent, v.Path, v.Key, clipLine(v.Message, 160))
+		fmt.Fprintf(w, "diagnostic %s %s [%s] %s: %s\n", v.Agent, v.Path, v.Key, v.Code, clipLine(v.Message, 160))
 	}
 	return nil
 }
@@ -144,7 +145,7 @@ func statusData(ctx context.Context, s *service.Sessions, cfg config.Config, o o
 		return err
 	}
 	for _, d := range diags {
-		v.Diagnostics = append(v.Diagnostics, diagnostic{Agent: string(d.Source.Agent), Path: d.Source.Path, Key: d.Key, Message: d.Message, At: export.UTC(&d.At)})
+		v.Diagnostics = append(v.Diagnostics, diagnostic{Agent: string(d.Source.Agent), Path: d.Source.Path, Key: d.Key, Code: string(d.Code), Message: d.Message, At: export.UTC(&d.At)})
 	}
 	return nil
 }

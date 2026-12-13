@@ -6,6 +6,9 @@ import (
 	"testing"
 
 	"asx/internal/provider"
+	"asx/internal/provider/claudecode"
+	"asx/internal/provider/codex"
+	"asx/internal/provider/linefile"
 )
 
 func TestProvidersHaveDistinctAgentsDisplayNamesAndParserVersions(t *testing.T) {
@@ -28,22 +31,45 @@ func TestProvidersHaveDistinctAgentsDisplayNamesAndParserVersions(t *testing.T) 
 	}
 }
 
-func TestRegisteredCoverageDeclaresEveryFieldAndDocumentsMissingOnes(t *testing.T) {
+func agentSection(t *testing.T, name string) (string, bool) {
+	t.Helper()
 	data, err := os.ReadFile("../../../docs/provider.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	doc := string(data)
-	for _, p := range Providers("/Users/me") {
-		info := p.Info()
-		start := strings.Index(doc, "\n## "+info.DisplayName+"\n")
-		if start < 0 {
-			t.Errorf("docs/provider.md has no section %q", info.DisplayName)
+	start := strings.Index(doc, "\n## "+name+"\n")
+	if start < 0 {
+		t.Errorf("docs/provider.md has no section %q", name)
+		return "", false
+	}
+	section := doc[start+1:]
+	if end := strings.Index(section[3:], "\n## "); end >= 0 {
+		section = section[:end+3]
+	}
+	return section, true
+}
+
+func TestCatalogIgnoredKindsAreExplainedInTheAgentSection(t *testing.T) {
+	for name, catalog := range map[string]linefile.Catalog{"Codex": codex.Catalog, "Claude Code": claudecode.Catalog} {
+		section, ok := agentSection(t, name)
+		if !ok {
 			continue
 		}
-		section := doc[start+1:]
-		if end := strings.Index(section[3:], "\n## "); end >= 0 {
-			section = section[:end+3]
+		for kind, role := range catalog.Roles {
+			if role == linefile.Ignored && !strings.Contains(section, "`"+kind+"`") {
+				t.Errorf("%s ignores %q, but its docs/provider.md section does not name it", name, kind)
+			}
+		}
+	}
+}
+
+func TestRegisteredCoverageDeclaresEveryFieldAndDocumentsMissingOnes(t *testing.T) {
+	for _, p := range Providers("/Users/me") {
+		info := p.Info()
+		section, ok := agentSection(t, info.DisplayName)
+		if !ok {
+			continue
 		}
 		for _, f := range provider.Fields {
 			s, ok := info.Coverage[f]

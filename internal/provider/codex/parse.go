@@ -87,15 +87,16 @@ func (c *checkpoint) bind(ref model.SourceRef) {
 func (rollouts) Line(_ model.SourceRef, c *checkpoint, offset int64, line []byte, b *model.Batch) {
 	if c.index {
 		if !indexEntry(line, b) {
-			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Message: "invalid session index entry"})
+			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Code: model.DiagnosticBadRecord, Message: "invalid session index entry"})
 		}
 		return
 	}
 	var r record
 	if json.Unmarshal(line, &r) != nil || r.Type == "" {
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Message: "invalid rollout record"})
+		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Code: model.DiagnosticBadRecord, Message: "invalid rollout record"})
 		return
 	}
+	Catalog.Report(line, b)
 	c.offset = offset
 	c.consume(r, b)
 }

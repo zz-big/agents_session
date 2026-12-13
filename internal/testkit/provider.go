@@ -189,7 +189,7 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cur
 		}
 		line := string(data[off : off+nl])
 		if strings.HasPrefix(line, "!") {
-			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: fmt.Sprint(off), Message: "bad record"})
+			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: fmt.Sprint(off), Code: model.DiagnosticBadRecord, Message: "bad record"})
 		} else {
 			b.Items = append(b.Items, model.Item{Session: key, TurnSeq: c.turns, Kind: model.ItemUserMessage, Text: &line, Bytes: nl})
 			b.Turns = append(b.Turns, model.Turn{Session: key, Seq: c.turns, End: model.TurnCompleted})

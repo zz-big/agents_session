@@ -40,9 +40,10 @@ func (t transcripts) Resume(ref model.SourceRef, c *checkpoint) bool {
 func (transcripts) Line(ref model.SourceRef, c *checkpoint, offset int64, line []byte, b *model.Batch) {
 	r, valid := decodeRecord(line)
 	if !valid {
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: strconv.FormatInt(offset, 10), Message: "invalid Claude transcript record"})
+		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: strconv.FormatInt(offset, 10), Code: model.DiagnosticBadRecord, Message: "invalid Claude transcript record"})
 		return
 	}
+	Catalog.Report(line, b)
 	c.consume(r, offset, b)
 }
 

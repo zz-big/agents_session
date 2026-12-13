@@ -14,11 +14,15 @@ func regressionCase(t testing.TB, name string) providertest.FileCase {
 	return providertest.FileCase{Name: name, Files: map[string]string{".claude/projects/example/session-" + name + ".jsonl": fixture(t, name)}}
 }
 
-func TestOpaqueMetadataPreservesAncestry(t *testing.T) {
+func onlyUnknownKind(diags []model.Diagnostic, kind string) bool {
+	return len(diags) == 1 && diags[0].Code == model.DiagnosticUnknownRecord && diags[0].Key == "kind:"+kind
+}
+
+func TestUnknownMetadataIsReportedAndPreservesAncestry(t *testing.T) {
 	c := regressionCase(t, "ancestry")
 	providertest.RunFile(t, factory, []providertest.FileCase{c})
 	snap := providertest.Parse(t, factory, c)
-	if len(snap.Diagnostics) != 0 || len(snap.Sessions) != 1 {
+	if !onlyUnknownKind(snap.Diagnostics, "future-metadata") || len(snap.Sessions) != 1 {
 		t.Fatalf("snapshot %+v", snap)
 	}
 	d := snap.Sessions[0]

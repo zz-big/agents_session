@@ -13,6 +13,7 @@ import (
 	"asx/internal/model"
 	"asx/internal/projects"
 	"asx/internal/provider"
+	"asx/internal/provider/linefile"
 	"asx/internal/store"
 	"asx/internal/store/storetest"
 	"asx/internal/testkit"
@@ -46,10 +47,20 @@ func TestDiagnosticsMustNameTheParsedSource(t *testing.T) {
 		source model.SourceRef
 		ok     bool
 	}{{"parsed source", ref, true}, {"no source", model.SourceRef{}, false}, {"another source", other, false}} {
-		res := provider.ParseResult{Next: model.Cursor("next"), Batch: model.Batch{Diagnostics: []model.Diagnostic{{Source: tc.source, Key: "1"}}}}
+		res := provider.ParseResult{Next: model.Cursor("next"), Batch: model.Batch{Diagnostics: []model.Diagnostic{{Source: tc.source, Key: "1", Code: model.DiagnosticBadRecord}}}}
 		problem := resultProblem(ref, res, nil)
 		if (problem == "") != tc.ok || (!tc.ok && !strings.Contains(problem, "diagnostic")) {
 			t.Errorf("%s: problem %q", tc.name, problem)
+		}
+	}
+}
+
+func TestDiagnosticsMustCarryAKnownCode(t *testing.T) {
+	ref := model.SourceRef{Agent: "fake", Path: "/Users/me/.fake/a.log"}
+	for _, code := range []model.DiagnosticCode{"", "made_up"} {
+		res := provider.ParseResult{Next: model.Cursor("next"), Batch: model.Batch{Diagnostics: []model.Diagnostic{{Source: ref, Key: "1", Code: code}}}}
+		if problem := resultProblem(ref, res, nil); !strings.Contains(problem, "unknown code") {
+			t.Errorf("code %q: problem %q", code, problem)
 		}
 	}
 }
@@ -129,5 +140,28 @@ func TestOwnershipCheckCatchesADescriptionThatDisagreesWithTheParse(t *testing.T
 	}
 	if err := ownershipConflict(context.Background(), t.TempDir(), misowned{fake}, refs); !errors.Is(err, projects.ErrConflict) {
 		t.Fatalf("disagreeing provider: %v", err)
+	}
+}
+
+func TestCatalogFlagsUnregisteredUnprovenAndUnreportedKinds(t *testing.T) {
+	check := CatalogCheck{
+		Catalog: linefile.Catalog{
+			Kind:  func(line []byte) (string, bool) { return string(line), len(line) > 0 },
+			Roles: map[string]linefile.Role{"a": linefile.Handled, "b": linefile.Handled, "x/*": linefile.Handled, "y/*": linefile.Ignored},
+		},
+		Applies: func(rel string) bool { return rel != "skip" },
+		Unknown: []string{"new", "silent"},
+	}
+	cases := []FileCase{{Name: "c", Files: map[string]string{"f": "a\ny/z\nstray\nnew\nsilent", "skip": "other"}}}
+	snaps := []storetest.Snapshot{{Diagnostics: []model.Diagnostic{{Key: linefile.UnknownKey("new"), Code: model.DiagnosticUnknownRecord}}}}
+	got := catalogProblems(cases, snaps, check)
+	want := []string{
+		`c: f line 3 has kind "stray", which is not in the catalog`,
+		`handled kind "b" appears in no fixture`,
+		`unknown kind "silent" needs a fixture that reports it as unknown_record`,
+		`wildcard "x/*" must be ignored; list handled kinds one by one`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("problems:\n%s", strings.Join(got, "\n"))
 	}
 }

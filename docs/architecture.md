@@ -10,7 +10,7 @@
 | `internal/provider` | 适配器接口 | — | 文件型：`providertest.RunFile` |
 | `internal/provider/<agent>` | 发现来源，从 cursor 增量解析为 `model.Batch` | 不写库、不监听 | 同上 + golden 文件 |
 | `internal/provider/all` | 已启用的 provider 清单；每个 provider 包一层保护，把方法中的 panic 转成带 agent 与方法名的错误 | — | `guard_test.go` |
-| `internal/provider/linefile` | 文件型 provider 共用的续读机制：偏移 + 前 4 KiB 哈希、只交付完整行、批次上限、`More` 探测、带校验的 cursor 外壳；`Parse` 驱动（收尾时 `Compact`）、归属探测 `Probe`、zstd 解码器 | 不解释行内容、不定义 cursor 内容 | `linefile_test.go` + 各 provider 的 `RunFile` |
+| `internal/provider/linefile` | 文件型 provider 共用的续读机制：偏移 + 前 4 KiB 哈希、只交付完整行、批次上限、`More` 探测、带校验的 cursor 外壳；`Parse` 驱动（收尾时 `Compact`）、归属探测 `Probe`、zstd 解码器、记录目录 `Catalog`（类型 → 处理 / 忽略，目录外类型记 `unknown_record`） | 不解释行内容、不定义 cursor 内容 | `linefile_test.go` + 各 provider 的 `RunFile` |
 | `internal/provider/filesource` | 文件型 provider 的路径布局：安装检测、监听根、发现、路径到来源、指纹 | 不打开会话文件内容（版本探测由 provider 提供） | `filesource_test.go`（含用 `Layout` + `linefile.Parse` 组装的最小 provider 跑 `RunFile`） |
 | `internal/fswatch` | 报告目录变更，事件丢失时报 Overflow | 不解析、不过滤 agent | 实现自测 |
 | `internal/store` | 存储接口，语义见 [store.md](store.md) | — | `storetest.Run` |
@@ -92,7 +92,7 @@ Go 版本以 `go.mod` 为准；前端精确版本与解析结果以 `frontend/pa
 
 原则：机制相同且能用契约测试固定的，放公共模块；语义解释（轮次如何划分、用量如何计、输入如何分类）留在各自适配器。依赖单向：`model` ← `provider` ← 公共机制（`linefile` ← `filesource`）← 各适配器 ← `provider/all` ← `app`；`capture` 依赖 `provider` 接口和自己定义的 `Scope` 接口（`projects.Manager` 实现；capture 只借用 `projects.Lease`、`projects.Source` 与错误值），`projects` 只依赖 `provider/model`，并只通过角色接口使用 provider（见 [provider.md](provider.md#接口语义)）；适配器之间不互相导入（`archtest` 检查）。
 
-公共部分：`provider`（接口）、`linefile`（文件续读、cursor 外壳与 `Parse` 驱动）、`filesource`（路径布局）、`providertest`（契约）、`all`（登记），职责见上方包表，语义见 [provider.md](provider.md#接口语义)。一个文件型 provider 嵌入 `filesource.Layout`，`Parse` 交给 `linefile.Parse` 并实现 `linefile.Machine`，自己只写路径规则、行的语义和归属探测；不适合的 agent 可以只用其中一层，直接实现 `provider.Provider`。刻意不共享：
+公共部分：`provider`（接口）、`linefile`（文件续读、cursor 外壳与 `Parse` 驱动）、`filesource`（路径布局）、`providertest`（契约）、`all`（登记），职责见上方包表，语义见 [provider.md](provider.md#接口语义)。一个文件型 provider 嵌入 `filesource.Layout`，`Parse` 交给 `linefile.Parse` 并实现 `linefile.Machine`，自己只写路径规则、记录目录、行的语义和归属探测；不适合的 agent 可以只用其中一层，直接实现 `provider.Provider`。刻意不共享：
 
 - 轮次状态机：Codex 有显式轮次 ID，Claude Code 靠父链与输入身份推断，合并只会增加分支开关。
 - 指针、时间解析等几行的小函数：至少三个适配器以相同行为使用时再抽取。

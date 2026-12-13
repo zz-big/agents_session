@@ -198,8 +198,8 @@ func (w *writeTx) titles(src int64, b model.Batch) error {
 
 func (w *writeTx) diagnostics(src int64, b model.Batch) error {
 	for _, v := range b.Diagnostics {
-		if err := w.exec("INSERT OR IGNORE INTO diagnostics(source_id,key,message,at) VALUES(?,?,?,?)",
-			src, v.Key, v.Message, v.At.UnixMilli()); err != nil {
+		if err := w.exec("INSERT OR IGNORE INTO diagnostics(source_id,key,code,message,at) VALUES(?,?,?,?,?)",
+			src, v.Key, string(v.Code), v.Message, v.At.UnixMilli()); err != nil {
 			return err
 		}
 	}

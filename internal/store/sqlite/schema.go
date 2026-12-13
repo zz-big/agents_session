@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const schemaVersion = 2
+const schemaVersion = 3
 
 const schema = `
 CREATE TABLE sources(
@@ -56,7 +56,7 @@ CREATE TABLE titles(
   UNIQUE(agent, session));
 CREATE INDEX titles_source ON titles(source_id);
 CREATE TABLE diagnostics(
-  source_id INTEGER NOT NULL, key TEXT NOT NULL, message TEXT NOT NULL, at INTEGER NOT NULL,
+  source_id INTEGER NOT NULL, key TEXT NOT NULL, code TEXT NOT NULL, message TEXT NOT NULL, at INTEGER NOT NULL,
   PRIMARY KEY(source_id, key));
 CREATE VIRTUAL TABLE items_fts USING fts5(tokens, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 0');
 CREATE VIRTUAL TABLE titles_fts USING fts5(tokens, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 0');

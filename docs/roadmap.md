@@ -14,6 +14,7 @@
 ## 下一步
 
 1. 桌面采集状态：菜单栏与 Web 共用的状态投影（[desktop-ui.md §9.2](desktop-ui.md#92-采集控制与状态)）。
+2. 按真实数据上的 `unknown_record` 诊断逐个核实 Codex、Claude Code 的未登记记录类型，登记为处理或忽略（[provider.md](provider.md#诊断分类)）；逐项补齐标为未采集的字段。
 
 ## 待定
 

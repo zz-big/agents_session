@@ -248,6 +248,7 @@
         "Path": ".codex/sessions/2026/01/01/rollout-recent.jsonl"
       },
       "Key": "4554",
+      "Code": "bad_record",
       "Message": "invalid rollout record",
       "At": "0001-01-01T00:00:00Z"
     }

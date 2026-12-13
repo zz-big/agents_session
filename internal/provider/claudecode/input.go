@@ -101,7 +101,7 @@ func (c *checkpoint) startInput(r record, offset int64, value string, at *time.T
 	for _, id := range ids {
 		if existing, ok := c.Inputs[id]; ok {
 			if seq >= 0 && seq != existing {
-				b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Message: "conflicting Claude input identities"})
+				b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Code: model.DiagnosticIdentityConflict, Message: "conflicting Claude input identities"})
 				return seq, item, false
 			}
 			seq = existing

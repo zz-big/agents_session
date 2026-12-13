@@ -17,3 +17,4 @@ Golden 文件首次建立，记录当前解析行为；语义正确性由 `TestS
 - `late.jsonl`：两轮交叠、旧轮次 pending 调用反序完成、重复通知、迟到模型 / 结束 / 用量，以及迟到推理的加密长度。`late.golden.json` 与独立语义断言配合验证。
 - `fork-parent.jsonl`、`fork-child.jsonl`、`resumed.jsonl`：同一会话 ID 出现在三个 rollout 文件中：父会话；分叉的子 agent 文件（自己的头部在前，复制的父头部在后）；恢复会话的新文件（头部仍是原会话 ID，带 `history_base`）。测试以文件名中的线程 ID 区分会话，确认没有文件覆盖另一个文件的条目。
 - `outcomes.jsonl`：带耗时（`duration.secs` / `nanos`）的命令条目，以及带 `error` 的结束事件。按解析器读取的字段编排，用于证明 `tool.duration` 与 `turn.error` 的采集声明。
+- `tools.jsonl`：`FileChange`、`WebSearch`、`CollabAgentToolCall` 三类工具条目（成功与失败），`custom_tool_call_output` 与 `function_call_output` 里的工具输出图片，以及一条被目录忽略的流式事件。按解析器读取的字段编排，用于让记录目录中每个已处理类型都有样例。

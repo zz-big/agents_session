@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 
@@ -525,6 +526,9 @@ func resultProblem(ref model.SourceRef, res provider.ParseResult, from model.Cur
 	for _, d := range res.Batch.Diagnostics {
 		if d.Source != ref {
 			return fmt.Sprintf("diagnostic %q names source %+v, want the parsed source %+v", d.Key, d.Source, ref)
+		}
+		if !slices.Contains(model.DiagnosticCodes, d.Code) {
+			return fmt.Sprintf("diagnostic %q has unknown code %q", d.Key, d.Code)
 		}
 	}
 	return ""

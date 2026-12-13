@@ -1,0 +1,10 @@
+{"timestamp":"2026-01-06T00:00:00Z","type":"session_meta","payload":{"id":"session-tools","cwd":"/workspace/demo","timestamp":"2026-01-06T00:00:00Z","cli_version":"0.160.0"},"ordinal":0}
+{"timestamp":"2026-01-06T00:00:01Z","type":"event_msg","payload":{"type":"task_started","turn_id":"turn-tools","started_at":1767657601},"ordinal":1}
+{"timestamp":"2026-01-06T00:00:02Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-tools","item":{"type":"UserMessage","id":"u-tools","content":[{"type":"text","text":"Edit, search and delegate"}]}},"ordinal":2}
+{"timestamp":"2026-01-06T00:00:03Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-tools","item":{"type":"FileChange","id":"edit-1","changes":[{"path":"/workspace/demo/a.txt","kind":"update"}],"status":"completed"}},"ordinal":3}
+{"timestamp":"2026-01-06T00:00:04Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"edit-1","output":[{"type":"input_text","text":"patched"},{"type":"input_image","image_url":"data:image/png;base64,iVBORw0KGgo="}]},"ordinal":4}
+{"timestamp":"2026-01-06T00:00:05Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-tools","item":{"type":"WebSearch","id":"search-1","arguments":{"query":"example query"},"status":"completed","result":"fake search result"}},"ordinal":5}
+{"timestamp":"2026-01-06T00:00:06Z","type":"response_item","payload":{"type":"function_call_output","call_id":"search-1","output":[{"type":"input_text","text":"page"},{"type":"input_image","image_url":"data:image/jpeg;base64,/9j/4A=="}]},"ordinal":6}
+{"timestamp":"2026-01-06T00:00:07Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-tools","item":{"type":"CollabAgentToolCall","id":"agent-1","arguments":{"task":"fake subtask"},"status":"failed","result":"fake failure"}},"ordinal":7}
+{"timestamp":"2026-01-06T00:00:08Z","type":"event_msg","payload":{"type":"agent_message","message":"streamed copy"},"ordinal":8}
+{"timestamp":"2026-01-06T00:00:09Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-tools","completed_at":1767657609},"ordinal":9}

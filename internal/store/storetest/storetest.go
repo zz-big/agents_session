@@ -290,12 +290,13 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		equal(t, errs, []store.SourceError{{Ref: srcB, Error: "locked"}})
 	})
 
-	t.Run("diagnostics keep first-seen time; newest first; limit", func(t *testing.T) {
+	t.Run("diagnostics keep first-seen time and code; newest first; limit", func(t *testing.T) {
 		st := open(t)
-		d1 := model.Diagnostic{Source: srcA, Key: "1", Message: "bad", At: ts(1)}
-		d2 := model.Diagnostic{Source: srcA, Key: "2", Message: "bad", At: ts(5)}
+		d1 := model.Diagnostic{Source: srcA, Key: "1", Code: model.DiagnosticBadRecord, Message: "bad", At: ts(1)}
+		d2 := model.Diagnostic{Source: srcA, Key: "2", Code: model.DiagnosticUnknownRecord, Message: "bad", At: ts(5)}
 		mustApply(t, st, stA, model.Batch{Diagnostics: []model.Diagnostic{d1, d2}})
 		d1.At = ts(9)
+		d1.Code = model.DiagnosticBadAttachment
 		mustApply(t, st, stA, model.Batch{Diagnostics: []model.Diagnostic{d1}})
 		got, err := st.Diagnostics(ctx, 0)
 		if err != nil {
@@ -303,6 +304,8 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		}
 		equal(t, keys(got), []string{"2", "1"})
 		equal(t, got[1].At.Equal(ts(1)), true)
+		equal(t, got[1].Code, model.DiagnosticBadRecord)
+		equal(t, got[0].Code, model.DiagnosticUnknownRecord)
 		got, _ = st.Diagnostics(ctx, 1)
 		equal(t, keys(got), []string{"2"})
 	})

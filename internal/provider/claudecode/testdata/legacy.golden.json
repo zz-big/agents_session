@@ -199,5 +199,16 @@
       "Attachments": null
     }
   ],
-  "Diagnostics": null
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "claudecode",
+        "Path": ".claude/projects/example/legacy.jsonl"
+      },
+      "Key": "kind:future-metadata",
+      "Code": "unknown_record",
+      "Message": "record kind \"future-metadata\" is not in the catalog",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
 }
