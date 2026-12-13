@@ -70,7 +70,6 @@ type Entry struct {
 	At          *time.Time   `json:"at"`
 	ToolCall    *Tool        `json:"tool_call"`
 	Attachments []Attachment `json:"attachments,omitempty"`
-	Collapsed   bool         `json:"collapsed,omitempty"`
 }
 
 func (a Attachment) Label() string {
@@ -78,14 +77,14 @@ func (a Attachment) Label() string {
 	if a.Name != nil {
 		s += *a.Name + ", "
 	}
-	s += a.MediaType + ", " + Size(a.Bytes)
+	s += a.MediaType + ", " + size(a.Bytes)
 	if !a.Stored {
 		s += ", not stored"
 	}
 	return s + "]"
 }
 
-func Size(n int64) string {
+func size(n int64) string {
 	switch {
 	case n < 1<<10:
 		return fmt.Sprintf("%d B", n)
@@ -103,9 +102,12 @@ func UTC(t *time.Time) *time.Time {
 	v := t.UTC()
 	return &v
 }
+func SessionOf(s model.Session, title *string) Session {
+	return Session{Agent: string(s.Key.Agent), SessionID: s.Key.NativeID, Title: title, ParentID: s.ParentID, Cwd: s.Cwd, Repo: s.Repo, RepoID: s.RepoID, Branch: s.Branch, AgentVersion: s.AgentVersion, StartedAt: UTC(s.StartedAt), LastActiveAt: UTC(s.LastActiveAt)}
+}
+
 func Describe(d store.SessionDetail) Header {
-	s := d.Session
-	h := Header{Session: Session{Agent: string(s.Key.Agent), SessionID: s.Key.NativeID, Title: d.Title, ParentID: s.ParentID, Cwd: s.Cwd, Repo: s.Repo, RepoID: s.RepoID, Branch: s.Branch, AgentVersion: s.AgentVersion, StartedAt: UTC(s.StartedAt), LastActiveAt: UTC(s.LastActiveAt)}, Turns: []Turn{}, Usage: []Usage{}}
+	h := Header{Session: SessionOf(d.Session, d.Title), Turns: []Turn{}, Usage: []Usage{}}
 	for _, v := range d.Turns {
 		var end *string
 		if v.End != "" && v.End != model.TurnUnknown {

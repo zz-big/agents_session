@@ -65,7 +65,7 @@ func parseOptions(command string, args []string, loc *time.Location) (options, *
 		fs.BoolVar(&o.readOptions.Tools, "tools", false, "include tool calls, never tool result bodies")
 		fs.StringVar(&replies, "replies", "final", "final or all")
 		fs.IntVar(&o.readOptions.ItemBytes, "item-bytes", readview.DefaultItemBytes, "body byte limit per item")
-		fs.IntVar(&o.readOptions.SessionBytes, "session-bytes", readview.DefaultSessionBytes, "body bytes plus 64 per turn")
+		fs.IntVar(&o.readOptions.SessionBytes, "session-bytes", readview.DefaultSessionBytes, fmt.Sprintf("body bytes plus %d per turn", readview.TurnCost))
 	}
 	if command == "list" || command == "search" || command == "stats" || command == "read" || command == "export" {
 		filters.bind(fs)

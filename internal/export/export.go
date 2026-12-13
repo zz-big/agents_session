@@ -142,7 +142,7 @@ func (d *markdownDocument) entry(e Entry) error {
 		}
 	}
 	if c := e.ToolCall; c != nil {
-		return printf(d.w, "Tool: %s; status: %s; result item: %s\n\nNative ID: %s; arguments: %s; duration_ns: %s\n\n", c.Name, toolState(c.OK), number(c.ResultItemSeq), value(c.NativeID), value(c.ArgSummary), number(c.DurationNS))
+		return printf(d.w, "Tool: %s; status: %s; result item: %s\n\nNative ID: %s; arguments: %s; duration_ns: %s\n\n", c.Name, ToolState(c.OK), number(c.ResultItemSeq), value(c.NativeID), value(c.ArgSummary), number(c.DurationNS))
 	}
 	return nil
 }
@@ -181,7 +181,7 @@ func number[T any](v *T) string {
 	}
 	return fmt.Sprint(*v)
 }
-func toolState(ok *bool) string {
+func ToolState(ok *bool) string {
 	if ok == nil {
 		return "pending"
 	}

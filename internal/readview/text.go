@@ -3,6 +3,7 @@ package readview
 import (
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"asx/internal/export"
@@ -84,18 +85,11 @@ func prepareItem(e export.Entry, key model.SessionKey, o Options) (Item, map[str
 	text := e.Text
 	if !o.Full && e.ToolCall != nil {
 		c := e.ToolCall
-		state := "pending"
-		if c.OK != nil {
-			state = "failed"
-			if *c.OK {
-				state = "OK"
-			}
-		}
 		s := c.Name
 		if c.ArgSummary != nil {
 			s += " " + *c.ArgSummary
 		}
-		s += " [" + state + "]"
+		s += " [" + export.ToolState(c.OK) + "]"
 		text = &s
 	}
 	out := Item{Seq: e.Seq, Kind: e.Kind, Bytes: e.Bytes}
@@ -138,10 +132,9 @@ func prepareHeader(d store.SessionDetail, o Options) (Header, map[string]int) {
 	agent, id := string(s.Key.Agent), s.Key.NativeID
 	h := Header{Agent: *field(&agent), SessionID: *field(&id), Title: field(d.Title), RepoID: field(s.RepoID), Branch: field(s.Branch), Cwd: field(s.Cwd), TurnCount: len(d.Turns)}
 	if s.LastActiveAt != nil {
-		v := s.LastActiveAt.UTC().Format("2006-01-02T15:04:05.999999999Z07:00")
+		v := s.LastActiveAt.UTC().Format(time.RFC3339Nano)
 		h.LastActiveAt = &v
 	}
-
 	return h, counts
 }
 func prepareTurn(t model.Turn, o Options) turnView {

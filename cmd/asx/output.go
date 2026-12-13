@@ -52,15 +52,6 @@ func clipLine(s string, width int) string {
 	}
 	return b.String()
 }
-func toolState(ok *bool) string {
-	if ok == nil {
-		return "pending"
-	}
-	if *ok {
-		return "OK"
-	}
-	return "failed"
-}
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'" }
 func nextCommand(w io.Writer, o options, next string) {
 	if next == "" {

@@ -25,7 +25,7 @@ func list(ctx context.Context, w io.Writer, s *service.Sessions, o options, loc 
 	}
 	rows := make([]sessionRow, 0, len(page.Sessions))
 	for _, v := range page.Sessions {
-		rows = append(rows, sessionRow{Session: export.Describe(store.SessionDetail{Session: v.Session, Title: v.Title}).Session, TurnCount: v.TurnCount})
+		rows = append(rows, sessionRow{Session: export.SessionOf(v.Session, v.Title), TurnCount: v.TurnCount})
 	}
 	if o.json {
 		return writeJSON(w, struct {
