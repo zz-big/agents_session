@@ -10,7 +10,7 @@
 | `internal/provider` | 适配器接口 | — | 文件型：`providertest.RunFile` |
 | `internal/provider/<agent>` | 发现来源，从 cursor 增量解析为 `model.Batch` | 不写库、不监听 | 同上 + golden 文件 |
 | `internal/provider/all` | 已启用的 provider 清单；每个 provider 包一层保护，把方法中的 panic 转成带 agent 与方法名的错误 | — | `guard_test.go` |
-| `internal/provider/linefile` | 文件型 provider 共用的续读机制：偏移 + 前 4 KiB 哈希、只交付完整行、批次上限、`More` 探测、带校验的 cursor 外壳；`Parse` 驱动、归属探测 `Probe`、zstd 解码器 | 不解释行内容、不定义 cursor 内容 | `linefile_test.go` + 各 provider 的 `RunFile` |
+| `internal/provider/linefile` | 文件型 provider 共用的续读机制：偏移 + 前 4 KiB 哈希、只交付完整行、批次上限、`More` 探测、带校验的 cursor 外壳；`Parse` 驱动（收尾时 `Compact`）、归属探测 `Probe`、zstd 解码器 | 不解释行内容、不定义 cursor 内容 | `linefile_test.go` + 各 provider 的 `RunFile` |
 | `internal/provider/filesource` | 文件型 provider 的路径布局：安装检测、监听根、发现、路径到来源、指纹 | 不打开会话文件内容（版本探测由 provider 提供） | `filesource_test.go`（含用 `Layout` + `linefile.Parse` 组装的最小 provider 跑 `RunFile`） |
 | `internal/fswatch` | 报告目录变更，事件丢失时报 Overflow | 不解析、不过滤 agent | 实现自测 |
 | `internal/store` | 存储接口，语义见 [store.md](store.md) | — | `storetest.Run` |

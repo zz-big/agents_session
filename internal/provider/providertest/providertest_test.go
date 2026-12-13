@@ -2,14 +2,20 @@ package providertest
 
 import (
 	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"asx/internal/model"
+	"asx/internal/projects"
 	"asx/internal/provider"
 	"asx/internal/store"
 	"asx/internal/store/storetest"
+	"asx/internal/testkit"
 )
 
 func TestMutationCountIsBoundedForLargeCursors(t *testing.T) {
@@ -96,5 +102,32 @@ func TestInvariantsFlagRepoIDTruncatedMessagesAndDanglingResults(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
+	}
+}
+
+type misowned struct{ *testkit.Provider }
+
+func (p misowned) DescribeProject(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+	d, err := p.Provider.DescribeProject(ctx, ref)
+	d.Session.NativeID = "someone-else"
+	return d, err
+}
+
+func TestOwnershipCheckCatchesADescriptionThatDisagreesWithTheParse(t *testing.T) {
+	home := t.TempDir()
+	fake := testkit.NewProvider(home)
+	path := filepath.Join(fake.Root(), "a.log")
+	if err := os.MkdirAll(fake.Root(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	refs := map[string]model.SourceRef{path: {Agent: testkit.Agent, Path: path}}
+	if err := ownershipConflict(context.Background(), t.TempDir(), fake, refs); err != nil {
+		t.Fatalf("agreeing provider: %v", err)
+	}
+	if err := ownershipConflict(context.Background(), t.TempDir(), misowned{fake}, refs); !errors.Is(err, projects.ErrConflict) {
+		t.Fatalf("disagreeing provider: %v", err)
 	}
 }

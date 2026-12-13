@@ -16,6 +16,7 @@ import (
 
 	"asx/internal/memstore"
 	"asx/internal/model"
+	"asx/internal/projects"
 	"asx/internal/provider"
 	"asx/internal/store"
 	"asx/internal/store/storetest"
@@ -105,6 +106,13 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 				}
 			})
 
+			t.Run("project ownership agrees with the parse", func(t *testing.T) {
+				_, p, refs := setup(t, newProvider, c)
+				if err := ownershipConflict(context.Background(), t.TempDir(), p, refs); err != nil {
+					t.Fatal(err)
+				}
+			})
+
 			t.Run("snapshot invariants hold", func(t *testing.T) {
 				for _, problem := range invariantProblems(Parse(t, newProvider, c)) {
 					t.Error(problem)
@@ -185,6 +193,49 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 			})
 		})
 	}
+}
+
+func ownershipConflict(ctx context.Context, dataDir string, p provider.Provider, refs map[string]model.SourceRef) error {
+	m, err := projects.New(dataDir, []provider.Provider{p})
+	if err != nil {
+		return err
+	}
+	if _, err := m.Select(ctx, []string{string(filepath.Separator)}); err != nil {
+		return err
+	}
+	st := memstore.New()
+	paths := make([]string, 0, len(refs))
+	for path := range refs {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		ref := refs[path]
+		lease, err := m.Admit(ctx, p, ref)
+		if errors.Is(err, projects.ErrExcluded) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		var cur model.Cursor
+		for {
+			res, err := m.Parse(ctx, lease, p, cur, provider.Limits{})
+			if err != nil {
+				return fmt.Errorf("%s: %w", ref.Path, err)
+			}
+			state := store.SourceState{Ref: ref, Cursor: res.Next, ParserVersion: p.Info().ParserVersion}
+			err = m.Apply(lease, res.Batch, func(b model.Batch) error { return st.Apply(ctx, state, b) })
+			if err != nil {
+				return fmt.Errorf("%s: project ownership disagrees with the parse: %w", ref.Path, err)
+			}
+			cur = res.Next
+			if !res.More || res.Reset {
+				break
+			}
+		}
+	}
+	return nil
 }
 
 func freeze(t *testing.T, home string) {

@@ -54,6 +54,7 @@ func Parse[T any, S interface {
 		return provider.ParseResult{Next: cur}, nil
 	}
 	m.Finish(ref, s, &b)
+	Compact(&b)
 	s.Base().Position = res.Next
 	next, err := Encode(s)
 	if err != nil {

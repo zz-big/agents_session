@@ -10,11 +10,12 @@
 - panic 不会让进程退出：`provider/all` 交出的每个 provider 都经过保护层，返回错误的方法里发生的 panic 变成该方法的错误（含 agent 与方法名），按普通错误处理（解析时即来源错误）。`Info` 与 `SourceFor` 没有错误返回值，不受保护，实现不能 panic。
 - `Info` 给出 agent 标识、展示名、解析器版本与采集覆盖（`Coverage`），取值固定；`asx status` 输出展示名（`display_name`），它的四个能力布尔值由覆盖推导（`turn.model`、`usage.tokens`、`session.branch`、`session.parent` 是否为已采集）。`provider/all` 的测试要求已登记的 agent 互不重复、展示名非空、解析器版本至少为 1。
 - **采集覆盖**：`provider.Fields` 列出统一模型中可能缺失的每个字段，每个 provider 对每个字段声明 `Captured`（已采集）、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。`providertest.Coverage` 对该 provider 全部样例的合集检查：声明已采集的字段至少有一个样例产出，未声明已采集的字段没有样例产出；`provider/all` 的测试要求每个字段都有声明，且每个 `Missing` 字段在该 agent 一节的“采集覆盖”里写明原因。样例不能区分 `Absent` 与 `Missing`，这一区分依据真实数据的核实，写在各 agent 一节。
+- **归属与解析一致**：`providertest.RunFile` 对每个样例建一个选中根目录的 `projects.Manager`，每个来源依次 `Admit`、`Parse`、`Apply`；`Apply` 报 `ErrConflict`（归属探测给出的会话或工作目录与解析结果不同）即失败。归属未知被排除的来源跳过。
 - **快照不变量**（`providertest.RunFile` 对每个样例检查，与覆盖声明无关）：provider 不填 `RepoID`；会话的最后活跃时间不早于开始时间；条目正文不长于记录的字节数，正文短于字节数只允许出现在工具条目（截断）和推理条目（隐藏或加密内容只计长度）；工具调用有名称，`ResultItemSeq` 指向同一轮里的工具结果条目。时间可以未知：格式缺时间戳时保持为空，不作为不变量。
 - `Detect` 读取记录里的版本，不调用 agent；没装不是错误。空安装仍算已安装，有会话文件前版本可能未知。
 - `Info().ParserVersion` 在解析逻辑变化时递增，引擎随之重建该 agent 的来源。
 - `Parse` 从 cursor（nil 为开头）读一批完整记录。返回错误表示暂时不可读，调用方之后重试；来源本身不能解析（不属于该 provider、结构损坏）时返回包装 `provider.ErrBroken` 的错误，引擎在来源变化前不再重试。数据中的坏记录不是错误，记为诊断。`MaxBytes` 是每批的软上限，至少一条记录，`<= 0` 不限。`More` 表示还有完整记录，用 `Next` 继续调用；`Reset` 表示 cursor 不再适合这个来源，此时其他字段都不设置。每次调用都满足：`Reset` 单独出现，`More` 要求 cursor 前进（`providertest` 每次调用都检查）。
-- 每批只带每个会话和轮次的最终状态：批次按主键整条替换，同一批里较早的副本只是多余写入。
+- 每批只带每个会话和轮次的最终状态：批次按主键整条替换，同一批里较早的副本只是多余写入。`linefile.Parse` 在 `Finish` 之后调用 `linefile.Compact`，每个主键只留最后一份；诊断不动，因为存储对诊断是先到者胜。`providertest` 用含重复的批次检查压缩前后入库结果相同。
 - 批次里每条诊断的 `Source` 都是被解析的这个来源：`projects.Manager.Apply` 把其他来源（包括空来源）的诊断当作归属冲突拒绝整批，来源因此反复失败。`providertest` 每次调用都检查。
 
 **项目归属（`provider.Owner`）**

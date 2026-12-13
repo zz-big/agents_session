@@ -50,19 +50,4 @@ func (transcripts) Finish(ref model.SourceRef, _ *checkpoint, b *model.Batch) {
 	for i := range b.Diagnostics {
 		b.Diagnostics[i].Source = ref
 	}
-	b.Turns = lastTurns(b.Turns)
-}
-
-func lastTurns(turns []model.Turn) []model.Turn {
-	last := make(map[int]int, len(turns))
-	for i, t := range turns {
-		last[t.Seq] = i
-	}
-	out := turns[:0]
-	for i, t := range turns {
-		if last[t.Seq] == i {
-			out = append(out, t)
-		}
-	}
-	return out
 }
