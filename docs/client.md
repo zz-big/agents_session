@@ -1,6 +1,6 @@
 # 客户端：命令行、会话读取、MCP
 
-M2 不做“跨 agent 转交”，而是给所有 agent 同一个**读取历史会话的能力**：新开一个会话，告诉它读某一个或几个旧会话，它自己通过 `asx` 读取本地库。不同 agent 读到的是同一份统一模型，跨 agent 因此成立，asx 不需要知道“交给谁、怎么交”。定位见 [overview.md](overview.md)。
+所有 agent 共用一个**读取历史会话的能力**：在新会话里让 agent 通过 `asx` 读某几个旧会话；各 agent 读到同一份统一模型，asx 不负责转交。定位见 [overview.md](overview.md)。
 
 ## 约束
 

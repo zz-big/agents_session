@@ -1,6 +1,6 @@
 # Provider：接口与各 agent 格式
 
-签名以 `internal/provider/provider.go` 为准，文件型的行为契约以 `providertest.RunFile` 为准。本文先写所有 provider 共同的语义，再记各 agent 的格式事实（来自本机只读抽样）；格式变化以各 provider 的测试样例为准。
+签名以 `internal/provider/provider.go` 为准，文件型的行为契约以 `providertest.RunFile` 为准。本文先写所有 provider 共同的语义，再记各 agent 的格式事实；格式变化以各 provider 的测试样例为准。“未见过”“所见”指核实时的真实数据。
 
 ## 接口语义
 
@@ -154,12 +154,12 @@
 
 ## Claude Code
 
-来自本机 13 个主文件与 5 个子 agent 文件；实现与语义断言见 `internal/provider/claudecode/`。
+实现与语义断言见 `internal/provider/claudecode/`。
 
 **文件与身份**
 - 主会话 `~/.claude/projects/<编码后的 cwd>/<会话ID>.jsonl`，子 agent `<父会话ID>/subagents/agent-<agentID>.jsonl`；只发现这两种路径。
 - 主会话键取文件名而不是记录的 `sessionId`：恢复的会话写到新文件时沿用原 `sessionId`，按它取键会让后一个文件覆盖前一个。子会话键为 `<父会话ID>/agent-<agentID>`，`ParentID` 为父 ID（子文件的 `sessionId` 实际是父 ID）。不读 `.meta.json` 与 `custom-title.json`。
-- 已知遗留：在另一目录恢复会话时，可能在新项目目录下写入同名文件，两个文件共用一个键而互相覆盖。本机没有这种文件，无法核实副本是否含旧文件的完整历史，所以暂不处理；出现时先跑 `make dev-claude-audit MODE=duplicates`（[dev.md](dev.md#命令)）：新文件以旧文件全部记录开头且旧文件不再增长，就在发现阶段只留新文件，否则报归属冲突。
+- 已知遗留：在另一目录恢复会话时，可能在新项目目录下写入同名文件，两个文件共用一个键而互相覆盖。未见过这种文件，无法核实副本是否含旧文件的完整历史，所以暂不处理；出现时先跑 `make dev-claude-audit MODE=duplicates`（[dev.md](dev.md#命令)）：新文件以旧文件全部记录开头且旧文件不再增长，就在发现阶段只留新文件，否则报归属冲突。
 - `cwd`、`gitBranch`、`version`、`timestamp` 取自记录。会话中途 `cd` 会改变记录的 `cwd`，所以会话工作目录固定取第一条参与解析的记录，否则归属会在采集中途变化。没有 remote URL，仓库保持未知。
 
 **轮次与条目**
@@ -185,17 +185,17 @@
 
 **cursor**
 - 只存身份与待关联信息（记录 UUID → 输入上下文、响应归属、输入别名 → 轮次、每块 64 位内容哈希），不存正文。
-- 查找表不按轮次回收：真实数据有上千次查找回溯 10–49 轮，而会话平均约 44 轮，回收省不下空间却会丢关联。实测 cursor 约为文件的 3%，最大 3 MiB；成为瓶颈时按内容压缩，而不是丢弃轮次。
+- 查找表不按轮次回收：真实数据里常有回溯几十轮的查找，回收省不下空间却会丢关联；cursor 远小于文件，成为瓶颈时按内容压缩，而不是丢弃轮次。
 
 **采集覆盖**
 - 格式里没有：`session.repo`（无 remote URL）、`turn.error`（没有表示轮次以错误结束的记录）。
-- 未采集 `attachment.file`：`@文件` 附件本机所见都是压缩后自动重读的文件，对应不到哪次用户 `@`；需先在样本里找到稳定的对应字段。
+- 未采集 `attachment.file`：`@文件` 附件所见都是压缩后自动重读的文件，对应不到哪次用户 `@`；需先在样本里找到稳定的对应字段。
 - 未采集 `usage.cost`：`cost-state` 是会话累计还是逐响应费用尚未核实。
 - 未采集 `tool.duration`：`toolUseResult` 里的耗时字段与单位尚未核实。
 
 ## Codex
 
-来自本机抽样（CLI 0.118–0.167，35 个压缩会话与 40 个未压缩会话）。
+核实于 CLI 0.118–0.167。
 
 **文件**
 - 正在写的会话 `~/.codex/sessions/YYYY/MM/DD/rollout-<时间>-<id>.jsonl` 只追加；结束后压缩为同名 `.jsonl.zst`（`archived_sessions/` 下全是压缩文件），路径随之改变，压缩文件不再变化。单行最长约 2.1 MB。
@@ -229,19 +229,19 @@
 
 ## OpenCode
 
-来自 `make dev-opencode-audit` 对本机库副本的统计（9 个会话，版本 2.3.0 与 2.4.3），样本小，格式仍在迁移；实现与语义断言见 `internal/provider/opencode/`。
+核实于 2.3.0 与 2.4.3（`make dev-opencode-audit`），格式仍在迁移；实现与语义断言见 `internal/provider/opencode/`。
 
 **文件与身份**
 - `~/.local/share/opencode/opencode.db`，SQLite WAL；时间列为毫秒整数。目录存在即已安装。不读 `XDG_DATA_HOME`：provider 不读环境变量，只用 home。`Detect` 不给版本：版本在每个会话行里，取它需要读库快照。
 - 只读这三张表；同库的 `credential`、`account` 等表**不读**。
   - `session_v2`：每行一个会话，`directory` 为工作目录，`parent_id` 为父会话，另有 `title`、`version`、`time_created`/`time_updated`；行被原地更新。
   - `session_message`：`(session_id, seq)` 唯一，`type` 为 `user`、`assistant`、`idle`，`data` 是 JSON；行会被原地更新。
-  - `session_part`：`(message_id, ordinal)` 唯一，`type` 为 `text`、`reasoning`、`tool`；本机只出现在 assistant 消息下。
+  - `session_part`：`(message_id, ordinal)` 唯一，`type` 为 `text`、`reasoning`、`tool`；只见于 assistant 消息下。
 - 每个会话一个 `Replace` 单元（`Path` 是库文件，`Unit` 是会话 ID），没有删除标记，会话行消失即来源消失。指纹由会话的 `time_updated` 与消息、part 各自的行数、最大 `time_updated`、`time_updated - time_created` 之和组成：只看最大值时，会话行时间晚于 part 的原地更新会掩盖这次更新；之和随任一行时间前进而变。行被改写却不更新 `time_updated` 时发现不了。库文件或 `-wal` 的事件 `Route` 报 `Rescan`，其他文件（`-shm`、日志）不触发。
 
 **轮次与条目**
 - 消息按 `seq` 排序。`user` 开始一轮，`data.text` 为正文，消息 ID 为轮次原生 ID；其后的 `assistant` 归入这一轮；`idle` 结束这一轮，`outcome` 为 `succeeded` 记完成、`failed` 记出错，时间为结束时间。新的 `user` 到来时未结束的轮次记 `unknown`，最后一轮没有 `idle` 为 `open`；`idle` 之后、下一个 `user` 之前的助手消息放进起点未知的轮次。
-- 助手正文先取 `data.content[]` 的 `text`，再按 `ordinal` 取该消息的 part：`text` 为助手消息，`reasoning` 正文为空、`native.reasoningEncryptedContent` 只计长度，`tool` 生成调用与结果。本机有 part 的消息 `content` 为空，两者都有时都保留，不按文本去重。
+- 助手正文先取 `data.content[]` 的 `text`，再按 `ordinal` 取该消息的 part：`text` 为助手消息，`reasoning` 正文为空、`native.reasoningEncryptedContent` 只计长度，`tool` 生成调用与结果。有 part 的消息所见 `content` 为空，两者都有时都保留，不按文本去重。
 - 工具：`call_id`（缺失时用 `data.id`）为原生 ID，`name` 为名称，`state.input` 压缩为参数摘要；`state.status` 为 `completed` 或 `error` 时，`state.content[]` 的 `text` 拼成结果，成败按状态；`pending`、`running` 没有结果。
 - 用量每条助手消息一行（键为消息 ID）：`tokens.input`、`tokens.output`、`tokens.cache.read`、`tokens.cache.write`；`tokens.reasoning` 是否已含在 `output` 里未核实，不另记。轮次模型取最后一条助手消息的 `model.id`。
 - 未登记的值记 `unknown_record`，键为 `kind:<位置>/<值>`：消息 `message/`、`content[]` 的 `content/`、part `part/`、非 assistant 消息下的 part `<消息类型>_part/`、`idle` 的 `outcome/`（轮次记 `unknown`）、工具 `tool_status/`（没有结果）、工具结果 `tool_content/`。`data` 不是 JSON 的消息或 part 记 `bad_record`（键 `message:<ID>`、`part:<消息ID>/<ordinal>`）并跳过。
@@ -256,26 +256,26 @@
 
 **采集覆盖**
 - 未采集 `session.branch`、`session.repo`：`project` 表有版本控制信息，与会话的对应关系尚未核实。
-- 未采集 `turn.interrupted`：本机只见过 `succeeded`、`failed` 两种 `outcome`，中断如何表示未知。
-- 未采集 `item.compaction`：会话有 `time_compacting` 列，但本机没有压缩记录样本。
+- 未采集 `turn.interrupted`：只见过 `succeeded`、`failed` 两种 `outcome`，中断如何表示未知。
+- 未采集 `item.compaction`：会话有 `time_compacting` 列，但未见过压缩记录。
 - 未采集 `tool.duration`：part 的 `time.ran` 与 `time.completed` 的含义尚未核实。
 - 未采集 `usage.cost`：`cost` 的单位与是否逐响应计费尚未核实。
-- 未采集 `attachment.image`、`attachment.document`、`attachment.file`：`files[]` 与 `blob`/`blob_ref` 在本机都为空。
+- 未采集 `attachment.image`、`attachment.document`、`attachment.file`：`files[]` 与 `blob`/`blob_ref` 所见都为空。
 
 ## Grok Build
 
-Grok Build 是 Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.app`）。来自本机两个目录的结构统计（只计键、类型与枚举值）：新目录 141 个会话，旧目录 173 个主会话与 511 个子 agent 文件；实现与语义断言见 `internal/provider/grokbuild/`。
+Grok Build 是 Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.app`）。核实于改名前后的两个数据目录；实现与语义断言见 `internal/provider/grokbuild/`。
 
 **文件与身份**
-- 新版写 `~/.grok/agent-host-daemon/projects/<编码后的目录>/agent-transcripts/<会话ID>/<会话ID>.jsonl`；改名前写 `~/.cursor/projects/` 下的同样结构，子 agent 在 `…/<父会话ID>/subagents/<会话ID>.jsonl`（新目录本机没有子 agent 文件）。两个目录格式相同，同一个 provider 读取，agent 标识 `grokbuild`；任一目录存在即已安装，`DataDir` 为 `~/.grok/agent-host-daemon`，格式里没有版本。只追加；会话键取文件名，子 agent 的 `ParentID` 取父目录名。
-- 改名时旧会话被复制到新目录，ID 不变：本机 136 个里 111 个与旧文件逐字节相同，25 个原在 `empty-window` 下的被重新生成并放进真实项目目录，内容与旧文件不同。所以同一个主会话 ID 两边都有时只读新目录：
+- 新版写 `~/.grok/agent-host-daemon/projects/<编码后的目录>/agent-transcripts/<会话ID>/<会话ID>.jsonl`；改名前写 `~/.cursor/projects/` 下的同样结构，子 agent 在 `…/<父会话ID>/subagents/<会话ID>.jsonl`（新目录未见过子 agent 文件）。两个目录格式相同，同一个 provider 读取，agent 标识 `grokbuild`；任一目录存在即已安装，`DataDir` 为 `~/.grok/agent-host-daemon`，格式里没有版本。只追加；会话键取文件名，子 agent 的 `ParentID` 取父目录名。
+- 改名时旧会话被复制到新目录，ID 不变：多数与旧文件逐字节相同，原在 `empty-window` 下的被重新生成并放进真实项目目录，内容与旧文件不同。所以同一个主会话 ID 两边都有时只读新目录：
   - 清单里去掉旧文件，旧文件的事件不路由；旧文件 `Stat` 报 `fs.ErrNotExist`，使已采集的旧来源被移除。
   - 新文件的事件同时路由旧文件，迁移发生在采集期间时旧来源随之移除。
-  - 按 ID 查找另一边的文件要列出该根目录下的项目目录（本机几十个），所以只在主会话上做；子 agent 只在旧目录，总是读取。没迁移的旧会话照常从旧目录读。
-- 不读旧版 IDE 库 `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`（本机约 10 GB）与 cursor-agent CLI 的 `~/.cursor/chats/*/*/store.db`：前者按快照方式读每次要复制整个库，后者样本太少、格式未核实。
+  - 按 ID 查找另一边的文件要列出该根目录下的项目目录，所以只在主会话上做；子 agent 只在旧目录，总是读取。没迁移的旧会话照常从旧目录读。
+- 不读旧版 IDE 库 `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`（可达数 GB）与 cursor-agent CLI 的 `~/.cursor/chats/*/*/store.db`：前者按快照方式读每次要复制整个库，后者样本太少、格式未核实。
 - 两个目录各用一个 `filesource.Layout`，清单合并两边的 `Watch`：它们的共同上级只有 home，不能用一个监听目录。
 - 标题取新目录的 `sessions/<会话ID>/meta.json`：每个文件是一个 `Annotation` 单元（会被整体重写，所以整读），`title` 去掉首尾空白后非空才写标题，时间为 `updatedAtMs`；`sessionId` 与目录名不同记 `identity_conflict`，不是 JSON 或超过 1 MiB 记 `bad_record`。新目录的监听点因此是 `~/.grok/agent-host-daemon`（`projects` 与 `sessions` 的上级），同目录的 `session.sqlite` 及其 WAL、`versions/` 等文件不路由。迁移来的旧会话也有 `meta.json`，所以旧目录里没迁移对话记录的会话同样能拿到标题。
-- 同一文件的 `workspacePaths` 不用作工作目录：会话单元的归属要在对话记录里确定，改用它需要让归属读第二个文件；本机 132 个与目录名一致、9 个不同，差异原因未核实。`session.sqlite` 不读。
+- 同一文件的 `workspacePaths` 不用作工作目录：会话单元的归属要在对话记录里确定，改用它需要让归属读第二个文件；它与目录名偶有不同，原因未核实。`session.sqlite` 不读。
 - 每行是 `{role, message: {content: [...]}}` 或 `{type: "turn_ended", status}`；没有 ID、时间戳、模型与用量字段。
 - 工作目录不在记录里。项目目录名把绝对路径里除 ASCII 字母数字外的字符都换成 `-`，有损（`/a/b-c` 与 `/a/b/c` 同名），所以：
   - 从助手 `tool_use` 参数的绝对路径（`path`、`working_directory`、`target_directory`）里找上级目录中编码后恰好等于目录名的一个，同一条记录里唯一才采用。只看记录、不探测文件系统，结果不随磁盘变化。
@@ -283,8 +283,8 @@ Grok Build 是 Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.ap
   - 找不到时会话归属未知：旧目录约四分之一的主会话如此（没打开文件夹的窗口目录名是数字或临时目录，或会话里没有绝对路径）。用 `meta.json` 的 `workspacePaths` 或探测文件系统可以补一部分；后者让归属随磁盘变化，所以不做。
 
 **轮次与条目**
-- `user` 记录开始一轮，`turn_ended` 结束：`success` 完成、`aborted` 中断、`error` 出错，其他状态记 `unknown` 并诊断 `kind:turn_ended/<状态>`。较早的文件（本机 37 个）完全没有 `turn_ended`，另有一部分文件只在部分轮次后写它，这些轮次只能记 `unknown`。新的 `user` 到来时未结束的轮次记 `unknown`，最后一轮没有结束记录为 `open`；`turn_ended` 之后、下一个 `user` 之前的助手记录放进起点未知的轮次。
-- 没有 `<user_query>`、正文只由 `<标签>…</标签>` 块组成的 `user` 记录是注入的上下文（单独的 `<timestamp>`、`<dynamic_tools>` 等工具目录），不开轮次、不结束上一轮；其中最近的时间给下一个没有自带时间的输入。本机约 440 条这种记录，都在真实输入之前。
+- `user` 记录开始一轮，`turn_ended` 结束：`success` 完成、`aborted` 中断、`error` 出错，其他状态记 `unknown` 并诊断 `kind:turn_ended/<状态>`。较早的文件完全没有 `turn_ended`，另有一部分文件只在部分轮次后写它，这些轮次只能记 `unknown`。新的 `user` 到来时未结束的轮次记 `unknown`，最后一轮没有结束记录为 `open`；`turn_ended` 之后、下一个 `user` 之前的助手记录放进起点未知的轮次。
+- 没有 `<user_query>`、正文只由 `<标签>…</标签>` 块组成的 `user` 记录是注入的上下文（单独的 `<timestamp>`、`<dynamic_tools>` 等工具目录），不开轮次、不结束上一轮；其中最近的时间给下一个没有自带时间的输入。这种记录所见都在真实输入之前。
 - 用户正文取 `<user_query>` 内文字，没有该标签时取去掉 `<timestamp>` 的全文（子 agent 的任务就是不带标签的纯文本）。轮次开始时间取 `<timestamp>`（如 `Thursday, Jan 1, 2026, 9:05 AM (UTC+8)`），按括号里的偏移换算为 UTC，只精确到分钟；解析不了时为未知。会话开始与最后活动时间取轮次开始时间的最小与最大值。
 - 助手 `text` 为助手消息，`tool_use` 为工具调用，`name` 为名称，`input` 压缩为参数摘要；记录里没有工具结果，调用都没有结果条目。其他内容块诊断为 `kind:content/<类型>`。
 - `grokbuild.Catalog` 处理 `user`、`assistant`、`turn_ended`，没有忽略的记录种类；cursor 只存当前轮次与会话元数据。
@@ -296,15 +296,15 @@ Grok Build 是 Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.ap
 
 ## Kimi
 
-来自 Kimi 桌面版 3.2.31 内嵌的 Kimi Code 运行时，本机 16 个会话目录（8 个对话、8 个标题运行）的结构统计（只计键、类型与枚举值，协议 1.4 与 1.5）；实现与语义断言见 `internal/provider/kimi/`。没有装独立的 Kimi Code CLI，它的数据目录未核实，所以不读。
+核实于 Kimi 桌面版 3.2.31 内嵌的 Kimi Code 运行（协议 1.4 与 1.5）；实现与语义断言见 `internal/provider/kimi/`。独立的 Kimi Code CLI 数据目录未核实，所以不读。
 
 **文件与身份**
 - 数据目录 `~/Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/`，会话在 `sessions/<项目目录>/<会话ID>/`：`agents/main/wire.jsonl` 是只追加的事件记录，`state.json` 是会话状态（会被整体重写）。会话键取对话目录名（`conv-…`）。`sessions` 目录存在即已安装；格式里没有应用版本。
-- 只读 `agents/main`：本机没有其他 agent 目录，子 agent 的位置与格式未知。`tasks/`、`logs/`、`notify/`、`presence/` 与 `session_index.jsonl`、`projects.json` 不读。
+- 只读 `agents/main`：未见过其他 agent 目录，子 agent 的位置与格式未知。`tasks/`、`logs/`、`notify/`、`presence/` 与 `session_index.jsonl`、`projects.json` 不读。
 - 工作目录不在事件记录里。归属与解析开始时读同一会话目录的 `state.json`：取 `workDir`，旧格式取 `cwd`；读不到或不是 JSON 时归属未知，解析报错。`session_index.jsonl` 也有 `workDir`，但它是全部会话的共享索引，读它要让每个会话依赖另一个文件的变化，所以用会话自己的 `state.json`。
 - 会话目录有两种，由 `state.json` 的 `custom.sessionKind` 区分，目录名前缀与之一致：`conv-…` 是对话（`conversation`），`ctitle-…` 是 Kimi 为对话生成标题的后台运行（`conversation-title`），它的 `custom.runId` 等于所属对话的 `custom.conversationKey`。标题运行不是来源单元：它的文件只作为对话标题的依赖读取，不按对话解析、没有归属。
 - 标题：对话的 `state.json` 是一个 `Annotation` 单元，是该对话标题唯一的写入者。
-  - `isCustomTitle` 为真时 `title` 是用户改的标题（本机没有改过名的样本，按字段名推断），直接写入；为假时 `title` 只是首条输入的截断，不用。
+  - `isCustomTitle` 为真时 `title` 是用户改的标题（未见过改名样本，按字段名推断），直接写入；为假时 `title` 只是首条输入的截断，不用。
   - 否则在同一项目目录的 `ctitle-…` 里找 `runId` 等于本对话 `conversationKey` 的标题运行，取其 `agents/main/wire.jsonl` 最后一个 `turn.prompt` 之后所有 `text` 片段拼接、去掉首尾空白，时间为最后一个片段的时间。多个标题运行对应同一对话时取时间最晚的，时间都未知时取目录名最大的。
   - 标题运行的 `state.json` 读不了或不是 JSON 的跳过（它可能属于任何对话）；对话记录超过 1 MiB 在对话的单元上记 `bad_record`（键 `title_run:<目录名>`）。
   - 不检查 `conversationKey` 在对话之间是否唯一：检查要让每个对话读同目录所有对话的状态。
@@ -326,15 +326,15 @@ Grok Build 是 Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.ap
 
 **采集覆盖**
 - 格式里没有：`session.branch`、`session.repo`、`session.version`、`usage.cost`。
-- 未采集 `session.parent`：本机没有子 agent 记录。
-- 未采集 `turn.error`：本机只见过 `completed` 与取消，出错如何表示未知。
-- 未采集 `item.compaction`：本机没有压缩事件样本。
+- 未采集 `session.parent`：未见过子 agent 记录。
+- 未采集 `turn.error`：只见过 `completed` 与取消，出错如何表示未知。
+- 未采集 `item.compaction`：未见过压缩事件。
 - 未采集 `tool.duration`：调用与结果都有时间，但 `tool.result` 不带轮次，耗时语义（排队、审批）未核实。
-- 未采集 `attachment.image`、`attachment.document`、`attachment.file`：本机输入只有 `text`，附件格式未知。
+- 未采集 `attachment.image`、`attachment.document`、`attachment.file`：输入只见过 `text`，附件格式未知。
 
 ## DeepSeek Harness
 
-来自 DeepSeek Harness 桌面版 0.3.0-rc.1，本机 2 个会话的结构统计（只计键、类型与枚举值，日志版本 4）；实现与语义断言见 `internal/provider/deepseek/`。
+核实于 DeepSeek Harness 桌面版 0.3.0-rc.1（日志版本 4）；实现与语义断言见 `internal/provider/deepseek/`。
 
 **文件与身份**
 - 数据目录 `~/.dsh/`，会话在 `sessions/<编码后的工作目录>/session-<UUID>/session.v4.jsonl.zstd`。`sessions` 目录存在即已安装；格式里没有应用版本。应用可以用 `DSH_HOME` 改数据目录，只读默认位置：桌面应用的环境变量从这里拿不准。`session.lock`、`~/.dsh/storages/`（工作区表与投影缓存）、`profiles/` 不读。
@@ -351,7 +351,7 @@ Grok Build 是 Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.ap
 
 **采集覆盖**
 - 格式里没有：`session.branch`、`session.repo`、`session.version`、`usage.cost`。
-- 未采集 `session.parent`：会话头有 `delegationDepth`，本机都是 0，子会话怎样指向父会话未知。
-- 未采集 `turn.interrupted`：本机没有中断的轮次，`turn/end` 表示中断的 `reason.kind` 未知，出现时按未知结束原因诊断。
-- 未采集 `item.compaction`：本机没有压缩记录。
-- 未采集 `attachment.image`、`attachment.document`、`attachment.file`：本机输入只有 `text`，附件格式未知。
+- 未采集 `session.parent`：会话头有 `delegationDepth`，所见都是 0，子会话怎样指向父会话未知。
+- 未采集 `turn.interrupted`：未见过中断的轮次，`turn/end` 表示中断的 `reason.kind` 未知，出现时按未知结束原因诊断。
+- 未采集 `item.compaction`：未见过压缩记录。
+- 未采集 `attachment.image`、`attachment.document`、`attachment.file`：输入只见过 `text`，附件格式未知。
