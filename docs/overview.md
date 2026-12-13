@@ -53,7 +53,7 @@
 
 1. **裁剪**：Codex 推理块的 `encrypted_content` 可选，可以去掉；`compacted` 记录里的加密压缩块必填，必须保留。
 2. **端到端加密**：首版不做。服务端团队自部署，靠访问控制；加密会使服务端无法建索引。
-3. **解析器来源**：从 agentsview（MIT）按需移植 Claude Code、Codex 的解析逻辑（支持按偏移增量解析），不整体 fork；不用 SpecStory（文件一变就整份重解析，且依赖其埋点包）。以后新增 agent 时同样先移植 agentsview 的对应解析（其代码在 `internal/` 下，无法作为依赖导入），接入 `linefile` 与契约测试；只在真要接入该 agent 时移植，并在 `THIRD_PARTY_NOTICES.md` 记录来源 commit 以便跟进上游。采集引擎、存储、中文分词不换。
+3. **解析器来源**：接入新 agent 时，从 agentsview（MIT）按需移植对应解析（其代码在 `internal/` 下，不能作依赖导入），接入 `linefile` 与契约测试，并在 `THIRD_PARTY_NOTICES.md` 记录来源 commit；不整体 fork。采集引擎、存储、中文分词自有。
 4. **文件监听**：FSEvents，移植 agentsview 的实现。不用 kqueue：Codex 会话文件多，kqueue 每个文件占一个文件描述符。
 5. **定位**：只做上面“定位”中的三项差异，不追 agentsview 的功能广度。
 6. **先选项目再采集**：用户先选择项目文件夹（含子文件夹），之后才回填和增量采集；没有选择时不采集。项目选择是采集范围，不是浏览筛选，也不启用云端同步。规则见 [capture.md](capture.md#项目范围)。

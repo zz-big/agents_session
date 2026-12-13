@@ -89,7 +89,7 @@
 ### 记录目录
 
 - 行格式的 provider 实现可选接口 `linefile.Cataloged`（`Catalogs()`、`CatalogFor(ref)`），保护层透传它。
-- 它是唯一的可选接口：保护层要为每种可选接口的组合各写一种包装，所以新能力放进 `Info` 或 `Provider`，不再新增可选接口。只有开发命令的 `Census` 在生产代码里使用它，不值得为它改冻结的 `Info`。
+- 它是唯一的可选接口，不再新增：保护层要为每种可选接口组合各写一种包装，新能力放进 `Info` 或 `Provider`。
 - 目录声明每种记录类型处理或忽略；`<父>/*` 只覆盖直接下一级，只能用于忽略。目录的 `Kind` 复用解析器的取类型函数。
 - 解析器把已解码的类型交给 `Catalog.Report`，目录外的类型以 `kind:<类型>` 为键记 `unknown_record`。载荷内未登记的值（如内容块类型、结束原因）用 `linefile.ReportUnknown` 记同样的诊断，一批内每种只记一次。
 
@@ -159,7 +159,7 @@
 **文件与身份**
 - 主会话 `~/.claude/projects/<编码后的 cwd>/<会话ID>.jsonl`，子 agent `<父会话ID>/subagents/agent-<agentID>.jsonl`；只发现这两种路径。
 - 主会话键取文件名而不是记录的 `sessionId`：恢复的会话写到新文件时沿用原 `sessionId`，按它取键会让后一个文件覆盖前一个。子会话键为 `<父会话ID>/agent-<agentID>`，`ParentID` 为父 ID（子文件的 `sessionId` 实际是父 ID）。不读 `.meta.json` 与 `custom-title.json`。
-- 已知遗留：在另一目录恢复会话时，可能在新项目目录下写入同名文件，两个文件共用一个键而互相覆盖。未见过这种文件，无法核实副本是否含旧文件的完整历史，所以暂不处理；出现时先跑 `make dev-claude-audit MODE=duplicates`（[dev.md](dev.md#命令)）：新文件以旧文件全部记录开头且旧文件不再增长，就在发现阶段只留新文件，否则报归属冲突。
+- 已知遗留：在另一目录恢复会话时，可能在新项目目录下写入同名文件，两个文件共用一个键而互相覆盖。未见过这种文件、无法核实副本内容，所以暂不处理；出现时先跑 `make dev-claude-audit MODE=duplicates`（[dev.md](dev.md#命令)）：新文件以旧文件全部记录开头且旧文件不再增长，就在发现阶段只留新文件，否则报归属冲突。
 - `cwd`、`gitBranch`、`version`、`timestamp` 取自记录。会话中途 `cd` 会改变记录的 `cwd`，所以会话工作目录固定取第一条参与解析的记录，否则归属会在采集中途变化。没有 remote URL，仓库保持未知。
 
 **轮次与条目**
@@ -209,7 +209,7 @@
 - 模型取 `turn_context.model`；仓库 `git.repository_url` 原样保存。
 
 **图片**
-- 用户图片：`UserMessage` 只有指向已删除剪贴板文件的 `local_image`；图片内容在之前 `response_item` `role=user` 消息的 `input_image` data URL 里，可能隔着 `role=developer` 消息。解析器暂存这些图片挂到随后的用户条目，遇到其他记录则丢弃。暂存的图片随 cursor 保存（批次边界恰在中间时，单张最多 5 MiB）；不改为回读，因为回读 `.zst` 需要从头解压，为少见情况不值得。分叉会话复制的父历史里的图片已在父会话采集。
+- 用户图片：`UserMessage` 只有指向已删除剪贴板文件的 `local_image`；图片内容在之前 `response_item` `role=user` 消息的 `input_image` data URL 里，可能隔着 `role=developer` 消息。解析器暂存这些图片挂到随后的用户条目，遇到其他记录则丢弃。暂存的图片随 cursor 保存（批次边界恰在中间时，单张最多 5 MiB），不回读：回读 `.zst` 要从头解压。分叉会话复制的父历史里的图片已在父会话采集。
 - 工具输出图片：`function_call_output`、`custom_tool_call_output` 里的 `input_image` 按 `call_id` 挂到工具结果条目；`McpToolCall` 的完成事件总在输出前 1–2 行，所以 cursor 只留最近 8 个结果。`exec`、`view_image`、`wait` 等没有完成事件的工具不采集，其图片也不备份；要支持需先证明从 `response_item` 补建不会与事件流重复。
 
 **用量**
@@ -280,7 +280,7 @@ Grok Build 是 Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.ap
 - 工作目录不在记录里。项目目录名把绝对路径里除 ASCII 字母数字外的字符都换成 `-`，有损（`/a/b-c` 与 `/a/b/c` 同名），所以：
   - 从助手 `tool_use` 参数的绝对路径（`path`、`working_directory`、`target_directory`）里找上级目录中编码后恰好等于目录名的一个，同一条记录里唯一才采用。只看记录、不探测文件系统，结果不随磁盘变化。
   - 之后的记录得出另一个目录时记 `identity_conflict`，不改归属。子 agent 经父会话归属，不需要自己的工作目录。
-  - 找不到时会话归属未知：旧目录约四分之一的主会话如此（没打开文件夹的窗口目录名是数字或临时目录，或会话里没有绝对路径）。用 `meta.json` 的 `workspacePaths` 或探测文件系统可以补一部分；后者让归属随磁盘变化，所以不做。
+  - 找不到时会话归属未知：旧目录约四分之一的主会话如此（没打开文件夹的窗口目录名是数字或临时目录，或会话里没有绝对路径）。不探测文件系统补齐：那会让归属随磁盘变化。
 
 **轮次与条目**
 - `user` 记录开始一轮，`turn_ended` 结束：`success` 完成、`aborted` 中断、`error` 出错，其他状态记 `unknown` 并诊断 `kind:turn_ended/<状态>`。较早的文件完全没有 `turn_ended`，另有一部分文件只在部分轮次后写它，这些轮次只能记 `unknown`。新的 `user` 到来时未结束的轮次记 `unknown`，最后一轮没有结束记录为 `open`；`turn_ended` 之后、下一个 `user` 之前的助手记录放进起点未知的轮次。
@@ -301,7 +301,7 @@ Grok Build 是 Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.ap
 **文件与身份**
 - 数据目录 `~/Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/`，会话在 `sessions/<项目目录>/<会话ID>/`：`agents/main/wire.jsonl` 是只追加的事件记录，`state.json` 是会话状态（会被整体重写）。会话键取对话目录名（`conv-…`）。`sessions` 目录存在即已安装；格式里没有应用版本。
 - 只读 `agents/main`：未见过其他 agent 目录，子 agent 的位置与格式未知。`tasks/`、`logs/`、`notify/`、`presence/` 与 `session_index.jsonl`、`projects.json` 不读。
-- 工作目录不在事件记录里。归属与解析开始时读同一会话目录的 `state.json`：取 `workDir`，旧格式取 `cwd`；读不到或不是 JSON 时归属未知，解析报错。`session_index.jsonl` 也有 `workDir`，但它是全部会话的共享索引，读它要让每个会话依赖另一个文件的变化，所以用会话自己的 `state.json`。
+- 工作目录不在事件记录里。归属与解析开始时读同一会话目录的 `state.json`：取 `workDir`，旧格式取 `cwd`；读不到或不是 JSON 时归属未知，解析报错。不用共享索引 `session_index.jsonl` 的 `workDir`：那会让每个会话依赖另一个文件。
 - 会话目录有两种，由 `state.json` 的 `custom.sessionKind` 区分，目录名前缀与之一致：`conv-…` 是对话（`conversation`），`ctitle-…` 是 Kimi 为对话生成标题的后台运行（`conversation-title`），它的 `custom.runId` 等于所属对话的 `custom.conversationKey`。标题运行不是来源单元：它的文件只作为对话标题的依赖读取，不按对话解析、没有归属。
 - 标题：对话的 `state.json` 是一个 `Annotation` 单元，是该对话标题唯一的写入者。
   - `isCustomTitle` 为真时 `title` 是用户改的标题（未见过改名样本，按字段名推断），直接写入；为假时 `title` 只是首条输入的截断，不用。
@@ -311,7 +311,7 @@ Grok Build 是 Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.ap
   - 对话的 `state.json` 不是 JSON、字段类型不符或超过 1 MiB 记 `bad_record`。它有两种格式，都接受：`workDir` 加 ISO 字符串时间；`id`、`cwd` 加毫秒整数时间。
 - 标题的依赖：
   - 对话 `state.json` 单元的指纹在文件本身之外，加上同一项目目录所有标题运行的 `state.json` 与 `agents/main/wire.jsonl` 的大小和修改时间（不存在也计入），清单里每个项目只算一次；标题运行这两个文件的事件路由到同一项目目录所有对话的 `state.json`。
-  - 所以标题运行先于或晚于对话出现、对话后来改了 `conversationKey`，标题都会跟着更新。代价是标题运行变化时同目录每个对话都重读一次，而标题运行只在生成标题时写入，次数很少。
+  - 标题因此随标题运行的出现顺序与 `conversationKey` 的变化更新；标题运行很少写入，同目录对话随之重读的代价可接受。
   - `providertest.RunFile` 要求样例的每个文件都是单元，所以 kimi 的契约测试只用不含标题运行的样例，标题依赖由包内测试检查。
 
 **轮次与条目**
