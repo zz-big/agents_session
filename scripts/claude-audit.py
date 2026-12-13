@@ -317,13 +317,85 @@ def verify_database(root, database, expected_usage, expected_inputs, mtimes):
     return usage_bad == input_bad == ownership_bad == extra == 0
 
 
+def records(path):
+    out = []
+    with path.open('rb') as f:
+        for line in f:
+            if not line.endswith(b'\n'):
+                break
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(r, dict):
+                out.append(r)
+    return out
+
+
+def share_bucket(shared, total):
+    if total == 0:
+        return 'empty'
+    if shared == 0:
+        return 'none'
+    if shared == total:
+        return 'all'
+    return 'most' if shared * 2 >= total else 'some'
+
+
+def duplicates(root):
+    """Same-named main transcripts in several project directories.
+
+    For each pair of files sharing a name, ordered by modification time, report
+    only booleans and buckets: whether the newer file begins with every record
+    of the older one, how much of the older file it shares, and whether the
+    older file kept growing after the copy started. No paths, IDs or text.
+    """
+    groups = collections.defaultdict(list)
+    for path in (root / 'projects').glob('*/*.jsonl'):
+        if path.is_file() and not path.is_symlink():
+            groups[path.name].append(path)
+    groups = {name: paths for name, paths in groups.items() if len(paths) > 1}
+    facts = collections.Counter()
+    sizes = collections.Counter(len(paths) for paths in groups.values())
+    first_types = collections.Counter()
+    for paths in groups.values():
+        paths.sort(key=lambda p: p.stat().st_mtime_ns)
+        loaded = [records(p) for p in paths]
+        for old, new in zip(loaded, loaded[1:]):
+            old_ids = [r['uuid'] for r in old if r.get('uuid')]
+            new_ids = [r['uuid'] for r in new if r.get('uuid')]
+            new_set, old_set = set(new_ids), set(old_ids)
+            shared = sum(1 for u in old_ids if u in new_set)
+            facts['pairs'] += 1
+            facts['older_without_uuid_records'] += sum(1 for r in old if not r.get('uuid'))
+            facts['newer_without_uuid_records'] += sum(1 for r in new if not r.get('uuid'))
+            facts['newer_begins_with_all_older_records=' + str(new_ids[:len(old_ids)] == old_ids).lower()] += 1
+            facts['older_records_in_newer=' + share_bucket(shared, len(old_ids))] += 1
+            facts['newer_has_records_not_in_older=' + str(bool(new_set - old_set)).lower()] += 1
+            same_session = {r.get('sessionId') for r in old if r.get('sessionId')} == {r.get('sessionId') for r in new if r.get('sessionId')}
+            facts['same_session_id_values=' + str(same_session).lower()] += 1
+            cwd = lambda rs: next((r['cwd'] for r in rs if r.get('cwd')), None)
+            facts['first_cwd_differs=' + str(cwd(old) != cwd(new)).lower()] += 1
+            facts['last_cwd_differs=' + str(cwd(old[::-1]) != cwd(new[::-1])).lower()] += 1
+            copied_at = min((r.get('timestamp', '') for r in new if r.get('uuid') and r['uuid'] not in old_set), default='')
+            last_old = max((r.get('timestamp', '') for r in old), default='')
+            facts['older_grew_after_newer_started=' + str(bool(copied_at) and last_old > copied_at).lower()] += 1
+            if new:
+                first_types[str(new[0].get('type', ''))] += 1
+    print(json.dumps(dict(groups=len(groups), files_per_group=sizes, pair_facts=facts,
+                          newer_first_record_type=first_types), indent=2, sort_keys=True))
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else 'inspect'
-    if mode not in ('inspect', 'before', 'verify', 'reach'):
-        raise SystemExit('expected inspect, before, verify or reach')
+    if mode not in ('inspect', 'before', 'verify', 'reach', 'duplicates'):
+        raise SystemExit('expected inspect, before, verify, reach or duplicates')
     root = Path(os.environ.get('ASX_AGENT_HOME', str(Path.home()))) / '.claude'
     if mode == 'reach':
         reach(root)
+        return
+    if mode == 'duplicates':
+        duplicates(root)
         return
     data = Path(os.environ.get('ASX_DATA_DIR', str(Path.home() / '.asx-dev')))
     summary, usage, hashes, inputs, mtimes = scan(root)
