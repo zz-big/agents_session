@@ -11,7 +11,7 @@
 - `Info` 给出 agent 标识、展示名、解析器版本与采集覆盖（`Coverage`），取值固定；`asx status` 输出展示名（`display_name`），它的四个能力布尔值由覆盖推导（`turn.model`、`usage.tokens`、`session.branch`、`session.parent` 是否为已采集）。`provider/all` 的测试要求已登记的 agent 互不重复、展示名非空、解析器版本至少为 1。
 - **采集覆盖**：`provider.Fields` 列出统一模型中可能缺失的每个字段，每个 provider 对每个字段声明 `Captured`（已采集）、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。`providertest.Coverage` 对该 provider 全部样例的合集检查：声明已采集的字段至少有一个样例产出，未声明已采集的字段没有样例产出；`provider/all` 的测试要求每个字段都有声明，且每个 `Missing` 字段在该 agent 一节的“采集覆盖”里写明原因。样例不能区分 `Absent` 与 `Missing`，这一区分依据真实数据的核实，写在各 agent 一节。
 - **归属与解析一致**：`providertest.RunFile` 对每个样例建一个选中根目录的 `projects.Manager`，每个来源依次 `Admit`、`Parse`、`Apply`；`Apply` 报 `ErrConflict`（归属探测给出的会话或工作目录与解析结果不同）即失败。归属未知被排除的来源跳过。
-- **记录目录**：行格式的 provider 用 `linefile.Catalog` 声明每种记录类型是处理还是忽略（`<父>/*` 通配只覆盖直接下一级，只能用于忽略），解码成功的行先交 `Catalog.Report`，目录外的类型以 `kind:<类型>` 为键记 `unknown_record`。`providertest.Catalog` 对全部样例检查：样例里的每种类型都已登记（刻意测试未知类型的列在 `Unknown` 里，且必须真的报出诊断），每个处理类型至少出现在一个样例里。`provider/all` 的测试要求每个忽略类型都在该 agent 一节里点名并写明原因。`Report` 为取类型把行再解码一次，让目录与样例检查共用同一个取类型函数；这对全量冷启动耗时的影响尚未实测，若成为瓶颈，改为由解析器把已解码的类型交给目录、并用测试保证两者一致。
+- **记录目录**：行格式的 provider 用可选方法 `Catalogs()`（列出用到的目录）与 `CatalogFor(ref)`（某个来源的目录与解码器，不适用的来源返回 false）提供 `linefile.Catalog`，`provider/all` 据此做统计和文档检查，没有这两个方法的 provider（如数据库型）跳过。目录声明每种记录类型是处理还是忽略（`<父>/*` 通配只覆盖直接下一级，只能用于忽略），解码成功的行先交 `Catalog.Report`，目录外的类型以 `kind:<类型>` 为键记 `unknown_record`。`providertest.Catalog` 对全部样例检查：样例里的每种类型都已登记（刻意测试未知类型的列在 `Unknown` 里，且必须真的报出诊断），每个处理类型至少出现在一个样例里。`provider/all` 的测试要求每个忽略类型都在该 agent 一节里点名并写明原因；`archtest` 要求调用 `RunFile` 的 provider 测试也调用 `providertest.Coverage`，有 `CatalogFor` 的也调用 `providertest.Catalog`。`Report` 为取类型把行再解码一次，让目录与样例检查共用同一个取类型函数；这对全量冷启动耗时的影响尚未实测，若成为瓶颈，改为由解析器把已解码的类型交给目录、并用测试保证两者一致。
 - **轮次结束只前进**：同一轮次在先后批次里的 `End` 只能按 `open` → `unknown` → 终态（`completed`、`interrupted`、`error`）前进，终态确定后不再改变，`EndedAt` 设置后不再清空。`providertest.RunFile` 逐条记录解析并检查每次变化。
 - **快照不变量**（`providertest.RunFile` 对每个样例检查，与覆盖声明无关）：provider 不填 `RepoID`；会话的最后活跃时间不早于开始时间；条目正文不长于记录的字节数，正文短于字节数只允许出现在工具条目（截断）和推理条目（隐藏或加密内容只计长度）；工具调用有名称，`ResultItemSeq` 指向同一轮里的工具结果条目。时间可以未知：格式缺时间戳时保持为空，不作为不变量。
 - `Detect` 读取记录里的版本，不调用 agent；没装不是错误。空安装仍算已安装，有会话文件前版本可能未知。
@@ -38,7 +38,7 @@
 - `Read` 按顺序对每个完整行调用回调并给出该行偏移；没有换行的末行留到下次追加。读满 `maxBytes` 的那一行之后停止（`<= 0` 不限），所以一批至少一行；行长度不限，回调不能保留行内容。读到底时探测下一行是否完整而不消费它，用于设置 `More`。读取错误是暂时的，调用方之后重试，不重新解析。
 - `Decoder` 把原始文件转成偏移所指的字节流（如解压器）；此时偏移按解码后字节计，续读时重放到偏移而不是 seek，内存有界，不解压到磁盘。
 - cursor 外壳带校验和：校验不符的 cursor 整体拒绝，不部分信任。外壳内状态类型归 provider，内嵌 `linefile.Checkpoint`（版本 + `Position`）。
-- `linefile.Parse` 是文件型 `Parse` 的驱动，provider 只实现 `Machine` 的四步：`Start` 给出新来源的初始状态（其版本即唯一接受的版本；来源不属于该 provider 时返回错误）；`Resume` 校验解码出的状态内容并恢复不进 cursor 的字段；`Line` 把一行并入状态和批次；`Finish` 在一批有进展时收尾。驱动负责其余步骤，顺序固定：cursor 解码到全新的零值状态，再依次检查校验和、版本、`Position.Valid`、`Resume`，任何一项不过都单独返回 `Reset`；没有新的完整行时原样返回传入的 cursor 和空批次，不调用 `Finish`；否则写入新位置并编码。
+- `linefile.Parse` 是文件型 `Parse` 的驱动，provider 只实现 `Machine` 的四步：`Start` 给出新来源的初始状态（其版本即唯一接受的版本；来源不属于该 provider 时返回错误）；`Resume` 校验解码出的状态内容并恢复不进 cursor 的字段；`Line` 把一行并入状态和批次；`Finish` 在一批有进展时收尾。驱动负责其余步骤，包括 `Finish` 之后把本批每条诊断的 `Source` 设为被解析的来源（provider 不填），顺序固定：cursor 解码到全新的零值状态，再依次检查校验和、版本、`Position.Valid`、`Resume`，任何一项不过都单独返回 `Reset`；没有新的完整行时原样返回传入的 cursor 和空批次，不调用 `Finish`；否则写入新位置并编码。
 - `linefile.Probe` 为归属探测打开文件：原始字节最多读 `1 MiB + 1`，可选 `Decoder`（`linefile.Zstd` 是 Codex 用的 zstd 解码器，单线程、解码窗口上限 128 MiB），再交给 `ProbeMetadata`。
 
 **文件布局（`provider/filesource`）**
@@ -145,6 +145,7 @@
 - 消息在生成过程中原地更新，按 `time_updated` 增量读。
 - 轮次边界、token 字段：尚未核实消息数据内容。
 - 同库有 `credential`、`account` 等表，**不读**。
+- 采集覆盖：尚未实现，所有字段声明为未采集；实现时按样例逐项改为已采集或格式里没有。
 **只读读取方式（OpenCode 实现前确定）**
 
 OpenCode 的数据是 SQLite 库。即使以只读模式打开，WAL 模式下读者也会写 `-shm` 中的读标记，这违反“agent 数据只读”；且 `archtest` 禁止 provider 导入 `database/sql`。计划：

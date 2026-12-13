@@ -5,9 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"asx/internal/model"
 	"asx/internal/provider"
-	"asx/internal/provider/claudecode"
-	"asx/internal/provider/codex"
 	"asx/internal/provider/linefile"
 )
 
@@ -51,14 +50,21 @@ func agentSection(t *testing.T, name string) (string, bool) {
 }
 
 func TestCatalogIgnoredKindsAreExplainedInTheAgentSection(t *testing.T) {
-	for name, catalog := range map[string]linefile.Catalog{"Codex": codex.Catalog, "Claude Code": claudecode.Catalog} {
+	for _, p := range registered("/Users/me") {
+		c, ok := p.(cataloged)
+		if !ok {
+			continue
+		}
+		name := p.Info().DisplayName
 		section, ok := agentSection(t, name)
 		if !ok {
 			continue
 		}
-		for kind, role := range catalog.Roles {
-			if role == linefile.Ignored && !strings.Contains(section, "`"+kind+"`") {
-				t.Errorf("%s ignores %q, but its docs/provider.md section does not name it", name, kind)
+		for _, catalog := range c.Catalogs() {
+			for kind, role := range catalog.Roles {
+				if role == linefile.Ignored && !strings.Contains(section, "`"+kind+"`") {
+					t.Errorf("%s ignores %q, but its docs/provider.md section does not name it", name, kind)
+				}
 			}
 		}
 	}
@@ -79,6 +85,18 @@ func TestRegisteredCoverageDeclaresEveryFieldAndDocumentsMissingOnes(t *testing.
 			if s == provider.Missing && !strings.Contains(section, "`"+string(f)+"`") {
 				t.Errorf("%s declares %s missing, but its docs/provider.md section does not explain it", info.Agent, f)
 			}
+		}
+	}
+}
+
+func TestProvidersOfferBothCatalogMethodsOrNeither(t *testing.T) {
+	for _, p := range registered("/Users/me") {
+		_, list := p.(interface{ Catalogs() []linefile.Catalog })
+		_, per := p.(interface {
+			CatalogFor(model.SourceRef) (linefile.Catalog, linefile.Decoder, bool)
+		})
+		if list != per {
+			t.Errorf("%s implements only one of Catalogs and CatalogFor", p.Info().Agent)
 		}
 	}
 }

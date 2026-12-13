@@ -54,6 +54,9 @@ func Parse[T any, S interface {
 		return provider.ParseResult{Next: cur}, nil
 	}
 	m.Finish(ref, s, &b)
+	for i := range b.Diagnostics {
+		b.Diagnostics[i].Source = ref
+	}
 	Compact(&b)
 	s.Base().Position = res.Next
 	next, err := Encode(s)

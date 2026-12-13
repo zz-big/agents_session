@@ -37,18 +37,14 @@ func (t transcripts) Resume(ref model.SourceRef, c *checkpoint) bool {
 	return ok && c.resumes(source)
 }
 
-func (transcripts) Line(ref model.SourceRef, c *checkpoint, offset int64, line []byte, b *model.Batch) {
+func (transcripts) Line(_ model.SourceRef, c *checkpoint, offset int64, line []byte, b *model.Batch) {
 	r, valid := decodeRecord(line)
 	if !valid {
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: strconv.FormatInt(offset, 10), Code: model.DiagnosticBadRecord, Message: "invalid Claude transcript record"})
+		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Code: model.DiagnosticBadRecord, Message: "invalid Claude transcript record"})
 		return
 	}
 	Catalog.Report(line, b)
 	c.consume(r, offset, b)
 }
 
-func (transcripts) Finish(ref model.SourceRef, _ *checkpoint, b *model.Batch) {
-	for i := range b.Diagnostics {
-		b.Diagnostics[i].Source = ref
-	}
-}
+func (transcripts) Finish(model.SourceRef, *checkpoint, *model.Batch) {}

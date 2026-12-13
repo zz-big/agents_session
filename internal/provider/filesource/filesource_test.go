@@ -72,7 +72,7 @@ func (lines) Resume(_ model.SourceRef, s *state) bool { return s.Turns >= 0 }
 func (lines) Line(ref model.SourceRef, s *state, offset int64, line []byte, b *model.Batch) {
 	text := strings.TrimSuffix(string(line), "\n")
 	if strings.HasPrefix(text, "!") {
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: fmt.Sprint(offset), Code: model.DiagnosticBadRecord, Message: "bad line"})
+		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: fmt.Sprint(offset), Code: model.DiagnosticBadRecord, Message: "bad line"})
 		return
 	}
 	b.Turns = append(b.Turns, model.Turn{Session: key(ref), Seq: s.Turns, End: model.TurnCompleted})

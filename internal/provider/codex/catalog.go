@@ -67,3 +67,5 @@ func (p *Provider) CatalogFor(ref model.SourceRef) (linefile.Catalog, linefile.D
 	}
 	return Catalog, decoder(ref.Path), true
 }
+
+func (p *Provider) Catalogs() []linefile.Catalog { return []linefile.Catalog{Catalog} }

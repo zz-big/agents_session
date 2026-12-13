@@ -101,11 +101,7 @@ func (rollouts) Line(_ model.SourceRef, c *checkpoint, offset int64, line []byte
 	c.consume(r, b)
 }
 
-func (rollouts) Finish(ref model.SourceRef, _ *checkpoint, b *model.Batch) {
-	for i := range b.Diagnostics {
-		b.Diagnostics[i].Source = ref
-	}
-}
+func (rollouts) Finish(model.SourceRef, *checkpoint, *model.Batch) {}
 
 var threadID = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 
