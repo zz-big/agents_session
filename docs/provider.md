@@ -1,66 +1,112 @@
-# 各 agent 原始数据
+# Provider：接口与各 agent 格式
 
 签名以 `internal/provider/provider.go` 为准，文件型的行为契约以 `providertest.RunFile` 为准。本文先写所有 provider 共同的语义，再记各 agent 的格式事实（来自本机只读抽样）；格式变化以各 provider 的测试样例为准。
 
 ## 接口语义
 
-**来源单元**
-- 采集的单位是来源单元（`provider.Unit`）：`Ref`、模式、指纹与修改时间（只用于补齐时最近修改优先；给不出时留零值，表示未知，排在最后，不影响正确性）。文件型一个文件一个单元，`Ref.Unit` 为空；数据库型一个会话一个单元，`Path` 是库文件，`Unit` 是会话 ID。
-- 指纹不透明，只比较是否相等，只用于发现变化；内容是否被重写由 `Parse` 判断。
+### 来源单元与模式
+
+- 采集的单位是来源单元（`provider.Unit`）：`Ref`、模式、指纹、修改时间。
+  - 文件型一个文件一个单元，`Ref.Unit` 为空；数据库型一个会话一个单元，`Path` 是库文件，`Unit` 是会话 ID。
+  - 修改时间只用于补齐时最近修改优先；给不出时留零值，表示未知，排在最后，不影响正确性。
+  - 指纹不透明，只比较是否相等，只用于发现变化；内容是否被重写由 `Parse` 判断。单元读到的每个文件都要进入它的指纹与路由，否则依赖的文件变了不会重读（例子见 [Kimi](#kimi) 的标题）。
 - 模式决定怎么写入：
-  - `Incremental`：只追加的会话文件，`Parse` 从 cursor 续读。
-  - `Replace`：会被原地修改或删除的会话（数据库行）。每次整读，引擎整体替换该单元的数据，删除因此不需要墓碑。
-  - `Annotation`：跨会话的小索引（如 Codex 标题索引）。每次整读，批次只含标题与诊断，引擎按项目范围过滤后覆盖写入，从不删除。整读比续读加范围变化后的回退重放简单。
-  - 后两种以空 cursor、不限大小调用 `Parse`，不设置 `More` 与 `Reset`。
 
-**`provider.Provider`**
-- 只读：不写 agent 数据，不调用 agent 程序。
-- `provider/all` 给每个 provider 包一层保护，方法里的 panic 变成带 agent 与方法名的 `ErrBroken`。保护放在登记处而不是分散的调用点，免得漏掉一处。`Info` 与 `Route` 没有错误返回值，实现不能 panic。`Census` 按 agent 运行在同一保护下，记录目录与取类型函数里的 panic 也变成该 agent 的错误。
-- `Info` 取值固定：agent 标识、展示名、解析器版本、采集覆盖。`asx status` 的四个能力布尔值由覆盖推导（`turn.model`、`usage.tokens`、`session.branch`、`session.parent`）。
-- `Detect` 读取记录里的版本，不调用 agent；没装不是错误，空安装也算已安装。
-- `Inventory` 列出全部单元（按 ref 排序）与监听根，没装时为空。`Stat` 给出单个单元的现状，已消失时返回满足 `fs.ErrNotExist` 的错误。`Route` 把事件路径映射为单元；`Rescan` 表示无法从路径确定（如数据库文件），引擎随之对账。
-- `ParserVersion` 在解析语义变化（同样输入得到不同结果）时递增，引擎随之重建该 agent 的来源；cursor 状态的结构变化不需要递增（见 cursor 外壳）。
-- `Parse` 返回错误表示暂时不可读，之后重试；来源本身不能解析时返回包装 `ErrBroken` 的错误，来源变化前不再重试。坏记录不是错误，记为诊断。对 `Incremental`：cursor 为 nil 从头读；`MaxBytes` 是每批软上限（至少一条记录，`<= 0` 不限）；`More` 表示还有完整记录，用 `Next` 继续；`Reset` 表示 cursor 不再适用，单独出现；`More` 要求 cursor 前进。
-- 同一批次可以多次带同一主键的记录，最后一份必须是最终状态；不去重，由存储按顺序覆盖（[store.md](store.md)）。
-- 诊断的 `Source` 是被解析的单元，`Code` 取自[诊断分类](#诊断分类)。
+| 模式 | 来源 | 写入 |
+|---|---|---|
+| `Incremental` | 只追加的会话文件 | `Parse` 从 cursor 续读 |
+| `Replace` | 会被原地修改或删除的会话（数据库行） | 每次整读，引擎整体替换该单元的数据，删除因此不需要墓碑 |
+| `Annotation` | 跨会话的小索引（如 Codex 标题索引） | 每次整读，批次只含标题与诊断，引擎按项目范围过滤后覆盖写入，从不删除；整读比续读加范围变化后的回退重放简单 |
 
-**契约测试**
-- `providertest.RunFile`：每次调用检查上述 `Parse` 规则与诊断；`Inventory`、`Route`、`Stat` 三者一致；每个会话单元的 `Identify` 只能成功或 `ErrProjectUnknown`，成功时会话键与工作目录和完整解析一致；轮次的 `End` 只按 `open` → `unknown` → 终态（`completed`、`interrupted`、`error`）前进，`EndedAt` 设置后不清空；压缩前后入库相同；只读冻结的 home 上运行；快照不变量：provider 不填 `RepoID`，最后活跃不早于开始，正文不长于字节数（只有工具与推理条目可以更短），工具调用有名称且 `ResultItemSeq` 指向同一轮的工具结果。时间可以未知。
-- **采集覆盖**：`provider.Fields` 的每个字段，provider 声明 `Captured`、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。`providertest.Coverage` 检查已采集的字段至少有一个样例产出，其余字段没有样例产出。样例分不出 `Absent` 与 `Missing`，这一区分来自真实数据的核实，写在各 agent 的“采集覆盖”里；`provider/all` 的测试要求每个 `Absent` 与 `Missing` 字段在那里点名；全部声明汇总在[采集覆盖矩阵](#采集覆盖矩阵)。
-- 样例的 `Files` 是明文；磁盘上只有编码格式的来源（如 zstd 多帧）设置 `FileCase.Encode`，契约测试写盘前都经它编码，截断、改写前缀、逐段写入都先作用在明文上再编码，行数与目录消融也按明文计。逐字节截断编码后文件的情况由该 provider 自己的测试覆盖。
-- **记录目录**：行格式的 provider 实现可选接口 `linefile.Cataloged`（`Catalogs()`、`CatalogFor(ref)`），保护层透传它。它是唯一的可选接口：保护层要为每种可选接口的组合各写一种包装，所以新能力放进 `Info` 或 `Provider`，不再新增可选接口；只有开发命令的 `Census` 在生产代码里使用它，不值得为它改冻结的 `Info`。目录声明每种记录类型处理或忽略（`<父>/*` 只覆盖直接下一级，只能用于忽略）；解析器把已解码的类型交给 `Catalog.Report`，目录外的类型以 `kind:<类型>` 为键记 `unknown_record`；载荷内未登记的值（如内容块类型、结束原因）用 `linefile.ReportUnknown` 记同样的诊断，一批内每种只记一次；目录的 `Kind` 复用解析器的取类型函数。`providertest.Catalog` 检查样例里的类型都已登记（刻意测试的未知类型列在 `Unknown` 里且必须报出诊断）、每个处理类型都有样例，并逐类型消融：把该类型的行换成等长空对象，处理类型至少在一个样例里改变结果，忽略类型从不改变结果。`provider/all` 的测试要求每个忽略类型在该 agent 一节点名并写明原因；`archtest` 要求跑 `RunFile` 的也跑 `Coverage`，有 `CatalogFor` 的也跑 `Catalog`。
+- `Replace` 与 `Annotation` 以空 cursor、不限大小调用 `Parse`，不设置 `More` 与 `Reset`。
 
-**组装规则（`provider/assemble`）**
-- 时间：RFC 3339 转 UTC 截到毫秒（`assemble.Time`），解析失败为未知；毫秒整数用 `assemble.Millis`，不大于 0 为未知。
-- 正文：工具调用与结果截断到 64 KiB（`ToolTextLimit`），其他完整保存；`Bytes` 是截断前长度加只计长度的隐藏内容（加密推理、`redacted_thinking`）；空正文只有用户消息留空串。工具参数摘要截断到 512 字节（`ArgSummaryLimit`）。
-- 工具配对：调用登记在所在轮次的 `assemble.Turn`，结果到达时写入 `ResultItemSeq`、`OK` 与可选耗时。
-- 附件：缺媒体类型记 `application/octet-stream`，超过 `model.MaxAttachmentBytes` 只记大小。
-- 时间线（`assemble.Timeline`，内嵌在 cursor 状态里）：`Begin` 开新轮次并放宽会话开始时间；`Open` 在没有进行中的轮次时开一个起点未知的轮次；`End` 设置终态与结束时间，先到的为准；`Close` 在新输入到来时把未结束的轮次记为给定状态，结束时间保持未知；每次推进最后活跃时间，并把会话最新状态放进批次。`Resumes` 检查续读的状态属于同一会话且轮次计数与当前轮次一致。
-- 轮次如何划分、哪条记录成为哪种条目由各 provider 决定。
+### `provider.Provider` 的方法
 
-**项目归属（`Identify`）**
+- **只读**：不写 agent 数据，不调用 agent 程序。
+- **`Info`**：取值固定：agent 标识、展示名、解析器版本、采集覆盖。`asx status` 的四个能力布尔值由覆盖推导（`turn.model`、`usage.tokens`、`session.branch`、`session.parent`）。
+- **`Detect`**：读取记录里的版本，不调用 agent；没装不是错误，空安装也算已安装。
+- **`Inventory`**：列出全部单元（按 ref 排序）与监听根，没装时为空。
+- **`Stat`**：单个单元的现状；已消失时返回满足 `fs.ErrNotExist` 的错误。
+- **`Route`**：把事件路径映射为单元；`Rescan` 表示无法从路径确定（如数据库文件），引擎随之对账。
+- **`ParserVersion`**：解析语义变化（同样输入得到不同结果）时递增，引擎随之重建该 agent 的来源；cursor 状态的结构变化不需要递增（见下文 cursor 外壳）。
+- **`Parse`**：
+  - 返回错误表示暂时不可读，之后重试；来源本身不能解析时返回包装 `ErrBroken` 的错误，来源变化前不再重试。坏记录不是错误，记为诊断。
+  - 对 `Incremental`：cursor 为 nil 从头读；`MaxBytes` 是每批软上限（至少一条记录，`<= 0` 不限）；`More` 表示还有完整记录，用 `Next` 继续，且要求 cursor 前进；`Reset` 表示 cursor 不再适用，单独出现。
+  - 同一批次可以多次带同一主键的记录，最后一份必须是最终状态；不去重，由存储按顺序覆盖（[store.md](store.md)）。
+  - 诊断的 `Source` 是被解析的单元，`Code` 取自[诊断分类](#诊断分类)。
+- **保护层**：`provider/all` 给每个 provider 包一层保护，方法里的 panic 变成带 agent 与方法名的 `ErrBroken`。保护放在登记处而不是分散的调用点，免得漏掉一处。`Info` 与 `Route` 没有错误返回值，实现不能 panic。`Census` 按 agent 运行在同一保护下，记录目录与取类型函数里的 panic 也变成该 agent 的错误。
+
+### 项目归属（`Identify`）
+
 - 会话单元（`Incremental`、`Replace`）必须回答归属，归属未知的不采集；`Annotation` 单元没有归属。
-- `SourceProject`：会话键非空且属于本 agent，工作目录（绝对路径）与父会话 ID 至少有一个；唯一的检查是 `SourceProject.Check`，`linefile.Identify`、`projects` 与契约测试都用它。
+- `SourceProject`：会话键非空且属于本 agent，工作目录（绝对路径）与父会话 ID 至少有一个。唯一的检查是 `SourceProject.Check`，`linefile.Identify`、`projects` 与契约测试都用它。
 - 归属与解析出自同一份解释：文件型用 `linefile.Identify` 在有界前缀上运行解析状态机本身，数据库型用同一查询。超限或缺失保持未知（`ErrProjectUnknown`），从不退回到“全部项目”或无限制解析。
 
-**附件**
-- 会话文件里内联的内容（base64 图片、文档）解码后写入 `model.Attachment`，挂在出现它的条目上（`TurnSeq`、`ItemSeq`、`Index`）。只给出外部路径的附件不跟随读取：文件不归 asx 管，路径也可能已失效。
-- 单个超过 5 MiB 只记类型、名称和大小，不存内容，防止少量大文件撑大库。
+### 组装规则（`provider/assemble`）
+
+- **时间**：RFC 3339 转 UTC 截到毫秒（`assemble.Time`），解析失败为未知；毫秒整数用 `assemble.Millis`，不大于 0 为未知。
+- **正文**：工具调用与结果截断到 64 KiB（`ToolTextLimit`），其他完整保存；工具参数摘要截断到 512 字节（`ArgSummaryLimit`）。`Bytes` 是截断前长度加只计长度的隐藏内容（加密推理、`redacted_thinking`）。空正文只有用户消息留空串。
+- **工具配对**：调用登记在所在轮次的 `assemble.Turn`，结果到达时写入 `ResultItemSeq`、`OK` 与可选耗时。
+- **时间线**（`assemble.Timeline`，内嵌在 cursor 状态里）：
+  - `Begin` 开新轮次并放宽会话开始时间；`Open` 在没有进行中的轮次时开一个起点未知的轮次。
+  - `End` 设置终态与结束时间，先到的为准；`Close` 在新输入到来时把未结束的轮次记为给定状态，结束时间保持未知。
+  - 每次推进最后活跃时间，并把会话最新状态放进批次。`Resumes` 检查续读的状态属于同一会话且轮次计数与当前轮次一致。
+- 轮次如何划分、哪条记录成为哪种条目由各 provider 决定。
+
+### 附件
+
+- 会话文件里内联的内容（base64 图片、文档）解码后写入 `model.Attachment`，挂在出现它的条目上（`TurnSeq`、`ItemSeq`、`Index`）。缺媒体类型记 `application/octet-stream`。
+- 只给出外部路径的附件不跟随读取：文件不归 asx 管，路径也可能已失效。
+- 单个超过 5 MiB（`model.MaxAttachmentBytes`）只记类型、名称和大小，不存内容，防止少量大文件撑大库。
 - 不能解码的记一条诊断，不中断解析。附件不进入搜索；`asx read` 与导出只输出一行引用说明。
 
-**文件型续读（`provider/linefile`）**
-- 适用于只追加、按行分隔的文件，只用 `os.Open`。
-- `Position`：最后一个完整行之后的偏移，加文件前 `min(Offset, PrefixBytes)` 字节的 sha256，用来发现重写或截断（超出前缀的部分只能靠长度）。`Valid` 拒绝停在开头的非空 cursor。
-- `Read` 对每个完整行回调并给出偏移；没有换行的末行留到下次。读满 `maxBytes` 的那一行后停止，所以一批至少一行；行长度不限，回调不能保留行内容。到底时探测下一行是否完整以设置 `More`。
-- `Decoder` 把文件转成偏移所指的字节流（如 `linefile.Zstd`：单线程、窗口上限 128 MiB），续读时重放到偏移，不解压到磁盘。
-- cursor 外壳带校验和与状态结构指纹（由状态 Go 类型的导出字段名、JSON 标签与类型反射得出），任何结构变化都使旧 cursor 失效并重置，不靠手工版本号。只改字段含义属于语义变化，递增 `ParserVersion`。状态类型归 provider，内嵌 `linefile.Checkpoint`。
-- `linefile.Parse` 驱动 `Machine`：`Start` 给初始状态（来源不属于它时报错）；`Resume` 校验并恢复不进 cursor 的字段；`Line` 并入一行，报错时驱动记以偏移为键的 `bad_record`；`Identity` 读出当前会话及是否已确定。可选 `linefile.Finisher` 在一批有进展时收尾。驱动按固定顺序解码与校验 cursor（校验和与结构、`Valid`、`Resume`，任一不过即 `Reset`），没有新行时原样返回 cursor 与空批次，否则收尾、填诊断的 `Source`、压缩、编码新位置。
-- `linefile.Identify`：`Start` 后经 `linefile.Head` 逐行交给同一个 `Line`（批次丢弃），`Identity` 已确定即停。`Head` 与 `Read` 共用读行循环，行的形式与偏移相同；上限是原始字节 `1 MiB + 1`、解码后 64 条记录与 1 MiB，跨过上限的行不交付，压缩流因原始上限截断而解码失败也算到达上限；到上限仍未确定时用状态里已有的会话。Claude Code 的版本检测也用 `Head`。探测与解析只在决定归属的记录落在上限之外时不同，写入前的校验报为冲突。
+### 文件型续读（`provider/linefile`）
 
-**文件布局（`provider/filesource`）**
-- `Layout` 提供 `Detect`、`Inventory`、`Route`、`Stat`，provider 嵌入它并只声明路径规则。`Watch` 目录存在即已安装，也是唯一的监听根；`DataDir` 用于展示与另存时的目录排除；`Version` 可选。`filesource` 的契约测试借 `linefile.Parse` 组装最小 provider，所以分层规则允许它导入 `linefile`。
-- `Match` 给出相对路径是否是来源及其种类（`filesource.Kind`），`Files` 是带种类的固定文件，`Mode` 按种类给出模式（缺省 `Incremental`）。多种来源时每种一个 `Machine` 与 cursor 类型，`Parse`、`Identify`、`CatalogFor` 按 `KindOf(ref)` 分派；`KindOf` 不认得的 ref，`Parse` 报 `ErrBroken`。
-- `Inventory` 遍历 `Roots`（`Descend` 为假的目录跳过），只收普通文件；遍历中消失的忽略。`Classify` 是路径到种类的唯一解释，`Inventory`、`Route`、`Stat` 共用它，`Rel` 供 provider 从相对路径解释会话身份。`Route` 从不报 `Rescan`。指纹由大小与修改时间编码。
+适用于只追加、按行分隔的文件，只用 `os.Open`。
+
+- **位置**：`Position` 是最后一个完整行之后的偏移，加文件前 `min(Offset, PrefixBytes)` 字节的 sha256，用来发现重写或截断（超出前缀的部分只能靠长度）。`Valid` 拒绝停在开头的非空 cursor。
+- **读行**：`Read` 对每个完整行回调并给出偏移；没有换行的末行留到下次。读满 `maxBytes` 的那一行后停止，所以一批至少一行；行长度不限，回调不能保留行内容。到底时探测下一行是否完整以设置 `More`。
+- **解码**：`Decoder` 把文件转成偏移所指的字节流（如 `linefile.Zstd`：单线程、窗口上限 128 MiB），续读时重放到偏移，不解压到磁盘。
+- **cursor 外壳**：带校验和与状态结构指纹（由状态 Go 类型的导出字段名、JSON 标签与类型反射得出），任何结构变化都使旧 cursor 失效并重置，不靠手工版本号。只改字段含义属于语义变化，递增 `ParserVersion`。状态类型归 provider，内嵌 `linefile.Checkpoint`。
+- **`linefile.Parse`** 驱动 `Machine`：
+  - `Start` 给初始状态（来源不属于它时报错）；`Resume` 校验并恢复不进 cursor 的字段；`Line` 并入一行，报错时驱动记以偏移为键的 `bad_record`；`Identity` 读出当前会话及是否已确定；可选 `linefile.Finisher` 在一批有进展时收尾。
+  - cursor 按固定顺序校验：校验和与结构、`Valid`、`Resume`，任一不过即 `Reset`。
+  - 没有新行时原样返回 cursor 与空批次；否则收尾、填诊断的 `Source`、压缩、编码新位置。
+- **`linefile.Identify`**：`Start` 后经 `linefile.Head` 逐行交给同一个 `Line`（批次丢弃），`Identity` 已确定即停。
+  - `Head` 与 `Read` 共用读行循环，行的形式与偏移相同。上限是原始字节 `1 MiB + 1`、解码后 64 条记录与 1 MiB；跨过上限的行不交付，压缩流因原始上限截断而解码失败也算到达上限。
+  - 到上限仍未确定时用状态里已有的会话。探测与解析只在决定归属的记录落在上限之外时不同，写入前的校验报为冲突。
+  - Claude Code 的版本检测也用 `Head`。
+
+### 文件布局（`provider/filesource`）
+
+- `Layout` 提供 `Detect`、`Inventory`、`Route`、`Stat`，provider 嵌入它并只声明路径规则。`Watch` 目录存在即已安装，也是唯一的监听根；`DataDir` 用于展示与另存时的目录排除；`Version` 可选。
+- `Match` 给出相对路径是否是来源及其种类（`filesource.Kind`），`Files` 是带种类的固定文件，`Mode` 按种类给出模式（缺省 `Incremental`）。
+- 多种来源时每种一个 `Machine` 与 cursor 类型，`Parse`、`Identify`、`CatalogFor` 按 `KindOf(ref)` 分派；`KindOf` 不认得的 ref，`Parse` 报 `ErrBroken`。
+- `Inventory` 遍历 `Roots`（`Descend` 为假的目录跳过），只收普通文件，遍历中消失的忽略。`Classify` 是路径到种类的唯一解释，`Inventory`、`Route`、`Stat` 共用它；`Rel` 供 provider 从相对路径解释会话身份。
+- `Route` 从不报 `Rescan`。指纹由大小与修改时间编码。
+- `filesource` 的契约测试借 `linefile.Parse` 组装最小 provider，所以分层规则允许它导入 `linefile`。
+
+### 记录目录
+
+- 行格式的 provider 实现可选接口 `linefile.Cataloged`（`Catalogs()`、`CatalogFor(ref)`），保护层透传它。
+- 它是唯一的可选接口：保护层要为每种可选接口的组合各写一种包装，所以新能力放进 `Info` 或 `Provider`，不再新增可选接口。只有开发命令的 `Census` 在生产代码里使用它，不值得为它改冻结的 `Info`。
+- 目录声明每种记录类型处理或忽略；`<父>/*` 只覆盖直接下一级，只能用于忽略。目录的 `Kind` 复用解析器的取类型函数。
+- 解析器把已解码的类型交给 `Catalog.Report`，目录外的类型以 `kind:<类型>` 为键记 `unknown_record`。载荷内未登记的值（如内容块类型、结束原因）用 `linefile.ReportUnknown` 记同样的诊断，一批内每种只记一次。
+
+### 契约测试
+
+- **`providertest.RunFile`**，每次调用检查：
+  - 上述 `Parse` 规则与诊断；`Inventory`、`Route`、`Stat` 三者一致。
+  - 每个会话单元的 `Identify` 只能成功或 `ErrProjectUnknown`，成功时会话键与工作目录和完整解析一致。
+  - 轮次的 `End` 只按 `open` → `unknown` → 终态（`completed`、`interrupted`、`error`）前进，`EndedAt` 设置后不清空。
+  - 压缩前后入库相同；在只读冻结的 home 上运行。
+  - 快照不变量：provider 不填 `RepoID`；最后活跃不早于开始；正文不长于字节数（只有工具与推理条目可以更短）；工具调用有名称，`ResultItemSeq` 指向同一轮的工具结果。时间可以未知。
+- **编码样例**：样例的 `Files` 是明文；磁盘上只有编码格式的来源（如 zstd 多帧）设置 `FileCase.Encode`。契约测试写盘前都经它编码；截断、改写前缀、逐段写入都先作用在明文上再编码，行数与目录消融也按明文计。逐字节截断编码后文件的情况由该 provider 自己的测试覆盖。
+- **采集覆盖**：`provider.Fields` 的每个字段，provider 声明 `Captured`、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。
+  - `providertest.Coverage` 检查已采集的字段至少有一个样例产出，其余字段没有样例产出。
+  - 样例分不出 `Absent` 与 `Missing`，这一区分来自真实数据的核实，写在各 agent 的“采集覆盖”里；`provider/all` 的测试要求每个 `Absent` 与 `Missing` 字段在那里点名。全部声明汇总在[采集覆盖矩阵](#采集覆盖矩阵)。
+- **记录目录**：`providertest.Catalog` 检查样例里的类型都已登记（刻意测试的未知类型列在 `Unknown` 里且必须报出诊断）、每个处理类型都有样例，并逐类型消融：把该类型的行换成等长空对象，处理类型至少在一个样例里改变结果，忽略类型从不改变结果。`provider/all` 的测试要求每个忽略类型在该 agent 一节点名并写明原因。
+- `archtest` 要求跑 `RunFile` 的也跑 `Coverage`，有 `CatalogFor` 的也跑 `Catalog`。
 
 ## 采集覆盖矩阵
 
@@ -201,7 +247,10 @@
 - 未登记的值记 `unknown_record`，键为 `kind:<位置>/<值>`：消息 `message/`、`content[]` 的 `content/`、part `part/`、非 assistant 消息下的 part `<消息类型>_part/`、`idle` 的 `outcome/`（轮次记 `unknown`）、工具 `tool_status/`（没有结果）、工具结果 `tool_content/`。`data` 不是 JSON 的消息或 part 记 `bad_record`（键 `message:<ID>`、`part:<消息ID>/<ordinal>`）并跳过。
 
 **只读读取方式**
-- 只读打开 WAL 库也会写 `-shm`，违反只读；`immutable=1` 不写文件，但读不到尚未检查点的 WAL 内容。所以由 `internal/snapshot` 把库与 `-wal` 用 `os.Open` 复制为数据目录 `snapshots/` 下的快照再读：复制前后比较大小与修改时间，不一致就重试（最多 `snapshot.Attempts` 次，之后按暂时不可读处理）。来源未变时复用同一份快照，变化后新快照接替，旧快照在最后一个使用者释放后删除。每个进程一个子目录，进程正常退出时删除；崩溃留下的子目录在没有 asx 进程运行时可以手动删除，自动清理需要判断目录是否仍属于在运行的进程，现在不做。
+- 为什么用快照：只读打开 WAL 库也会写 `-shm`，违反只读；`immutable=1` 不写文件，但读不到尚未检查点的 WAL 内容。
+- `internal/snapshot` 把库与 `-wal` 用 `os.Open` 复制为数据目录 `snapshots/` 下的快照再读：复制前后比较大小与修改时间，不一致就重试（最多 `snapshot.Attempts` 次，之后按暂时不可读处理）。
+- 来源未变时复用同一份快照，变化后新快照接替，旧快照在最后一个使用者释放后删除。
+- 每个进程一个子目录，进程正常退出时删除。崩溃留下的子目录在没有 asx 进程运行时可以手动删除；自动清理需要判断目录是否仍属于在运行的进程，现在不做。
 - opencode 只打开快照（`query_only`），是 `archtest` 里唯一允许导入 `database/sql` 与驱动的 provider 包；出现第二个数据库型 agent 时再抽公共包。快照目录由 `app` 注入，`provider/all` 的调用方各自负责关闭。
 - 契约测试：`providertest.RunFile` 只适用文件型来源，opencode 在包内对手写的小库检查清单、路由与 `Stat` 一致，原地更新与删除改变指纹，删除即 `fs.ErrNotExist`，读到仍在 WAL 里的行，只读目录上运行且不改动 agent 目录，覆盖声明与样例一致，以及存储不变量。
 
@@ -219,13 +268,19 @@ Grok Build 是 Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.ap
 
 **文件与身份**
 - 新版写 `~/.grok/agent-host-daemon/projects/<编码后的目录>/agent-transcripts/<会话ID>/<会话ID>.jsonl`；改名前写 `~/.cursor/projects/` 下的同样结构，子 agent 在 `…/<父会话ID>/subagents/<会话ID>.jsonl`（新目录本机没有子 agent 文件）。两个目录格式相同，同一个 provider 读取，agent 标识 `grokbuild`；任一目录存在即已安装，`DataDir` 为 `~/.grok/agent-host-daemon`，格式里没有版本。只追加；会话键取文件名，子 agent 的 `ParentID` 取父目录名。
-- 改名时旧会话被复制到新目录，ID 不变：本机 136 个里 111 个与旧文件逐字节相同，25 个原在 `empty-window` 下的被重新生成并放进真实项目目录，内容与旧文件不同。所以同一个主会话 ID 两边都有时只读新目录：清单里去掉旧文件；旧文件的事件不路由；旧文件 `Stat` 报 `fs.ErrNotExist`，使已采集的旧来源被移除；新文件的事件同时路由旧文件，迁移发生在采集期间时旧来源随之移除。按 ID 查找另一边的文件要列出该根目录下的项目目录（本机几十个），所以只在主会话上做；子 agent 只在旧目录，总是读取。没迁移的旧会话照常从旧目录读。
+- 改名时旧会话被复制到新目录，ID 不变：本机 136 个里 111 个与旧文件逐字节相同，25 个原在 `empty-window` 下的被重新生成并放进真实项目目录，内容与旧文件不同。所以同一个主会话 ID 两边都有时只读新目录：
+  - 清单里去掉旧文件，旧文件的事件不路由；旧文件 `Stat` 报 `fs.ErrNotExist`，使已采集的旧来源被移除。
+  - 新文件的事件同时路由旧文件，迁移发生在采集期间时旧来源随之移除。
+  - 按 ID 查找另一边的文件要列出该根目录下的项目目录（本机几十个），所以只在主会话上做；子 agent 只在旧目录，总是读取。没迁移的旧会话照常从旧目录读。
 - 不读旧版 IDE 库 `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`（本机约 10 GB）与 cursor-agent CLI 的 `~/.cursor/chats/*/*/store.db`：前者按快照方式读每次要复制整个库，后者样本太少、格式未核实。
 - 两个目录各用一个 `filesource.Layout`，清单合并两边的 `Watch`：它们的共同上级只有 home，不能用一个监听目录。
 - 标题取新目录的 `sessions/<会话ID>/meta.json`：每个文件是一个 `Annotation` 单元（会被整体重写，所以整读），`title` 去掉首尾空白后非空才写标题，时间为 `updatedAtMs`；`sessionId` 与目录名不同记 `identity_conflict`，不是 JSON 或超过 1 MiB 记 `bad_record`。新目录的监听点因此是 `~/.grok/agent-host-daemon`（`projects` 与 `sessions` 的上级），同目录的 `session.sqlite` 及其 WAL、`versions/` 等文件不路由。迁移来的旧会话也有 `meta.json`，所以旧目录里没迁移对话记录的会话同样能拿到标题。
 - 同一文件的 `workspacePaths` 不用作工作目录：会话单元的归属要在对话记录里确定，改用它需要让归属读第二个文件；本机 132 个与目录名一致、9 个不同，差异原因未核实。`session.sqlite` 不读。
 - 每行是 `{role, message: {content: [...]}}` 或 `{type: "turn_ended", status}`；没有 ID、时间戳、模型与用量字段。
-- 工作目录不在记录里，项目目录名把绝对路径里除 ASCII 字母数字外的字符都换成 `-`，有损（`/a/b-c` 与 `/a/b/c` 同名）。所以从助手 `tool_use` 参数的绝对路径（`path`、`working_directory`、`target_directory`）里找上级目录中编码后恰好等于目录名的一个，同一条记录里唯一才采用；只看记录、不探测文件系统，结果不随磁盘变化。之后的记录得出另一个目录时记 `identity_conflict`，不改归属。找不到时会话归属未知：旧目录约四分之一的主会话如此（没打开文件夹的窗口目录名是数字或临时目录，或会话里没有绝对路径）。用 `meta.json` 的 `workspacePaths` 或探测文件系统可以补一部分；后者让归属随磁盘变化，所以不做。子 agent 经父会话归属，不需要自己的工作目录。
+- 工作目录不在记录里。项目目录名把绝对路径里除 ASCII 字母数字外的字符都换成 `-`，有损（`/a/b-c` 与 `/a/b/c` 同名），所以：
+  - 从助手 `tool_use` 参数的绝对路径（`path`、`working_directory`、`target_directory`）里找上级目录中编码后恰好等于目录名的一个，同一条记录里唯一才采用。只看记录、不探测文件系统，结果不随磁盘变化。
+  - 之后的记录得出另一个目录时记 `identity_conflict`，不改归属。子 agent 经父会话归属，不需要自己的工作目录。
+  - 找不到时会话归属未知：旧目录约四分之一的主会话如此（没打开文件夹的窗口目录名是数字或临时目录，或会话里没有绝对路径）。用 `meta.json` 的 `workspacePaths` 或探测文件系统可以补一部分；后者让归属随磁盘变化，所以不做。
 
 **轮次与条目**
 - `user` 记录开始一轮，`turn_ended` 结束：`success` 完成、`aborted` 中断、`error` 出错，其他状态记 `unknown` 并诊断 `kind:turn_ended/<状态>`。较早的文件（本机 37 个）完全没有 `turn_ended`，另有一部分文件只在部分轮次后写它，这些轮次只能记 `unknown`。新的 `user` 到来时未结束的轮次记 `unknown`，最后一轮没有结束记录为 `open`；`turn_ended` 之后、下一个 `user` 之前的助手记录放进起点未知的轮次。
@@ -248,11 +303,22 @@ Grok Build 是 Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.ap
 - 只读 `agents/main`：本机没有其他 agent 目录，子 agent 的位置与格式未知。`tasks/`、`logs/`、`notify/`、`presence/` 与 `session_index.jsonl`、`projects.json` 不读。
 - 工作目录不在事件记录里。归属与解析开始时读同一会话目录的 `state.json`：取 `workDir`，旧格式取 `cwd`；读不到或不是 JSON 时归属未知，解析报错。`session_index.jsonl` 也有 `workDir`，但它是全部会话的共享索引，读它要让每个会话依赖另一个文件的变化，所以用会话自己的 `state.json`。
 - 会话目录有两种，由 `state.json` 的 `custom.sessionKind` 区分，目录名前缀与之一致：`conv-…` 是对话（`conversation`），`ctitle-…` 是 Kimi 为对话生成标题的后台运行（`conversation-title`），它的 `custom.runId` 等于所属对话的 `custom.conversationKey`。标题运行不是来源单元：它的文件只作为对话标题的依赖读取，不按对话解析、没有归属。
-- 标题：对话的 `state.json` 是一个 `Annotation` 单元，是该对话标题唯一的写入者。`isCustomTitle` 为真时 `title` 是用户改的标题（本机没有改过名的样本，按字段名推断），直接写入；为假时 `title` 只是首条输入的截断，不用，改为在同一项目目录的 `ctitle-…` 里找 `runId` 等于本对话 `conversationKey` 的标题运行，取其 `agents/main/wire.jsonl` 最后一个 `turn.prompt` 之后所有 `text` 片段拼接、去掉首尾空白，时间为最后一个片段的时间。多个标题运行对应同一对话时取时间最晚的，时间都未知时取目录名最大的；标题运行的 `state.json` 读不了或不是 JSON 的跳过（它可能属于任何对话），对话记录超过 1 MiB 在对话的单元上记 `bad_record`（键 `title_run:<目录名>`）。不检查 `conversationKey` 在对话之间是否唯一：检查要让每个对话读同目录所有对话的状态。对话的 `state.json` 不是 JSON、字段类型不符或超过 1 MiB 记 `bad_record`；它有两种格式：`workDir` 加 ISO 字符串时间，`id`、`cwd` 加毫秒整数时间，两种都接受。
-- 依赖：对话 `state.json` 单元的指纹在文件本身之外，加上同一项目目录所有标题运行的 `state.json` 与 `agents/main/wire.jsonl` 的大小和修改时间（不存在也计入），清单里每个项目只算一次；标题运行这两个文件的事件路由到同一项目目录所有对话的 `state.json`。所以标题运行先于或晚于对话出现、对话后来改了 `conversationKey`，标题都会跟着更新。代价是标题运行变化时同目录每个对话都重读一次，标题运行只在生成标题时写入，次数很少。`providertest.RunFile` 要求样例的每个文件都是单元，所以 kimi 的契约测试只用不含标题运行的样例，标题依赖由包内测试检查。
+- 标题：对话的 `state.json` 是一个 `Annotation` 单元，是该对话标题唯一的写入者。
+  - `isCustomTitle` 为真时 `title` 是用户改的标题（本机没有改过名的样本，按字段名推断），直接写入；为假时 `title` 只是首条输入的截断，不用。
+  - 否则在同一项目目录的 `ctitle-…` 里找 `runId` 等于本对话 `conversationKey` 的标题运行，取其 `agents/main/wire.jsonl` 最后一个 `turn.prompt` 之后所有 `text` 片段拼接、去掉首尾空白，时间为最后一个片段的时间。多个标题运行对应同一对话时取时间最晚的，时间都未知时取目录名最大的。
+  - 标题运行的 `state.json` 读不了或不是 JSON 的跳过（它可能属于任何对话）；对话记录超过 1 MiB 在对话的单元上记 `bad_record`（键 `title_run:<目录名>`）。
+  - 不检查 `conversationKey` 在对话之间是否唯一：检查要让每个对话读同目录所有对话的状态。
+  - 对话的 `state.json` 不是 JSON、字段类型不符或超过 1 MiB 记 `bad_record`。它有两种格式，都接受：`workDir` 加 ISO 字符串时间；`id`、`cwd` 加毫秒整数时间。
+- 标题的依赖：
+  - 对话 `state.json` 单元的指纹在文件本身之外，加上同一项目目录所有标题运行的 `state.json` 与 `agents/main/wire.jsonl` 的大小和修改时间（不存在也计入），清单里每个项目只算一次；标题运行这两个文件的事件路由到同一项目目录所有对话的 `state.json`。
+  - 所以标题运行先于或晚于对话出现、对话后来改了 `conversationKey`，标题都会跟着更新。代价是标题运行变化时同目录每个对话都重读一次，而标题运行只在生成标题时写入，次数很少。
+  - `providertest.RunFile` 要求样例的每个文件都是单元，所以 kimi 的契约测试只用不含标题运行的样例，标题依赖由包内测试检查。
 
 **轮次与条目**
-- 每行 `type` 加 `time`（毫秒整数，少数为 ISO 字符串）。`turn.prompt` 开始一轮，`input[]` 的 `text` 拼成用户正文，其他类型诊断为 `kind:input/<类型>`；轮次原生 ID 取这一轮第一个循环事件的 `turnId`（字符串）；1.5 协议顶层记录（`turn.prompt`、`turn.cancel`、`turn.ended`）也带 `turnId`，但它是整数计数，与事件里的不同，不用。Kimi 桌面版在每条输入开头注入一行 `<meta awareness="…" timestamp="…" />` 给模型，不是用户写的：用户正文开头的这一行（自闭合 `meta` 标签加换行）去掉，正文其他位置的不动。`turn.steer` 是轮次中途的补充输入，作为用户条目加进当前轮次。
+- 每行 `type` 加 `time`（毫秒整数，少数为 ISO 字符串）。
+- `turn.prompt` 开始一轮，`input[]` 的 `text` 拼成用户正文，其他类型诊断为 `kind:input/<类型>`。`turn.steer` 是轮次中途的补充输入，作为用户条目加进当前轮次。
+- 轮次原生 ID 取这一轮第一个循环事件的 `turnId`（字符串）。1.5 协议顶层记录（`turn.prompt`、`turn.cancel`、`turn.ended`）也带 `turnId`，但它是整数计数，与事件里的不同，不用。
+- Kimi 桌面版在每条输入开头注入一行 `<meta awareness="…" timestamp="…" />` 给模型，不是用户写的：用户正文开头的这一行（自闭合 `meta` 标签加换行）去掉，正文其他位置的不动。
 - 结束：`step.end` 的 `finishReason` 为 `end_turn` 记完成（`tool_use` 继续，其他诊断为 `kind:finish/<值>`）；`turn.cancel` 记中断；`turn.ended` 的 `reason` 为 `completed` 记完成，其他记 `unknown` 并诊断 `kind:turn_ended/<值>`。先到的结束为准，结束记录的时间为结束时间。新的 `turn.prompt` 到来时未结束的轮次记 `unknown`，最后一轮没有结束为 `open`。
 - `context.append_loop_event` 按 `event.type` 解释：`content.part` 的 `text` 为助手消息、`think` 为推理（明文）；`tool.call` 的 `name` 与 `args` 生成调用，`toolCallId` 关联随后的 `tool.result`，`result.output` 为结果，成败为 `!isError`；结果只在调用所在轮次等待，跨轮的结果丢弃。
 - 模型取这一轮最后一个 `llm.request` 的 `model`。用量取 `step.end` 的 `usage`，每步一行，键为 `messageId`：`inputOther` 为输入（不含缓存），`inputCacheRead`、`inputCacheCreation` 为缓存读写，`output` 为输出。`usage.record` 是同一用量的副本，不另记。
