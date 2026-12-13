@@ -263,10 +263,20 @@ def reach(root):
     print(json.dumps({kind: {label: c[label] for label in order} for kind, c in sorted(hist.items())}, indent=2))
 
 
-def verify_database(database, expected_usage, expected_inputs, mtimes):
+def verify_database(root, database, expected_usage, expected_inputs, mtimes):
     # A transcript written after the last database commit (an agent still
     # running, such as the one driving this audit) cannot match yet. Such
     # sessions are counted separately instead of as mismatches.
+    # Only transcripts the database captured are comparable: sessions outside
+    # the selected projects are not captured, and captured sessions whose
+    # transcript the agent has since deleted are retained without a source.
+    with sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True) as db:
+        paths = [Path(p) for (p,) in db.execute('SELECT path FROM sources WHERE agent=?', ('claudecode',))]
+    projects = root / 'projects'
+    captured = {identity(root, p) for p in paths if p.is_file() and p.is_relative_to(projects)}
+    not_selected = len(set(expected_usage) - captured)
+    expected_usage = {s: v for s, v in expected_usage.items() if s in captured}
+    expected_inputs = {s: v for s, v in expected_inputs.items() if s in captured}
     committed = max(p.stat().st_mtime_ns for p in (database, database.with_name(database.name + '-wal')) if p.exists())
     live = {s for s, m in mtimes.items() if m > committed}
     expected_usage = {s: v for s, v in expected_usage.items() if s not in live}
@@ -292,7 +302,9 @@ def verify_database(database, expected_usage, expected_inputs, mtimes):
         ownership_resolved += len(owners)
         ownership_bad += sum(index >= len(input_turns[session]) or actual_turns[session].get(key) != input_turns[session][index]
                              for key, index in owners.items())
-    extra = len((set(actual_usage) | set(actual_inputs)) - set(expected_usage) - live)
+    on_disk = set(expected_usage) | live
+    retained = {s for s in set(actual_usage) | set(actual_inputs) if s.split('/')[0] not in on_disk and s not in on_disk}
+    extra = len((set(actual_usage) | set(actual_inputs)) - on_disk - retained)
     print(json.dumps(dict(database_bytes=database.stat().st_size, usage_sessions=len(expected_usage),
         sessions_written_after_capture=len(live),
         usage_rows=sum(map(len, expected_usage.values())),
@@ -300,7 +312,8 @@ def verify_database(database, expected_usage, expected_inputs, mtimes):
         mismatched_usage_sessions=usage_bad, mismatched_input_sessions=input_bad,
         actual_inputs=sum(len(actual_inputs[s]) for s in expected_inputs), ownership_resolved=ownership_resolved,
         ownership_unresolved=sum(len(a.responses) for a in expected_inputs.values()) - ownership_resolved,
-        ownership_mismatches=ownership_bad, extra_sessions=extra), sort_keys=True))
+        ownership_mismatches=ownership_bad, extra_sessions=extra,
+        not_selected_sessions=not_selected, retained_without_transcript=len(retained)), sort_keys=True))
     return usage_bad == input_bad == ownership_bad == extra == 0
 
 
@@ -332,7 +345,7 @@ def main():
                 return sum(old.get(k) != new.get(k) for k in set(old) | set(new))
             print(json.dumps(dict(changed_paths=changed(before['metadata'], snapshot['metadata']),
                                   changed_transcripts=changed(before['transcripts'], snapshot['transcripts']))))
-        matched = verify_database(data / 'asx.db', usage, inputs, mtimes)
+        matched = verify_database(root, data / 'asx.db', usage, inputs, mtimes)
         if not same or not matched:
             raise SystemExit(1)
 

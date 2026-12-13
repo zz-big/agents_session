@@ -4,31 +4,28 @@
 
 需要 macOS 11+、Xcode 命令行工具、Go 1.26、Node 22.18+。
 
-## 使用
+## 开发（数据在 `~/.asx-dev/`）
+
+启动 App：
 
 ```bash
-make run                   # 启动桌面应用，数据在 ~/.asx/
+make dev
 ```
 
-命令行：
+命令行（参数放进 `ARGS`，命令说明见 [docs/client.md](docs/client.md)）：
 
 ```bash
-make build
-bin/asx projects add .
-bin/asx capture
-bin/asx list --here
-bin/asx read latest --here
+make dev-asx ARGS="projects add ."
+make dev-asx ARGS="capture"
+make dev-asx ARGS="list --here"
+make dev-asx ARGS="read latest --here"
 ```
 
-命令说明见 `bin/asx --help` 与 [docs/client.md](docs/client.md)。
-
-## 开发
+测试：
 
 ```bash
-make dev                   # 启动桌面应用，数据在 ~/.asx-dev/
-eval "$(make -s dev-env)"  # 当前 shell 的 bin/asx 使用 ~/.asx-dev/
-make all                   # 前端 + vet + race 测试 + 构建
-make stack-test            # 端到端测试
+make all          # 前端 + vet + race 测试 + 构建
+make stack-test   # 端到端测试
 ```
 
 更多命令见 [docs/dev.md](docs/dev.md)，文档索引见 [docs/README.md](docs/README.md)，实现规则见 [AGENTS.md](AGENTS.md)。
