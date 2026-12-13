@@ -19,11 +19,8 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cur
 	if !ok {
 		return provider.ParseResult{}, fmt.Errorf("kimi: invalid source %s: %w", ref.Path, provider.ErrBroken)
 	}
-	switch s.kind {
-	case stateSource:
+	if s.kind == stateSource {
 		return p.parseState(ctx, ref, s)
-	case titleSource:
-		return p.parseTitle(ctx, ref, s)
 	}
 	if err := ctx.Err(); err != nil {
 		return provider.ParseResult{}, err

@@ -72,11 +72,25 @@ func (p *Provider) parseState(ctx context.Context, ref model.SourceRef, s sessio
 	switch {
 	case data != nil && err != nil:
 		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: "state", Code: model.DiagnosticBadRecord, Message: err.Error()})
+		return provider.ParseResult{Batch: b}, nil
 	case err != nil:
 		return provider.ParseResult{}, err
 	}
+	key := model.SessionKey{Agent: Agent, NativeID: s.id}
 	if title, ok := state.customTitle(); ok {
-		b.Titles = append(b.Titles, model.SessionTitle{Session: model.SessionKey{Agent: Agent, NativeID: s.id}, Title: title, UpdatedAt: recordTime(state.UpdatedAt)})
+		b.Titles = append(b.Titles, model.SessionTitle{Session: key, Title: title, UpdatedAt: recordTime(state.UpdatedAt)})
+		return provider.ParseResult{Batch: b}, nil
+	}
+	if state.Custom.SessionKind != conversationKind || state.Custom.ConversationKey == "" {
+		return provider.ParseResult{Batch: b}, nil
+	}
+	title, err := generatedTitle(filepath.Dir(s.dir), state.Custom.ConversationKey, ref, &b)
+	if err != nil {
+		return provider.ParseResult{}, err
+	}
+	if title != nil {
+		title.Session = key
+		b.Titles = append(b.Titles, *title)
 	}
 	return provider.ParseResult{Batch: b}, nil
 }

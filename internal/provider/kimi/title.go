@@ -2,12 +2,15 @@ package kimi
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,71 +24,90 @@ const (
 	maxTitleRunBytes = 1 << 20
 )
 
-func (p *Provider) parseTitle(ctx context.Context, ref model.SourceRef, s sessionPath) (provider.ParseResult, error) {
-	if err := ctx.Err(); err != nil {
-		return provider.ParseResult{}, err
-	}
-	var b model.Batch
-	bad := func(code model.DiagnosticCode, message string) (provider.ParseResult, error) {
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: "title", Code: code, Message: message})
-		return provider.ParseResult{Batch: b}, nil
-	}
-	state, data, err := readState(s.dir)
-	switch {
-	case data != nil && err != nil:
-		return bad(model.DiagnosticBadRecord, err.Error())
-	case err != nil:
-		return provider.ParseResult{}, err
-	case state.Custom.SessionKind != titleKind:
-		return bad(model.DiagnosticIdentityConflict, fmt.Sprintf("session kind %q is not a title run", state.Custom.SessionKind))
-	case state.Custom.RunID == "":
-		return bad(model.DiagnosticBadRecord, "title run names no conversation")
-	}
-	conversation, err := conversationOf(filepath.Dir(s.dir), state.Custom.RunID)
-	if err != nil {
-		return provider.ParseResult{}, err
-	}
-	if conversation == "" {
-		return provider.ParseResult{Batch: b}, nil
-	}
-	title, at, err := titleText(ref.Path)
-	if errors.Is(err, errTitleRun) {
-		return bad(model.DiagnosticBadRecord, err.Error())
-	}
-	if err != nil {
-		return provider.ParseResult{}, err
-	}
-	if title != "" {
-		b.Titles = append(b.Titles, model.SessionTitle{Session: model.SessionKey{Agent: Agent, NativeID: conversation}, Title: title, UpdatedAt: at})
-	}
-	return provider.ParseResult{Batch: b}, nil
-}
+var titleRunFiles = []string{"state.json", filepath.Join("agents", "main", "wire.jsonl")}
 
-func conversationOf(project, key string) (string, error) {
+func titleRuns(project string) ([]string, error) {
 	entries, err := os.ReadDir(project)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	var found []string
+	var runs []string
 	for _, e := range entries {
-		if !e.IsDir() || strings.HasPrefix(e.Name(), titleRunPrefix) {
-			continue
+		if e.IsDir() && strings.HasPrefix(e.Name(), titleRunPrefix) {
+			runs = append(runs, filepath.Join(project, e.Name()))
 		}
-		state, _, err := readState(filepath.Join(project, e.Name()))
+	}
+	return runs, nil
+}
+
+func generatedTitle(project, conversationKey string, ref model.SourceRef, b *model.Batch) (*model.SessionTitle, error) {
+	runs, err := titleRuns(project)
+	if err != nil {
+		return nil, err
+	}
+	var best *model.SessionTitle
+	for _, dir := range runs {
+		state, _, err := readState(dir)
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, provider.ErrBroken) {
 			continue
 		}
 		if err != nil {
+			return nil, err
+		}
+		if state.Custom.SessionKind != titleKind || state.Custom.RunID != conversationKey {
+			continue
+		}
+		text, at, err := titleText(filepath.Join(dir, titleRunFiles[1]))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			continue
+		case errors.Is(err, errTitleRun):
+			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: "title_run:" + filepath.Base(dir), Code: model.DiagnosticBadRecord, Message: err.Error()})
+			continue
+		case err != nil:
+			return nil, err
+		}
+		if text != "" && (best == nil || laterOrEqual(at, best.UpdatedAt)) {
+			best = &model.SessionTitle{Title: text, UpdatedAt: at}
+		}
+	}
+	return best, nil
+}
+
+func laterOrEqual(a, b *time.Time) bool {
+	switch {
+	case a == nil:
+		return b == nil
+	case b == nil:
+		return true
+	}
+	return !a.Before(*b)
+}
+
+func titleRunStamp(ctx context.Context, project string) (string, error) {
+	runs, err := titleRuns(project)
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	for _, dir := range runs {
+		if err := ctx.Err(); err != nil {
 			return "", err
 		}
-		if _, custom := state.customTitle(); !custom && state.Custom.SessionKind == conversationKind && state.Custom.ConversationKey == key {
-			found = append(found, e.Name())
+		for _, name := range titleRunFiles {
+			fmt.Fprintf(h, "%s/%s:", filepath.Base(dir), name)
+			info, err := os.Stat(filepath.Join(dir, name))
+			switch {
+			case errors.Is(err, fs.ErrNotExist):
+				h.Write([]byte("-\n"))
+			case err != nil:
+				return "", err
+			default:
+				h.Write([]byte(strconv.FormatInt(info.Size(), 10) + ":" + strconv.FormatInt(info.ModTime().UnixNano(), 10) + "\n"))
+			}
 		}
 	}
-	if len(found) != 1 {
-		return "", nil
-	}
-	return found[0], nil
+	return hex.EncodeToString(h.Sum(nil)[:12]), nil
 }
 
 var errTitleRun = errors.New("kimi: unreadable title run")

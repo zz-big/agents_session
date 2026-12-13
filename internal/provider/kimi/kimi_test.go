@@ -57,9 +57,21 @@ func cases(t testing.TB) []providertest.FileCase {
 	}
 }
 
+func isTitleRun(rel string) bool { return strings.Contains(rel, "/ctitle-") }
+
+func conversationsOnly(cs []providertest.FileCase) []providertest.FileCase {
+	var out []providertest.FileCase
+	for _, c := range cs {
+		files := maps.Clone(c.Files)
+		maps.DeleteFunc(files, func(rel, _ string) bool { return isTitleRun(rel) })
+		out = append(out, providertest.FileCase{Name: c.Name, Files: files})
+	}
+	return out
+}
+
 func TestFileContract(t *testing.T) {
 	cs := cases(t)
-	providertest.RunFile(t, factory, cs)
+	providertest.RunFile(t, factory, conversationsOnly(cs))
 	for _, c := range cs {
 		t.Run(c.Name+" golden", func(t *testing.T) {
 			providertest.Golden(t, "testdata/"+c.Name+".golden.json", providertest.Parse(t, factory, c))
@@ -71,7 +83,7 @@ func TestCoverageAndCatalog(t *testing.T) {
 	providertest.Coverage(t, factory, cases(t))
 	providertest.Catalog(t, factory, cases(t), providertest.CatalogCheck{
 		Catalog: kimi.Catalog,
-		Applies: func(rel string) bool { return strings.HasSuffix(rel, "wire.jsonl") },
+		Applies: func(rel string) bool { return strings.HasSuffix(rel, "wire.jsonl") && !isTitleRun(rel) },
 		Unknown: []string{"future.thing", "context.append_loop_event/compaction.begin"},
 	})
 }
