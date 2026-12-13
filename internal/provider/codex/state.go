@@ -49,7 +49,7 @@ func (c *checkpoint) consume(r record, b *model.Batch) {
 			c.ensureTurn(turnID, timestamp(o, "started_at", time.Second, t), b)
 			c.CurrentTurn = turnID
 		case "task_complete", "turn_aborted":
-			if turn := c.resolveTurn(turnID); turn != nil {
+			if turn := c.resolveTurn(turnID); turn != nil && turn.Turn.End == model.TurnOpen {
 				turn.Turn.End = model.TurnCompleted
 				if str(o["type"]) == "turn_aborted" {
 					turn.Turn.End = model.TurnInterrupted

@@ -165,3 +165,25 @@ func TestCatalogFlagsUnregisteredUnprovenAndUnreportedKinds(t *testing.T) {
 		t.Fatalf("problems:\n%s", strings.Join(got, "\n"))
 	}
 }
+
+func TestTurnEndsMayOnlyMoveFromOpenToUnknownToFinal(t *testing.T) {
+	at := time.Unix(1, 0)
+	turn := func(e model.TurnEnd, ended *time.Time) model.Turn { return model.Turn{End: e, EndedAt: ended} }
+	for _, tc := range []struct {
+		prev, next model.Turn
+		ok         bool
+	}{
+		{turn(model.TurnOpen, nil), turn(model.TurnUnknown, nil), true},
+		{turn(model.TurnUnknown, nil), turn(model.TurnInterrupted, &at), true},
+		{turn(model.TurnOpen, nil), turn(model.TurnCompleted, &at), true},
+		{turn(model.TurnCompleted, &at), turn(model.TurnCompleted, &at), true},
+		{turn(model.TurnUnknown, nil), turn(model.TurnOpen, nil), false},
+		{turn(model.TurnCompleted, &at), turn(model.TurnOpen, nil), false},
+		{turn(model.TurnCompleted, &at), turn(model.TurnInterrupted, &at), false},
+		{turn(model.TurnCompleted, &at), turn(model.TurnCompleted, nil), false},
+	} {
+		if got := turnEndProblem(tc.prev, tc.next) == ""; got != tc.ok {
+			t.Errorf("%s -> %s: ok = %v", tc.prev.End, tc.next.End, got)
+		}
+	}
+}

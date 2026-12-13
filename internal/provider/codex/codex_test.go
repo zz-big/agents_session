@@ -344,6 +344,9 @@ func TestUsageStreamsAndLateItems(t *testing.T) {
 	if len(d.Turns) != 2 {
 		t.Fatalf("turns = %d, want 2 (a late item must not open a turn)", len(d.Turns))
 	}
+	if d.Turns[0].End != model.TurnCompleted {
+		t.Fatalf("first turn = %+v, want it to stay completed after a late abort", d.Turns[0])
+	}
 	if d.Turns[1].End != model.TurnCompleted || *d.Turns[1].NativeID != "turn-b" {
 		t.Fatalf("second turn = %+v, want turn-b completed (a stray end for turn-a must not end it)", d.Turns[1])
 	}

@@ -59,6 +59,30 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 				}
 			})
 
+			t.Run("turn ends only move forward", func(t *testing.T) {
+				_, p, refs := setup(t, newProvider, c)
+				for _, ref := range refs {
+					last := map[[2]any]model.Turn{}
+					var cur model.Cursor
+					for {
+						res := parse(t, p, ref, cur, 1)
+						for _, turn := range res.Batch.Turns {
+							k := [2]any{turn.Session, turn.Seq}
+							if prev, ok := last[k]; ok {
+								if problem := turnEndProblem(prev, turn); problem != "" {
+									t.Errorf("%s turn %d: %s", turn.Session.NativeID, turn.Seq, problem)
+								}
+							}
+							last[k] = turn
+						}
+						if !res.More {
+							break
+						}
+						cur = res.Next
+					}
+				}
+			})
+
 			t.Run("MaxBytes bounds each batch", func(t *testing.T) {
 				home, p, refs := setup(t, newProvider, c)
 				for path, ref := range refs {
@@ -558,4 +582,27 @@ func rel(t *testing.T, home, path string) string {
 		t.Fatal(err)
 	}
 	return filepath.ToSlash(r)
+}
+
+func endRank(e model.TurnEnd) int {
+	switch e {
+	case model.TurnOpen:
+		return 0
+	case model.TurnUnknown:
+		return 1
+	default:
+		return 2
+	}
+}
+
+func turnEndProblem(prev, next model.Turn) string {
+	switch {
+	case endRank(next.End) < endRank(prev.End):
+		return fmt.Sprintf("end went back from %s to %s", prev.End, next.End)
+	case endRank(prev.End) == 2 && next.End != prev.End:
+		return fmt.Sprintf("final end %s changed to %s", prev.End, next.End)
+	case prev.EndedAt != nil && next.EndedAt == nil:
+		return "end time was cleared"
+	}
+	return ""
 }

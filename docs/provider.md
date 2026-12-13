@@ -12,6 +12,7 @@
 - **采集覆盖**：`provider.Fields` 列出统一模型中可能缺失的每个字段，每个 provider 对每个字段声明 `Captured`（已采集）、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。`providertest.Coverage` 对该 provider 全部样例的合集检查：声明已采集的字段至少有一个样例产出，未声明已采集的字段没有样例产出；`provider/all` 的测试要求每个字段都有声明，且每个 `Missing` 字段在该 agent 一节的“采集覆盖”里写明原因。样例不能区分 `Absent` 与 `Missing`，这一区分依据真实数据的核实，写在各 agent 一节。
 - **归属与解析一致**：`providertest.RunFile` 对每个样例建一个选中根目录的 `projects.Manager`，每个来源依次 `Admit`、`Parse`、`Apply`；`Apply` 报 `ErrConflict`（归属探测给出的会话或工作目录与解析结果不同）即失败。归属未知被排除的来源跳过。
 - **记录目录**：行格式的 provider 用 `linefile.Catalog` 声明每种记录类型是处理还是忽略（`<父>/*` 通配只覆盖直接下一级，只能用于忽略），解码成功的行先交 `Catalog.Report`，目录外的类型以 `kind:<类型>` 为键记 `unknown_record`。`providertest.Catalog` 对全部样例检查：样例里的每种类型都已登记（刻意测试未知类型的列在 `Unknown` 里，且必须真的报出诊断），每个处理类型至少出现在一个样例里。`provider/all` 的测试要求每个忽略类型都在该 agent 一节里点名并写明原因。`Report` 为取类型把行再解码一次，让目录与样例检查共用同一个取类型函数；这对全量冷启动耗时的影响尚未实测，若成为瓶颈，改为由解析器把已解码的类型交给目录、并用测试保证两者一致。
+- **轮次结束只前进**：同一轮次在先后批次里的 `End` 只能按 `open` → `unknown` → 终态（`completed`、`interrupted`、`error`）前进，终态确定后不再改变，`EndedAt` 设置后不再清空。`providertest.RunFile` 逐条记录解析并检查每次变化。
 - **快照不变量**（`providertest.RunFile` 对每个样例检查，与覆盖声明无关）：provider 不填 `RepoID`；会话的最后活跃时间不早于开始时间；条目正文不长于记录的字节数，正文短于字节数只允许出现在工具条目（截断）和推理条目（隐藏或加密内容只计长度）；工具调用有名称，`ResultItemSeq` 指向同一轮里的工具结果条目。时间可以未知：格式缺时间戳时保持为空，不作为不变量。
 - `Detect` 读取记录里的版本，不调用 agent；没装不是错误。空安装仍算已安装，有会话文件前版本可能未知。
 - `Info().ParserVersion` 在解析逻辑变化时递增，引擎随之重建该 agent 的来源。
@@ -112,7 +113,7 @@
 - 每行都有 `type`、`payload`、`timestamp`、`ordinal`（文件内递增，不重复）。
 - `session_meta`（头部）：`id`、`cwd`、`git`、`cli_version`；子 agent 的 `source.subagent.thread_spawn.parent_thread_id` 指向父会话。一个 rollout 文件就是一个会话，键取文件名末尾的线程 ID（`rollout-<时间>-<id>.jsonl[.zst]`），元数据取 `id` 与之相同的头部。本机核实（`make dev-codex-audit`）：分叉的子 agent 文件（632 个）先写自己的头部（含 `forked_from_id`、`parent_thread_id`），再写一份父会话头部的副本；恢复会话的新文件（57 个）只有一个头部，`id` 与 `session_id` 都是原会话 ID，带 `history_base`。按文件取键时没有两个文件共用一个键，工具调用都指向本文件的条目。恢复文件与原会话之间没有关联字段，作为独立会话保存。
 - 轮次：`event_msg` 的 `task_started` 开始，`task_complete` 或 `turn_aborted`（中断）结束，都带 `turn_id`。
-- 前一轮的 `item_completed` 可能在下一轮 `task_started` 之后才到（本机 16 个文件共 28 条），按 `turn_id` 归回原来那一轮；`turn_id` 与当前轮不同的结束事件不改当前轮。评审模式的条目带一个没有 `task_started` 的 `turn_id`，单独成一轮，因为没有结束事件，这一轮一直是 `open`。`started_at` / `completed_at` 使用 Unix 秒；条目的 `completed_at_ms` 使用 Unix 毫秒。
+- 前一轮的 `item_completed` 可能在下一轮 `task_started` 之后才到（本机 16 个文件共 28 条），按 `turn_id` 归回原来那一轮；`turn_id` 与当前轮不同的结束事件不改当前轮；已结束的轮次不再被之后的结束事件改写（第一个结束事件为准）。评审模式的条目带一个没有 `task_started` 的 `turn_id`，单独成一轮，因为没有结束事件，这一轮一直是 `open`。`started_at` / `completed_at` 使用 Unix 秒；条目的 `completed_at_ms` 使用 Unix 毫秒。
 - 条目有两套流，**只能取一套**，否则重复：
   - `event_msg` 的 `item_completed`：带 `turn_id`，`item.type` 为 `UserMessage`、`AgentMessage`、`Reasoning`、`CommandExecution`、`McpToolCall`、`FileChange`、`ContextCompaction`、`SubAgentActivity` 等。`UserMessage` 只含真实用户输入（抽样 977 条，无一是注入内容）。
   - `response_item`：模型原始输入输出（`message`、`reasoning`、`function_call` / `function_call_output`、`custom_tool_call` / `custom_tool_call_output`，调用与结果用 `call_id` 对应）。其中 `role=user` 的消息混有注入的上下文（如 AGENTS.md、应用列表），不能当作用户输入。
