@@ -19,8 +19,8 @@
 | `internal/readview` | agent 历史读取的选择、整轮预算窗口、脱敏与文本/JSON 展示 | 不解析命令引用、不打开数据库或 agent 文件 | 包内语义与并发变化测试 |
 | `internal/redact` | 高置信度凭据形式的纯文本匹配及替换位置 | 不访问文件或网络，不负责截断 | 每条规则正反例与重叠测试 |
 | `internal/export` | Markdown / JSON 流式导出、可移植输出类型与转换 | 不读 agent 文件、不拥有输出 writer | 包内语义与失败路径测试 |
-| `internal/service` | App 与命令行的唯一数据入口 | 不装配实现 | — |
-| `internal/app` | 组合根：唯一认识具体实现的地方；生命周期与进程一致；数据目录写锁 | 不含业务逻辑 | 集成测试 |
+| `internal/service` | App 与命令行的唯一数据入口；新的界面功能在此加方法 | 不装配实现 | — |
+| `internal/app` | 组合根：唯一认识具体实现的地方；生命周期与进程一致；数据目录写锁 | 不含业务逻辑（`projects.go` 的 `ProjectService` 是待迁往 `service` 的例外，见 [roadmap.md](roadmap.md#下一步)） | 集成测试 |
 | `internal/config` | 路径与默认值 | — | — |
 | `internal/repoid` | 仓库地址 → 规范化标识 | 不解析 SSH 别名 | 包内测试 |
 | `internal/textindex` | 搜索唯一的分词与匹配语义（中文二元） | 不依赖数据库 | 包内测试；存储由 `storetest` 搜索用例约束 |
@@ -72,7 +72,7 @@ Go 版本以 `go.mod` 为准；前端精确版本与解析结果以 `frontend/pa
 | vite | 静态产物与测试组件构建，7.3.1，MIT；使用内置 TSX 转换，不需要 Babel/React 构建插件 |
 | @types/react / @types/react-dom | 对应 React 类型，19.3.3 / 19.3.0，MIT |
 
-SQLite：一个写连接加一组只读连接（WAL），界面查询不等采集提交，慢查询也不拖住写入；写事务内每种语句只预编译一次。每类记录一张带真实列的表，行上记录产生它的来源的整数 ID（重置来源时按它删除）；过滤、排序、分页、统计汇总都在 SQL 里完成。搜索用不存副本的 FTS5 表（条目、标题各一张），文本只在记录表里存一份；工具结果只索引开头 2KB。实测本机全部 Codex 数据：库 1.5GB（其中条目原文 1.2GB），常用词搜索 60–250ms（不含进程启动）。Codex 与 Claude Code 全量冷启动：3 分 23 秒、库 1.7GB、平均约 1.5 核、内存峰值 82 MiB，详见 [G-backfill-report.md](tasks/G-backfill-report.md)。
+SQLite：一个写连接加一组只读连接（WAL），界面查询不等采集提交，慢查询也不拖住写入；写事务内每种语句只预编译一次。每类记录一张带真实列的表，行上记录产生它的来源的整数 ID（重置来源时按它删除）；过滤、排序、分页、统计汇总都在 SQL 里完成。搜索用不存副本的 FTS5 表（条目、标题各一张），文本只在记录表里存一份；工具结果只索引开头 2KB。实测本机全部 Codex 数据：库 1.5GB（其中条目原文 1.2GB），常用词搜索 60–250ms（不含进程启动）。Codex 与 Claude Code 全量冷启动：3 分 23 秒、库 1.7GB、平均约 1.5 核、内存峰值 82 MiB（`make dev-real-*` 只读实测）。
 
 采集引擎内部：`engine.go` 负责公开控制和并发安全的状态快照，`scheduler.go` 的私有 `runState` 由 `Run` 单独拥有，负责监听、对账、队列及完成处理；`batch.go` 负责单批解析与事务提交。并发数从活动任务表推导，避免重复计数。
 
@@ -118,10 +118,8 @@ OpenCode 的数据是 SQLite 库。即使以只读模式打开，WAL 模式下�
 - **新增界面功能**：在 `service` 加方法，Wails 绑定和命令行共用。
 - **改表结构**：在 `store/sqlite` 升版本；派生数据重建，不做原地迁移。
 
-## Desktop 前端第一批实现
+## Desktop 前端
 
-前端职责和依赖方向见 [desktop-ui.md 第 12 节](desktop-ui.md#12-前端模块与数据所有权)。当前只有 sessions、search 的小范围行为与明确的假读取边界；未实现的 capture/stats/settings/export 不建空壳或伪服务。历史核心持有唯一条目和工具元数据；React hook 只观察不可变快照并拥有组件生命周期，时间线纯转换不做 I/O。没有新增 Go 包或修改共享读取接口。
+前端模块与数据所有权见 [desktop-ui.md 第 12 节](desktop-ui.md#12-前端模块与数据所有权)。历史核心持有唯一的条目与工具元数据；React hook 只观察不可变快照并拥有组件生命周期；时间线是纯转换，不做 I/O。未实现的页面不建空壳或伪服务。
 
-`make frontend` 从锁文件安装依赖，依次执行 typecheck、公开入口行为测试、组件静态安全展示测试和干净重建。`make all` 在前端完成后运行 Go vet/race，再构建；`make app/build` 同样先生成前端。`frontend/dist` 不跟踪，不能直接将旧占位文件作为正式产物。架构检查仅豁免根目录精确的生成目录，源码与同名嵌套目录仍检查；个人数据检查继续覆盖 dist。
-
-首次依赖审计淘汰了 Vite 8 的 MPL-2.0 必需依赖，以及非必要 React 构建插件引入的 CC-BY 数据包。最终 lockfile 解析的许可证只有 MIT、Apache-2.0、ISC、BSD-3-Clause；不使用代码移植或 AI 组件库。provider 标识为打包的官方 SVG，来源见 THIRD_PARTY_NOTICES.md。
+`make frontend` 从锁文件安装依赖，依次执行 typecheck、公开入口行为测试、组件静态安全展示测试和干净重建；`make all` 与 `make app` 都先生成前端。`frontend/dist` 不跟踪。前端依赖的许可证只允许 MIT、Apache-2.0、ISC、BSD-3-Clause（因此不用 Vite 8 的 MPL-2.0 必需依赖和带 CC-BY 数据包的构建插件）；provider 图标为打包的官方 SVG，来源见 `THIRD_PARTY_NOTICES.md`。

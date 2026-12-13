@@ -40,8 +40,9 @@ Codex 的只读身份核对：`make dev-real-codex-audit` 统计 rollout 文件�
 
 需要冷启动验证 Claude 时，可在项目内创建只包含 `.claude` 只读访问别名的独立主目录，并通过 `REAL_ENV` 覆盖 `dev-real-*` 的 `ASX_AGENT_HOME` 和 `ASX_DATA_DIR`，将新库放在 `.local/dev/data-real/` 的独立子目录；不要删除或直接改写已有数据库的内部表来强制重采集。
 
-
 ## 产品 CLI
+
+命令行为（退出码、分页、未知值、并发读取）见 [client.md](client.md#命令行行为)。
 
 先用假主目录采集，再查询同一个库：
 
@@ -63,16 +64,9 @@ make dev-real-asx ARGS="status --json"
 make dev-real-asx ARGS="doctor --json"
 ```
 
-`bin/asx --help` 及 `bin/asx <command> --help` 显示命令和参数，不要求数据库存在。各命令接受位置参数前后的选项，`--` 结束选项解析；`list/search/stats` 共用过滤参数。退出码：0 成功，1 运行失败，2 用法错误；错误写 stderr。`list/search` 的文本输出提供下一页命令，JSON 返回 `next`；`show/export` 自动读完条目页，导出只写 stdout，文件重定向由调用者负责。流式输出中途失败可能留下不完整文档，调用者需检查退出码。
-
-未知字段以 `unknown/null` 表示；`stats` 明确输出已知小计和未知轮次数，不把小计冒充完整用量。文本时间用本地时区，JSON 用 UTC。`show` 默认折叠推理和工具结果，`--full` 展示存储正文。`status.database_bytes` 仅计算主数据库文件。`doctor` 即使数据库缺失、损坏或版本不匹配仍报告探测结果并返回 0；查询命令返回 1，不建库，由 App 创建或重建。
-
-CLI 不获取写锁，可以与 App 同时查询已提交的 WAL 数据；跨页读取不是一致事务快照。需要静态导出时，先暂停采集并确认当前批次结束。CLI 不修改主数据库和应用文件，但 SQLite 只读连接可能创建或修改派生库自身的 `-wal/-shm` 协调文件；这不适用于 agent 源文件，后者始终只读。实现验收及内存边界见 [H-report.md](tasks/H-report.md)。
-
-
 ## Agent 历史读取
 
-`asx read` 默认只展示每轮用户输入和最后一条助手回复，先脱敏，再按 UTF-8 字节截断。多个会话各自受预算限制；预算为正文加每轮固定成本，不是最终文件大小上限。恢复命令不属于此功能。
+行为与参数语义见 [client.md](client.md)。
 
 ```bash
 ASX_AGENT_HOME="$PWD/.local/dev/home" ASX_DATA_DIR="$PWD/.local/dev/data" bin/asx read claudecode/session-main --json
@@ -80,14 +74,6 @@ ASX_AGENT_HOME="$PWD/.local/dev/home" ASX_DATA_DIR="$PWD/.local/dev/data" bin/as
 ASX_AGENT_HOME="$PWD/.local/dev/home" ASX_DATA_DIR="$PWD/.local/dev/data" bin/asx read claudecode/session-main --turn 1 --full
 make dev-real-asx ARGS="read latest~1 --here --json"
 ```
-
-`--replies all` 展示中间回复；`--tools` 仅增加工具调用摘要，不读取工具结果正文。`--turn N --full` 读取该轮全部存储正文并绕过字节限制，仍默认脱敏；`--raw` 才关闭脱敏。用法错误始终脱敏，参数合法解析后才允许原样输出运行时错误。敏感会话 ID 的展开命令会隐藏，避免从截断标记泄露。
-
-`--here` 也适用于 `list/search`；按启动时的绝对工作目录及子目录匹配，大小写敏感，不跟随仓库的其他 worktree。read 的过滤参数只用于解析 `latest` / `latest~N`（在 agent 内运行时 `latest` 通常是当前会话本身，上一个是 `latest~1`），显式 `agent/ID` 引用直接读取；同一命令中的所有 `latest~N` 共用一次列表查询，解析期间新增会话不会让相对位置漂移；重复引用去重后保留输入顺序。
-
-默认窗口读取完成后才开始输出该会话，检测到元数据变化时重试一次并标记 changed；完整轮次模式开始输出后不重试。来源删除或输出失败可能使整个命令失败，已输出部分不能撤回。每个会话输出后刷新，失败后不读取下一个会话。脱敏是有限的格式启发式（规则见 `internal/redact`：凭据赋值按键名判断；像变量名的裸值默认按代码保留，只在 env、export、`--flag`、header、URL 查询参数（整个编码值）、YAML 映射等数据语境中脱敏；另有 Bearer 与已知密钥格式），不保证识别所有机密；结果及边界见 [I-report.md](tasks/I-report.md)。
-
-明确的 shell `-c` 命令（sh/bash/dash/zsh/ksh，支持与 i/l 组合）开头的大写 env 赋值只取一个词；大写键本身不作为 shell 命令的证据。普通引号字段参数中的凭据值按整个字符串处理，以对应的闭合引号为边界，不推断内部是否为表单；其中的 `&`、`#` 和百分号编码会一并脱敏，即使凭据前面还有普通字段。实际 URL 的查询参数仍保留后续参数和 fragment。YAML 独立普通标量中的紧邻 `#` 属于值，空白后的 `#` 才作为注释保留。边界扫描是保守的词法子集，不是完整 shell/YAML 解析器。
 
 ## Desktop 前端工程
 
@@ -98,6 +84,6 @@ make dev-real-asx ARGS="read latest~1 --here --json"
 - `make app` / `make dev-app`：先生成最新前端，再构建/运行桌面。
 - `npm --prefix frontend test`：已安装依赖时单独验证前端行为。组件测试在 `frontend/build/component-tests` 生成临时 SSR 产物，不监听端口。
 
-当前入口通过 Wails 读取实际 App 服务；无选择时打开项目选择，确认保存后才启动对应项目采集。开发启动仍指向隔离假主目录，但不再使用 demo 桥接。失败直接显示，不回落假数据。projects.json 与数据库都在对应 DataDir；旧库缺失设置也不会自动采集全部。独立设计原型仍单独维护；正式工程只逐批交付已有行为，不发布未实现的辅助页面控件。
+前端通过 Wails 读取实际 App 服务；`make dev-app` 指向隔离假主目录，未选项目时打开项目选择。失败直接显示，不回落假数据。`projects.json` 与数据库都在对应 DataDir。
 
-应用内置的签名 Node 可能无法加载 Rollup 原生构建模块；本机使用已经安装的普通 Node 发行版（本轮 Homebrew Node 22.23.1）验证通过。必要时在命令环境调整 PATH 选择已有 Node，不修改可执行文件签名或系统安全设置。
+应用内置的签名 Node 可能无法加载 Rollup 原生构建模块；可改用已安装的普通 Node 发行版（如 Homebrew Node 22）。必要时在命令环境调整 PATH 选择已有 Node，不修改可执行文件签名或系统安全设置。
