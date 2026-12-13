@@ -84,23 +84,27 @@ func (c *checkpoint) bind(ref model.SourceRef) {
 	c.index = filepath.Base(ref.Path) == "session_index.jsonl"
 }
 
-func (rollouts) Line(ref model.SourceRef, c *checkpoint, offset int64, line []byte, b *model.Batch) {
+func (rollouts) Line(_ model.SourceRef, c *checkpoint, offset int64, line []byte, b *model.Batch) {
 	if c.index {
 		if !indexEntry(line, b) {
-			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: strconv.FormatInt(offset, 10), Message: "invalid session index entry"})
+			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Message: "invalid session index entry"})
 		}
 		return
 	}
 	var r record
 	if json.Unmarshal(line, &r) != nil || r.Type == "" {
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: strconv.FormatInt(offset, 10), Message: "invalid rollout record"})
+		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Message: "invalid rollout record"})
 		return
 	}
 	c.offset = offset
 	c.consume(r, b)
 }
 
-func (rollouts) Finish(model.SourceRef, *checkpoint, *model.Batch) {}
+func (rollouts) Finish(ref model.SourceRef, _ *checkpoint, b *model.Batch) {
+	for i := range b.Diagnostics {
+		b.Diagnostics[i].Source = ref
+	}
+}
 
 var threadID = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 

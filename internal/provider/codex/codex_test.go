@@ -434,3 +434,34 @@ func TestToolOutputImagesAttachToTheFinishedResultWithTheSameCallID(t *testing.T
 		t.Fatalf("tool images %+v, result %v", tool, result)
 	}
 }
+
+func TestImageDiagnosticsNameTheirSource(t *testing.T) {
+	c := cases(t)[0]
+	home := t.TempDir()
+	var ref model.SourceRef
+	for rel, data := range c.Files {
+		data = strings.Replace(data, `"image_url":"data:image/png;base64,`, `"image_url":"https://example.com/a.png#`, 1)
+		path := filepath.Join(home, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		ref = model.SourceRef{Agent: codex.Agent, Path: path}
+	}
+	res, err := codex.New(home).Parse(context.Background(), ref, nil, provider.Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var image bool
+	for _, d := range res.Batch.Diagnostics {
+		if d.Source != ref {
+			t.Errorf("diagnostic %q has source %+v, want %+v", d.Key, d.Source, ref)
+		}
+		image = image || strings.HasPrefix(d.Key, "image:")
+	}
+	if !image {
+		t.Fatalf("no image diagnostic in %+v", res.Batch.Diagnostics)
+	}
+}
