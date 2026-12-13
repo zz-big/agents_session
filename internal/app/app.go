@@ -22,9 +22,8 @@ import (
 )
 
 type Core struct {
-	Sessions *service.Sessions
-	Control  *service.Control
-	Desktop  *service.Desktop
+	Control *service.Control
+	Desktop *service.Desktop
 
 	store    store.Store
 	lock     *os.File
@@ -71,8 +70,7 @@ func New(cfg config.Config) (*Core, error) {
 	eng := capture.NewScoped(captureOptions(cfg), ps, st, fswatch.New(), scope)
 	control := service.NewControl(eng)
 	return &Core{
-		Sessions: service.NewSessions(st),
-		Control:  control,
+		Control: control,
 		Desktop: service.NewDesktop(st, scope, control, agentNames(ps), func(ctx context.Context) ([]string, error) {
 			var roots []string
 			for _, p := range ps {

@@ -40,8 +40,6 @@ func (g *Gate) Open() {
 	}
 }
 
-func (g *Gate) Arrived() <-chan struct{} { return g.arrived }
-
 func (g *Gate) Wait(ctx context.Context) error {
 	g.mu.Lock()
 	open := g.open

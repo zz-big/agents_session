@@ -120,7 +120,6 @@ func contentBlocks(raw json.RawMessage) []block {
 	_ = json.Unmarshal(raw, &blocks)
 	return blocks
 }
-func contentText(raw json.RawMessage) string { return blocksText(contentBlocks(raw)) }
 func blocksText(blocks []block) string {
 	var parts []string
 	for _, b := range blocks {

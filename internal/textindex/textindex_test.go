@@ -11,41 +11,13 @@ const (
 	ceShi   = "\u6d4b\u8bd5"
 	jieKou  = "\u63a5\u53e3"
 	ceShiJK = ceShi + jieKou
-	shi     = "\u8bd5"
-	other   = "\u6587\u6863\u89c4\u8303"
 )
 
 func TestTokens(t *testing.T) {
-	got := Tokens("Fix " + ceShiJK + ", v2!")
+	got := tokens("Fix " + ceShiJK + ", v2!")
 	want := []string{"fix", "\u6d4b\u8bd5", "\u8bd5\u63a5", "\u63a5\u53e3", "\u53e3", "v2"}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("Tokens = %q, want %q", got, want)
-	}
-}
-
-func TestMatch(t *testing.T) {
-	doc := Tokens("Please " + ceShiJK + " in Capture engine")
-	cases := []struct {
-		query string
-		want  bool
-	}{
-		{ceShi, true},
-		{jieKou, true},
-		{ceShiJK, true},
-		{shi, true},
-		{"\u53e3", true},
-		{other, false},
-		{jieKou + ceShi, false},
-		{"cap", true},
-		{"CAPTURE engine", true},
-		{"capture missing", false},
-		{"", false},
-		{"  ,.", false},
-	}
-	for _, c := range cases {
-		if got := Match(doc, Query(c.query)); got != c.want {
-			t.Errorf("Match(%q) = %v, want %v", c.query, got, c.want)
-		}
+		t.Fatalf("tokens = %q, want %q", got, want)
 	}
 }
 
@@ -57,19 +29,6 @@ func TestSnippetUsesOriginalText(t *testing.T) {
 	}
 	if s := Snippet("Capture Engine", Query("engine"), 40); s != "Capture Engine" {
 		t.Fatalf("snippet keeps original case: %q", s)
-	}
-}
-
-func TestOneCharacterWordIsExact(t *testing.T) {
-	doc := Tokens("a apple x2")
-	if !Match(doc, Query("a")) || !Match(Tokens("apple"), Query("ap")) {
-		t.Fatal("exact and two-character prefix must match")
-	}
-	if Match(Tokens("apple"), Query("a")) || Match(doc, Query("x")) {
-		t.Fatal("a one-character word matched as a prefix")
-	}
-	if g := Query("a"); g[0].Prefix {
-		t.Fatalf("Query(a) = %+v, want an exact group", g)
 	}
 }
 

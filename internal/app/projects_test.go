@@ -28,7 +28,7 @@ func TestProjectSelectionDefaultEmptyAndSharedTitleBackfill(t *testing.T) {
 	c.Start()
 	idle(t, c)
 	ctx := context.Background()
-	counts, err := c.Sessions.Counts(ctx)
+	counts, err := c.store.Counts(ctx)
 	if err != nil || counts.Sessions != 0 || counts.Sources != 0 {
 		t.Fatalf("unselected capture: %+v %v", counts, err)
 	}
@@ -39,7 +39,7 @@ func TestProjectSelectionDefaultEmptyAndSharedTitleBackfill(t *testing.T) {
 	if err != nil || len(snapshot.Projects) != 0 || len(snapshot.Selected) != 0 {
 		t.Fatalf("unselected snapshot: %+v %v", snapshot, err)
 	}
-	counts, _ = c.Sessions.Counts(ctx)
+	counts, _ = c.store.Counts(ctx)
 	if counts.Sources != 0 {
 		t.Fatal("discovery wrote source state")
 	}
@@ -105,7 +105,7 @@ func TestProjectUnknownSourceNeverFallsBackToCapture(t *testing.T) {
 	if err != nil || len(snapshot.Issues) == 0 || len(snapshot.Projects) != 0 {
 		t.Fatalf("unknown: %+v %v", snapshot, err)
 	}
-	counts, _ := c.Sessions.Counts(context.Background())
+	counts, _ := c.store.Counts(context.Background())
 	if counts.Sources != 0 || counts.Sessions != 0 {
 		t.Fatal("unknown source captured")
 	}

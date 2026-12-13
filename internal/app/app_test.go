@@ -187,14 +187,14 @@ func TestRewriteDeletionAndDiagnosticDedup(t *testing.T) {
 	put(t, source(cfg), fixture(t, "recent"))
 	c := start(t, cfg)
 	idle(t, c)
-	diags, err := c.Sessions.Diagnostics(context.Background(), 0)
+	diags, err := c.store.Diagnostics(context.Background(), 0)
 	if err != nil || len(diags) != 1 {
 		t.Fatal("diagnostic missing")
 	}
 	c.Stop()
 	c = start(t, cfg)
 	idle(t, c)
-	diags, err = c.Sessions.Diagnostics(context.Background(), 0)
+	diags, err = c.store.Diagnostics(context.Background(), 0)
 	if err != nil || len(diags) != 1 {
 		t.Fatal("diagnostic duplicated")
 	}
@@ -484,7 +484,7 @@ func TestLateTurnEventsAcrossRestart(t *testing.T) {
 			t.Fatalf("pending call not completed: %+v", call)
 		}
 	}
-	rows, err := c.Sessions.Stats(context.Background(), store.StatsQuery{GroupBy: store.GroupModel})
+	rows, err := c.store.Stats(context.Background(), store.StatsQuery{GroupBy: store.GroupModel})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,6 +15,7 @@ const (
 	cnInterface = "\u63a5\u53e3"
 	cnReversed  = "\u53e3\u63a5"
 	cnPhrase    = cnTest + cnInterface
+	cnSecond    = "\u8bd5"
 )
 
 func runSearch(t *testing.T, open func(t *testing.T) store.Store) {
@@ -155,6 +156,26 @@ func runSearch(t *testing.T, open func(t *testing.T) store.Store) {
 		tool := []store.SearchField{store.FieldTool, store.FieldAssistant}
 		equal(t, hitIDs(search(t, st, store.SearchQuery{Text: "early", Fields: tool}).Hits), []string{"a/tool/0.0", "a/assistant/0.1"})
 		equal(t, hitIDs(search(t, st, store.SearchQuery{Text: "late", Fields: tool}).Hits), []string{"a/assistant/0.1"})
+	})
+
+	t.Run("search: words match as prefixes regardless of case", func(t *testing.T) {
+		st := seed(t)
+		equal(t, hitIDs(search(t, st, store.SearchQuery{Text: "cap"}).Hits), []string{"a/title/-", "a/assistant/0.1"})
+		equal(t, hitIDs(search(t, st, store.SearchQuery{Text: "CAPTURE engine"}).Hits), []string{"a/title/-"})
+	})
+
+	t.Run("search: one Chinese character matches as a prefix", func(t *testing.T) {
+		st := seed(t)
+		equal(t, hitIDs(search(t, st, store.SearchQuery{Text: cnSecond}).Hits), []string{"a/user_input/0.0"})
+	})
+
+	t.Run("search: a one-character word matches only exactly", func(t *testing.T) {
+		st := seed(t)
+		mustApply(t, st, stA, model.Batch{Items: []model.Item{{Session: a, TurnSeq: 0, Seq: 6, Kind: model.ItemUserMessage, Text: ptr("a apple x2")}}})
+		equal(t, hitIDs(search(t, st, store.SearchQuery{Text: "a"}).Hits), []string{"a/user_input/0.6"})
+		equal(t, hitIDs(search(t, st, store.SearchQuery{Text: "ap"}).Hits), []string{"a/user_input/0.6"})
+		equal(t, len(search(t, st, store.SearchQuery{Text: "x"}).Hits), 0)
+		equal(t, len(search(t, st, store.SearchQuery{Text: "f"}).Hits), 0)
 	})
 
 	t.Run("search: empty query finds nothing", func(t *testing.T) {

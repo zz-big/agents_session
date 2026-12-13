@@ -57,7 +57,7 @@ func bigrams(r []rune) []string {
 	return out
 }
 
-func Tokens(text string) []string {
+func tokens(text string) []string {
 	var out []string
 	for _, r := range runs(text) {
 		if r.cjk {
@@ -70,7 +70,7 @@ func Tokens(text string) []string {
 	return out
 }
 
-func Index(text string) string { return strings.Join(Tokens(text), " ") }
+func Index(text string) string { return strings.Join(tokens(text), " ") }
 
 type Group struct {
 	Tokens []string
@@ -90,42 +90,6 @@ func Query(text string) []Group {
 		}
 	}
 	return out
-}
-
-func Match(tokens []string, groups []Group) bool {
-	if len(groups) == 0 {
-		return false
-	}
-	for _, g := range groups {
-		if !matchGroup(tokens, g) {
-			return false
-		}
-	}
-	return true
-}
-
-func matchGroup(tokens []string, g Group) bool {
-	if g.Prefix {
-		for _, t := range tokens {
-			if strings.HasPrefix(t, g.Tokens[0]) {
-				return true
-			}
-		}
-		return false
-	}
-	for i := 0; i+len(g.Tokens) <= len(tokens); i++ {
-		ok := true
-		for j, q := range g.Tokens {
-			if tokens[i+j] != q {
-				ok = false
-				break
-			}
-		}
-		if ok {
-			return true
-		}
-	}
-	return false
 }
 
 func Snippet(text string, groups []Group, width int) string {

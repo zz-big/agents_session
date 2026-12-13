@@ -41,7 +41,7 @@ OpenCode 的只读结构核对：`make dev-opencode-audit` 先把 `opencode.db` 
 
 `internal/testkit` 只能被测试导入：
 
-- `Gate` 让调用方停在已知位置，测试不用 sleep 控制时序。关闭时 `Wait` 通过 `Arrived` 报告到达并阻塞，直到 `Open` 或 ctx 结束（返回 `ctx.Err()`）；`Open` 放行当前和之后的所有等待者。投递到达信号不能阻塞放行，没人读 `Arrived` 时停住的调用方也能被放行。测试用带期限的 `AwaitArrival`、`Recv`、`Closed`，回归时快速失败而不是挂起。
+- `Gate` 让调用方停在已知位置，测试不用 sleep 控制时序。关闭时 `Wait` 先投递一个到达信号再阻塞，直到 `Open` 或 ctx 结束（返回 `ctx.Err()`）；`Open` 放行当前和之后的所有等待者。投递到达信号不能阻塞放行，没人等待到达时停住的调用方也能被放行。测试用带期限的 `AwaitArrival`、`Recv`、`Closed`，回归时快速失败而不是挂起。
 - 假 provider 读 `<home>/.fake/*.log`：每个文件一个会话，每行一个轮次（一条用户条目），以 `!` 开头的行是坏记录；行长度不限。`Identify` 把每个会话归到 `<home>/.fake`，需要其他归属的测试包装它覆盖该方法。钩子通过方法设置，引擎运行时也安全；`Gate` 让每次 `Parse` 在计数之后、读取之前停住。
 - store 包装可以让 `Apply` 停住或注入失败。和真实存储一样，停住时 context 被取消会让写入失败，所以用可取消 context 提交的调用方会被发现。`SetParkAfter(n)` 在第 n 次成功提交后关闭 `Gate`，下一个 `Apply` 写入前停住，得到确定的“部分已提交”时刻（并发调用方可能多提交几个，至少 n 个）。
 - `TempStore(t)` 在 `t.TempDir()` 里打开一个可写 SQLite 库，测试结束时关闭；测试与 `providertest` 都用它，存储只有一份实现。
