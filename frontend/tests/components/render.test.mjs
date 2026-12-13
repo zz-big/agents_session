@@ -62,14 +62,15 @@ test('search dialog starts closed with a prompt and no results', () => {
   assert(markup.includes(labels.searchPrompt));
 });
 
+const ssrAttachments = { load: ssrOnly, save: ssrOnly, report(cause) { throw cause; } };
 const messageItem = (seq, kind, text, turnSeq = 0) => ({ session, seq, kind, text, turnSeq });
 function conversation(entries, target = null) {
   const turns = new Map();
   for (const entry of entries) {
     const group = turns.get(entry.item.turnSeq) ?? [];
-    group.push(entry); turns.set(entry.item.turnSeq, group);
+    group.push({ attachments: [], ...entry }); turns.set(entry.item.turnSeq, group);
   }
-  return renderToStaticMarkup(createElement(Conversation, { turns: [...turns].map(([seq, entries]) => ({ seq, entries })), loadResults() { throw new Error('unexpected SSR I/O'); }, target }));
+  return renderToStaticMarkup(createElement(Conversation, { turns: [...turns].map(([seq, entries]) => ({ seq, entries })), loadResults() { throw new Error('unexpected SSR I/O'); }, target, attachments: ssrAttachments }));
 }
 
 test('assistant-ui renders committed Markdown, GFM and syntax highlighting', () => {
@@ -141,4 +142,28 @@ test('unknown fenced languages keep code text and a copy action', () => {
   assert(markup.includes('unknown-language'));
   assert(markup.includes('&lt;command&gt; untouched'));
   assert(markup.includes(labels.copy));
+});
+
+test('attachments render as image thumbnails and file cards; uncaptured ones say so without view or save', () => {
+  const ref = (index, kind, mediaType, name, bytes, stored) => ({ session, turnSeq: 0, itemSeq: 0, index, kind, name, mediaType, bytes, stored });
+  const markup = conversation([{ type: 'item', item: messageItem(0, 'user_message', 'look\n[image]'), attachments: [
+    ref(0, 'image', 'image/png', null, 8, true),
+    ref(1, 'document', 'text/plain', 'docs/notes.txt', 2048, true),
+    ref(2, 'document', 'application/pdf', 'big.pdf', 6 * 1024 * 1024, false),
+  ] }]);
+  assert(markup.includes('class="attachment-thumb"'));
+  assert(markup.includes(`aria-label="${labels.attachmentView} ${labels.attachmentImage}"`));
+  assert(markup.includes('notes.txt') && !markup.includes('docs/notes.txt'));
+  assert(markup.includes('text/plain · 2.0 KB'));
+  assert(markup.includes(`${labels.attachmentNotStored} · 6.0 MB`));
+  assert.equal(markup.split(`aria-label="${labels.attachmentSave}"`).length - 1, 1);
+  assert(!markup.includes('<dialog'));
+});
+
+test('an image-only prompt shows its attachment without an empty text line', () => {
+  const markup = conversation([{ type: 'item', item: messageItem(0, 'user_message', ''), attachments: [
+    { session, turnSeq: 0, itemSeq: 0, index: 0, kind: 'image', name: null, mediaType: 'image/png', bytes: 8, stored: true },
+  ] }]);
+  assert(markup.includes('class="attachment-thumb"'));
+  assert(!markup.includes('message-text'));
 });

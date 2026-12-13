@@ -132,4 +132,30 @@ func runFilteredByteCap(t *testing.T, open func(*testing.T) store.Store) {
 			t.Fatal("last filtered byte page")
 		}
 	})
+	t.Run("read: attachment references follow the items of the page; a missing one is ErrNotFound", func(t *testing.T) {
+		ctx := context.Background()
+		st := open(t)
+		k := model.SessionKey{Agent: "example", NativeID: "attach"}
+		text := "text"
+		b := model.Batch{Sessions: []model.Session{{Key: k}}, Turns: []model.Turn{{Session: k}, {Session: k, Seq: 1}}}
+		for turn := 0; turn < 2; turn++ {
+			b.Items = append(b.Items,
+				model.Item{Session: k, TurnSeq: turn, Seq: 0, Kind: model.ItemUserMessage, Text: &text},
+				model.Item{Session: k, TurnSeq: turn, Seq: 1, Kind: model.ItemToolResult, Text: &text})
+			b.Attachments = append(b.Attachments,
+				model.Attachment{Session: k, TurnSeq: turn, ItemSeq: 0, Kind: model.AttachmentImage, MediaType: "image/png", Bytes: 1, Data: []byte{1}},
+				model.Attachment{Session: k, TurnSeq: turn, ItemSeq: 1, Kind: model.AttachmentImage, MediaType: "image/png", Bytes: 1, Data: []byte{2}})
+		}
+		mustApply(t, st, store.SourceState{Ref: model.SourceRef{Agent: k.Agent, Path: "/fixture"}}, b)
+		p, err := st.ListItems(ctx, store.ItemQuery{Session: k, Kinds: []model.ItemKind{model.ItemUserMessage}, Limit: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(p.Attachments) != 1 || p.Attachments[0].Key != (store.AttachmentKey{Session: k, TurnSeq: 0, ItemSeq: 0}) || !p.Attachments[0].Stored {
+			t.Fatalf("page attachments %+v", p.Attachments)
+		}
+		if _, err := st.GetAttachment(ctx, store.AttachmentKey{Session: k, TurnSeq: 5}); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("missing attachment: %v", err)
+		}
+	})
 }

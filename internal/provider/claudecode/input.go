@@ -57,18 +57,18 @@ func (c *checkpoint) user(r record, offset int64, at *time.Time, b *model.Batch)
 	if class == promptInjected {
 		return
 	}
+	attached := false
 	for _, part := range blocks {
-		if part.Type == "image" {
-			if value != "" {
-				value += "\n"
-			}
-			value += "[image]"
+		if _, ok := attachmentKind(part); ok {
+			attached = true
 		}
 	}
-	if value == "" {
+	if value == "" && !attached {
 		return
 	}
-	c.startInput(r, offset, value, at, b)
+	if seq, item, created := c.startInput(r, offset, value, at, b); created {
+		c.attachments(blocks, seq, item, b)
+	}
 }
 
 func inputIDs(r record, offset int64) []string {
@@ -95,14 +95,14 @@ func inputIDs(r record, offset int64) []string {
 	}
 	return ids
 }
-func (c *checkpoint) startInput(r record, offset int64, value string, at *time.Time, b *model.Batch) {
+func (c *checkpoint) startInput(r record, offset int64, value string, at *time.Time, b *model.Batch) (int, int, bool) {
 	ids := inputIDs(r, offset)
-	seq := -1
+	seq, item, created := -1, -1, false
 	for _, id := range ids {
 		if existing, ok := c.Inputs[id]; ok {
 			if seq >= 0 && seq != existing {
 				b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Message: "conflicting Claude input identities"})
-				return
+				return seq, item, false
 			}
 			seq = existing
 		}
@@ -113,7 +113,7 @@ func (c *checkpoint) startInput(r record, offset int64, value string, at *time.T
 			b.Turns = append(b.Turns, c.Turns[c.Current].Turn)
 		}
 		seq = c.newTurn(r, at, model.TurnOpen)
-		c.Turns[seq].add(model.ItemUserMessage, value, at, b)
+		item, created = c.Turns[seq].add(model.ItemUserMessage, value, at, b), true
 		b.Turns = append(b.Turns, c.Turns[seq].Turn)
 	} else if c.Turns[seq].Turn.NativeID == nil && r.PromptID != "" {
 		c.Turns[seq].Turn.NativeID = pointer(r.PromptID)
@@ -126,4 +126,5 @@ func (c *checkpoint) startInput(r record, offset int64, value string, at *time.T
 	if q := r.Attachment; q != nil && q.SourceUUID != "" {
 		c.Anchors[q.SourceUUID] = seq
 	}
+	return seq, item, created
 }

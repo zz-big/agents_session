@@ -39,6 +39,9 @@ func (c *checkpoint) consume(r record, b *model.Batch) {
 		c.Session.LastActiveAt = t
 	}
 	turnID := str(o["turn_id"])
+	if c.Pending != nil && !awaitsUserMessage(r.Type, o) {
+		c.Pending = nil
+	}
 	switch r.Type {
 	case "event_msg":
 		switch str(o["type"]) {
@@ -63,7 +66,12 @@ func (c *checkpoint) consume(r record, b *model.Batch) {
 				turn = c.ensureTurn(turnID, t, b)
 				c.CurrentTurn = turnID
 			}
+			added, calls := len(b.Items), len(b.ToolCalls)
 			c.LastReasoning = turn.item(obj(o["item"]), timestamp(o, "completed_at_ms", time.Millisecond, t), b)
+			c.rememberResults(b.ToolCalls[calls:])
+			if c.Pending != nil && !c.attachPending(b.Items[added:], b) {
+				c.Pending = nil
+			}
 		case "token_count":
 			if !c.Records {
 				c.tokenCount(obj(o["info"]), r.Ordinal, c.resolveTurn(turnID), b)
@@ -82,6 +90,14 @@ func (c *checkpoint) consume(r record, b *model.Batch) {
 		}
 		emitUsage(readTokens(obj(o["usage"])), key, c.resolveTurn(turnID), b)
 	case "response_item":
+		switch str(o["type"]) {
+		case "message":
+			if str(o["role"]) == "user" {
+				c.userImages(o["content"], b)
+			}
+		case "function_call_output", "custom_tool_call_output":
+			c.toolImages(str(o["call_id"]), o["output"], b)
+		}
 		if str(o["type"]) == "reasoning" && c.LastReasoning != nil {
 			item := *c.LastReasoning
 			encrypted := int64(len(str(o["encrypted_content"])))

@@ -70,6 +70,14 @@ type block struct {
 	Content   json.RawMessage `json:"content"`
 	IsError   bool            `json:"is_error"`
 	Data      string          `json:"data"`
+	Title     string          `json:"title"`
+	Source    *blockSource    `json:"source"`
+}
+
+type blockSource struct {
+	Type      string `json:"type"`
+	MediaType string `json:"media_type"`
+	Data      string `json:"data"`
 }
 
 func decodeRecord(line []byte) (record, bool) {

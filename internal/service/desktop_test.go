@@ -3,6 +3,9 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,12 +18,17 @@ import (
 
 func desktopFixture(t *testing.T) *Desktop {
 	t.Helper()
+	return desktopFixtureWithRoots(t, nil)
+}
+
+func desktopFixtureWithRoots(t *testing.T, roots []string) *Desktop {
+	t.Helper()
 	st := memstore.New()
 	key := model.SessionKey{Agent: "codex", NativeID: "session-a"}
 	cwd, title, text, args := "/work/example", "Example", "find the prompt", "ls"
 	result, ok := 1, true
 	started, active := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC)
-	model5 := "model-a"
+	model5, docName := "model-a", "reports/plan.pdf"
 	batch := model.Batch{
 		Sessions: []model.Session{{Key: key, Cwd: &cwd, StartedAt: &started, LastActiveAt: &active}},
 		Titles:   []model.SessionTitle{{Session: key, Title: title}},
@@ -31,6 +39,10 @@ func desktopFixture(t *testing.T) *Desktop {
 			{Session: key, TurnSeq: 0, Seq: 2, Kind: model.ItemToolCall, Text: &args, Bytes: 2},
 		},
 		ToolCalls: []model.ToolCall{{Session: key, TurnSeq: 0, ItemSeq: 2, Name: "shell", ArgSummary: &args, ResultItemSeq: &result, OK: &ok}},
+		Attachments: []model.Attachment{
+			{Session: key, TurnSeq: 0, ItemSeq: 0, Index: 0, Kind: model.AttachmentImage, MediaType: "image/png", Bytes: 3, Data: []byte("png")},
+			{Session: key, TurnSeq: 0, ItemSeq: 0, Index: 1, Kind: model.AttachmentDocument, Name: &docName, MediaType: "application/pdf", Bytes: model.MaxAttachmentBytes + 1},
+		},
 	}
 	ref := model.SourceRef{Agent: "codex", Path: "/fake/session-a.jsonl"}
 	if err := st.Apply(context.Background(), store.SourceState{Ref: ref}, batch); err != nil {
@@ -43,7 +55,7 @@ func desktopFixture(t *testing.T) *Desktop {
 	if _, err := scope.Select(context.Background(), []string{"/work"}); err != nil {
 		t.Fatal(err)
 	}
-	return NewDesktop(st, scope, nil)
+	return NewDesktop(st, scope, nil, func(context.Context) ([]string, error) { return roots, nil })
 }
 
 func wire(t *testing.T, v any) string {
@@ -76,6 +88,7 @@ func TestDesktopWireNames(t *testing.T) {
 	for _, want := range []string{
 		`{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"seq":1,"kind":"tool_result","text":null}`,
 		`"toolCalls":[{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"itemSeq":2,"name":"shell","argSummary":"ls","resultItemSeq":1,"ok":true}]`,
+		`"attachments":[{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"itemSeq":0,"index":0,"kind":"image","name":null,"mediaType":"image/png","bytes":3,"stored":true},{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"itemSeq":0,"index":1,"kind":"document","name":"reports/plan.pdf","mediaType":"application/pdf","bytes":5242881,"stored":false}]`,
 		`"next":""`,
 	} {
 		if !strings.Contains(got, want) {
@@ -104,7 +117,7 @@ func TestDesktopEmptyPagesAreArrays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := wire(t, items); got != `{"items":[],"toolCalls":[],"next":""}` {
+	if got := wire(t, items); got != `{"items":[],"toolCalls":[],"attachments":[],"next":""}` {
 		t.Fatalf("items: %s", got)
 	}
 	hits, err := d.Search(ctx, SearchRequest{Text: "absent"})
@@ -125,5 +138,69 @@ func TestDesktopSessionsPageOneSelectedProject(t *testing.T) {
 	}
 	if _, err := d.Sessions(ctx, SessionsRequest{Project: "/work/example"}); err == nil {
 		t.Fatal("unselected project listed")
+	}
+}
+
+func TestDesktopAttachmentContentAndNames(t *testing.T) {
+	d := desktopFixture(t)
+	ctx := context.Background()
+	key := AttachmentKey{Session: SessionKey{Agent: "codex", NativeID: "session-a"}}
+	content, err := d.Attachment(ctx, key)
+	if err != nil || string(content.Data) != "png" || content.FileName != "image-1-0-1.png" || content.MediaType != "image/png" {
+		t.Fatalf("image: %+v %v", content, err)
+	}
+	if got := wire(t, content); got != `{"fileName":"image-1-0-1.png","mediaType":"image/png","data":"cG5n"}` {
+		t.Fatalf("wire: %s", got)
+	}
+	key.Index = 1
+	if _, err := d.Attachment(ctx, key); !errors.Is(err, ErrAttachmentNotStored) {
+		t.Fatalf("oversized document: %v", err)
+	}
+	key.Index = 7
+	if _, err := d.Attachment(ctx, key); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("missing: %v", err)
+	}
+}
+
+func TestDesktopSaveAttachmentRefusesAgentDataAndWritesElsewhere(t *testing.T) {
+	agent, out := t.TempDir(), t.TempDir()
+	d := desktopFixtureWithRoots(t, []string{agent})
+	ctx := context.Background()
+	key := AttachmentKey{Session: SessionKey{Agent: "codex", NativeID: "session-a"}}
+	save := func(path string, chooseErr error) (bool, error) {
+		return SaveAttachment(ctx, d, key, func(fileName string) (string, error) {
+			if fileName != "image-1-0-1.png" {
+				t.Fatalf("suggested %q", fileName)
+			}
+			return path, chooseErr
+		})
+	}
+	for _, path := range []string{filepath.Join(agent, "sub", "copy.png"), filepath.Join(agent, "copy.png")} {
+		if saved, err := save(path, nil); saved || !errors.Is(err, ErrInsideAgentData) {
+			t.Fatalf("inside agent data %s: %v %v", path, saved, err)
+		}
+	}
+	if entries, _ := os.ReadDir(agent); len(entries) != 0 {
+		t.Fatalf("wrote into agent data: %v", entries)
+	}
+	if saved, err := save("relative.png", nil); saved || err == nil {
+		t.Fatal("relative path accepted")
+	}
+	if saved, err := save("", nil); saved || err != nil {
+		t.Fatalf("cancelled dialog: %v %v", saved, err)
+	}
+	dialogErr := errors.New("dialog failed")
+	if saved, err := save("", dialogErr); saved || !errors.Is(err, dialogErr) {
+		t.Fatalf("dialog error: %v %v", saved, err)
+	}
+	if saved, err := save(filepath.Join(out, "missing", "copy.png"), nil); saved || err == nil {
+		t.Fatalf("write failure reported as saved: %v %v", saved, err)
+	}
+	target := filepath.Join(out, "copy.png")
+	if saved, err := save(target, nil); !saved || err != nil {
+		t.Fatal(saved, err)
+	}
+	if data, err := os.ReadFile(target); err != nil || string(data) != "png" {
+		t.Fatalf("saved %q %v", data, err)
 	}
 }

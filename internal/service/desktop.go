@@ -2,9 +2,13 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"mime"
+	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"asx/internal/model"
@@ -13,13 +17,14 @@ import (
 )
 
 type Desktop struct {
-	r       store.Reader
-	scope   *projects.Manager
-	control *Control
+	r          store.Reader
+	scope      *projects.Manager
+	control    *Control
+	agentRoots func(context.Context) ([]string, error)
 }
 
-func NewDesktop(r store.Reader, scope *projects.Manager, control *Control) *Desktop {
-	return &Desktop{r: r, scope: scope, control: control}
+func NewDesktop(r store.Reader, scope *projects.Manager, control *Control, agentRoots func(context.Context) ([]string, error)) *Desktop {
+	return &Desktop{r: r, scope: scope, control: control, agentRoots: agentRoots}
 }
 
 type SessionKey struct {
@@ -112,9 +117,36 @@ type ToolCall struct {
 }
 
 type ItemPage struct {
-	Items     []Item     `json:"items"`
-	ToolCalls []ToolCall `json:"toolCalls"`
-	Next      string     `json:"next"`
+	Items       []Item       `json:"items"`
+	ToolCalls   []ToolCall   `json:"toolCalls"`
+	Attachments []Attachment `json:"attachments"`
+	Next        string       `json:"next"`
+}
+
+type AttachmentKey struct {
+	Session SessionKey `json:"session"`
+	TurnSeq int        `json:"turnSeq"`
+	ItemSeq int        `json:"itemSeq"`
+	Index   int        `json:"index"`
+}
+
+func (k AttachmentKey) store() store.AttachmentKey {
+	return store.AttachmentKey{Session: k.Session.model(), TurnSeq: k.TurnSeq, ItemSeq: k.ItemSeq, Index: k.Index}
+}
+
+type Attachment struct {
+	AttachmentKey
+	Kind      model.AttachmentKind `json:"kind"`
+	Name      *string              `json:"name"`
+	MediaType string               `json:"mediaType"`
+	Bytes     int64                `json:"bytes"`
+	Stored    bool                 `json:"stored"`
+}
+
+type AttachmentContent struct {
+	FileName  string `json:"fileName"`
+	MediaType string `json:"mediaType"`
+	Data      []byte `json:"data"`
 }
 
 func (d *Desktop) Projects(ctx context.Context) (projects.Snapshot, error) {
@@ -247,5 +279,92 @@ func (d *Desktop) Items(ctx context.Context, q ItemRequest) (ItemPage, error) {
 	for _, c := range page.ToolCalls {
 		out.ToolCalls = append(out.ToolCalls, ToolCall{Session: keyOf(c.Session), TurnSeq: c.TurnSeq, ItemSeq: c.ItemSeq, Name: c.Name, ArgSummary: c.ArgSummary, ResultItemSeq: c.ResultItemSeq, OK: c.OK})
 	}
+	out.Attachments = make([]Attachment, 0, len(page.Attachments))
+	for _, a := range page.Attachments {
+		key := AttachmentKey{Session: keyOf(a.Key.Session), TurnSeq: a.Key.TurnSeq, ItemSeq: a.Key.ItemSeq, Index: a.Key.Index}
+		out.Attachments = append(out.Attachments, Attachment{AttachmentKey: key, Kind: a.Kind, Name: a.Name, MediaType: a.MediaType, Bytes: a.Bytes, Stored: a.Stored})
+	}
 	return out, nil
+}
+
+var ErrAttachmentNotStored = errors.New("attachment content was not captured")
+
+func (d *Desktop) Attachment(ctx context.Context, q AttachmentKey) (AttachmentContent, error) {
+	v, err := d.r.GetAttachment(ctx, q.store())
+	if err != nil {
+		return AttachmentContent{}, err
+	}
+	if v.Data == nil {
+		return AttachmentContent{}, fmt.Errorf("desktop: %w (%d bytes)", ErrAttachmentNotStored, v.Bytes)
+	}
+	return AttachmentContent{FileName: attachmentFileName(v), MediaType: v.MediaType, Data: v.Data}, nil
+}
+
+var ErrInsideAgentData = errors.New("refusing to write inside agent data")
+
+func SaveAttachment(ctx context.Context, d *Desktop, q AttachmentKey, choose func(fileName string) (string, error)) (bool, error) {
+	content, err := d.Attachment(ctx, q)
+	if err != nil {
+		return false, err
+	}
+	path, err := choose(content.FileName)
+	if err != nil || path == "" {
+		return false, err
+	}
+	if !filepath.IsAbs(path) {
+		return false, fmt.Errorf("desktop: save attachment: path is not absolute: %s", path)
+	}
+	roots, err := d.agentRoots(ctx)
+	if err != nil {
+		return false, err
+	}
+	target := resolveExisting(path)
+	for _, root := range roots {
+		if within(resolveExisting(root), target) || within(filepath.Clean(root), filepath.Clean(path)) {
+			return false, fmt.Errorf("desktop: save attachment: %w: %s", ErrInsideAgentData, root)
+		}
+	}
+	if err = os.WriteFile(target, content.Data, 0o644); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func resolveExisting(path string) string {
+	path = filepath.Clean(path)
+	var rest []string
+	for dir := path; ; dir = filepath.Dir(dir) {
+		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+			return filepath.Join(append([]string{resolved}, rest...)...)
+		}
+		if filepath.Dir(dir) == dir {
+			return path
+		}
+		rest = append([]string{filepath.Base(dir)}, rest...)
+	}
+}
+
+func within(root, path string) bool {
+	rel, err := filepath.Rel(root, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+var preferredExtensions = map[string]string{
+	"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp",
+	"application/pdf": ".pdf", "text/plain": ".txt", "text/markdown": ".md", "application/json": ".json",
+}
+
+func attachmentFileName(v model.Attachment) string {
+	if v.Name != nil {
+		if base := filepath.Base(*v.Name); base != "." && base != string(filepath.Separator) && base != "" {
+			return base
+		}
+	}
+	ext := preferredExtensions[v.MediaType]
+	if ext == "" {
+		if all, err := mime.ExtensionsByType(v.MediaType); err == nil && len(all) > 0 {
+			ext = all[0]
+		}
+	}
+	return fmt.Sprintf("%s-%d-%d-%d%s", v.Kind, v.TurnSeq+1, v.ItemSeq, v.Index+1, ext)
 }

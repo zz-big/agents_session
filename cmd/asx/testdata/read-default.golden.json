@@ -44,12 +44,16 @@
           "end": null,
           "items": [
             {
-              "bytes": 21,
+              "attachments": [
+                "[image: image/png, 8 B]",
+                "[document: notes.txt, text/plain, 10 B]"
+              ],
+              "bytes": 13,
               "kind": "user_message",
-              "original_bytes": 21,
+              "original_bytes": 13,
               "read_command": null,
               "seq": 0,
-              "text": "Second prompt\n[image]",
+              "text": "Second prompt",
               "truncated": false
             },
             {

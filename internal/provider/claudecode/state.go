@@ -53,7 +53,7 @@ func (c *checkpoint) consume(r record, offset int64, b *model.Batch) {
 	}
 }
 func (c *checkpoint) metadata(r record, at *time.Time) {
-	if r.Cwd != "" {
+	if r.Cwd != "" && c.Session.Cwd == nil {
 		c.Session.Cwd = pointer(r.Cwd)
 	}
 	if r.GitBranch != "" {
@@ -163,7 +163,7 @@ func makeItem(turn model.Turn, seq int, kind model.ItemKind, value string, at *t
 	if kind == model.ItemToolCall || kind == model.ItemToolResult {
 		value = boundedText(value, 64<<10)
 	}
-	if value != "" {
+	if value != "" || kind == model.ItemUserMessage {
 		item.Text = pointer(value)
 	}
 	return item

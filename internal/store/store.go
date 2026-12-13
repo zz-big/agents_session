@@ -55,6 +55,7 @@ type Reader interface {
 	ListSessions(ctx context.Context, q SessionQuery) (SessionPage, error)
 	GetSession(ctx context.Context, key model.SessionKey) (SessionDetail, error)
 	ListItems(ctx context.Context, q ItemQuery) (ItemPage, error)
+	GetAttachment(ctx context.Context, key AttachmentKey) (model.Attachment, error)
 	Search(ctx context.Context, q SearchQuery) (SearchPage, error)
 	Stats(ctx context.Context, q StatsQuery) ([]StatsRow, error)
 	Diagnostics(ctx context.Context, limit int) ([]model.Diagnostic, error)
@@ -129,9 +130,34 @@ type ItemQuery struct {
 }
 
 type ItemPage struct {
-	Items     []model.Item
-	ToolCalls []model.ToolCall
-	Next      string
+	Items       []model.Item
+	ToolCalls   []model.ToolCall
+	Attachments []AttachmentRef
+	Next        string
+}
+
+type AttachmentKey struct {
+	Session model.SessionKey
+	TurnSeq int
+	ItemSeq int
+	Index   int
+}
+
+type AttachmentRef struct {
+	Key       AttachmentKey
+	Kind      model.AttachmentKind
+	Name      *string
+	MediaType string
+	Bytes     int64
+	Stored    bool
+}
+
+func KeyOf(v model.Attachment) AttachmentKey {
+	return AttachmentKey{Session: v.Session, TurnSeq: v.TurnSeq, ItemSeq: v.ItemSeq, Index: v.Index}
+}
+
+func RefOf(v model.Attachment) AttachmentRef {
+	return AttachmentRef{Key: KeyOf(v), Kind: v.Kind, Name: v.Name, MediaType: v.MediaType, Bytes: v.Bytes, Stored: v.Data != nil}
 }
 
 type SearchField string

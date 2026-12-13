@@ -3,6 +3,7 @@ package export
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"asx/internal/model"
@@ -52,15 +53,47 @@ type Tool struct {
 	OK            *bool   `json:"ok"`
 	DurationNS    *int64  `json:"duration_ns"`
 }
+type Attachment struct {
+	Index     int     `json:"index"`
+	Kind      string  `json:"kind"`
+	Name      *string `json:"name"`
+	MediaType string  `json:"media_type"`
+	Bytes     int64   `json:"bytes"`
+	Stored    bool    `json:"stored"`
+}
 type Entry struct {
-	TurnSeq   int        `json:"turn_seq"`
-	Seq       int        `json:"seq"`
-	Kind      string     `json:"kind"`
-	Text      *string    `json:"text"`
-	Bytes     int64      `json:"bytes"`
-	At        *time.Time `json:"at"`
-	ToolCall  *Tool      `json:"tool_call"`
-	Collapsed bool       `json:"collapsed,omitempty"`
+	TurnSeq     int          `json:"turn_seq"`
+	Seq         int          `json:"seq"`
+	Kind        string       `json:"kind"`
+	Text        *string      `json:"text"`
+	Bytes       int64        `json:"bytes"`
+	At          *time.Time   `json:"at"`
+	ToolCall    *Tool        `json:"tool_call"`
+	Attachments []Attachment `json:"attachments,omitempty"`
+	Collapsed   bool         `json:"collapsed,omitempty"`
+}
+
+func (a Attachment) Label() string {
+	s := "[" + a.Kind + ": "
+	if a.Name != nil {
+		s += *a.Name + ", "
+	}
+	s += a.MediaType + ", " + Size(a.Bytes)
+	if !a.Stored {
+		s += ", not stored"
+	}
+	return s + "]"
+}
+
+func Size(n int64) string {
+	switch {
+	case n < 1<<10:
+		return fmt.Sprintf("%d B", n)
+	case n < 1<<20:
+		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
+	default:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	}
 }
 
 func UTC(t *time.Time) *time.Time {
@@ -106,9 +139,17 @@ func Entries(page store.ItemPage) []Entry {
 		v := &page.ToolCalls[i]
 		calls[position{v.TurnSeq, v.ItemSeq}] = v
 	}
+	attached := make(map[position][]Attachment, len(page.Attachments))
+	for _, a := range page.Attachments {
+		p := position{a.Key.TurnSeq, a.Key.ItemSeq}
+		attached[p] = append(attached[p], Attachment{Index: a.Key.Index, Kind: string(a.Kind), Name: a.Name, MediaType: a.MediaType, Bytes: a.Bytes, Stored: a.Stored})
+	}
 	out := make([]Entry, 0, len(page.Items))
 	for _, item := range page.Items {
-		out = append(out, EntryOf(item, calls[position{item.TurnSeq, item.Seq}]))
+		p := position{item.TurnSeq, item.Seq}
+		e := EntryOf(item, calls[p])
+		e.Attachments = attached[p]
+		out = append(out, e)
 	}
 	return out
 }

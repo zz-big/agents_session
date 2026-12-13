@@ -13,12 +13,15 @@ import { foldTurn, type TimelineEntry, type TimelineTurn, type TurnFold } from '
 import { assistantMessage } from './assistant-message.ts';
 import { MessageContent } from './MessageContent.tsx';
 import { toolDetail, toolLabel } from './tools.ts';
+import { Attachments } from './Attachments.tsx';
+import type { AttachmentAccess } from './attachments.ts';
 
 type Reading = {
   loadResults: () => void;
   target: HistoryLocation['position'];
   expanded: ReadonlySet<number>;
   toggle: (turn: number) => void;
+  attachments: AttachmentAccess;
 };
 const ReadingContext = createContext<Reading | null>(null);
 function useReading() {
@@ -53,7 +56,7 @@ function Reasoning() {
   return <Disclosure title={labels.reasoning}><MessageContent /></Disclosure>;
 }
 function HistoryTool() {
-  const { entry } = useEntry(), { loadResults } = useReading();
+  const { entry } = useEntry(), { loadResults, attachments } = useReading();
   if (entry.type !== 'tool') throw new Error('conversation: tool part has no tool entry');
   const result = entry.result, call = entry.call;
   const args = call?.argSummary ?? entry.item.text;
@@ -66,6 +69,7 @@ function HistoryTool() {
     {result.status === 'loaded' ? <pre data-position={`${result.item.turnSeq}:${result.item.seq}`}>{result.item.text ?? labels.unknownText}</pre> :
       <p className="muted">{result.status === 'not-loaded' ? <button onClick={loadResults}>{labels.resultUnloaded} · {labels.loadMore}</button> :
         result.status === 'missing' ? labels.resultMissing : labels.resultUnknown}</p>}
+    <Attachments attachments={entry.attachments} access={attachments} />
   </Disclosure>;
 }
 function ReplyActions() {
@@ -92,7 +96,7 @@ const parts = { Text: MessageContent, Reasoning, tools: { Fallback: HistoryTool 
 const plainParts = { Text: PlainText };
 function HistoryMessage() {
   const { entry, fold } = useEntry(), { item } = entry;
-  const { expanded, toggle } = useReading();
+  const { expanded, toggle, attachments } = useReading();
   const user = item.kind === 'user_message';
   const inProcess = fold.process.has(item.seq);
   const open = expanded.has(item.turnSeq);
@@ -104,15 +108,17 @@ function HistoryMessage() {
   let content: ReactNode;
   if (entry.type === 'result') content = <Disclosure title={`${labels.result} · ${entry.relation === 'unresolved' ? labels.unresolved : labels.unlinked}`}>
     <MessagePrimitive.Parts components={plainParts} />
+    <Attachments attachments={entry.attachments} access={attachments} />
   </Disclosure>;
   else if (item.kind === 'compaction') content = <Disclosure title={labels.compaction}><MessagePrimitive.Parts components={parts} /></Disclosure>;
-  else content = <MessagePrimitive.Parts components={user ? plainParts : parts} />;
+  else if (!(user && item.text === '' && entry.attachments.length > 0)) content = <MessagePrimitive.Parts components={user ? plainParts : parts} />;
   const reply = item.seq === fold.reply;
   return <>
     {toggleRow}
     <MessagePrimitive.Root data-turn={item.turnSeq} data-position={`${item.turnSeq}:${item.seq}`}
       className={user ? 'user-message' : reply ? 'assistant-message' : 'process-message'}>
       {content}
+      {entry.type === 'item' && <Attachments attachments={entry.attachments} access={attachments} />}
       {reply && item.text !== null && <ReplyActions />}
     </MessagePrimitive.Root>
   </>;
@@ -129,8 +135,8 @@ function targetInProcess(turns: readonly TimelineTurn[], folds: ReadonlyMap<numb
 }
 async function rejectSend(): Promise<never> { throw new Error('conversation: history is read-only'); }
 
-export function Conversation({ turns, loadResults, target }: {
-  turns: readonly TimelineTurn[]; loadResults: () => void; target: HistoryLocation['position'];
+export function Conversation({ turns, loadResults, target, attachments }: {
+  turns: readonly TimelineTurn[]; loadResults: () => void; target: HistoryLocation['position']; attachments: AttachmentAccess;
 }) {
   const folds = useMemo(() => new Map(turns.map(turn => [turn.seq, foldTurn(turn)])), [turns]);
   const initiallyRevealed = target !== null && targetInProcess(turns, folds, target);
@@ -148,9 +154,9 @@ export function Conversation({ turns, loadResults, target }: {
   }), [turns, folds]);
   const runtime = useExternalStoreRuntime({ messages, convertMessage: convertEntry, isRunning: false, isDisabled: true, onNew: rejectSend });
   const reading = useMemo<Reading>(() => ({
-    loadResults, target, expanded,
+    loadResults, target, expanded, attachments,
     toggle: turn => setExpanded(previous => { const next = new Set(previous); if (next.has(turn)) next.delete(turn); else next.add(turn); return next; }),
-  }), [loadResults, target, expanded]);
+  }), [loadResults, target, expanded, attachments]);
   return <AssistantRuntimeProvider runtime={runtime}>
     <ReadingContext.Provider value={reading}>
       <ThreadPrimitive.Root><ThreadPrimitive.Messages components={messageComponents} /></ThreadPrimitive.Root>

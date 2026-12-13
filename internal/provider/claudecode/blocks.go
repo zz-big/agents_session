@@ -97,8 +97,9 @@ func (c *checkpoint) result(r record, part block, at *time.Time, b *model.Batch)
 	if seq < 0 {
 		return
 	}
-	value := contentText(part.Content)
-	itemSeq := c.Turns[seq].add(model.ItemToolResult, value, at, b)
+	parts := contentBlocks(part.Content)
+	itemSeq := c.Turns[seq].add(model.ItemToolResult, blocksText(parts), at, b)
+	c.attachments(parts, seq, itemSeq, b)
 	c.Blocks[key] = blockRef{Turn: seq, Item: itemSeq}
 	if linked {
 		call.ResultItemSeq = pointer(itemSeq)

@@ -237,8 +237,8 @@
           "TurnSeq": 1,
           "Seq": 0,
           "Kind": "user_message",
-          "Text": "Second prompt\n[image]",
-          "Bytes": 21,
+          "Text": "Second prompt",
+          "Bytes": 13,
           "At": "2026-01-01T00:00:00Z"
         },
         {
@@ -357,6 +357,50 @@
           "OK": null,
           "Duration": null
         }
+      ],
+      "Attachments": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 5,
+          "Index": 0,
+          "Kind": "image",
+          "Name": null,
+          "MediaType": "image/jpeg",
+          "Bytes": 4,
+          "Data": "/9j/4A=="
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 1,
+          "ItemSeq": 0,
+          "Index": 0,
+          "Kind": "image",
+          "Name": null,
+          "MediaType": "image/png",
+          "Bytes": 8,
+          "Data": "iVBORw0KGgo="
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 1,
+          "ItemSeq": 0,
+          "Index": 1,
+          "Kind": "document",
+          "Name": "notes.txt",
+          "MediaType": "text/plain",
+          "Bytes": 10,
+          "Data": "ZmFrZSBub3Rlcw=="
+        }
       ]
     },
     {
@@ -430,7 +474,8 @@
           "At": "2026-01-01T00:00:00Z"
         }
       ],
-      "ToolCalls": null
+      "ToolCalls": null,
+      "Attachments": null
     }
   ],
   "Diagnostics": null

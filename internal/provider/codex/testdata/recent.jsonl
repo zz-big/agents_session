@@ -17,7 +17,8 @@
 {"timestamp":"2026-01-01T00:00:15Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-1"},"ordinal":15}
 {"timestamp":"2026-01-01T00:00:16Z","type":"event_msg","payload":{"type":"task_started","turn_id":"turn-2"},"ordinal":16}
 {"timestamp":"2026-01-01T00:00:17Z","type":"turn_context","payload":{"turn_id":"turn-2","model":"model-test"},"ordinal":17}
-{"timestamp":"2026-01-01T00:00:18Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-2","item":{"type":"UserMessage","id":"user-2","content":[{"type":"text","text":"Continue"}]}},"ordinal":18}
+{"timestamp":"2026-01-01T00:00:18Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Continue"},{"type":"input_image","image_url":"data:image/png;base64,iVBORw0KGgo="}]}}
+{"timestamp":"2026-01-01T00:00:18Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-2","item":{"type":"UserMessage","id":"user-2","content":[{"type":"text","text":"Continue"},{"type":"local_image","path":"/tmp/example-clipboard.png"}]}},"ordinal":18}
 {"timestamp":"2026-01-01T00:00:19Z","type":"event_msg","payload":{"type":"turn_aborted","turn_id":"turn-2"},"ordinal":19}
 not-json
 {"type":

@@ -383,3 +383,43 @@ func TestFinalReplyKeepsItsPositionAmongToolCalls(t *testing.T) {
 		t.Fatalf("items %v, want the final reply between the tool calls\n%s", seqs, text)
 	}
 }
+
+func TestAttachmentsAreListedUnderTheirItemWithRedactedNames(t *testing.T) {
+	r := seed(t, 1, false)
+	name := "token=example-secret-value"
+	apply(t, r.Store, model.Batch{
+		Items: []model.Item{{Session: testKey, Kind: model.ItemUserMessage, Text: ptr("")}},
+		Attachments: []model.Attachment{
+			{Session: testKey, Kind: model.AttachmentImage, MediaType: "image/png", Bytes: 2048, Data: []byte("png")},
+			{Session: testKey, Index: 1, Kind: model.AttachmentDocument, Name: &name, MediaType: "text/plain", Bytes: model.MaxAttachmentBytes + 1},
+		},
+	})
+	_, text := output(t, r, Options{Turn: -1, ItemBytes: DefaultItemBytes, SessionBytes: DefaultSessionBytes})
+	if !strings.Contains(text, "  [0] user_message: \n      [image: image/png, 2.0 KB]\n      [document: token=[redacted:assignment], text/plain, 5.0 MB, not stored]\n") {
+		t.Fatal(text)
+	}
+	got, _ := output(t, r, Options{Turn: -1, JSON: true, ItemBytes: DefaultItemBytes, SessionBytes: DefaultSessionBytes})
+	if items := got.Turns[0].Items; len(items) != 1 || len(items[0].Attachments) != 2 || got.Redactions["assignment"] != 1 {
+		t.Fatalf("json %+v", got)
+	}
+	_, raw := output(t, r, Options{Turn: -1, Raw: true, ItemBytes: DefaultItemBytes, SessionBytes: DefaultSessionBytes})
+	if !strings.Contains(raw, name) {
+		t.Fatal(raw)
+	}
+}
+
+func TestAttachmentLinesCountTowardTheSessionBudget(t *testing.T) {
+	r := seed(t, 3, false)
+	var b model.Batch
+	for turn := 0; turn < 3; turn++ {
+		b.Items = append(b.Items, model.Item{Session: testKey, TurnSeq: turn, Kind: model.ItemUserMessage, Text: ptr("")})
+		for index := 0; index < 10; index++ {
+			b.Attachments = append(b.Attachments, model.Attachment{Session: testKey, TurnSeq: turn, Index: index, Kind: model.AttachmentImage, MediaType: "image/png", Bytes: 2048, Data: []byte("png")})
+		}
+	}
+	apply(t, r.Store, b)
+	got, _ := output(t, r, Options{Turn: -1, JSON: true, ItemBytes: DefaultItemBytes, SessionBytes: 400})
+	if len(got.Turns) != 1 || got.Turns[0].Seq != 2 || got.Omitted == nil || got.Omitted.Count != 2 {
+		t.Fatalf("window %+v", got)
+	}
+}

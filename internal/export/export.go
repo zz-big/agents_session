@@ -136,6 +136,11 @@ func (d *markdownDocument) entry(e Entry) error {
 	if err != nil {
 		return err
 	}
+	for _, a := range e.Attachments {
+		if err := printf(d.w, "Attachment %d: %s\n\n", a.Index, a.Label()); err != nil {
+			return err
+		}
+	}
 	if c := e.ToolCall; c != nil {
 		return printf(d.w, "Tool: %s; status: %s; result item: %s\n\nNative ID: %s; arguments: %s; duration_ns: %s\n\n", c.Name, toolState(c.OK), number(c.ResultItemSeq), value(c.NativeID), value(c.ArgSummary), number(c.DurationNS))
 	}

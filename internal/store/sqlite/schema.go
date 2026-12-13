@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const schemaVersion = 1
+const schemaVersion = 2
 
 const schema = `
 CREATE TABLE sources(
@@ -38,6 +38,11 @@ CREATE TABLE tool_calls(
   result_item_seq INTEGER, ok INTEGER, duration_ns INTEGER,
   PRIMARY KEY(agent, session, turn, item_seq));
 CREATE INDEX tool_calls_source ON tool_calls(source_id);
+CREATE TABLE attachments(
+  agent TEXT NOT NULL, session TEXT NOT NULL, turn INTEGER NOT NULL, item_seq INTEGER NOT NULL, idx INTEGER NOT NULL,
+  source_id INTEGER NOT NULL, kind TEXT NOT NULL, name TEXT, media_type TEXT NOT NULL, bytes INTEGER NOT NULL, data BLOB,
+  PRIMARY KEY(agent, session, turn, item_seq, idx));
+CREATE INDEX attachments_source ON attachments(source_id);
 CREATE TABLE usage(
   agent TEXT NOT NULL, session TEXT NOT NULL, key TEXT NOT NULL, turn INTEGER NOT NULL,
   source_id INTEGER NOT NULL, input INTEGER, output INTEGER, cache_read INTEGER,

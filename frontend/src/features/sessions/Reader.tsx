@@ -11,11 +11,13 @@ import { readOutline, type OutlineTurn } from './outline.ts';
 import { createFollow, turnMargin, type ScrollBox } from './follow.ts';
 import type { TimelineTurn } from './timeline.ts';
 import { fullTime } from './time.ts';
+import type { AttachmentAccess } from './attachments.ts';
 
 type ReaderProps = {
   summary: SessionSummary;
   loadDetail: (key: SessionIdentity, signal: AbortSignal) => Promise<SessionDetail>;
   loadPage: PageLoader;
+  attachments: AttachmentAccess;
   target: HistoryLocation | null;
   onBack: () => void;
 };
@@ -59,7 +61,7 @@ function SessionInfo({ summary, detail, process, onProcess, onClose }: {
   </aside>;
 }
 
-export function Reader({ summary, loadDetail, loadPage, target, onBack }: ReaderProps) {
+export function Reader({ summary, loadDetail, loadPage, attachments, target, onBack }: ReaderProps) {
   const [info, setInfo] = useState(false), [process, setProcess] = useState(false);
   const [detail, setDetail] = useState<Detail>({ phase: 'loading' });
   const [activeTurn, setActiveTurn] = useState(target?.position?.turnSeq ?? 0);
@@ -211,7 +213,7 @@ export function Reader({ summary, loadDetail, loadPage, target, onBack }: Reader
     <div className={'reader-body' + (info ? ' info-open' : '')} ref={body}>
       <div className="history-scroll" ref={pane} onScroll={onScroll}>
         <div className="conversation">
-          <Conversation turns={timeline} loadResults={reader.loadResults} target={target?.position ?? null} />
+          <Conversation turns={timeline} loadResults={reader.loadResults} target={target?.position ?? null} attachments={attachments} />
           {reader.errors.length > 0 && <div className="read-error" role="alert">
             {labels.readFailure}<details><summary>{labels.message}</summary>{reader.errors.map(({ kind, error }) => <pre key={kind}>{error.message}</pre>)}</details>
             <button onClick={reader.retry}>{labels.retry}</button>

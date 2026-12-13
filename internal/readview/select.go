@@ -61,9 +61,7 @@ func collect(ctx context.Context, r Reader, key model.SessionKey, o Options) (se
 			item, c := prepareItem(*pending, key, o)
 			at := sort.Search(len(active.Items), func(i int) bool { return active.Items[i].Seq > item.Seq })
 			active.Items = slices.Insert(active.Items, at, item)
-			if item.Text != nil {
-				active.cost += len(*item.Text)
-			}
+			active.cost += item.cost()
 			merge(active.counts, c)
 			pending = nil
 		}
@@ -98,9 +96,7 @@ func collect(ctx context.Context, r Reader, key model.SessionKey, o Options) (se
 		}
 		item, c := prepareItem(e, key, o)
 		active.Items = append(active.Items, item)
-		if item.Text != nil {
-			active.cost += len(*item.Text)
-		}
+		active.cost += item.cost()
 		merge(active.counts, c)
 		return nil
 	})

@@ -24,6 +24,7 @@
 - `GetSession` 返回的 `SessionDetail` 不含条目正文（一个会话可达几十 MB），大小只随轮次和用量行数增长；轮次按 `Seq`，用量按轮次再按 Key 排序。正文用 `ListItems` 读。
 - `ItemQuery` 读一个会话的条目，按轮次、条目序号排序，从 `FromTurn` 的第一条开始。`Kinds` 在分页前过滤，空表示全部；此时 `ToolCalls` 只含以返回条目为键的调用元数据。
 - `ItemPage` 覆盖一段 (轮次, 条目序号) 位置：从游标（或 `FromTurn`）之后到本页最后一条，最后一页到结尾。`ToolCalls` 是以该段内条目为键的调用，所以翻完整个会话时每条条目和每个调用恰好出现一次。
+- `ItemPage.Attachments` 只是本页返回条目上的附件引用（类型、名称、媒体类型、原始字节数、是否存了内容），按条目再按 `Index` 排序，不含内容；内容用 `GetAttachment` 逐个读，单个最多 `model.MaxAttachmentBytes`。不存在的键返回 `ErrNotFound`。
 
 不分页的读取：
 

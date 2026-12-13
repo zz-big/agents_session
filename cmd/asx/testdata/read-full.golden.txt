@@ -2,6 +2,7 @@ claudecode/session-main  Claude final name
 repo=unknown branch=main cwd=/Users/me/team/project last_active=2026-01-01T00:00:00Z turns=4
 Turn 1 end=unknown model=claude-example
   [0] user_message: Second prompt
-[image]
+      [image: image/png, 8 B]
+      [document: notes.txt, text/plain, 10 B]
   [1] assistant_message: Work in progress
 redactions: {}

@@ -1,13 +1,14 @@
-import type { ActiveHistory, HistoryItem, ItemKind, ToolCall } from './history.ts';
+import type { ActiveHistory, AttachmentRef, HistoryItem, ItemKind, ToolCall } from './history.ts';
 
 type ResultView =
   | Readonly<{ status: 'unknown' }>
   | Readonly<{ status: 'not-loaded' | 'missing'; itemSeq: number }>
   | Readonly<{ status: 'loaded'; item: HistoryItem }>;
-export type TimelineEntry =
+type Attached = Readonly<{ attachments: readonly AttachmentRef[] }>;
+export type TimelineEntry = Attached & (
   | Readonly<{ type: 'item'; item: HistoryItem }>
   | Readonly<{ type: 'tool'; item: HistoryItem; call: ToolCall | null; result: ResultView }>
-  | Readonly<{ type: 'result'; item: HistoryItem; relation: 'unresolved' | 'unlinked' }>;
+  | Readonly<{ type: 'result'; item: HistoryItem; relation: 'unresolved' | 'unlinked' }>);
 export type TimelineTurn = Readonly<{ seq: number; entries: readonly TimelineEntry[] }>;
 
 export function buildTimeline(history: ActiveHistory): readonly TimelineTurn[] {
@@ -15,6 +16,12 @@ export function buildTimeline(history: ActiveHistory): readonly TimelineTurn[] {
   const items = new Map(history.items.map(item => [key(item.turnSeq, item.seq), item]));
   const calls = new Map(history.toolCalls.map(call => [key(call.turnSeq, call.itemSeq), call]));
   const linked = new Set<string>();
+  const attachments = new Map<string, AttachmentRef[]>();
+  for (const value of history.attachments) {
+    const identity = key(value.turnSeq, value.itemSeq);
+    attachments.set(identity, [...(attachments.get(identity) ?? []), value]);
+  }
+  const attachedTo = (...keys: string[]) => Object.freeze(keys.flatMap(identity => attachments.get(identity) ?? []));
   const resultViews = new Map<string, ResultView>();
   for (const item of history.items) {
     if (item.kind !== 'tool_call') continue;
@@ -36,11 +43,12 @@ export function buildTimeline(history: ActiveHistory): readonly TimelineTurn[] {
     if (item.kind === 'tool_result' && linked.has(identity)) continue;
     let entry: TimelineEntry;
     if (item.kind === 'tool_call') {
-      entry = { type: 'tool', item, call: calls.get(identity) ?? null, result: resultViews.get(identity)! };
+      const result = resultViews.get(identity)!;
+      entry = { type: 'tool', item, call: calls.get(identity) ?? null, result, attachments: attachedTo(identity, ...(result.status === 'loaded' ? [key(item.turnSeq, result.item.seq)] : [])) };
     } else if (item.kind === 'tool_result') {
-      entry = { type: 'result', item, relation: history.streams.tool_call.status === 'complete' ? 'unlinked' : 'unresolved' };
+      entry = { type: 'result', item, relation: history.streams.tool_call.status === 'complete' ? 'unlinked' : 'unresolved', attachments: attachedTo(identity) };
     } else {
-      entry = { type: 'item', item };
+      entry = { type: 'item', item, attachments: attachedTo(identity) };
     }
     const entries = turns.get(item.turnSeq) ?? [];
     entries.push(Object.freeze(entry)); turns.set(item.turnSeq, entries);

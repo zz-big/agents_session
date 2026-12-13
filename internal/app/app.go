@@ -71,11 +71,23 @@ func New(cfg config.Config) (*Core, error) {
 	return &Core{
 		Sessions: service.NewSessions(st),
 		Control:  control,
-		Desktop:  service.NewDesktop(st, scope, control),
-		store:    st,
-		lock:     lock,
-		engine:   eng,
-		scope:    scope,
+		Desktop: service.NewDesktop(st, scope, control, func(ctx context.Context) ([]string, error) {
+			var roots []string
+			for _, p := range ps {
+				d, err := p.Detect(ctx)
+				if err != nil {
+					return nil, err
+				}
+				if d.DataDir != "" {
+					roots = append(roots, d.DataDir)
+				}
+			}
+			return roots, nil
+		}),
+		store:  st,
+		lock:   lock,
+		engine: eng,
+		scope:  scope,
 	}, nil
 }
 

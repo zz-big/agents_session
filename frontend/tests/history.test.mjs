@@ -6,7 +6,7 @@ import { buildTimeline } from '../src/features/sessions/timeline.ts';
 const session = { agent: 'example', nativeId: 'session-main' };
 const item = (seq, kind = 'assistant_message', text = 'body', turnSeq = 0) => ({ session, turnSeq, seq, kind, text });
 const call = (itemSeq, resultItemSeq = null, turnSeq = 0, ok = null) => ({ session, turnSeq, itemSeq, resultItemSeq, name: 'Read', argSummary: null, ok });
-const page = (items = [], next = '', toolCalls = []) => ({ items, next, toolCalls });
+const page = (items = [], next = '', toolCalls = [], attachments = []) => ({ items, next, toolCalls, attachments });
 function deferred() {
   let resolve, reject;
   const promise = new Promise((yes, no) => { resolve = yes; reject = no; });

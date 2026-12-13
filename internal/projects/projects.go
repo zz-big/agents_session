@@ -342,6 +342,11 @@ func (m *Manager) Apply(l *Lease, batch model.Batch, write func(model.Batch) err
 			return fmt.Errorf("%w: foreign title", ErrConflict)
 		}
 	}
+	for _, attachment := range batch.Attachments {
+		if attachment.Session != l.description.Session {
+			return fmt.Errorf("%w: foreign attachment", ErrConflict)
+		}
+	}
 	return write(batch)
 }
 

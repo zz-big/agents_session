@@ -1,6 +1,7 @@
 import type { ProjectGateway, ProjectSnapshot } from '../features/projects/projects.ts';
-import type { PageLoader, SessionIdentity, ItemKind } from '../features/sessions/history.ts';
-import { itemKinds } from '../features/sessions/history.ts';
+import type { AttachmentKind, PageLoader, SessionIdentity, ItemKind } from '../features/sessions/history.ts';
+import type { AttachmentContent, AttachmentKey } from '../features/sessions/attachments.ts';
+import { attachmentKinds, itemKinds } from '../features/sessions/history.ts';
 import type { Provider, SessionDetail, SessionPage, SessionSummary } from '../features/sessions/browser.ts';
 import { searchTarget, type SearchHit } from '../features/search/search.ts';
 
@@ -10,6 +11,8 @@ export interface DesktopClient extends ProjectGateway {
   summary(key: SessionIdentity, signal: AbortSignal): Promise<SessionDetail>;
   search(text: string, cursor: string, signal: AbortSignal): Promise<SearchPage>;
   loadPage: PageLoader;
+  attachment(key: AttachmentKey, signal: AbortSignal): Promise<AttachmentContent>;
+  saveAttachment(key: AttachmentKey, signal: AbortSignal): Promise<boolean>;
 }
 export type Invoke = (method: string, args: readonly unknown[], signal: AbortSignal) => Promise<unknown>;
 type NativeCall = Promise<unknown> & { cancelOn(signal: AbortSignal): NativeCall };
@@ -60,6 +63,12 @@ function projectSnapshot(value: unknown): ProjectSnapshot {
   };
 }
 const keyArgument = (key: SessionIdentity) => ({ agent: key.agent, nativeId: key.nativeId });
+const attachmentArgument = (key: AttachmentKey) => ({ session: keyArgument(key.session), turnSeq: key.turnSeq, itemSeq: key.itemSeq, index: key.index });
+function bytesOf(value: unknown): Uint8Array {
+  const encoded = text(value), binary = atob(encoded), out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
 const method = (name: string) => `asx/internal/service.Desktop.${name}`;
 
 export function createDesktopClient(call: Invoke = invoke): DesktopClient {
@@ -100,8 +109,18 @@ export function createDesktopClient(call: Invoke = invoke): DesktopClient {
           const tool = object(value);
           return { session: identity(tool.session), turnSeq: sequence(tool.turnSeq), itemSeq: sequence(tool.itemSeq), name: text(tool.name), argSummary: nullableText(tool.argSummary), resultItemSeq: tool.resultItemSeq === null ? null : sequence(tool.resultItemSeq), ok: tool.ok === null ? null : flag(tool.ok) };
         }),
+        attachments: list(data.attachments).map(value => {
+          const ref = object(value), kind = text(ref.kind);
+          if (!attachmentKinds.includes(kind as AttachmentKind)) throw new Error('desktop: unknown attachment kind');
+          return { session: identity(ref.session), turnSeq: sequence(ref.turnSeq), itemSeq: sequence(ref.itemSeq), index: sequence(ref.index), kind: kind as AttachmentKind, name: nullableText(ref.name), mediaType: text(ref.mediaType), bytes: count(ref.bytes), stored: flag(ref.stored) };
+        }),
         next: text(data.next),
       };
     },
+    async attachment(key, signal) {
+      const data = object(await call(method('Attachment'), [attachmentArgument(key)], signal));
+      return { fileName: text(data.fileName), mediaType: text(data.mediaType), data: bytesOf(data.data) };
+    },
+    async saveAttachment(key, signal) { return flag(await call('main.Files.SaveAttachment', [attachmentArgument(key)], signal)); },
   };
 }

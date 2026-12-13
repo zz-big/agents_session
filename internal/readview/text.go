@@ -114,6 +114,14 @@ func prepareItem(e export.Entry, key model.SessionKey, o Options) (Item, map[str
 			out.ReadCommand = readCommand(key, e.TurnSeq, o)
 		}
 	}
+	for _, a := range e.Attachments {
+		if a.Name != nil {
+			name, _, c := clean(*a.Name, 0, o.Raw)
+			a.Name = &name
+			merge(counts, c)
+		}
+		out.Attachments = append(out.Attachments, a.Label())
+	}
 	return out, counts
 }
 func prepareHeader(d store.SessionDetail, o Options) (Header, map[string]int) {
@@ -149,4 +157,15 @@ func prepareTurn(t model.Turn, o Options) turnView {
 		merge(out.counts, c)
 	}
 	return out
+}
+
+func (item Item) cost() int {
+	n := 0
+	if item.Text != nil {
+		n = len(*item.Text)
+	}
+	for _, label := range item.Attachments {
+		n += len(label)
+	}
+	return n
 }

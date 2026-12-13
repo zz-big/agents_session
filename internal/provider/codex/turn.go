@@ -51,7 +51,7 @@ func (c *turnState) add(kind model.ItemKind, value string, raw int64, t *time.Ti
 	seq := c.NextItem
 	c.NextItem++
 	item := model.Item{Session: c.Turn.Session, TurnSeq: c.Turn.Seq, Seq: seq, Kind: kind, At: t, Bytes: raw}
-	if value != "" {
+	if value != "" || kind == model.ItemUserMessage {
 		item.Text = &value
 	}
 	b.Items = append(b.Items, item)

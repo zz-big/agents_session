@@ -81,8 +81,20 @@ func TestInjectedImagesCannotOpenTurns(t *testing.T) {
 		}
 		prompts = append(prompts, *item.Text)
 	}
-	if strings.Join(prompts, "|") != "A|[image]|[image]|Describe this\n[image]|Actual request\n[image]|[image]" {
+	if strings.Join(prompts, "|") != "A|||Describe this|Actual request|" {
 		t.Fatalf("prompts %+v", prompts)
+	}
+	images := map[int]int{}
+	for _, a := range d.Attachments {
+		images[a.TurnSeq]++
+	}
+	for _, item := range d.Items[1:] {
+		if images[item.TurnSeq] != 1 {
+			t.Fatalf("turn %d has %d images, want the one its input carried", item.TurnSeq, images[item.TurnSeq])
+		}
+	}
+	if images[d.Items[0].TurnSeq] != 0 {
+		t.Fatal("text-only input gained an image")
 	}
 	providertest.Golden(t, "testdata/input-images.golden.json", snap)
 }

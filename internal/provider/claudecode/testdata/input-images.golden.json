@@ -112,8 +112,8 @@
           "TurnSeq": 1,
           "Seq": 0,
           "Kind": "user_message",
-          "Text": "[image]",
-          "Bytes": 7,
+          "Text": "",
+          "Bytes": 0,
           "At": "2026-01-01T00:00:00Z"
         },
         {
@@ -124,8 +124,8 @@
           "TurnSeq": 2,
           "Seq": 0,
           "Kind": "user_message",
-          "Text": "[image]",
-          "Bytes": 7,
+          "Text": "",
+          "Bytes": 0,
           "At": "2026-01-01T00:00:00Z"
         },
         {
@@ -136,8 +136,8 @@
           "TurnSeq": 3,
           "Seq": 0,
           "Kind": "user_message",
-          "Text": "Describe this\n[image]",
-          "Bytes": 21,
+          "Text": "Describe this",
+          "Bytes": 13,
           "At": "2026-01-01T00:00:00Z"
         },
         {
@@ -148,8 +148,8 @@
           "TurnSeq": 4,
           "Seq": 0,
           "Kind": "user_message",
-          "Text": "Actual request\n[image]",
-          "Bytes": 22,
+          "Text": "Actual request",
+          "Bytes": 14,
           "At": "2026-01-01T00:00:00Z"
         },
         {
@@ -160,12 +160,84 @@
           "TurnSeq": 5,
           "Seq": 0,
           "Kind": "user_message",
-          "Text": "[image]",
-          "Bytes": 7,
+          "Text": "",
+          "Bytes": 0,
           "At": "2026-01-01T00:00:00Z"
         }
       ],
-      "ToolCalls": null
+      "ToolCalls": null,
+      "Attachments": [
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-input-images"
+          },
+          "TurnSeq": 1,
+          "ItemSeq": 0,
+          "Index": 0,
+          "Kind": "image",
+          "Name": null,
+          "MediaType": "image/png",
+          "Bytes": 8,
+          "Data": "iVBORw0KGgo="
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-input-images"
+          },
+          "TurnSeq": 2,
+          "ItemSeq": 0,
+          "Index": 0,
+          "Kind": "image",
+          "Name": null,
+          "MediaType": "image/png",
+          "Bytes": 8,
+          "Data": "iVBORw0KGgo="
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-input-images"
+          },
+          "TurnSeq": 3,
+          "ItemSeq": 0,
+          "Index": 0,
+          "Kind": "image",
+          "Name": null,
+          "MediaType": "image/png",
+          "Bytes": 8,
+          "Data": "iVBORw0KGgo="
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-input-images"
+          },
+          "TurnSeq": 4,
+          "ItemSeq": 0,
+          "Index": 0,
+          "Kind": "image",
+          "Name": null,
+          "MediaType": "image/png",
+          "Bytes": 8,
+          "Data": "iVBORw0KGgo="
+        },
+        {
+          "Session": {
+            "Agent": "claudecode",
+            "NativeID": "session-input-images"
+          },
+          "TurnSeq": 5,
+          "ItemSeq": 0,
+          "Index": 0,
+          "Kind": "image",
+          "Name": null,
+          "MediaType": "image/png",
+          "Bytes": 8,
+          "Data": "iVBORw0KGgo="
+        }
+      ]
     }
   ],
   "Diagnostics": null

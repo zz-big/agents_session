@@ -24,9 +24,23 @@ export type ToolCall = Readonly<{
   resultItemSeq: number | null;
   ok: boolean | null;
 }>;
+export const attachmentKinds = ['image', 'document', 'file'] as const;
+export type AttachmentKind = typeof attachmentKinds[number];
+export type AttachmentRef = Readonly<{
+  session: SessionIdentity;
+  turnSeq: number;
+  itemSeq: number;
+  index: number;
+  kind: AttachmentKind;
+  name: string | null;
+  mediaType: string;
+  bytes: number;
+  stored: boolean;
+}>;
 export type HistoryPage = Readonly<{
   items: readonly HistoryItem[];
   toolCalls: readonly ToolCall[];
+  attachments: readonly AttachmentRef[];
   next: string;
 }>;
 export type PageRequest = Readonly<{
@@ -48,6 +62,7 @@ export type ActiveHistory = Readonly<{
   streams: Readonly<Record<ItemKind, StreamState>>;
   items: readonly HistoryItem[];
   toolCalls: readonly ToolCall[];
+  attachments: readonly AttachmentRef[];
 }>;
 export type HistorySnapshot = ActiveHistory | Readonly<{ status: 'disposed' }>;
 export interface History {
@@ -75,7 +90,7 @@ function order(a: { turnSeq: number; seq: number }, b: { turnSeq: number; seq: n
 }
 
 function acceptPage(page: HistoryPage, request: PageRequest): HistoryPage {
-  if (!page || !Array.isArray(page.items) || !Array.isArray(page.toolCalls) || typeof page.next !== 'string') {
+  if (!page || !Array.isArray(page.items) || !Array.isArray(page.toolCalls) || !Array.isArray(page.attachments) || typeof page.next !== 'string') {
     throw new Error('history: malformed page');
   }
   const items = page.items.map(value => {
@@ -97,13 +112,24 @@ function acceptPage(page: HistoryPage, request: PageRequest): HistoryPage {
     }
     return Object.freeze({ session: request.session, turnSeq: value.turnSeq, itemSeq: value.itemSeq, name: value.name, argSummary: value.argSummary, resultItemSeq: value.resultItemSeq, ok: value.ok });
   });
-  return { items, toolCalls, next: page.next };
+  const returned = new Set(items.map(item => itemKey(item.turnSeq, item.seq)));
+  const attachments = page.attachments.map(value => {
+    position(value.turnSeq); position(value.itemSeq); position(value.index); position(value.bytes);
+    if (!sameSession(copySession(value.session), request.session)) throw new Error('history: attachment from another session');
+    if (!returned.has(itemKey(value.turnSeq, value.itemSeq))) throw new Error('history: attachment outside returned items');
+    if (!attachmentKinds.includes(value.kind) || typeof value.mediaType !== 'string' || typeof value.stored !== 'boolean' || (value.name !== null && typeof value.name !== 'string')) {
+      throw new Error('history: invalid attachment metadata');
+    }
+    return Object.freeze({ session: request.session, turnSeq: value.turnSeq, itemSeq: value.itemSeq, index: value.index, kind: value.kind, name: value.name, mediaType: value.mediaType, bytes: value.bytes, stored: value.stored });
+  });
+  return { items, toolCalls, attachments, next: page.next };
 }
 
 export function createHistory(identity: SessionIdentity, loadPage: PageLoader): History {
   const session = copySession(identity);
   const items = new Map<string, HistoryItem>();
   const tools = new Map<string, ToolCall>();
+  const attached = new Map<string, readonly AttachmentRef[]>();
   const streams = new Map<ItemKind, StreamState>();
   const seenCursors = new Map<ItemKind, Set<string>>();
   type Pending = { controller: AbortController; promise: Promise<void> };
@@ -115,7 +141,7 @@ export function createHistory(identity: SessionIdentity, loadPage: PageLoader): 
   function reset(): void {
     generation++;
     for (const entry of pending.values()) entry.controller.abort();
-    pending.clear(); items.clear(); tools.clear(); streams.clear(); seenCursors.clear();
+    pending.clear(); items.clear(); tools.clear(); attached.clear(); streams.clear(); seenCursors.clear();
     for (const kind of itemKinds) {
       streams.set(kind, Object.freeze({ status: 'unloaded', cursor: '' }));
       seenCursors.set(kind, new Set());
@@ -138,6 +164,7 @@ export function createHistory(identity: SessionIdentity, loadPage: PageLoader): 
       streams: Object.freeze(Object.fromEntries(streams)) as Readonly<Record<ItemKind, StreamState>>,
       items: Object.freeze([...items.values()].sort(order)),
       toolCalls: Object.freeze([...tools.values()].sort((a, b) => a.turnSeq - b.turnSeq || a.itemSeq - b.itemSeq)),
+      attachments: Object.freeze([...attached.values()].flat().sort((a, b) => a.turnSeq - b.turnSeq || a.itemSeq - b.itemSeq || a.index - b.index)),
     });
   }
   async function read(kind: ItemKind, request: PageRequest, epoch: number, controller: AbortController): Promise<void> {
@@ -151,6 +178,11 @@ export function createHistory(identity: SessionIdentity, loadPage: PageLoader): 
         const key = itemKey(value.turnSeq, value.seq);
         items.set(key, value);
         tools.delete(key);
+        attached.delete(key);
+      }
+      for (const value of page.attachments) {
+        const key = itemKey(value.turnSeq, value.itemSeq);
+        attached.set(key, Object.freeze([...(attached.get(key) ?? []), value]));
       }
       for (const value of page.toolCalls) tools.set(itemKey(value.turnSeq, value.itemSeq), value);
       if (page.next) seen.add(page.next);

@@ -34,9 +34,10 @@ test('the folder chooser maps a cancelled dialog to null', async () => {
 
 test('existing item service is decoded without renumbering zero sequences or unknown values', async () => {
   let query;
-  const client = createDesktopClient(async (method, args) => { assert.equal(method, 'asx/internal/service.Desktop.Items'); query = args[0]; return { items: [{ session: key, turnSeq: 0, seq: 0, kind: 'reasoning', text: null }], toolCalls: null, next: '' }; });
+  const client = createDesktopClient(async (method, args) => { assert.equal(method, 'asx/internal/service.Desktop.Items'); query = args[0]; return { items: [{ session: key, turnSeq: 0, seq: 0, kind: 'reasoning', text: null }], toolCalls: null, attachments: [{ session: key, turnSeq: 0, itemSeq: 0, index: 0, kind: 'image', name: null, mediaType: 'image/png', bytes: 3, stored: true }], next: '' }; });
   const page = await client.loadPage({ session: key, fromTurn: 0, kind: 'reasoning', cursor: '' }, new AbortController().signal);
   assert.equal(page.items[0].seq, 0); assert.equal(page.items[0].text, null); assert.deepEqual(page.toolCalls, []);
+  assert.deepEqual(page.attachments, [{ session: key, turnSeq: 0, itemSeq: 0, index: 0, kind: 'image', name: null, mediaType: 'image/png', bytes: 3, stored: true }]);
   assert.deepEqual(query.kinds, ['reasoning']); assert.equal(query.fromTurn, 0); assert.deepEqual(query.session, key);
 });
 
@@ -87,4 +88,22 @@ test('notices keep the newest few, fold repeats of one message and dismiss by id
   store.dismiss(repeated);
   assert.deepEqual(store.snapshot().map(notice => notice.message), ['c']);
   assert.equal(changes, 5);
+});
+
+test('attachment content is decoded from base64 and save goes through the native dialog service', async () => {
+  const key = { agent: 'codex', nativeId: 'session-a' }, ref = { session: key, turnSeq: 1, itemSeq: 2, index: 0 };
+  const calls = [];
+  const client = createDesktopClient(async (method, args) => {
+    calls.push([method, args[0]]);
+    return method.endsWith('Attachment') && !method.includes('Files') ? { fileName: 'image-2-2-1.png', mediaType: 'image/png', data: 'cG5n' } : true;
+  });
+  const content = await client.attachment(ref, new AbortController().signal);
+  assert.equal(content.fileName, 'image-2-2-1.png');
+  assert.deepEqual([...content.data], [112, 110, 103]);
+  assert.equal(await client.saveAttachment(ref, new AbortController().signal), true);
+  assert.deepEqual(calls, [
+    ['asx/internal/service.Desktop.Attachment', { session: key, turnSeq: 1, itemSeq: 2, index: 0 }],
+    ['main.Files.SaveAttachment', { session: key, turnSeq: 1, itemSeq: 2, index: 0 }],
+  ]);
+  await assert.rejects(createDesktopClient(async () => ({ items: [], toolCalls: [], attachments: [{ ...ref, kind: 'video', name: null, mediaType: 'video/mp4', bytes: 1, stored: true }], next: '' })).loadPage({ session: key, fromTurn: 0, kind: 'user_message', cursor: '' }, new AbortController().signal), /attachment kind/);
 });

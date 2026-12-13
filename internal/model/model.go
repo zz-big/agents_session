@@ -76,6 +76,28 @@ type Item struct {
 	At      *time.Time
 }
 
+type AttachmentKind string
+
+const (
+	AttachmentImage    AttachmentKind = "image"
+	AttachmentDocument AttachmentKind = "document"
+	AttachmentFile     AttachmentKind = "file"
+)
+
+const MaxAttachmentBytes = 5 << 20
+
+type Attachment struct {
+	Session   SessionKey
+	TurnSeq   int
+	ItemSeq   int
+	Index     int
+	Kind      AttachmentKind
+	Name      *string
+	MediaType string
+	Bytes     int64
+	Data      []byte
+}
+
 type ToolCall struct {
 	Session       SessionKey
 	TurnSeq       int
@@ -119,5 +141,6 @@ type Batch struct {
 	ToolCalls   []ToolCall
 	Usage       []Usage
 	Titles      []SessionTitle
+	Attachments []Attachment
 	Diagnostics []Diagnostic
 }

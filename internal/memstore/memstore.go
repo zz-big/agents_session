@@ -49,6 +49,7 @@ type Store struct {
 	turns    map[turnPK]row[model.Turn]
 	items    map[itemPK]row[model.Item]
 	tools    map[itemPK]row[model.ToolCall]
+	attach   map[store.AttachmentKey]row[model.Attachment]
 	usage    map[usagePK]row[model.Usage]
 	titles   map[model.SessionKey]row[model.SessionTitle]
 	diags    map[diagPK]model.Diagnostic
@@ -63,6 +64,7 @@ func New() *Store {
 		turns:    map[turnPK]row[model.Turn]{},
 		items:    map[itemPK]row[model.Item]{},
 		tools:    map[itemPK]row[model.ToolCall]{},
+		attach:   map[store.AttachmentKey]row[model.Attachment]{},
 		usage:    map[usagePK]row[model.Usage]{},
 		titles:   map[model.SessionKey]row[model.SessionTitle]{},
 		diags:    map[diagPK]model.Diagnostic{},
@@ -92,6 +94,9 @@ func (s *Store) Apply(ctx context.Context, st store.SourceState, b model.Batch) 
 	for _, v := range b.ToolCalls {
 		s.tools[itemPK{v.Session, v.TurnSeq, v.ItemSeq}] = row[model.ToolCall]{src, v}
 	}
+	for _, v := range b.Attachments {
+		s.attach[store.KeyOf(v)] = row[model.Attachment]{src, v}
+	}
 	for _, v := range b.Usage {
 		s.usage[usagePK{v.Session, v.Key}] = row[model.Usage]{src, v}
 	}
@@ -120,6 +125,7 @@ func (s *Store) ResetSource(ctx context.Context, ref model.SourceRef) error {
 	deleteFrom(s.turns, ref)
 	deleteFrom(s.items, ref)
 	deleteFrom(s.tools, ref)
+	deleteFrom(s.attach, ref)
 	deleteFrom(s.usage, ref)
 	deleteFrom(s.titles, ref)
 	for k := range s.diags {
@@ -414,9 +420,34 @@ func (s *Store) ListItems(_ context.Context, q store.ItemQuery) (store.ItemPage,
 		a, b := out.ToolCalls[i], out.ToolCalls[j]
 		return lessItem(a.TurnSeq, a.ItemSeq, b.TurnSeq, b.ItemSeq)
 	})
+	for k, r := range s.attach {
+		if k.Session == q.Session && slices.ContainsFunc(items, func(item model.Item) bool { return item.TurnSeq == k.TurnSeq && item.Seq == k.ItemSeq }) {
+			out.Attachments = append(out.Attachments, store.RefOf(r.v))
+		}
+	}
+	sort.Slice(out.Attachments, func(i, j int) bool {
+		a, b := out.Attachments[i].Key, out.Attachments[j].Key
+		if a.TurnSeq != b.TurnSeq || a.ItemSeq != b.ItemSeq {
+			return lessItem(a.TurnSeq, a.ItemSeq, b.TurnSeq, b.ItemSeq)
+		}
+		return a.Index < b.Index
+	})
+	for i := range out.Attachments {
+		out.Attachments[i].Name = cp(out.Attachments[i].Name)
+	}
 	c := cloneBatch(model.Batch{Items: items, ToolCalls: out.ToolCalls})
 	out.Items, out.ToolCalls = c.Items, c.ToolCalls
 	return out, nil
+}
+
+func (s *Store) GetAttachment(_ context.Context, key store.AttachmentKey) (model.Attachment, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.attach[key]
+	if !ok {
+		return model.Attachment{}, fmt.Errorf("memstore: attachment %v: %w", key, store.ErrNotFound)
+	}
+	return cloneBatch(model.Batch{Attachments: []model.Attachment{r.v}}).Attachments[0], nil
 }
 
 func lessItem(t1, s1, t2, s2 int) bool {
@@ -669,6 +700,13 @@ func cloneBatch(b model.Batch) model.Batch {
 		v.NativeID, v.ArgSummary, v.ResultItemSeq = cp(v.NativeID), cp(v.ArgSummary), cp(v.ResultItemSeq)
 		v.OK, v.Duration = cp(v.OK), cp(v.Duration)
 		out.ToolCalls = append(out.ToolCalls, v)
+	}
+	for _, v := range b.Attachments {
+		v.Name = cp(v.Name)
+		if v.Data != nil {
+			v.Data = append([]byte{}, v.Data...)
+		}
+		out.Attachments = append(out.Attachments, v)
 	}
 	for _, v := range b.Titles {
 		v.UpdatedAt = cp(v.UpdatedAt)

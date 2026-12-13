@@ -57,4 +57,26 @@
 .history-disclosure-content pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--side);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 8px;max-height:360px;overflow:auto;color:var(--fg);line-height:1.5}
 .history-disclosure-content .aui-markdown pre{white-space:pre;max-height:none}
 .history-disclosure-content .aui-markdown{color:var(--sub)}
+.attachments{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 4px}
+.user-message .attachments{justify-content:flex-end}
+.attachment-thumb{padding:0;width:48px;height:48px;flex-shrink:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--side);display:flex;align-items:center;justify-content:center}
+.attachment-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.attachment-card{display:flex;align-items:center;gap:8px;box-sizing:border-box;height:48px;width:240px;max-width:100%;padding:0 6px 0 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);min-width:0;font-size:12.5px}
+.attachment-card>svg{flex-shrink:0;color:var(--sub)}
+.attachment-card-text{display:flex;flex-direction:column;flex:1;min-width:0;line-height:1.35}
+.attachment-card-text small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.attachment-card-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}
+.attachment-action{font-size:11.5px;color:var(--sub);padding:4px;gap:4px;flex-shrink:0}
+.attachment-action svg{width:14px;height:14px}
+.attachment-viewer{width:min(960px,calc(100% - 48px));height:min(760px,calc(100dvh - 80px));padding:0;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--fg);box-shadow:0 24px 60px light-dark(#00000026,#00000080);overflow:hidden}
+.attachment-viewer[open]{display:flex;flex-direction:column}
+.attachment-viewer::backdrop{background:light-dark(#29261b55,#000000a0)}
+.attachment-viewer header{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 16px;border-bottom:1px solid var(--line);font-size:13px}
+.attachment-viewer-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.attachment-viewer header small{flex:1;white-space:nowrap}
+.attachment-viewer-body{flex:1;min-height:0;overflow:auto;display:flex}
+.attachment-viewer-body>p{margin:auto}
+.attachment-viewer-body img{margin:auto;max-width:100%;max-height:100%;object-fit:contain}
+.attachment-viewer-body iframe{flex:1;border:0;background:#fff}
+.attachment-viewer-body pre{flex:1;margin:0;padding:14px 16px;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;line-height:1.55}
 @media(max-width:600px){.user-message{max-width:100%}}

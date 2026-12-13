@@ -3,6 +3,7 @@ package storetest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -18,8 +19,9 @@ type Snapshot struct {
 
 type Content struct {
 	store.SessionDetail
-	Items     []model.Item
-	ToolCalls []model.ToolCall
+	Items       []model.Item
+	ToolCalls   []model.ToolCall
+	Attachments []model.Attachment
 }
 
 func ReadSession(ctx context.Context, r store.Reader, key model.SessionKey) (Content, error) {
@@ -36,6 +38,16 @@ func ReadSession(ctx context.Context, r store.Reader, key model.SessionKey) (Con
 		}
 		c.Items = append(c.Items, page.Items...)
 		c.ToolCalls = append(c.ToolCalls, page.ToolCalls...)
+		for _, ref := range page.Attachments {
+			v, err := r.GetAttachment(ctx, ref.Key)
+			if err != nil {
+				return Content{}, err
+			}
+			if !sameRef(store.RefOf(v), ref) {
+				return Content{}, fmt.Errorf("storetest: attachment reference %+v does not describe stored %+v", ref, store.RefOf(v))
+			}
+			c.Attachments = append(c.Attachments, v)
+		}
 		if page.Next == "" {
 			return c, nil
 		}
@@ -441,7 +453,12 @@ func fullBatch(id string, src model.SourceRef) model.Batch {
 			Session: key, TurnSeq: 0, Key: "m1", InputTokens: ptr(int64(3)), OutputTokens: ptr(int64(4)),
 			CacheRead: ptr(int64(5)), CacheWrite: ptr(int64(6)), CostUSD: ptr(0.25),
 		}},
-		Titles:      []model.SessionTitle{{Session: key, Title: "title", UpdatedAt: ptr(ts(2))}},
+		Titles: []model.SessionTitle{{Session: key, Title: "title", UpdatedAt: ptr(ts(2))}},
+		Attachments: []model.Attachment{
+			{Session: key, TurnSeq: 0, ItemSeq: 0, Index: 0, Kind: model.AttachmentImage, MediaType: "image/png", Bytes: 4, Data: []byte{0x89, 'P', 'N', 'G'}},
+			{Session: key, TurnSeq: 0, ItemSeq: 0, Index: 1, Kind: model.AttachmentFile, Name: ptr("notes.txt"), MediaType: "text/plain", Bytes: 2, Data: []byte("hi")},
+			{Session: key, TurnSeq: 0, ItemSeq: 2, Index: 0, Kind: model.AttachmentDocument, Name: ptr("big.pdf"), MediaType: "application/pdf", Bytes: model.MaxAttachmentBytes + 1},
+		},
 		Diagnostics: []model.Diagnostic{{Source: src, Key: "42", Message: "bad line", At: ts(1)}},
 	}
 }
@@ -478,12 +495,17 @@ func assertStored(t *testing.T, st store.Store, want model.Batch, cursor model.C
 	equal(t, gs.Cursor, cursor)
 }
 
+func sameRef(a, b store.AttachmentRef) bool {
+	return a.Key == b.Key && a.Kind == b.Kind && a.MediaType == b.MediaType && a.Bytes == b.Bytes && a.Stored == b.Stored &&
+		(a.Name == nil) == (b.Name == nil) && (a.Name == nil || *a.Name == *b.Name)
+}
+
 func detailOf(b model.Batch) Content {
 	d := store.SessionDetail{Session: b.Sessions[0], Turns: b.Turns, Usage: b.Usage}
 	if len(b.Titles) > 0 {
 		d.Title = ptr(b.Titles[0].Title)
 	}
-	return Content{SessionDetail: d, Items: b.Items, ToolCalls: b.ToolCalls}
+	return Content{SessionDetail: d, Items: b.Items, ToolCalls: b.ToolCalls, Attachments: b.Attachments}
 }
 
 func mustApply(t *testing.T, st store.Store, s store.SourceState, b model.Batch) {

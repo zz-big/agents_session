@@ -70,7 +70,7 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cur
 	}
 	index := filepath.Base(ref.Path) == "session_index.jsonl"
 	var b model.Batch
-	res, err := linefile.Read(ctx, ref.Path, c.Position, lim.MaxBytes, dec, func(offset int64, line []byte) {
+	handle := func(offset int64, line []byte) {
 		if index {
 			if !indexEntry(line, &b) {
 				b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: strconv.FormatInt(offset, 10), Message: "invalid session index entry"})
@@ -82,8 +82,10 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cur
 			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: strconv.FormatInt(offset, 10), Message: "invalid rollout record"})
 			return
 		}
+		c.offset = offset
 		c.consume(r, &b)
-	})
+	}
+	res, err := linefile.Read(ctx, ref.Path, c.Position, lim.MaxBytes, dec, handle)
 	if err != nil || res.Reset {
 		return provider.ParseResult{Reset: res.Reset}, err
 	}

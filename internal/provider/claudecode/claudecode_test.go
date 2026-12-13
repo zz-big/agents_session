@@ -69,7 +69,7 @@ func TestSessionSemantics(t *testing.T) {
 			answers = append(answers, *item.Text)
 		}
 	}
-	if strings.Join(prompts, "|") != "Explain the parser|Second prompt\n[image]|Third prompt|Last prompt" {
+	if strings.Join(prompts, "|") != "Explain the parser|Second prompt|Third prompt|Last prompt" {
 		t.Fatalf("prompts %+v", prompts)
 	}
 	if strings.Join(answers, "|") != "Same answer|Same answer|Work in progress|Finished" {
@@ -322,5 +322,63 @@ func TestProjectNamedSubagentsIsStillMain(t *testing.T) {
 	d := providertest.Parse(t, factory, c).Sessions[0]
 	if d.Session.ParentID != nil || d.Session.Key.NativeID != "session-main" || len(d.Turns) != 4 {
 		t.Fatalf("main path misclassified %+v", d.Session)
+	}
+}
+func TestAttachmentsAreBackedUpOnTheirItems(t *testing.T) {
+	d := providertest.Parse(t, factory, cases(t)[0]).Sessions[0]
+	kinds := map[[2]int]model.ItemKind{}
+	for _, item := range d.Items {
+		kinds[[2]int{item.TurnSeq, item.Seq}] = item.Kind
+	}
+	type got struct {
+		item  model.ItemKind
+		kind  model.AttachmentKind
+		media string
+		name  string
+		data  string
+	}
+	var all []got
+	for _, a := range d.Attachments {
+		name := ""
+		if a.Name != nil {
+			name = *a.Name
+		}
+		if a.Bytes != int64(len(a.Data)) {
+			t.Errorf("attachment %+v: bytes %d for %d stored", a, a.Bytes, len(a.Data))
+		}
+		all = append(all, got{kinds[[2]int{a.TurnSeq, a.ItemSeq}], a.Kind, a.MediaType, name, string(a.Data)})
+	}
+	want := []got{
+		{model.ItemToolResult, model.AttachmentImage, "image/jpeg", "", "\xff\xd8\xff\xe0"},
+		{model.ItemUserMessage, model.AttachmentImage, "image/png", "", "\x89PNG\r\n\x1a\n"},
+		{model.ItemUserMessage, model.AttachmentDocument, "text/plain", "notes.txt", "fake notes"},
+	}
+	if len(all) != len(want) {
+		t.Fatalf("attachments %+v", all)
+	}
+	for i := range want {
+		if all[i] != want[i] {
+			t.Errorf("attachment %d: got %+v want %+v", i, all[i], want[i])
+		}
+	}
+}
+
+func TestUnusableAttachmentBlocksKeepTheTurnAndEachGetADiagnostic(t *testing.T) {
+	content := `{"type":"user","uuid":"u1","cwd":"/Users/me/team/project","timestamp":"2026-01-01T00:00:00Z","message":{"content":[` +
+		`{"type":"document","source":{"type":"url","url":"https://example.com/a.pdf"}},` +
+		`{"type":"image","source":{"type":"base64","media_type":"image/png","data":"%%%"}},` +
+		`{"type":"image","source":{"type":"base64","media_type":"image/png","data":"!!!"}},` +
+		`{"type":"image"}]}}` + "\n"
+	snap := providertest.Parse(t, factory, providertest.FileCase{Name: "unusable", Files: map[string]string{mainPath: content}})
+	d := snap.Sessions[0]
+	if len(d.Turns) != 1 || len(d.Items) != 1 || d.Items[0].Text == nil || *d.Items[0].Text != "" || len(d.Attachments) != 0 {
+		t.Fatalf("turn %+v items %+v attachments %+v", d.Turns, d.Items, d.Attachments)
+	}
+	messages := map[string]int{}
+	for _, diagnostic := range snap.Diagnostics {
+		messages[diagnostic.Message]++
+	}
+	if messages[`unsupported attachment source "url"`] != 1 || messages["invalid base64 attachment data"] != 2 || messages["attachment without a source"] != 1 {
+		t.Fatalf("diagnostics %+v", snap.Diagnostics)
 	}
 }

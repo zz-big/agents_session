@@ -80,6 +80,11 @@ func (v *renderer) item(item Item) error {
 	if _, err := fmt.Fprintf(v.w, "  [%d] %s: %s\n", item.Seq, item.Kind, value(item.Text)); err != nil {
 		return err
 	}
+	for _, label := range item.Attachments {
+		if _, err := fmt.Fprintf(v.w, "      %s\n", label); err != nil {
+			return err
+		}
+	}
 	if item.Truncated {
 		_, err := fmt.Fprintf(v.w, "  [cut; %d bytes before cut; read: %s]\n", item.OriginalBytes, commandValue(item.ReadCommand))
 		return err

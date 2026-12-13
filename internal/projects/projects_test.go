@@ -201,6 +201,9 @@ func TestSharedTitlesOnlySelectedSessionsAndOwnershipConflict(t *testing.T) {
 	if err := m.Apply(own, model.Batch{Sessions: []model.Session{{Key: a, Cwd: &cwd}}}, func(model.Batch) error { t.Fatal("conflicting batch committed"); return nil }); !errors.Is(err, projects.ErrConflict) {
 		t.Fatalf("conflict: %v", err)
 	}
+	if err := m.Apply(own, model.Batch{Attachments: []model.Attachment{{Session: b}}}, func(model.Batch) error { t.Fatal("foreign attachment committed"); return nil }); !errors.Is(err, projects.ErrConflict) {
+		t.Fatalf("foreign attachment: %v", err)
+	}
 }
 func TestFolderWithoutSessionsAndCancellation(t *testing.T) {
 	m, _, _, _ := setup(t)

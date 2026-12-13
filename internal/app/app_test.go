@@ -721,7 +721,7 @@ func TestClaudeReviewRegressionsAcrossRestart(t *testing.T) {
 					}
 					texts = append(texts, *item.Text)
 				}
-				if strings.Join(texts, "|") != "A|[image]|[image]|Describe this\n[image]|Actual request\n[image]|[image]" {
+				if strings.Join(texts, "|") != "A|||Describe this|Actual request|" {
 					t.Fatalf("prompts %+v", texts)
 				}
 			}

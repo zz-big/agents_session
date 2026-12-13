@@ -78,8 +78,8 @@ test('the outline reads every turn prompt across pages, once per turn', async ()
   const session = { agent: 'example', nativeId: 's' };
   const user = (turnSeq, seq, text) => ({ session, turnSeq, seq, kind: 'user_message', text });
   const pages = [
-    { items: [user(0, 0, 'first\n  prompt'), user(0, 3, 'queued in same turn')], toolCalls: [], next: 'p2' },
-    { items: [user(1, 0, 'x'.repeat(200)), user(2, 0, null)], toolCalls: [], next: '' },
+    { items: [user(0, 0, 'first\n  prompt'), user(0, 3, 'queued in same turn')], toolCalls: [], attachments: [], next: 'p2' },
+    { items: [user(1, 0, 'x'.repeat(200)), user(2, 0, null)], toolCalls: [], attachments: [], next: '' },
   ];
   const requests = [], seen = [];
   await readOutline(session, async request => { requests.push(request); return pages.shift(); }, new AbortController().signal, turns => seen.push(turns));
@@ -94,7 +94,7 @@ test('the outline reads every turn prompt across pages, once per turn', async ()
 test('the outline rejects a repeated cursor instead of looping', async () => {
   const { readOutline } = await import('../src/features/sessions/outline.ts');
   const session = { agent: 'example', nativeId: 's' };
-  await assert.rejects(readOutline(session, async () => ({ items: [], toolCalls: [], next: 'same' }), new AbortController().signal, () => {}), /repeated cursor/);
+  await assert.rejects(readOutline(session, async () => ({ items: [], toolCalls: [], attachments: [], next: 'same' }), new AbortController().signal, () => {}), /repeated cursor/);
 });
 
 test('following the bottom survives content that renders after the first scroll', async () => {

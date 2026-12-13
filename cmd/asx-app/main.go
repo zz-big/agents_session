@@ -12,6 +12,7 @@ import (
 	"asx/frontend"
 	"asx/internal/app"
 	"asx/internal/config"
+	"asx/internal/service"
 )
 
 func main() {
@@ -29,6 +30,7 @@ func main() {
 	}
 
 	folders := &Folders{}
+	files := &Files{desktop: core.Desktop}
 	wapp := application.New(application.Options{
 		Name: "asx",
 		Services: []application.Service{
@@ -36,6 +38,7 @@ func main() {
 			application.NewService(core.Desktop),
 			application.NewService(core.Control),
 			application.NewService(folders),
+			application.NewService(files),
 		},
 		Assets: application.AssetOptions{Handler: application.BundledAssetFileServer(dist)},
 		Mac: application.MacOptions{
@@ -53,6 +56,7 @@ func main() {
 		},
 	})
 	folders.window = win
+	files.window = win
 	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		win.Hide()
 		e.Cancel()
@@ -95,4 +99,19 @@ func (f *Folders) Choose() (string, error) {
 		CanCreateDirectories(false).
 		AttachToWindow(f.window).
 		PromptForSingleSelection()
+}
+
+type Files struct {
+	window  application.Window
+	desktop *service.Desktop
+}
+
+func (f *Files) SaveAttachment(ctx context.Context, key service.AttachmentKey) (bool, error) {
+	return service.SaveAttachment(ctx, f.desktop, key, func(fileName string) (string, error) {
+		return application.Get().Dialog.SaveFile().
+			SetFilename(fileName).
+			CanCreateDirectories(true).
+			AttachToWindow(f.window).
+			PromptForSingleSelection()
+	})
 }

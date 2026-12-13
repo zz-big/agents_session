@@ -185,3 +185,27 @@ func TestWriteFailureStopsReadingPages(t *testing.T) {
 		}
 	}
 }
+
+func TestAttachmentReferencesFollowTheirEntry(t *testing.T) {
+	s, key := seed(t, 2)
+	name := "plan.pdf"
+	if err := s.Apply(context.Background(), store.SourceState{Ref: model.SourceRef{Agent: key.Agent, Path: "/fixture.jsonl"}}, model.Batch{Attachments: []model.Attachment{
+		{Session: key, ItemSeq: 1, Kind: model.AttachmentDocument, Name: &name, MediaType: "application/pdf", Bytes: model.MaxAttachmentBytes + 1},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	var md bytes.Buffer
+	if err := export.Write(context.Background(), &md, s, key, export.Markdown); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(md.String(), "body-0001\n\nAttachment 0: [document: plan.pdf, application/pdf, 5.0 MB, not stored]\n") {
+		t.Fatal(md.String())
+	}
+	var js bytes.Buffer
+	if err := export.Write(context.Background(), &js, s, key, export.JSON); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(js.String(), `"attachments"`) != 1 || !strings.Contains(js.String(), `"attachments":[{"index":0,"kind":"document","name":"plan.pdf","media_type":"application/pdf","bytes":5242881,"stored":false}]`) {
+		t.Fatal(js.String())
+	}
+}

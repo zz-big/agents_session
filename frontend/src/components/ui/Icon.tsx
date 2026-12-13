@@ -1,4 +1,4 @@
-export type IconName = 'search' | 'refresh' | 'close' | 'info' | 'panel' | 'folder' | 'folderPlus' | 'chevron' | 'settings' | 'copy' | 'check' | 'remove';
+export type IconName = 'search' | 'refresh' | 'close' | 'info' | 'panel' | 'folder' | 'folderPlus' | 'chevron' | 'settings' | 'copy' | 'check' | 'remove' | 'file' | 'download';
 const paths: Record<IconName, string> = {
   search: 'M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
   refresh: 'M20 7v5h-5M4 17v-5h5M20 12a8 8 0 0 0-14-5M4 12a8 8 0 0 0 14 5',
@@ -12,6 +12,8 @@ const paths: Record<IconName, string> = {
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   check: 'M5 12l5 5L20 7',
   remove: 'M5 12h14',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4',
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
 };
 export function Icon({ name }: { name: IconName }) {
   return <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;

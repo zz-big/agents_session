@@ -130,6 +130,18 @@ func TestSemanticsAndGolden(t *testing.T) {
 				if reasoning != 1 {
 					t.Fatal("reasoning duplicated")
 				}
+				if len(d.Attachments) != 1 {
+					t.Fatalf("user image attachments %+v", d.Attachments)
+				}
+				image := d.Attachments[0]
+				for _, item := range d.Items {
+					if item.TurnSeq == image.TurnSeq && item.Seq == image.ItemSeq && (item.Kind != model.ItemUserMessage || item.Text == nil || *item.Text != "Continue") {
+						t.Fatalf("image belongs to %+v", item)
+					}
+				}
+				if image.TurnSeq != 1 || image.Kind != model.AttachmentImage || image.MediaType != "image/png" || string(image.Data) != "\x89PNG\r\n\x1a\n" || image.Bytes != 8 {
+					t.Fatalf("user image %+v", image)
+				}
 				if len(d.Turns) != 2 || users != 2 || d.Turns[0].End != model.TurnCompleted || d.Turns[1].End != model.TurnInterrupted || len(d.Usage) != 1 || tokens != 3 || len(d.ToolCalls) != 3 || len(snap.Diagnostics) != 1 {
 					t.Fatalf("unexpected recent semantics: %+v", d)
 				}
@@ -356,5 +368,69 @@ func TestTokenCountGapsFollowTotalGrowth(t *testing.T) {
 	}
 	if want := int64(5 + 10 + 4 + 2); out != want || len(d.Usage) != 4 {
 		t.Fatalf("output tokens %d over %d rows, want %d over 4", out, len(d.Usage), want)
+	}
+}
+
+func TestUserImagesWaitThroughDeveloperMessagesAndReplayedOnesAreDropped(t *testing.T) {
+	developer := `{"timestamp":"2026-01-01T00:00:18Z","type":"response_item","payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"fake instructions"}]}}`
+	reply := `{"timestamp":"2026-01-01T00:00:18Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"replayed"}]}}`
+	for _, tc := range []struct {
+		name, between string
+		attached      int
+	}{{"developer message in between", developer, 1}, {"replayed history", reply, 0}} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := cases(t)[0]
+			for path, data := range c.Files {
+				lines := strings.Split(data, "\n")
+				for i, line := range lines {
+					if strings.Contains(line, `"input_image"`) {
+						lines = append(lines[:i+1], append([]string{tc.between}, lines[i+1:]...)...)
+						break
+					}
+				}
+				c.Files[path] = strings.Join(lines, "\n")
+			}
+			snap := providertest.Parse(t, factory, c)
+			if got := snap.Sessions[0].Attachments; len(got) != tc.attached {
+				t.Fatalf("attachments %+v", got)
+			}
+			if len(snap.Diagnostics) != 1 {
+				t.Fatalf("diagnostics %+v", snap.Diagnostics)
+			}
+		})
+	}
+}
+
+func TestToolOutputImagesAttachToTheFinishedResultWithTheSameCallID(t *testing.T) {
+	c := cases(t)[0]
+	output := func(id string) string {
+		return `{"timestamp":"2026-01-01T00:00:10Z","type":"response_item","payload":{"type":"function_call_output","call_id":"` + id + `","output":[{"type":"input_text","text":"shot"},{"type":"input_image","image_url":"data:image/jpeg;base64,/9j/4A=="}]}}`
+	}
+	for path, data := range c.Files {
+		lines := strings.Split(data, "\n")
+		for i, line := range lines {
+			if strings.Contains(line, `"aggregated_output":"success a"`) {
+				lines = append(lines[:i+1], append([]string{output("call-a"), output("call-pending"), output("call-absent")}, lines[i+1:]...)...)
+				break
+			}
+		}
+		c.Files[path] = strings.Join(lines, "\n")
+	}
+	snap := providertest.Parse(t, factory, c)
+	d := snap.Sessions[0]
+	var result *int
+	for _, call := range d.ToolCalls {
+		if call.NativeID != nil && *call.NativeID == "call-a" {
+			result = call.ResultItemSeq
+		}
+	}
+	var tool []model.Attachment
+	for _, a := range d.Attachments {
+		if a.TurnSeq == 0 {
+			tool = append(tool, a)
+		}
+	}
+	if result == nil || len(tool) != 1 || tool[0].ItemSeq != *result || tool[0].MediaType != "image/jpeg" || string(tool[0].Data) != "\xff\xd8\xff\xe0" {
+		t.Fatalf("tool images %+v, result %v", tool, result)
 	}
 }

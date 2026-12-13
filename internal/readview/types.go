@@ -33,13 +33,14 @@ type Header struct {
 	TurnCount    int     `json:"turn_count"`
 }
 type Item struct {
-	Seq           int     `json:"seq"`
-	Kind          string  `json:"kind"`
-	Text          *string `json:"text"`
-	Bytes         int64   `json:"bytes"`
-	OriginalBytes int     `json:"original_bytes"`
-	Truncated     bool    `json:"truncated"`
-	ReadCommand   *string `json:"read_command"`
+	Seq           int      `json:"seq"`
+	Kind          string   `json:"kind"`
+	Text          *string  `json:"text"`
+	Bytes         int64    `json:"bytes"`
+	OriginalBytes int      `json:"original_bytes"`
+	Truncated     bool     `json:"truncated"`
+	ReadCommand   *string  `json:"read_command"`
+	Attachments   []string `json:"attachments,omitempty"`
 }
 type Turn struct {
 	Seq     int     `json:"seq"`

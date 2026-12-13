@@ -81,7 +81,7 @@ func (s *database) Apply(ctx context.Context, st store.SourceState, b model.Batc
 		return err
 	}
 	for _, write := range []func(int64, model.Batch) error{
-		w.sessions, w.turns, w.items, w.toolCalls, w.usage, w.titles, w.diagnostics,
+		w.sessions, w.turns, w.items, w.toolCalls, w.attachments, w.usage, w.titles, w.diagnostics,
 	} {
 		if err = write(src, b); err != nil {
 			return err
@@ -154,6 +154,19 @@ func (w *writeTx) toolCalls(src int64, b model.Batch) error {
 	return nil
 }
 
+func (w *writeTx) attachments(src int64, b model.Batch) error {
+	for _, v := range b.Attachments {
+		if err := w.exec(`INSERT INTO attachments(agent,session,turn,item_seq,idx,source_id,kind,name,media_type,bytes,data)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?)
+			ON CONFLICT(agent,session,turn,item_seq,idx) DO UPDATE SET source_id=excluded.source_id, kind=excluded.kind,
+			name=excluded.name, media_type=excluded.media_type, bytes=excluded.bytes, data=excluded.data`,
+			v.Session.Agent, v.Session.NativeID, v.TurnSeq, v.ItemSeq, v.Index, src, string(v.Kind), null(v.Name), v.MediaType, v.Bytes, v.Data); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (w *writeTx) usage(src int64, b model.Batch) error {
 	for _, v := range b.Usage {
 		if err := w.exec(`INSERT INTO usage(agent,session,key,turn,source_id,input,output,cache_read,cache_write,cost_usd)
@@ -215,6 +228,7 @@ var resetOrder = []string{
 	"DELETE FROM sessions WHERE source_id=?",
 	"DELETE FROM turns WHERE source_id=?",
 	"DELETE FROM tool_calls WHERE source_id=?",
+	"DELETE FROM attachments WHERE source_id=?",
 	"DELETE FROM usage WHERE source_id=?",
 	"DELETE FROM diagnostics WHERE source_id=?",
 	"DELETE FROM sources WHERE id=?",

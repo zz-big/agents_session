@@ -45,7 +45,8 @@
           "At": "2026-01-01T00:00:00Z"
         }
       ],
-      "ToolCalls": null
+      "ToolCalls": null,
+      "Attachments": null
     }
   ],
   "Diagnostics": [

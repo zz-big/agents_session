@@ -5,7 +5,8 @@ Turn 0 end=completed model=claude-example
   [8] assistant_message: Same answer
 Turn 1 end=unknown model=claude-example
   [0] user_message: Second prompt
-[image]
+      [image: image/png, 8 B]
+      [document: notes.txt, text/plain, 10 B]
   [1] assistant_message: Work in progress
 Turn 2 end=interrupted model=unknown
   [0] user_message: Third prompt

@@ -16,7 +16,21 @@ type checkpoint struct {
 	Records       bool
 	OwnHeader     bool
 
+	Pending       *pendingImages
+	RecentResults []toolResult
+
 	fileID string
+	offset int64
+}
+
+type toolResult struct {
+	ID            string
+	Turn, ItemSeq int
+}
+
+type pendingImages struct {
+	Offset int64
+	Images []model.Attachment
 }
 
 func (c checkpoint) encode() (model.Cursor, error) { return linefile.Encode(c) }

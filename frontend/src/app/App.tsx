@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { AttachmentAccess } from '../features/sessions/attachments.ts';
 import labels from '../../../i18n/desktop.zh-CN.json' with { type: 'json' };
 import type { DesktopClient } from '../bridge/desktop.ts';
 import type { ProjectSnapshot } from '../features/projects/projects.ts';
@@ -32,6 +33,9 @@ export function App({ client }: { client: DesktopClient }) {
   const snapshot = projects.phase === 'ready' ? projects.snapshot : null;
   const now = useClock(60_000);
   const loadSessions = useCallback((project: string, cursor: string, signal: AbortSignal) => client.sessions(project, cursor, signal), [client]);
+  const attachments = useMemo<AttachmentAccess>(() => ({
+    load: client.attachment, save: client.saveAttachment, report: cause => notices.push(failure(cause)),
+  }), [client]);
   const loadDetail = useCallback((key: SessionSummary['session'], signal: AbortSignal) => client.summary(key, signal), [client]);
 
   async function discover(signal: AbortSignal) {
@@ -88,7 +92,7 @@ export function App({ client }: { client: DesktopClient }) {
     {selection ? <ErrorBoundary key={JSON.stringify([selection.summary.session, selection.position])} fallback={(error, reset) => <section className="reader empty-reader" role="alert">
         <h1>{labels.readerFailed}</h1><p className="muted">{error.message}</p><button className="primary-button" onClick={reset}>{labels.retry}</button>
       </section>}>
-      <Reader summary={selection.summary} loadDetail={loadDetail} loadPage={client.loadPage} target={target} onBack={() => setMobileDetail(false)} />
+      <Reader summary={selection.summary} loadDetail={loadDetail} loadPage={client.loadPage} attachments={attachments} target={target} onBack={() => setMobileDetail(false)} />
     </ErrorBoundary> :
       projects.phase !== 'ready' ? <section className="reader empty-reader" /> : <section className="reader empty-reader">
         <h1>{hasProjects ? labels.pickSession : labels.welcome}</h1>

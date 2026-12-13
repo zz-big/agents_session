@@ -68,6 +68,16 @@
     },
     {
       "at": "2026-01-01T00:00:00Z",
+      "attachments": [
+        {
+          "bytes": 4,
+          "index": 0,
+          "kind": "image",
+          "media_type": "image/jpeg",
+          "name": null,
+          "stored": true
+        }
+      ],
       "bytes": 12,
       "kind": "tool_result",
       "seq": 5,
@@ -104,10 +114,28 @@
     },
     {
       "at": "2026-01-01T00:00:00Z",
-      "bytes": 21,
+      "attachments": [
+        {
+          "bytes": 8,
+          "index": 0,
+          "kind": "image",
+          "media_type": "image/png",
+          "name": null,
+          "stored": true
+        },
+        {
+          "bytes": 10,
+          "index": 1,
+          "kind": "document",
+          "media_type": "text/plain",
+          "name": "notes.txt",
+          "stored": true
+        }
+      ],
+      "bytes": 13,
       "kind": "user_message",
       "seq": 0,
-      "text": "Second prompt\n[image]",
+      "text": "Second prompt",
       "tool_call": null,
       "turn_seq": 1
     },

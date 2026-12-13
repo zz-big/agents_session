@@ -17,6 +17,11 @@
 - `ProbeMetadata` 最多读 64 条完整记录、1 MiB 解码后输入。超限、残缺和缺失的元数据保持未知，不退回到“全部项目”。调用方负责只读文件和压缩流解码器。
 - `ErrProjectUnknown` 表示有界的元数据检查无法确定来源的项目；它从不等于允许无限制解析该来源。
 
+**附件**
+- 每个 agent 的附件按它自己的格式处理：会话文件里内联的内容（base64 图片、文档）解码后随条目写入 `model.Attachment`，挂在出现它的条目上（`TurnSeq`、`ItemSeq`、条目内 `Index`）。会话文件只给出外部路径的附件，指向的文件不由 asx 管理，路径也可能已失效，所以不跟随读取。
+- 单个附件超过 `model.MaxAttachmentBytes`（5 MiB）只记类型、名称和原始字节数，不存内容（`Data` 为 nil），阅读器显示“未采集”。上限防止库被少量大文件撑大；需要大附件时再按需从源文件读取。
+- 不能解码的内联附件记一条诊断，不中断解析。附件不是正文：不进入搜索；`asx read` 与导出只按附件引用输出一行说明（类型、名称、媒体类型、大小、是否已存），不输出内容。
+
 **文件型续读（`provider/linefile`）**
 - 适用于只追加、按行分隔的 agent 文件，只用 `os.Open` 打开。
 - `Position` 是最后一个完整行之后的字节偏移，加上文件前 `min(Offset, PrefixBytes)` 字节的 sha256；文件被重写或截断时据此发现，provider 重置而不是从过期偏移继续。超过 `PrefixBytes` 的部分只能靠长度发现截断。零值是文件开头；`Valid` 拒绝停在文件开头的非空 cursor。
@@ -32,16 +37,17 @@
 - 主会话：`~/.claude/projects/<编码后的 cwd>/<会话ID>.jsonl`；子 agent：`<父会话ID>/subagents/agent-<agentID>.jsonl`。只发现这两种路径，不递归读取附件目录。
 - 主会话键取文件名，不取记录的 `sessionId`：恢复或继续的会话写到新文件时仍沿用原 `sessionId`，按它取键会让后一个文件覆盖前一个文件的轮次（本机曾有 1 个会话如此）。同一个主文件的记录属于同一会话。已知遗留：同名会话文件出现在两个项目目录下（在另一目录恢复会话时 Claude Code 写入的副本），两个文件仍共用一个键，本机 1 例。子文件的 `sessionId` 实际仍是父 ID：本机 603 条子记录均如此，`agentId` 均与文件名相符。
 - 子会话使用 `<父会话ID>/agent-<agentID>` 作稳定键，`ParentID` 为父 ID；不同父会话的同名 agent 不合并，避免不同来源覆盖彼此。主子文件不依赖采集顺序。不读取 `.meta.json` 或 `custom-title.json`。
-- `cwd`、`gitBranch`、`version`、`timestamp` 取自记录；没有 remote URL，仓库地址与规范标识保持未知，不调用 git。
+- `cwd`、`gitBranch`、`version`、`timestamp` 取自记录。每条记录的 `cwd` 是 shell 当时所在的目录，会话中途 `cd` 进子目录后它会变；会话工作目录固定取第一条参与解析的记录（与归属探测 `DescribeProject` 取同一条），之后不再覆盖，否则归属会在采集中途变化，`projects.Manager.Apply` 以冲突拒绝写入。没有 remote URL，仓库地址与规范标识保持未知，不调用 git。
 
 **轮次与条目**
-- `user` 记录或合格排队投递中的真实文本或 image 开始轮次；`promptId` 为轮次原生 ID，缺失保持未知。图片只记 `[image]`，不保存图片内容。
+- `user` 记录或合格排队投递中的真实文本、image 或 document 开始轮次；`promptId` 为轮次原生 ID，缺失保持未知。正文只保留用户输入的文字，图片和文档作为附件挂在这条输入上，不在正文里写占位；只有附件、没有文字的输入正文为空串（已知为空，不是未知）。
 - 工具结果、`isMeta`、仅供显示的注入记录、纯系统提醒、本地命令输出、任务通知、接续提醒、其他会话消息不作为用户输入。开头完整的 `<system-reminder>` 可剥离，后面真实输入仍保留。正文分类区分空文本、有效文本和明确注入：图片独立输入、提醒后的真实图片可以建轮；明确任务通知或命令输出即使带图片也不建轮。
 - 主文件排除 `isSidechain`；独立子文件接受自己的 sidechain 输入。本机子文件有 117 条 sidechain 用户记录，直接全局排除会丢失子 agent 轮次。
 - `message.stop_reason == "end_turn"` 表示完成；`[Request interrupted…` 用户控制记录表示明确中断。新输入到来时，上轮仍未结束则为 `unknown`，不猜测为中断。可重试的 `system/api_error` 不直接结束轮次。明确中断事件迟到时，可以将 `open` 或 `unknown` 修正为 `interrupted` 并记录事件时间；不切换当前输入，也不覆盖已确定的 completed/error/interrupted 终态。
 - 没有前置输入的残缺文件仍保留助手响应，放入起点未知的轮次，不伪造用户条目。条目归属与输入上下文分别维护：已知 `message.id` 或助手记录 UUID 固定响应的存储轮次；工具结果固定到调用轮次。`parentUuid` 则传递后续新响应的输入上下文。旧响应续块、旧工具结果可能在新输入后到达，它们自身不搬轮次，但后续新响应仍可沿原始父链回到新输入。未知父链回退到当前输入，迟到条目不改变当前输入。
 - 助手 API 响应拆成共享 `message.id` 的多条记录；本机所有 24788 条助手记录均只有一个块，并提供 `apiBlockIndex`。块身份为响应 ID + API 块索引 + 记录内位置；老记录退回 UUID + 记录内位置，缺失 UUID 才使用行偏移。同一块重复不新增条目；同文不同块分别保留，同一文本块更新覆盖原条目。
-- `text` 为助手正文，`thinking` 为推理，`redacted_thinking` 仅记隐藏数据长度，`tool_use` 为工具调用。工具文本限制 64 KiB，`Bytes` 记截断前文本长度；其他文本完整保存。签名、图片与工具附件不保留。
+- `text` 为助手正文，`thinking` 为推理，`redacted_thinking` 仅记隐藏数据长度，`tool_use` 为工具调用。工具文本限制 64 KiB，`Bytes` 记截断前文本长度；其他文本完整保存。签名不保留。
+- 附件：用户消息与 `tool_result` 内容里的 `image`、`document` 块，`source.type` 为 `base64` 时解码，为 `text` 时按原文保存；文档名取 `title`。缺少 `source`、其他来源类型（如 `url`）或 base64 无效的块不备份，每块记一条诊断（键含块在内容数组中的位置）；只有这类块的输入仍建立一个正文为空的用户条目。附件只在用户条目首次建立时写入，同一输入的重复记录不重复写。`attachment.type=file`（`@文件`）不备份：本机所见都是压缩后自动重读的文件，不能确定对应哪次用户 `@`，要关联需先在样本中找到稳定的对应字段。
 - `tool_use.id` 对应 `tool_result.tool_use_id`；结果可逆序、跨下一轮迟到或缺失。关联回调用轮次，`OK` 为 `!is_error`，缺失结果保持未知。
 - `system/compact_boundary` 与 `isCompactSummary` 作为压缩条目，不开新用户轮次。
 
@@ -74,6 +80,8 @@
 - 条目有两套流，**只能取一套**，否则重复：
   - `event_msg` 的 `item_completed`：带 `turn_id`，`item.type` 为 `UserMessage`、`AgentMessage`、`Reasoning`、`CommandExecution`、`McpToolCall`、`FileChange`、`ContextCompaction`、`SubAgentActivity` 等。`UserMessage` 只含真实用户输入（抽样 977 条，无一是注入内容）。
   - `response_item`：模型原始输入输出（`message`、`reasoning`、`function_call` / `function_call_output`、`custom_tool_call` / `custom_tool_call_output`，调用与结果用 `call_id` 对应）。其中 `role=user` 的消息混有注入的上下文（如 AGENTS.md、应用列表），不能当作用户输入。
+- 用户图片：`UserMessage` 的 `content` 只有 `local_image` 路径（指向剪贴板临时文件，本机所见均已删除），正文不为它写占位。图片内容在它之前的 `response_item` `role=user` 消息里，是 `input_image` 的 base64 data URL；中间可能隔着 `role=developer` 的消息（本机 236 条带图用户消息中 7 条如此）。解析器暂存这些图片，越过 developer 消息，挂到随后 `UserMessage` 建立的用户条目上；遇到其他记录时丢弃，不记诊断。本机其余 29 条中 27 条在分叉会话复制的父会话历史里，原图已在父会话采集；另 2 条所在的轮没有 `UserMessage`（一条随后是上下文压缩，一条随后直接开始新一轮），这些图没有可挂的用户条目，不备份。暂存的图片随 cursor 保存，若批次边界正好落在两条记录之间，cursor 会暂时含图片的 base64（单张最多 5 MiB），下一批解析后被替换；不改为只存行偏移再回读，是因为 `MaxBytes` 契约要求每批至少一条记录即可停下，回读 `.zst` 文件又需从头解压，为这种少见情况不值得；若 cursor 体积成为问题，可在 `linefile` 增加按偏移读一行的能力后改为回读。`~/.codex/attachments` 下的粘贴文本文件在会话文件与本地状态里都没有引用，无法关联到会话。
+- 工具输出图片：`response_item` 的 `function_call_output` / `custom_tool_call_output` 的 `output` 数组里的 `input_image`（base64 data URL），按 `call_id` 挂到同 ID 工具调用的结果条目上。本机核实：`McpToolCall` 的完成事件总在输出前 1–2 行、同一轮，所以 cursor 只保留最近 8 个已完成结果用于匹配；事件结果里偶尔也带同一张图，不重复取。`exec`、`view_image`、`wait` 等工具没有 `item_completed` 事件，asx 不采集这些工具调用，它们输出的图片也就没有可挂的条目，不备份（本机约一半的带图输出属于这类）；要支持需先决定是否从 `response_item` 流补建这些工具条目，并证明不会与事件流重复。本机会话中没有独立的图片生成记录，`image_gen` 只出现在工具清单与正文里。
 - 用户输入、助手正文和推理文本保留完整内容；仅工具文本截断到 64 KiB，`Bytes` 保留截断前长度。token 字段缺失或为 `null` 时保持未知，与数值 0 区分。
 - 模型：`turn_context.model`。
 - 用量：较新的版本有 `token_usage_record`（每次响应一条，带 `response_id`）；多数版本只有 `event_msg` 的 `token_count`（`info.last_token_usage`）。**两者不能合并去重**：`token_count` 会漏报部分响应，两边的累计值一旦出现差异就不再一致；本机 172 个带 `token_usage_record` 的会话里，`token_count` 从不早于第一条 `token_usage_record` 出现。规则：会话里出现过 `token_usage_record` 就只用它（`Key` 为 `response_id`）；否则用 `token_count`（`Key` 为 `ordinal`）：累计值与上一条相同是重复通知；累计值增长时按增长量计，因为较早格式也偶尔漏报某次响应自己的事件（本机抽查 3 个会话各有 1–2 处）；第一条或累计值下降（重置）时用 `last_token_usage`。首个轮次之前的累计值只作为起点，不计入。状态随 cursor 保存。
