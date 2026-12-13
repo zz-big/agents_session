@@ -362,3 +362,9 @@ Pause/Resume/ReconcileNow 当前返回 void，只代表请求已送出。按钮�
 | 导出保存 | `Sessions.Export` | 需桌面对话框、流式保存及统一路径保护；不能绑定 io.Writer，也不能覆盖 agent 或应用运行文件 |
 | 桌面传输类型 | `service.Desktop` | camelCase JSON，只含前端读取的字段（会话身份、位置、文本、显式工具关联）；新增字段在此扩展，不暴露 `model`/`store` 类型 |
 | 设置写入/文件改动/恢复 | 无完整入口 | 后续独立任务 |
+
+- `Desktop.SelectProjects` 保存范围并请求采集；返回表示范围已生效，不表示补采完成。
+- `Desktop.Projects` 与 `Desktop.SelectProjects` 只返回已选目录：界面不显示项目归属与无法归属的来源，所以不为桌面计算它们（CLI 的 `asx projects` 经 `service.Projects` 显示）。
+- `Desktop.Sessions` 按一个已选项目分页（`CwdUnder` 加只含主会话），项目未选时报错。
+- `Desktop.Outline` 在服务内分页读完用户输入，只返回每轮第一条输入截断后的前缀，正文不出服务。
+- 文件夹对话框不属于 service：`cmd/asx-app` 的 `Folders.Choose` 提供，取消时返回空串。

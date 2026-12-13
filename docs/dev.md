@@ -13,6 +13,9 @@
 | `make dev-census` | 记录类型统计，见下文 |
 | `make dev-claude-audit [MODE=...]` / `dev-codex-audit` / `dev-opencode-audit` | 格式核对，见下文 |
 | `make stack-test` | 全链路：生成假数据 → 产品 CLI 选择项目并采集 → 查询 → 检查第二个写入进程被拒绝 |
+| `go test ./internal/provider/<agent> -update` | 重写该 provider 的 golden 文件 |
+
+构建需要 macOS、Go（版本以 `go.mod` 为准）与 Xcode 命令行工具（Wails 需要 cgo）；最低 macOS 版本由 Makefile 的 `MACOS_MIN` 统一设置。
 
 以下核对命令都只读 agent 数据，只输出类型名、计数或布尔事实，**不输出路径、ID 或正文**，不读设置与附件正文。
 

@@ -15,7 +15,7 @@
 
 **`provider.Provider`**
 - 只读：不写 agent 数据，不调用 agent 程序。
-- `provider/all` 给每个 provider 包一层保护，方法里的 panic 变成带 agent 与方法名的 `ErrBroken`。保护放在登记处而不是分散的调用点，免得漏掉一处。`Info` 与 `Route` 没有错误返回值，实现不能 panic。
+- `provider/all` 给每个 provider 包一层保护，方法里的 panic 变成带 agent 与方法名的 `ErrBroken`。保护放在登记处而不是分散的调用点，免得漏掉一处。`Info` 与 `Route` 没有错误返回值，实现不能 panic。`Census` 按 agent 运行在同一保护下，记录目录与取类型函数里的 panic 也变成该 agent 的错误。
 - `Info` 取值固定：agent 标识、展示名、解析器版本、采集覆盖。`asx status` 的四个能力布尔值由覆盖推导（`turn.model`、`usage.tokens`、`session.branch`、`session.parent`）。
 - `Detect` 读取记录里的版本，不调用 agent；没装不是错误，空安装也算已安装。
 - `Inventory` 列出全部单元（按 ref 排序）与监听根，没装时为空。`Stat` 给出单个单元的现状，已消失时返回满足 `fs.ErrNotExist` 的错误。`Route` 把事件路径映射为单元；`Rescan` 表示无法从路径确定（如数据库文件），引擎随之对账。
@@ -28,7 +28,7 @@
 - `providertest.RunFile`：每次调用检查上述 `Parse` 规则与诊断；`Inventory`、`Route`、`Stat` 三者一致；每个会话单元的 `Identify` 只能成功或 `ErrProjectUnknown`，成功时会话键与工作目录和完整解析一致；轮次的 `End` 只按 `open` → `unknown` → 终态（`completed`、`interrupted`、`error`）前进，`EndedAt` 设置后不清空；压缩前后入库相同；只读冻结的 home 上运行；快照不变量：provider 不填 `RepoID`，最后活跃不早于开始，正文不长于字节数（只有工具与推理条目可以更短），工具调用有名称且 `ResultItemSeq` 指向同一轮的工具结果。时间可以未知。
 - **采集覆盖**：`provider.Fields` 的每个字段，provider 声明 `Captured`、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。`providertest.Coverage` 检查已采集的字段至少有一个样例产出，其余字段没有样例产出。样例分不出 `Absent` 与 `Missing`，这一区分来自真实数据的核实，写在各 agent 的“采集覆盖”里；`provider/all` 的测试要求每个 `Absent` 与 `Missing` 字段在那里点名；全部声明汇总在[采集覆盖矩阵](#采集覆盖矩阵)。
 - 样例的 `Files` 是明文；磁盘上只有编码格式的来源（如 zstd 多帧）设置 `FileCase.Encode`，契约测试写盘前都经它编码，截断、改写前缀、逐段写入都先作用在明文上再编码，行数与目录消融也按明文计。逐字节截断编码后文件的情况由该 provider 自己的测试覆盖。
-- **记录目录**：行格式的 provider 实现可选接口 `linefile.Cataloged`（`Catalogs()`、`CatalogFor(ref)`），保护层透传它。它是唯一的可选接口：保护层要为每种可选接口的组合各写一种包装，所以新能力放进 `Info` 或 `Provider`，不再新增可选接口；只有开发命令的 `Census` 在生产代码里使用它，不值得为它改冻结的 `Info`。目录声明每种记录类型处理或忽略（`<父>/*` 只覆盖直接下一级，只能用于忽略）；解析器把已解码的类型交给 `Catalog.Report`，目录外的类型以 `kind:<类型>` 为键记 `unknown_record`；目录的 `Kind` 复用解析器的取类型函数。`providertest.Catalog` 检查样例里的类型都已登记（刻意测试的未知类型列在 `Unknown` 里且必须报出诊断）、每个处理类型都有样例，并逐类型消融：把该类型的行换成等长空对象，处理类型至少在一个样例里改变结果，忽略类型从不改变结果。`provider/all` 的测试要求每个忽略类型在该 agent 一节点名并写明原因；`archtest` 要求跑 `RunFile` 的也跑 `Coverage`，有 `CatalogFor` 的也跑 `Catalog`。
+- **记录目录**：行格式的 provider 实现可选接口 `linefile.Cataloged`（`Catalogs()`、`CatalogFor(ref)`），保护层透传它。它是唯一的可选接口：保护层要为每种可选接口的组合各写一种包装，所以新能力放进 `Info` 或 `Provider`，不再新增可选接口；只有开发命令的 `Census` 在生产代码里使用它，不值得为它改冻结的 `Info`。目录声明每种记录类型处理或忽略（`<父>/*` 只覆盖直接下一级，只能用于忽略）；解析器把已解码的类型交给 `Catalog.Report`，目录外的类型以 `kind:<类型>` 为键记 `unknown_record`；载荷内未登记的值（如内容块类型、结束原因）用 `linefile.ReportUnknown` 记同样的诊断，一批内每种只记一次；目录的 `Kind` 复用解析器的取类型函数。`providertest.Catalog` 检查样例里的类型都已登记（刻意测试的未知类型列在 `Unknown` 里且必须报出诊断）、每个处理类型都有样例，并逐类型消融：把该类型的行换成等长空对象，处理类型至少在一个样例里改变结果，忽略类型从不改变结果。`provider/all` 的测试要求每个忽略类型在该 agent 一节点名并写明原因；`archtest` 要求跑 `RunFile` 的也跑 `Coverage`，有 `CatalogFor` 的也跑 `Catalog`。
 
 **组装规则（`provider/assemble`）**
 - 时间：RFC 3339 转 UTC 截到毫秒（`assemble.Time`），解析失败为未知；毫秒整数用 `assemble.Millis`，不大于 0 为未知。
@@ -58,7 +58,7 @@
 - `linefile.Identify`：`Start` 后经 `linefile.Head` 逐行交给同一个 `Line`（批次丢弃），`Identity` 已确定即停。`Head` 与 `Read` 共用读行循环，行的形式与偏移相同；上限是原始字节 `1 MiB + 1`、解码后 64 条记录与 1 MiB，跨过上限的行不交付，压缩流因原始上限截断而解码失败也算到达上限；到上限仍未确定时用状态里已有的会话。Claude Code 的版本检测也用 `Head`。探测与解析只在决定归属的记录落在上限之外时不同，写入前的校验报为冲突。
 
 **文件布局（`provider/filesource`）**
-- `Layout` 提供 `Detect`、`Inventory`、`Route`、`Stat`，provider 嵌入它并只声明路径规则。`Watch` 目录存在即已安装，也是唯一的监听根；`DataDir` 用于展示与另存时的目录排除；`Version` 可选。
+- `Layout` 提供 `Detect`、`Inventory`、`Route`、`Stat`，provider 嵌入它并只声明路径规则。`Watch` 目录存在即已安装，也是唯一的监听根；`DataDir` 用于展示与另存时的目录排除；`Version` 可选。`filesource` 的契约测试借 `linefile.Parse` 组装最小 provider，所以分层规则允许它导入 `linefile`。
 - `Match` 给出相对路径是否是来源及其种类（`filesource.Kind`），`Files` 是带种类的固定文件，`Mode` 按种类给出模式（缺省 `Incremental`）。多种来源时每种一个 `Machine` 与 cursor 类型，`Parse`、`Identify`、`CatalogFor` 按 `KindOf(ref)` 分派；`KindOf` 不认得的 ref，`Parse` 报 `ErrBroken`。
 - `Inventory` 遍历 `Roots`（`Descend` 为假的目录跳过），只收普通文件；遍历中消失的忽略。`Classify` 是路径到种类的唯一解释，`Inventory`、`Route`、`Stat` 共用它，`Rel` 供 provider 从相对路径解释会话身份。`Route` 从不报 `Rescan`。指纹由大小与修改时间编码。
 
