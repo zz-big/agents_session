@@ -2,7 +2,7 @@ package claudecode
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"strconv"
 
 	"asx/internal/model"
@@ -27,7 +27,7 @@ func (t transcripts) source(ref model.SourceRef) (transcriptPath, bool) {
 func (t transcripts) Start(ref model.SourceRef) (*checkpoint, error) {
 	source, ok := t.source(ref)
 	if !ok {
-		return nil, errors.New("claudecode: invalid source")
+		return nil, fmt.Errorf("claudecode: invalid source %s: %w", ref.Path, provider.ErrBroken)
 	}
 	return newCheckpoint(source), nil
 }

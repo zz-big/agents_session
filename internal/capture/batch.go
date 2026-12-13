@@ -3,6 +3,7 @@ package capture
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"time"
 
@@ -76,7 +77,7 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 		if res.Reset {
 			j.resets++
 			if j.resets > 1 {
-				return fail(errors.New("capture: repeated source reset"))
+				return fail(fmt.Errorf("capture: repeated source reset: %w", provider.ErrBroken))
 			}
 			if err := reset(); err != nil {
 				if errors.Is(err, projects.ErrExcluded) {
@@ -89,7 +90,7 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 			continue
 		}
 		if res.More && (len(res.Next) == 0 || string(res.Next) == string(j.state.Cursor)) {
-			return fail(errors.New("capture: parser made no progress"))
+			return fail(fmt.Errorf("capture: parser made no progress: %w", provider.ErrBroken))
 		}
 		j.state.Ref = j.ref
 		j.state.Cursor = res.Next

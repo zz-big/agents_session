@@ -2,9 +2,12 @@ package provider
 
 import (
 	"context"
+	"errors"
 
 	"asx/internal/model"
 )
+
+var ErrBroken = errors.New("provider: source broken")
 
 type Identity interface {
 	Info() Info

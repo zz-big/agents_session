@@ -423,3 +423,44 @@ func TestWrappedNotExistSkipsTheSourceWithoutAnError(t *testing.T) {
 		t.Fatalf("other source not captured: %+v ok=%v err=%v", st, ok, err)
 	}
 }
+
+func TestBrokenSourceWaitsForAChangeBeforeRetrying(t *testing.T) {
+	r := newRig(t, 1)
+	r.p.SetFail(func(model.SourceRef) error { return fmt.Errorf("fake: unusable: %w", provider.ErrBroken) })
+	r.run()
+	r.idle(t)
+	reconcile := func() {
+		before := r.e.Status().LastReconcile
+		r.e.ReconcileNow()
+		wait(t, func() bool { return r.e.Status().LastReconcile.After(*before) })
+		r.idle(t)
+	}
+	reconcile()
+	reconcile()
+	if n := r.p.Parses(r.ref); n != 1 {
+		t.Fatalf("unchanged broken source parsed %d times, want 1", n)
+	}
+	r.p.SetFail(nil)
+	write(t, r.ref.Path, "first\nsecond\nthird\n")
+	reconcile()
+	st, ok, err := r.s.SourceState(context.Background(), r.ref)
+	if err != nil || !ok || st.LastError != nil || r.p.Parses(r.ref) < 2 {
+		t.Fatalf("changed source not recaptured: %+v ok=%v err=%v parses=%d", st, ok, err, r.p.Parses(r.ref))
+	}
+}
+
+func TestTransientErrorRetriesOnTheNextReconcile(t *testing.T) {
+	r := newRig(t, 1)
+	r.p.SetFail(func(model.SourceRef) error { return errors.New("fake: busy") })
+	r.run()
+	r.idle(t)
+	r.p.SetFail(nil)
+	before := r.e.Status().LastReconcile
+	r.e.ReconcileNow()
+	wait(t, func() bool { return r.e.Status().LastReconcile.After(*before) })
+	r.idle(t)
+	st, ok, err := r.s.SourceState(context.Background(), r.ref)
+	if err != nil || !ok || st.LastError != nil {
+		t.Fatalf("transient error not retried: %+v ok=%v err=%v", st, ok, err)
+	}
+}

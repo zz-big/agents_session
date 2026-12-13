@@ -32,6 +32,16 @@ type runState struct {
 	needReconcile bool
 	initial       bool
 	fatal         error
+	broken        map[model.SourceRef]brokenAt
+}
+
+type brokenAt struct {
+	fingerprint   model.Fingerprint
+	parserVersion int
+}
+
+func isBroken(err error) bool {
+	return errors.Is(err, provider.ErrBroken) || errors.Is(err, projects.ErrConflict)
 }
 
 func newRunState(e *Engine, ctx context.Context) *runState {
@@ -39,7 +49,7 @@ func newRunState(e *Engine, ctx context.Context) *runState {
 	timer.Stop()
 	return &runState{
 		engine: e, ctx: ctx,
-		metadataEpoch: make(map[model.SourceRef]uint64), pending: make(map[model.SourceRef]job), active: make(map[model.SourceRef]struct{}),
+		metadataEpoch: make(map[model.SourceRef]uint64), broken: make(map[model.SourceRef]brokenAt), pending: make(map[model.SourceRef]job), active: make(map[model.SourceRef]struct{}),
 		recheck: make(map[model.SourceRef]provider.Provider), done: make(chan result, e.cfg.MaxParallelParse),
 		dirty: newSourceDebouncer(e.cfg.Debounce), timer: timer, needReconcile: true, initial: true,
 	}
@@ -147,6 +157,12 @@ func (s *runState) enqueue(p provider.Provider, ref model.SourceRef) error {
 	st, ok, err := s.engine.store.SourceState(s.ctx, ref)
 	if err != nil {
 		return err
+	}
+	if b, ok := s.broken[ref]; ok {
+		if b.parserVersion == p.Info().ParserVersion && b.fingerprint.Size == fp.Size && b.fingerprint.ModTime.Equal(fp.ModTime) {
+			return nil
+		}
+		delete(s.broken, ref)
 	}
 	replay := lease != nil && lease.Shared() && s.metadataEpoch[ref] != lease.Generation()
 	if replay {
@@ -259,6 +275,11 @@ func (s *runState) handleResult(r result) {
 	if r.storeFailure {
 		s.fatal = r.err
 		return
+	}
+	if r.err != nil && isBroken(r.err) {
+		s.broken[r.job.ref] = brokenAt{fingerprint: r.job.fingerprint, parserVersion: r.job.p.Info().ParserVersion}
+	} else if r.err == nil {
+		delete(s.broken, r.job.ref)
 	}
 	if r.job.lease != nil && r.job.lease.Shared() && r.err == nil && !r.more {
 		s.metadataEpoch[r.job.ref] = r.job.lease.Generation()

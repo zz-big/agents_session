@@ -14,7 +14,7 @@ func guard(p provider.Provider) provider.Provider { return guarded{p} }
 
 func (g guarded) contain(method string, err *error) {
 	if r := recover(); r != nil {
-		*err = fmt.Errorf("%s: %s panicked: %v", g.p.Info().Agent, method, r)
+		*err = fmt.Errorf("%s: %s panicked: %v: %w", g.p.Info().Agent, method, r, provider.ErrBroken)
 	}
 }
 

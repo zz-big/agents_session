@@ -11,7 +11,7 @@
 - `Info` 给出 agent 标识、展示名、解析器版本与能力，取值固定；`asx status` 输出展示名（`display_name`）。`provider/all` 的测试要求已登记的 agent 互不重复、展示名非空、解析器版本至少为 1。
 - `Detect` 读取记录里的版本，不调用 agent；没装不是错误。空安装仍算已安装，有会话文件前版本可能未知。
 - `Info().ParserVersion` 在解析逻辑变化时递增，引擎随之重建该 agent 的来源。
-- `Parse` 从 cursor（nil 为开头）读一批完整记录。返回错误表示暂时不可读，调用方之后重试。`MaxBytes` 是每批的软上限，至少一条记录，`<= 0` 不限。`More` 表示还有完整记录，用 `Next` 继续调用；`Reset` 表示 cursor 不再适合这个来源，此时其他字段都不设置。每次调用都满足：`Reset` 单独出现，`More` 要求 cursor 前进（`providertest` 每次调用都检查）。
+- `Parse` 从 cursor（nil 为开头）读一批完整记录。返回错误表示暂时不可读，调用方之后重试；来源本身不能解析（不属于该 provider、结构损坏）时返回包装 `provider.ErrBroken` 的错误，引擎在来源变化前不再重试。数据中的坏记录不是错误，记为诊断。`MaxBytes` 是每批的软上限，至少一条记录，`<= 0` 不限。`More` 表示还有完整记录，用 `Next` 继续调用；`Reset` 表示 cursor 不再适合这个来源，此时其他字段都不设置。每次调用都满足：`Reset` 单独出现，`More` 要求 cursor 前进（`providertest` 每次调用都检查）。
 - 每批只带每个会话和轮次的最终状态：批次按主键整条替换，同一批里较早的副本只是多余写入。
 - 批次里每条诊断的 `Source` 都是被解析的这个来源：`projects.Manager.Apply` 把其他来源（包括空来源）的诊断当作归属冲突拒绝整批，来源因此反复失败。`providertest` 每次调用都检查。
 
