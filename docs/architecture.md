@@ -6,7 +6,7 @@
 
 | 包 | 负责 | 不做 | 契约 |
 |---|---|---|---|
-| `internal/model` | 统一数据模型，各层共享的唯一类型来源 | 不依赖任何项目内包 | 规则见 [data-model.md](data-model.md) |
+| `internal/model` | 统一数据模型，各层共享的唯一类型来源 | 不依赖任何项目内包 | 规则见 [store.md](store.md#建模规则) |
 | `internal/provider` | 适配器接口：来源单元与模式、清单、事件路由、归属、解析 | — | 文件型：`providertest.RunFile` |
 | `internal/provider/<agent>` | 发现来源，从 cursor 增量解析为 `model.Batch`；数据库型（OpenCode）整读快照中的一个会话 | 不写库、不监听；不写任何文件（快照由 `snapshot` 做） | 同上 + golden 文件；数据库型的契约检查见 [provider.md](provider.md#opencode) |
 | `internal/provider/all` | 已启用的 provider 清单；每个 provider 包一层保护，把方法中的 panic 转成带 agent 与方法名的错误，并透传被包装者实现的可选接口（`linefile.Cataloged`）；`Census` 按 agent 运行在同一保护下，记录目录与取类型函数中的 panic 也转成该 agent 的错误 | — | `guard_test.go`、`census_test.go` |

@@ -64,7 +64,7 @@ M2 不做“跨 agent 转交”，而是给所有 agent 同一个**读取历史�
 
 ## 文件改动（未实现）
 
-`--files` 及会话详情需要文件改动事实：`model` 新增 `FileChange{Session, TurnSeq, ItemSeq, Path, Op}`，由 provider 在解析时从完整工具参数中得出（存储的参数摘要只有 512 字节），只记录工具调用声明的改动，不读文件系统；需更新 data-model.md、storetest、两个 provider 的样例与 golden，并升 ParserVersion。默认读取已通过 `store.ItemQuery.Kinds` 跳过工具结果正文，`--here` 由 `store.SessionFilter.CwdUnder` 在 SQL 中完成。
+`--files` 及会话详情需要文件改动事实：`model` 新增 `FileChange{Session, TurnSeq, ItemSeq, Path, Op}`，由 provider 在解析时从完整工具参数中得出（存储的参数摘要只有 512 字节），只记录工具调用声明的改动，不读文件系统；需更新 [store.md](store.md#建模规则)、storetest、两个 provider 的样例与 golden，并升 ParserVersion。默认读取已通过 `store.ItemQuery.Kinds` 跳过工具结果正文，`--here` 由 `store.SessionFilter.CwdUnder` 在 SQL 中完成。
 
 ## 命令行行为
 
