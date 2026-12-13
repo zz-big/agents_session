@@ -2,9 +2,15 @@ package all
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"asx/internal/model"
+	"asx/internal/provider"
+	"asx/internal/provider/linefile"
 )
 
 func TestCensusCountsRecordKindsPerAgentWithoutTheIndex(t *testing.T) {
@@ -34,5 +40,35 @@ func TestCensusCountsRecordKindsPerAgentWithoutTheIndex(t *testing.T) {
 	}
 	if cl == nil || cl.Sources != 1 || cl.Handled["user"] != 1 || cl.Unknown["future-metadata"] != 1 {
 		t.Fatalf("claudecode census %+v", cl)
+	}
+}
+
+type kindPanics struct {
+	exploding
+	path string
+}
+
+func (k kindPanics) Detect(context.Context) (provider.Detection, error) {
+	return provider.Detection{Installed: true}, nil
+}
+
+func (k kindPanics) Inventory(context.Context) (provider.Inventory, error) {
+	return provider.Inventory{Units: []provider.Unit{{Ref: model.SourceRef{Agent: "boom", Path: k.path}, Mode: provider.Incremental}}}, nil
+}
+
+func (k kindPanics) Catalogs() []linefile.Catalog { return nil }
+
+func (k kindPanics) CatalogFor(model.SourceRef) (linefile.Catalog, linefile.Decoder, bool) {
+	return linefile.Catalog{Kind: func([]byte) (string, bool) { panic("kind") }}, nil, true
+}
+
+func TestCensusTurnsAProviderPanicIntoABrokenErrorNamingTheAgent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.jsonl")
+	if err := os.WriteFile(path, []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := census(context.Background(), []provider.Provider{guard(kindPanics{path: path})})
+	if !errors.Is(err, provider.ErrBroken) || !strings.Contains(err.Error(), "boom: Census panicked") {
+		t.Fatalf("error %v", err)
 	}
 }
