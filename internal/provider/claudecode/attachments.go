@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"asx/internal/model"
+	"asx/internal/provider/assemble"
 )
 
 func attachmentKind(part block) (model.AttachmentKind, bool) {
@@ -29,10 +30,6 @@ func (c *checkpoint) attachments(blocks []block, turn, item int, b *model.Batch)
 			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: key, Code: model.DiagnosticBadAttachment, Message: "attachment without a source"})
 			continue
 		}
-		v := model.Attachment{Session: c.Session.Key, TurnSeq: turn, ItemSeq: item, Index: index, Kind: kind, MediaType: part.Source.MediaType}
-		if part.Title != "" {
-			v.Name = pointer(part.Title)
-		}
 		var data []byte
 		switch part.Source.Type {
 		case "base64":
@@ -48,12 +45,10 @@ func (c *checkpoint) attachments(blocks []block, turn, item int, b *model.Batch)
 			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: key, Code: model.DiagnosticUnsupportedAttachment, Message: fmt.Sprintf("unsupported attachment source %q", part.Source.Type)})
 			continue
 		}
-		if v.MediaType == "" {
-			v.MediaType = "application/octet-stream"
-		}
-		v.Bytes = int64(len(data))
-		if v.Bytes <= model.MaxAttachmentBytes {
-			v.Data = data
+		v := assemble.Attachment(kind, part.Source.MediaType, data)
+		v.Session, v.TurnSeq, v.ItemSeq, v.Index = c.Session.Key, turn, item, index
+		if part.Title != "" {
+			v.Name = pointer(part.Title)
 		}
 		b.Attachments = append(b.Attachments, v)
 		index++

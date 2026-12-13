@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"asx/internal/model"
+	"asx/internal/provider/assemble"
 )
 
 func blockKey(r record, index int, offset int64) string {
@@ -37,7 +38,7 @@ func (c *checkpoint) assistantBlock(r record, part block, index int, offset int6
 	case "redacted_thinking":
 		kind = model.ItemReasoning
 	case "tool_use":
-		kind, value = model.ItemToolCall, part.Name+" "+compactJSON(part.Input)
+		kind, value = model.ItemToolCall, assemble.CallText(part.Name, compactJSON(part.Input))
 	default:
 		return
 	}
@@ -59,18 +60,14 @@ func (c *checkpoint) assistantBlock(r record, part block, index int, offset int6
 		itemSeq = c.Turns[seq].NextItem
 		c.Turns[seq].NextItem++
 	}
-	b.Items = append(b.Items, makeItem(c.Turns[seq].Turn, itemSeq, kind, value, at))
+	var hidden int64
 	if part.Type == "redacted_thinking" {
-		b.Items[len(b.Items)-1].Bytes = int64(len(part.Data))
+		hidden = int64(len(part.Data))
 	}
+	b.Items = append(b.Items, assemble.Item(c.Turns[seq].Turn, itemSeq, kind, value, hidden, at))
 	c.Blocks[key] = blockRef{Turn: seq, Item: itemSeq, Hash: hash}
 	if kind == model.ItemToolCall && part.ID != "" {
-		call := model.ToolCall{Session: c.Session.Key, TurnSeq: seq, ItemSeq: itemSeq, NativeID: pointer(part.ID), Name: part.Name}
-		if args := compactJSON(part.Input); args != "" {
-			call.ArgSummary = pointer(boundedText(args, 512))
-		}
-		c.Turns[seq].Pending[part.ID] = call
-		b.ToolCalls = append(b.ToolCalls, call)
+		c.Turns[seq].Call(part.ID, part.Name, compactJSON(part.Input), itemSeq, b)
 	}
 }
 func (c *checkpoint) result(r record, part block, at *time.Time, b *model.Batch) {
@@ -87,25 +84,19 @@ func (c *checkpoint) result(r record, part block, at *time.Time, b *model.Batch)
 		return
 	}
 	seq := contextSeq
-	var call model.ToolCall
 	linked := false
-	if owner, ok := c.Blocks["call:"+part.ToolUseID]; ok {
-		if pending, ok := c.Turns[owner.Turn].Pending[part.ToolUseID]; ok {
-			seq, call, linked = owner.Turn, pending, true
-		}
+	if owner, ok := c.Blocks["call:"+part.ToolUseID]; ok && c.Turns[owner.Turn].Awaits(part.ToolUseID) {
+		seq, linked = owner.Turn, true
 	}
 	if seq < 0 {
 		return
 	}
 	parts := contentBlocks(part.Content)
-	itemSeq := c.Turns[seq].add(model.ItemToolResult, blocksText(parts), at, b)
+	itemSeq := c.Turns[seq].Add(model.ItemToolResult, blocksText(parts), 0, at, b)
 	c.attachments(parts, seq, itemSeq, b)
 	c.Blocks[key] = blockRef{Turn: seq, Item: itemSeq}
 	if linked {
-		call.ResultItemSeq = pointer(itemSeq)
-		call.OK = pointer(!part.IsError)
-		b.ToolCalls = append(b.ToolCalls, call)
-		delete(c.Turns[seq].Pending, part.ToolUseID)
+		c.Turns[seq].Result(part.ToolUseID, itemSeq, !part.IsError, nil, b)
 	}
 	if contextSeq < 0 {
 		contextSeq = seq

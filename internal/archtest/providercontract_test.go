@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-var sharedProviderPackages = map[string]bool{"linefile": true, "filesource": true, "providertest": true, "all": true}
+var sharedProviderPackages = map[string]bool{"linefile": true, "filesource": true, "assemble": true, "providertest": true, "all": true}
 
 type providerSources struct {
 	code, tests string

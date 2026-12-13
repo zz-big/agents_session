@@ -7,14 +7,10 @@ import (
 	"time"
 
 	"asx/internal/model"
+	"asx/internal/provider/assemble"
 )
 
-type turnState struct {
-	Turn     model.Turn
-	NextItem int
-	Seen     map[string]struct{}
-	Tools    map[string]model.ToolCall
-}
+type turnState = assemble.Turn
 
 func text(v json.RawMessage) string {
 	if len(v) == 0 {
@@ -47,26 +43,10 @@ func compact(v json.RawMessage) string {
 	}
 	return ""
 }
-func (c *turnState) add(kind model.ItemKind, value string, raw int64, t *time.Time, b *model.Batch) int {
-	seq := c.NextItem
-	c.NextItem++
-	item := model.Item{Session: c.Turn.Session, TurnSeq: c.Turn.Seq, Seq: seq, Kind: kind, At: t, Bytes: raw}
-	if value != "" || kind == model.ItemUserMessage {
-		item.Text = &value
-	}
-	b.Items = append(b.Items, item)
-	return seq
-}
-func (c *turnState) item(o object, t *time.Time, b *model.Batch) *model.Item {
+func item(c *turnState, o object, t *time.Time, b *model.Batch) *model.Item {
 	typ, id := str(o["type"]), str(o["id"])
 	if id == "" {
 		return nil
-	}
-	if c.Seen == nil {
-		c.Seen = map[string]struct{}{}
-	}
-	if c.Tools == nil {
-		c.Tools = map[string]model.ToolCall{}
 	}
 	value := text(o["content"])
 	kind := model.ItemKind("")
@@ -86,15 +66,15 @@ func (c *turnState) item(o object, t *time.Time, b *model.Batch) *model.Item {
 		value = "Context compacted"
 	}
 	if kind != "" {
-		if _, ok := c.Seen[id]; ok {
+		if c.HasSeen(id) {
 			return nil
 		}
-		raw := int64(len(value))
+		var hidden int64
 		if kind == model.ItemReasoning {
-			raw += int64(len(str(o["encrypted_content"])))
+			hidden = int64(len(str(o["encrypted_content"])))
 		}
-		c.add(kind, value, raw, t, b)
-		c.Seen[id] = struct{}{}
+		c.Add(kind, value, hidden, t, b)
+		c.MarkSeen(id)
 		if kind == model.ItemReasoning {
 			v := b.Items[len(b.Items)-1]
 			return &v
@@ -106,14 +86,13 @@ func (c *turnState) item(o object, t *time.Time, b *model.Batch) *model.Item {
 	default:
 		return nil
 	}
-	c.tool(o, typ, id, t, b)
+	tool(c, o, typ, id, t, b)
 	return nil
 }
 
-func (c *turnState) tool(o object, typ, id string, t *time.Time, b *model.Batch) {
-	call, exists := c.Tools[id]
-	if !exists {
-		if _, seen := c.Seen[id]; seen {
+func tool(c *turnState, o object, typ, id string, t *time.Time, b *model.Batch) {
+	if !c.Awaits(id) {
+		if c.HasSeen(id) {
 			return
 		}
 		args := compact(o["arguments"])
@@ -128,15 +107,11 @@ func (c *turnState) tool(o object, typ, id string, t *time.Time, b *model.Batch)
 		if typ == "FileChange" {
 			args = compact(o["changes"])
 		}
-		seq := c.add(model.ItemToolCall, toolText(name+" "+args), int64(len(name+" "+args)), t, b)
-		call = model.ToolCall{Session: c.Turn.Session, TurnSeq: c.Turn.Seq, ItemSeq: seq, NativeID: ptr(id), Name: name}
-		if args != "" {
-			call.ArgSummary = ptr(strings.ToValidUTF8(args[:min(512, len(args))], ""))
-		}
+		c.Call(id, name, args, c.Add(model.ItemToolCall, assemble.CallText(name, args), 0, t, b), b)
 	}
 	status := strings.ToLower(str(o["status"]))
 	finished := status == "completed" || status == "success" || status == "failed" || status == "error" || status == "declined"
-	if finished && call.ResultItemSeq == nil {
+	if finished {
 		value := str(o["aggregated_output"])
 		if value == "" {
 			value = str(o["stdout"])
@@ -148,34 +123,21 @@ func (c *turnState) tool(o object, typ, id string, t *time.Time, b *model.Batch)
 			}
 		}
 		value += str(o["stderr"])
-		seq := c.add(model.ItemToolResult, toolText(value), int64(len(value)), t, b)
-		call.ResultItemSeq = &seq
+		seq := c.Add(model.ItemToolResult, value, 0, t, b)
 		ok := status == "completed" || status == "success"
 		var code int
 		if json.Unmarshal(o["exit_code"], &code) == nil {
 			ok = ok && code == 0
 		}
-		call.OK = &ok
+		var duration *time.Duration
 		d := obj(o["duration"])
 		var secs, nanos int64
 		if json.Unmarshal(d["secs"], &secs) == nil {
 			_ = json.Unmarshal(d["nanos"], &nanos)
-			duration := time.Duration(secs)*time.Second + time.Duration(nanos)
-			call.Duration = &duration
+			v := time.Duration(secs)*time.Second + time.Duration(nanos)
+			duration = &v
 		}
+		c.Result(id, seq, ok, duration, b)
 	}
-	c.Seen[id] = struct{}{}
-	if call.ResultItemSeq == nil {
-		c.Tools[id] = call
-	} else {
-		delete(c.Tools, id)
-	}
-	b.ToolCalls = append(b.ToolCalls, call)
-}
-
-func toolText(value string) string {
-	if len(value) > 64<<10 {
-		return strings.ToValidUTF8(value[:64<<10], "")
-	}
-	return value
+	c.MarkSeen(id)
 }

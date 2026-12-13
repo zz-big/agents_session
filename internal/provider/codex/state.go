@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"asx/internal/model"
+	"asx/internal/provider/assemble"
 )
 
 func (c *checkpoint) ensureTurn(id string, t *time.Time, b *model.Batch) *turnState {
@@ -13,7 +14,8 @@ func (c *checkpoint) ensureTurn(id string, t *time.Time, b *model.Batch) *turnSt
 	if turn := c.TurnStates[id]; turn != nil {
 		return turn
 	}
-	turn := &turnState{Turn: model.Turn{Session: c.Session.Key, Seq: len(c.TurnStates), NativeID: ptr(id), StartedAt: t, End: model.TurnOpen}, Seen: make(map[string]struct{}), Tools: make(map[string]model.ToolCall)}
+	state := assemble.NewTurn(model.Turn{Session: c.Session.Key, Seq: len(c.TurnStates), NativeID: ptr(id), StartedAt: t, End: model.TurnOpen})
+	turn := &state
 	c.TurnStates[id] = turn
 	b.Turns = append(b.Turns, turn.Turn)
 	return turn
@@ -67,7 +69,7 @@ func (c *checkpoint) consume(r record, b *model.Batch) {
 				c.CurrentTurn = turnID
 			}
 			added, calls := len(b.Items), len(b.ToolCalls)
-			c.LastReasoning = turn.item(obj(o["item"]), timestamp(o, "completed_at_ms", time.Millisecond, t), b)
+			c.LastReasoning = item(turn, obj(o["item"]), timestamp(o, "completed_at_ms", time.Millisecond, t), b)
 			c.rememberResults(b.ToolCalls[calls:])
 			if c.Pending != nil && !c.attachPending(b.Items[added:], b) {
 				c.Pending = nil

@@ -21,7 +21,8 @@ var rules = map[string][]string{
 	"internal/provider":            {"internal/model"},
 	"internal/repoid":              {},
 	"internal/textindex":           {},
-	"internal/provider/*":          {"internal/model", "internal/provider", "internal/provider/linefile", "internal/provider/filesource"},
+	"internal/provider/*":          {"internal/model", "internal/provider", "internal/provider/linefile", "internal/provider/filesource", "internal/provider/assemble"},
+	"internal/provider/assemble":   {"internal/model"},
 	"internal/provider/linefile":   {"internal/model", "internal/provider"},
 	"internal/provider/filesource": {"internal/model", "internal/provider", "internal/provider/linefile"},
 	"internal/provider/all": {

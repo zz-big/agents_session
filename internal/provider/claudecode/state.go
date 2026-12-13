@@ -1,17 +1,13 @@
 package claudecode
 
 import (
-	"strings"
 	"time"
 
 	"asx/internal/model"
+	"asx/internal/provider/assemble"
 )
 
-type turnState struct {
-	Turn     model.Turn
-	NextItem int
-	Pending  map[string]model.ToolCall
-}
+type turnState = assemble.Turn
 
 func (c *checkpoint) consume(r record, offset int64, b *model.Batch) {
 	if r.IsSidechain && c.Session.ParentID == nil {
@@ -46,7 +42,7 @@ func (c *checkpoint) consume(r record, offset int64, b *model.Batch) {
 		switch r.Subtype {
 		case "compact_boundary":
 			if c.Current >= 0 {
-				c.Turns[c.Current].add(model.ItemCompaction, "Context compacted", at, b)
+				c.Turns[c.Current].Add(model.ItemCompaction, "Context compacted", 0, at, b)
 			}
 		case "api_error":
 		}
@@ -77,7 +73,7 @@ func (c *checkpoint) newTurn(r record, at *time.Time, end model.TurnEnd) int {
 	if r.PromptID != "" {
 		turn.NativeID = pointer(r.PromptID)
 	}
-	c.Turns = append(c.Turns, turnState{Turn: turn, Pending: map[string]model.ToolCall{}})
+	c.Turns = append(c.Turns, assemble.NewTurn(turn))
 	c.Current = seq
 	return seq
 }
@@ -152,25 +148,4 @@ func (c *checkpoint) assistant(r record, offset int64, at *time.Time, b *model.B
 	}
 	b.Turns = append(b.Turns, t.Turn)
 }
-func (t *turnState) add(kind model.ItemKind, value string, at *time.Time, b *model.Batch) int {
-	seq := t.NextItem
-	t.NextItem++
-	b.Items = append(b.Items, makeItem(t.Turn, seq, kind, value, at))
-	return seq
-}
-func makeItem(turn model.Turn, seq int, kind model.ItemKind, value string, at *time.Time) model.Item {
-	item := model.Item{Session: turn.Session, TurnSeq: turn.Seq, Seq: seq, Kind: kind, Bytes: int64(len(value)), At: at}
-	if kind == model.ItemToolCall || kind == model.ItemToolResult {
-		value = boundedText(value, 64<<10)
-	}
-	if value != "" || kind == model.ItemUserMessage {
-		item.Text = pointer(value)
-	}
-	return item
-}
-func boundedText(value string, limit int) string {
-	if len(value) > limit {
-		return strings.ToValidUTF8(value[:limit], "")
-	}
-	return value
-}
+

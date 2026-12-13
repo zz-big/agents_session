@@ -30,7 +30,7 @@ func (c *checkpoint) user(r record, offset int64, at *time.Time, b *model.Batch)
 	blocks := contentBlocks(r.Message.Content)
 	if r.IsCompactSummary {
 		if c.Current >= 0 {
-			c.Turns[c.Current].add(model.ItemCompaction, blocksText(blocks), at, b)
+			c.Turns[c.Current].Add(model.ItemCompaction, blocksText(blocks), 0, at, b)
 			c.anchor(r, c.Current)
 		}
 		return
@@ -113,7 +113,7 @@ func (c *checkpoint) startInput(r record, offset int64, value string, at *time.T
 			b.Turns = append(b.Turns, c.Turns[c.Current].Turn)
 		}
 		seq = c.newTurn(r, at, model.TurnOpen)
-		item, created = c.Turns[seq].add(model.ItemUserMessage, value, at, b), true
+		item, created = c.Turns[seq].Add(model.ItemUserMessage, value, 0, at, b), true
 		b.Turns = append(b.Turns, c.Turns[seq].Turn)
 	} else if c.Turns[seq].Turn.NativeID == nil && r.PromptID != "" {
 		c.Turns[seq].Turn.NativeID = pointer(r.PromptID)

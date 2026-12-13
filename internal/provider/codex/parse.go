@@ -64,7 +64,7 @@ func decoder(path string) linefile.Decoder {
 type rollouts struct{}
 
 func (rollouts) Start(ref model.SourceRef) (*checkpoint, error) {
-	c := &checkpoint{Checkpoint: linefile.Checkpoint{Version: 3}}
+	c := &checkpoint{Checkpoint: linefile.Checkpoint{Version: 4}}
 	c.bind(ref)
 	return c, nil
 }

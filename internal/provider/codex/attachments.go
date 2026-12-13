@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"asx/internal/model"
+	"asx/internal/provider/assemble"
 )
 
 func dataURL(value string) (string, []byte, bool) {
@@ -22,9 +23,6 @@ func dataURL(value string) (string, []byte, bool) {
 	data, err := base64.StdEncoding.DecodeString(payload)
 	if err != nil {
 		return "", nil, false
-	}
-	if media == "" {
-		media = "application/octet-stream"
 	}
 	return media, data, true
 }
@@ -44,10 +42,8 @@ func (c *checkpoint) inputImages(content json.RawMessage, b *model.Batch) []mode
 			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "image:" + strconv.FormatInt(c.offset, 10) + ":" + strconv.Itoa(position), Code: model.DiagnosticUnsupportedAttachment, Message: "image is not an inline base64 data URL"})
 			continue
 		}
-		v := model.Attachment{Session: c.Session.Key, Index: len(images), Kind: model.AttachmentImage, MediaType: media, Bytes: int64(len(data))}
-		if v.Bytes <= model.MaxAttachmentBytes {
-			v.Data = data
-		}
+		v := assemble.Attachment(model.AttachmentImage, media, data)
+		v.Session, v.Index = c.Session.Key, len(images)
 		images = append(images, v)
 	}
 	return images
