@@ -4,7 +4,7 @@ M2 不做“跨 agent 转交”，而是给所有 agent 同一个**读取历史�
 
 ## 约束
 
-- **只读。** `asx` 只读打开本地库，不写文件；不运行 agent 程序，不改 agent 的文件与配置。
+- **agent 数据只读。** `asx` 不运行 agent 程序，不改 agent 的文件与配置。查询命令只读打开本地库；只有 `projects add/remove` 与 `capture` 写派生库和项目设置，规则见下文“采集”。
 - **不联网，不调用模型。** 读到的是存储的原文，按规则筛选和截断，不做模型总结；结果可复现。
 - **由 agent 主动读取。** agent 用自己的 shell 工具运行 `asx`（无需配置即可用），或通过 MCP（用户自己在 agent 配置里添加）。若希望 agent 自动知道这个能力，由用户在 CLAUDE.md、AGENTS.md 里自己加一行说明；asx 只提供可粘贴的文字。
 
@@ -26,9 +26,9 @@ M2 不做“跨 agent 转交”，而是给所有 agent 同一个**读取历史�
 | 选项 | 增加 |
 |---|---|
 | `--replies all` | 每轮全部助手消息 |
-| `--tools` | 工具调用，每次一行：名称、参数摘要、成功 / 失败 / 未返回 |
+| `--tools` | 工具调用，每次一行：名称、参数摘要、成功 / 失败 / 未返回；最终回复保持在它原来的位置 |
 | `--files` | 改动的文件（依赖下文“文件改动”） |
-| `--turn N --full` | 指定轮次的全部条目，含推理与工具结果，同 `asx show --full` |
+| `--turn N --full` | 指定轮次的全部条目，含推理与工具结果 |
 
 ### 体积
 
@@ -41,20 +41,20 @@ M2 不做“跨 agent 转交”，而是给所有 agent 同一个**读取历史�
 用户通常不记得会话 ID，所以引用方式要简单：
 
 - `agent/ID`：单个参数，可从 `asx list`、`asx search` 的输出直接复制。
-- `latest`：最近活动的一个会话；`latest~N` 为它之前的第 N 个。配合筛选使用。在 agent 内部运行时，`latest` 通常就是这个 agent 自己正在进行的会话（App 实时采集），上一个会话是 `latest~1`。
-- `--here`：只看工作目录在当前目录（或其子目录）下的会话，按启动时的绝对路径、大小写敏感匹配；同一仓库的其他 worktree 不算，整个仓库用 `--repo`。对 `list`、`search`、`read` 都有效。
+- `latest`：最近活动的一个主会话；`latest~N` 为它之前的第 N 个。默认不计子 agent 会话（`--subagents all` 或 `only` 才计入），配合其他筛选使用。在 agent 内部运行时，`latest` 通常就是这个 agent 自己正在进行的会话（App 实时采集），上一个会话是 `latest~1`。
+- `--here`：只看工作目录在当前目录（或其子目录）下的会话，按启动时的绝对路径、大小写敏感匹配；同一仓库的其他 worktree 不算，整个仓库用 `--repo`。对 `list`、`search`、`stats`、`read`、`export` 都有效（`read`、`export` 只用它解析 `latest`）。
 - 一次可读多个：`asx read <ref> <ref> ...`，每个会话各自受总上限约束。
 
 例：`asx read latest~1 --here`、`asx read codex/<id> claudecode/<id> --tools`。
 
 ## 命令与 MCP
 
-- **`asx read`**：面向 agent 的读取命令，按上文默认精简、默认脱敏、有总上限、支持多个会话。`asx show` 保持面向人的浏览用途，两者共用 `export.Walk` 的分页读取。
+- **`asx read`**：人和 agent 共用的读取命令，按上文默认精简、默认脱敏、有总上限、支持多个会话；完整导出用 `asx export`，两者共用 `export.Walk` 的分页读取。
 - **`asx mcp`**（之后）：同一能力的薄包装。stdio 传输，由 agent 启动，不开端口，只读。工具：`list_sessions`、`search_sessions`、`read_sessions`（参数同 `asx read`），结果有上限并可分页；入参与输出字段有 golden 测试。MCP 依赖须宽松许可并写入依赖表。
 
 ## 脱敏
 
-`asx read` 与 MCP 默认脱敏；用户明确需要原文时加 `--raw`。为什么脱敏、匹配什么不匹配什么，见 [privacy.md](privacy.md)。
+`asx read`、`asx search` 的摘要与 MCP 默认脱敏；用户明确需要原文时加 `--raw`。摘要按 `SnippetRunes` 截取后再脱敏，截断在窗口边缘的凭据可能不再匹配规则。为什么脱敏、匹配什么不匹配什么，见 [privacy.md](privacy.md)。
 
 ## 恢复会话
 
@@ -66,11 +66,22 @@ M2 不做“跨 agent 转交”，而是给所有 agent 同一个**读取历史�
 
 ## 命令行行为
 
-`bin/asx --help` 及 `bin/asx <command> --help` 显示命令和参数，不要求数据库存在。各命令接受位置参数前后的选项，`--` 结束选项解析；`list/search/stats` 共用过滤参数。退出码：0 成功，1 运行失败，2 用法错误；错误写 stderr。`list/search` 的文本输出提供下一页命令，JSON 返回 `next`；`show/export` 自动读完条目页，导出只写 stdout，文件重定向由调用者负责。流式输出中途失败可能留下不完整文档，调用者需检查退出码。导出先读一次元数据，再按条目页流式输出，正文内存为一页（可能含一条超大条目）；未知会话、格式或首次读取错误不产生输出，写失败最迟在下一页边界停止读取。可移植 JSON 的字段名属于 `export`，`model` 与 `store` 类型只是存储契约。
+命令：`projects`、`capture`、`list`、`search`、`read`、`stats`、`export`、`status`。首次使用：`asx projects add .`（或其他目录）→ `asx capture` → `asx list --here`。
 
-未知字段以 `unknown/null` 表示；`stats` 明确输出已知小计和未知轮次数，不把小计冒充完整用量。文本时间用本地时区，JSON 用 UTC。`show` 默认折叠推理和工具结果，`--full` 展示存储正文。`status.database_bytes` 仅计算主数据库文件。`doctor` 即使数据库缺失、损坏或版本不匹配仍报告探测结果并返回 0；查询命令返回 1，不建库，由 App 创建或重建。
+`bin/asx --help` 及 `bin/asx <command> --help` 显示命令和参数，不要求数据库存在。各命令接受位置参数前后的选项，`--` 结束选项解析；`list/search/stats/read/export` 共用过滤参数与 `--here`。会话引用统一为 `agent/ID`、`latest` 或 `latest~N`（`read` 可多个，`export` 一个）；过滤参数只用于解析 `latest`。退出码：0 成功，1 运行失败，2 用法错误；错误写 stderr。`list/search` 的文本输出提供下一页命令，JSON 返回 `next`；`export` 自动读完条目页，只写 stdout，文件重定向由调用者负责。流式输出中途失败可能留下不完整文档，调用者需检查退出码。导出先读一次元数据，再按条目页流式输出，正文内存为一页（可能含一条超大条目）；未知会话、格式或首次读取错误不产生输出，写失败最迟在下一页边界停止读取。可移植 JSON 的字段名属于 `export`，`model` 与 `store` 类型只是存储契约。
 
-CLI 不获取写锁，可以与 App 同时查询已提交的 WAL 数据；跨页读取不是一致事务快照。需要静态导出时，先暂停采集并确认当前批次结束。CLI 不修改主数据库和应用文件，但 SQLite 只读连接可能创建或修改派生库自身的 `-wal/-shm` 协调文件；这不适用于 agent 源文件，后者始终只读。
+未知字段以 `unknown/null` 表示；`stats` 明确输出已知小计和未知轮次数，不把小计冒充完整用量。文本时间用本地时区，JSON 用 UTC。`status` 汇报已选项目、agent 探测、库（`database.bytes` 仅计算主数据库文件）、计数与最近的来源错误和诊断；即使数据库缺失、损坏或版本不匹配、项目设置损坏，它仍报告其余部分并返回 0。查询命令在库缺失时返回 1，不建库。
+
+查询命令不获取写锁，可以与 App 或 `asx capture --watch` 同时查询已提交的 WAL 数据；跨页读取不是一致事务快照。需要静态导出时，先暂停采集并确认当前批次结束。查询命令不修改主数据库和应用文件，但 SQLite 只读连接可能创建或修改派生库自身的 `-wal/-shm` 协调文件；这不适用于 agent 源文件，后者始终只读。
+
+### 采集
+
+项目范围的语义见 [capture.md](capture.md#项目范围)，CLI 只是它的另一个入口：
+
+- `asx projects` 列出发现的候选目录与已选状态（`+` 已选，`-` 未选），只读，不拿写锁、不建库，App 运行时也可用。
+- `asx projects add <dir>...` / `remove <dir>...` 修改范围。相对路径按当前目录转为绝对路径；只能添加已发现会话的目录，移除未选的目录报错；移除只停止未来采集，保留历史。
+- `asx capture` 按已选范围采集，首次对账排空后退出并打印每个 agent 的来源数和错误数；没有已选项目时报错。`--watch` 之后持续监听，Ctrl-C 正常退出（返回 0）。
+- 修改范围和采集需要数据目录写锁，与 App 或另一个 `asx capture` 互斥：此时报错并提示先退出 App，不排队、不通知 App。agent 也能运行这些命令；希望 agent 只读历史时，在给 agent 的说明里只写 `list`、`search`、`read`。
 
 ### `asx read` 细节
 
@@ -78,7 +89,7 @@ CLI 不获取写锁，可以与 App 同时查询已提交的 WAL 数据；跨页
 
 `--replies all` 展示中间回复；`--tools` 仅增加工具调用摘要，不读取工具结果正文。`--turn N --full` 读取该轮全部存储正文并绕过字节限制，仍默认脱敏；`--raw` 才关闭脱敏。用法错误始终脱敏，参数合法解析后才允许原样输出运行时错误。敏感会话 ID 的展开命令会隐藏，避免从截断标记泄露。
 
-read 的过滤参数只用于解析 `latest` / `latest~N`（在 agent 内运行时 `latest` 通常是当前会话本身，上一个是 `latest~1`），显式 `agent/ID` 引用直接读取；同一命令中的所有 `latest~N` 共用一次列表查询，解析期间新增会话不会让相对位置漂移；重复引用去重后保留输入顺序。
+read 的过滤参数只用于解析 `latest` / `latest~N`，未给 `--subagents` 时只计主会话（在 agent 内运行时 `latest` 通常是当前会话本身，上一个是 `latest~1`），显式 `agent/ID` 引用直接读取；同一命令中的所有 `latest~N` 共用一次列表查询，解析期间新增会话不会让相对位置漂移；重复引用去重后保留输入顺序。
 
 读取采用单遍整轮窗口：默认窗口读取完成后才开始输出该会话，检测到元数据变化时重试一次并标记 changed；完整轮次模式开始输出后不重试。读取不是事务快照：同元数据、同长度的正文替换可能未被察觉而混合新旧页，此限制由 `TestSameMetadataReplacementIsDocumentedLimit` 固定。窗口限制的是计费成本，不是进程内存硬上限。来源删除或输出失败可能使整个命令失败，已输出部分不能撤回。每个会话输出后刷新，失败后不读取下一个会话。脱敏是有限的格式启发式，不保证识别所有机密，规则见 [privacy.md](privacy.md)。
 

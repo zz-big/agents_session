@@ -20,7 +20,7 @@ func (f *filterOptions) bind(fs *flag.FlagSet) {
 	fs.Var(&f.models, "model", "model filter (repeatable)")
 	fs.StringVar(&f.repo, "repo", "", "canonical repository ID")
 	fs.StringVar(&f.branch, "branch", "", "branch")
-	fs.StringVar(&f.subagents, "subagents", "", "only or exclude")
+	fs.StringVar(&f.subagents, "subagents", "", "only, exclude or all (latest defaults to exclude, other commands to all)")
 	fs.StringVar(&f.since, "since", "", "inclusive local date or RFC3339")
 	fs.StringVar(&f.until, "until", "", "exclusive local date or RFC3339")
 }
@@ -36,7 +36,7 @@ func (f filterOptions) query(loc *time.Location) (store.SessionFilter, error) {
 		q.Branch = &f.branch
 	}
 	switch f.subagents {
-	case "":
+	case "", "all":
 	case "only":
 		v := true
 		q.Subagent = &v
@@ -44,7 +44,7 @@ func (f filterOptions) query(loc *time.Location) (store.SessionFilter, error) {
 		v := false
 		q.Subagent = &v
 	default:
-		return q, errors.New("subagents must be only or exclude")
+		return q, errors.New("subagents must be only, exclude or all")
 	}
 	var err error
 	if q.Since, err = parseDate(f.since, loc); err != nil {

@@ -44,6 +44,6 @@
 
 ## 本地库
 
-- 位置：`~/Library/Application Support/asx/asx.db`，WAL。App 进程读写；命令行、MCP 只读打开。
+- 位置：`~/.asx/asx.db`，WAL。App 进程或 `asx capture` 读写（写锁互斥）；其他命令行查询与 MCP 只读打开。
 - 库里全是派生数据，删掉可重建。用户设置是事实，单独存为同目录下的设置文件，不放进库。
 - 表结构由 `internal/store/sqlite` 拥有。

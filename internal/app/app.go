@@ -133,3 +133,19 @@ func OpenReadOnly(cfg config.Config) (*service.Sessions, func() error, error) {
 	}
 	return service.NewSessions(st), st.Close, nil
 }
+
+func OpenProjects(cfg config.Config) (*service.Projects, error) {
+	scope, err := projects.New(cfg.DataDir, all.Providers(cfg.Home))
+	if err != nil {
+		return nil, err
+	}
+	return service.NewProjects(scope), nil
+}
+
+func OpenCapture(cfg config.Config) (*service.Capture, func() error, error) {
+	core, err := New(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	return service.NewCapture(core.Desktop, core.Start), core.Stop, nil
+}

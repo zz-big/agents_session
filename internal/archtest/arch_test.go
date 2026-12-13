@@ -45,7 +45,6 @@ var rules = map[string][]string{
 	},
 	"internal/archtest": {},
 	"cmd/asx":           {"internal/app", "internal/config", "internal/service", "internal/store", "internal/model", "internal/export", "internal/readview", "internal/redact"},
-	"cmd/asx-dev":       {"internal/app", "internal/capture", "internal/config", "internal/store"},
 	"cmd/asx-app":       {"internal/app", "internal/config", "internal/service", "frontend"},
 	"frontend":          {},
 }

@@ -1,4 +1,4 @@
-"""Read-only Claude audit, invoked only through dev-real-claude-audit.
+"""Read-only Claude audit, invoked only through dev-claude-audit.
 
 Compare response tokens, ordered user inputs and response ownership independently
 from the Go parser. Print aggregates only; paths and native identities stay local.
@@ -312,7 +312,7 @@ def main():
     if mode == 'reach':
         reach(root)
         return
-    data = Path(os.environ.get('ASX_DATA_DIR', '.local/dev/data-real'))
+    data = Path(os.environ.get('ASX_DATA_DIR', str(Path.home() / '.asx-dev')))
     summary, usage, hashes, inputs, mtimes = scan(root)
     print(json.dumps(summary, indent=2, sort_keys=True))
     snapshot = dict(metadata=metadata(root), transcripts=hashes)

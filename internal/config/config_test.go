@@ -14,7 +14,7 @@ func TestLoadDefaultsToUserHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Home != "/Users/me" || c.DataDir != "/Users/me/Library/Application Support/asx" || c.DBPath != c.DataDir+"/asx.db" {
+	if c.Home != "/Users/me" || c.DataDir != "/Users/me/.asx" || c.DBPath != c.DataDir+"/asx.db" {
 		t.Fatalf("%+v", c)
 	}
 }

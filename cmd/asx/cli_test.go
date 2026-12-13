@@ -157,7 +157,7 @@ func golden(t *testing.T, name string, data []byte, cfg config.Config) {
 			return strings.ReplaceAll(x, cfg.DataDir, "/data")
 		case map[string]any:
 			for k, val := range x {
-				if k == "database_bytes" {
+				if _, database := x["readable"]; database && k == "bytes" {
 					x[k] = json.Number("123456")
 				} else {
 					x[k] = normalize(val)
@@ -201,11 +201,9 @@ func TestCommandJSONContracts(t *testing.T) {
 		{"list", []string{"list", "--json"}},
 		{"search", []string{"search", "prompt", "--json"}},
 		{"search-empty", []string{"search", "!!!", "--json"}},
-		{"show", []string{"show", "claudecode", "session-main", "--json", "--limit", "2"}},
 		{"stats", []string{"stats", "--by", "model", "--json"}},
-		{"export", []string{"export", "claudecode", "session-main", "--json"}},
+		{"export", []string{"export", "claudecode/session-main", "--json"}},
 		{"status", []string{"status", "--json"}},
-		{"doctor", []string{"doctor", "--json"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) { golden(t, tc.name, successful(t, d, tc.args...), cfg) })
@@ -218,54 +216,6 @@ func TestCommandJSONContracts(t *testing.T) {
 	}](t, successful(t, d, "list", "--json"))
 	if len(listing.Sessions) != 3 {
 		t.Fatalf("session count %d", len(listing.Sessions))
-	}
-	var shown struct {
-		showHeader
-		Items []export.Entry `json:"items"`
-	}
-	shown = decode[struct {
-		showHeader
-		Items []export.Entry `json:"items"`
-	}](t, successful(t, d, "show", "claudecode", "session-main", "--json", "--limit", "1"))
-	if len(shown.Turns) != 4 || len(shown.Items) != 16 {
-		t.Fatal("show lost turns or pages")
-	}
-	tot := shown.Totals
-	if tot.Input.Known == nil || *tot.Input.Known != 30 || tot.Input.UnknownTurns != 2 ||
-		tot.Output.Known == nil || *tot.Output.Known != 24 || tot.Output.UnknownTurns != 1 ||
-		tot.Cost.Known != nil || tot.Cost.UnknownTurns != 4 {
-		t.Fatalf("show totals hide turns without usage: %+v", tot)
-	}
-	states := map[string]bool{}
-	for _, item := range shown.Items {
-		if c := item.ToolCall; c != nil {
-			states[toolState(c.OK)] = true
-		}
-		if item.Kind == "reasoning" && (item.Text != nil || !item.Collapsed) {
-			t.Fatal("reasoning leaked")
-		}
-	}
-	if !states["OK"] || !states["failed"] || !states["pending"] {
-		t.Fatalf("states %v", states)
-	}
-	text := string(successful(t, d, "show", "claudecode", "session-main"))
-	if strings.Contains(text, "Check ordering") {
-		t.Fatal("default reasoning not collapsed")
-	}
-	if full := string(successful(t, d, "show", "claudecode", "session-main", "--full")); !strings.Contains(full, "Check ordering") {
-		t.Fatal("full reasoning missing")
-	}
-	scoped := decode[struct {
-		Turns []export.Turn  `json:"turns"`
-		Items []export.Entry `json:"items"`
-	}](t, successful(t, d, "show", "claudecode", "session-main", "--turn", "1", "--json", "--limit", "1"))
-	if len(scoped.Turns) != 1 || scoped.Turns[0].Seq != 1 {
-		t.Fatal("turn selection ignored")
-	}
-	for _, item := range scoped.Items {
-		if item.TurnSeq != 1 {
-			t.Fatal("turn selection spilled")
-		}
 	}
 	var grouped struct {
 		Groups []statsRow `json:"groups"`
@@ -301,7 +251,7 @@ func TestCommandJSONContracts(t *testing.T) {
 		if err := sessions.Export(context.Background(), &want, model.SessionKey{Agent: "claudecode", NativeID: "session-main"}, format); err != nil {
 			t.Fatal(err)
 		}
-		got := successful(t, d, "export", "claudecode", "session-main", "--format", string(format))
+		got := successful(t, d, "export", "claudecode/session-main", "--format", string(format))
 		if !bytes.Equal(want.Bytes(), got) {
 			t.Fatal("CLI export diverged from package")
 		}
@@ -380,13 +330,13 @@ func TestPagingFiltersAndTextGroups(t *testing.T) {
 func TestUsageErrorsBeforeDatabaseAccess(t *testing.T) {
 	d := defaults()
 	d.config = func() (config.Config, error) { t.Fatal("usage accessed configuration"); return config.Config{}, nil }
-	for _, args := range [][]string{nil, {"unknown"}, {"show", "codex"}, {"show", "codex", "x", "--turn", "-1"}, {"list", "--nope"}, {"search", "x", "--fields", "bad"}, {"search", "x", "--sort", "bad"}, {"stats", "--by", "bad"}, {"list", "--since", "bad"}, {"list", "--since", "2026-02-01", "--until", "2026-01-01"}, {"export", "codex", "x", "--format", "bad"}, {"export", "codex", "x", "--format", "markdown", "--json"}} {
+	for _, args := range [][]string{nil, {"unknown"}, {"export", "codex"}, {"export", "codex/a", "codex/b"}, {"read", "codex/x", "--turn", "-1"}, {"projects", "add"}, {"projects", "rename", "x"}, {"capture", "x"}, {"show", "codex", "x"}, {"doctor"}, {"list", "--nope"}, {"search", "x", "--fields", "bad"}, {"search", "x", "--sort", "bad"}, {"stats", "--by", "bad"}, {"list", "--since", "bad"}, {"list", "--since", "2026-02-01", "--until", "2026-01-01"}, {"export", "codex/x", "--format", "bad"}, {"export", "codex/x", "--format", "markdown", "--json"}} {
 		code, out, stderr := invoke(t, d, args...)
 		if code != 2 || len(out) != 0 || !strings.HasPrefix(stderr, "asx:") {
 			t.Fatalf("usage %v: %d %s %s", args, code, out, stderr)
 		}
 	}
-	for _, args := range [][]string{{"--help"}, {"show", "--help"}} {
+	for _, args := range [][]string{{"--help"}, {"read", "--help"}, {"projects", "--help"}, {"capture", "--help"}} {
 		code, _, stderr := invoke(t, d, args...)
 		if code != 0 || stderr != "" {
 			t.Fatal("help needs database")
@@ -424,15 +374,15 @@ func TestReadOnlyMissingDatabaseAndRuntimeErrors(t *testing.T) {
 	cfg := settings(t)
 	d := depsFor(cfg)
 	before := directoryState(t, cfg.DataDir)
-	for _, args := range [][]string{{"list"}, {"search", "prompt"}, {"show", "codex", "missing"}, {"stats"}, {"export", "codex", "missing"}, {"status"}} {
+	for _, args := range [][]string{{"list"}, {"search", "prompt"}, {"read", "codex/missing"}, {"stats"}, {"export", "codex/missing"}} {
 		code, out, stderr := invoke(t, d, args...)
 		if code != 1 || len(out) != 0 || !strings.Contains(stderr, "start the app") {
 			t.Fatalf("missing DB %d %s", code, stderr)
 		}
 	}
-	report := decode[doctorView](t, successful(t, d, "doctor", "--json"))
-	if report.Database.Readable || report.Database.Error == nil || len(report.Agents) != 2 {
-		t.Fatal("doctor stopped on missing database")
+	report := decode[statusView](t, successful(t, d, "status", "--json"))
+	if report.Database.Readable || report.Database.Error == nil || report.Database.Counts != nil || len(report.Agents) != 2 {
+		t.Fatal("status stopped on missing database")
 	}
 	if !reflect.DeepEqual(before, directoryState(t, cfg.DataDir)) {
 		t.Fatal("missing DB created files")
@@ -441,13 +391,13 @@ func TestReadOnlyMissingDatabaseAndRuntimeErrors(t *testing.T) {
 	core.Stop()
 	d = depsFor(cfg)
 	before = directoryState(t, cfg.DataDir)
-	for _, args := range [][]string{{"show", "codex", "missing"}, {"show", "claudecode", "session-main", "--turn", "999"}, {"search", "prompt", "--cursor", "bad"}, {"list", "--cursor", "bad"}} {
+	for _, args := range [][]string{{"export", "codex/missing"}, {"read", "claudecode/session-main", "--turn", "999"}, {"search", "prompt", "--cursor", "bad"}, {"list", "--cursor", "bad"}} {
 		code, out, _ := invoke(t, d, args...)
 		if code != 1 || len(out) != 0 {
 			t.Fatalf("runtime %v exit=%d stdout=%s", args, code, out)
 		}
 	}
-	for _, args := range [][]string{{"list"}, {"search", "prompt"}, {"show", "claudecode", "session-main"}, {"stats"}, {"export", "codex", "session-old"}, {"status"}, {"doctor"}} {
+	for _, args := range [][]string{{"list"}, {"search", "prompt"}, {"read", "claudecode/session-main"}, {"stats"}, {"export", "codex/session-old"}, {"status"}, {"projects"}} {
 		successful(t, d, args...)
 	}
 	if !reflect.DeepEqual(before, directoryState(t, cfg.DataDir)) {
@@ -462,7 +412,7 @@ func TestOutputFailureAndCancellation(t *testing.T) {
 	cfg, core := captured(t)
 	core.Stop()
 	d := depsFor(cfg)
-	for _, args := range [][]string{{"list", "--json"}, {"show", "claudecode", "session-main", "--full"}, {"export", "codex", "session-old"}, {"doctor"}, {"show", "--help"}} {
+	for _, args := range [][]string{{"list", "--json"}, {"read", "claudecode/session-main", "--turn", "1", "--full"}, {"export", "codex/session-old"}, {"status"}, {"projects"}, {"read", "--help"}} {
 		var stderr bytes.Buffer
 		code := run(context.Background(), args, failingWriter{}, &stderr, d)
 		if code != 1 || !strings.Contains(stderr.String(), "closed pipe") {
@@ -476,7 +426,7 @@ func TestOutputFailureAndCancellation(t *testing.T) {
 		t.Fatal("ignored cancellation")
 	}
 }
-func TestShowStreamsLargeSession(t *testing.T) {
+func TestExportStreamsLargeSession(t *testing.T) {
 	s := memstore.New()
 	defer s.Close()
 	key := model.SessionKey{Agent: "example", NativeID: "large"}
@@ -494,13 +444,13 @@ func TestShowStreamsLargeSession(t *testing.T) {
 	}
 	got := decode[struct {
 		Items []export.Entry `json:"items"`
-	}](t, successful(t, d, "show", "example", "large", "--json", "--limit", "7"))
+	}](t, successful(t, d, "export", "example/large", "--json"))
 	if len(got.Items) != store.MaxPageSize+3 {
-		t.Fatal("show stopped at first page")
+		t.Fatal("export stopped at first page")
 	}
 	for i, item := range got.Items {
 		if item.Seq != i || item.Text == nil || *item.Text != fmt.Sprintf("message-%04d", i) {
-			t.Fatal("show reordered items")
+			t.Fatal("export reordered items")
 		}
 	}
 }
@@ -544,7 +494,8 @@ func TestMissingDataDirectoryStaysMissing(t *testing.T) {
 	if code != 1 || len(out) != 0 {
 		t.Fatal("missing directory query succeeded")
 	}
-	successful(t, d, "doctor", "--json")
+	successful(t, d, "status", "--json")
+	successful(t, d, "projects", "--json")
 	if _, err := os.Stat(cfg.DataDir); !os.IsNotExist(err) {
 		t.Fatal("CLI created a missing directory")
 	}
@@ -565,16 +516,6 @@ func TestStatsSubtotalsDistinguishUnknownFromZero(t *testing.T) {
 	}
 }
 
-func TestShowTotalsCountTurnsWithoutUsage(t *testing.T) {
-	turns := []model.Turn{{Seq: 0}, {Seq: 1}}
-	got := totals(store.SessionDetail{Turns: turns, Usage: []model.Usage{{TurnSeq: 0, Key: "r", InputTokens: ptrTo(int64(7))}}})
-	if got.Input.Known == nil || *got.Input.Known != 7 || got.Input.UnknownTurns != 1 || got.Output.Known != nil || got.Output.UnknownTurns != 2 {
-		t.Fatalf("totals %+v", got)
-	}
-	if text := totalText(got.Input); text != "7 (1 turns unknown)" {
-		t.Fatalf("text %q", text)
-	}
-}
 func ptrTo[T any](v T) *T { return &v }
 
 type countingReader struct {
@@ -587,7 +528,7 @@ func (r *countingReader) ListItems(ctx context.Context, q store.ItemQuery) (stor
 	return r.Reader.ListItems(ctx, q)
 }
 
-func TestShowWriteFailureStopsReadingPages(t *testing.T) {
+func TestExportWriteFailureStopsReadingPages(t *testing.T) {
 	s := memstore.New()
 	defer s.Close()
 	key := model.SessionKey{Agent: "example", NativeID: "large"}
@@ -599,7 +540,7 @@ func TestShowWriteFailureStopsReadingPages(t *testing.T) {
 	if err := s.Apply(context.Background(), store.SourceState{Ref: model.SourceRef{Agent: "example", Path: "/fixture.jsonl"}}, b); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"show", "example", "large"}, {"show", "example", "large", "--json"}, {"show", "example", "large", "--limit", "2"}, {"show", "example", "large", "--json", "--limit", "2"}} {
+	for _, args := range [][]string{{"export", "example/large"}, {"export", "example/large", "--json"}, {"read", "example/large", "--turn", "0", "--full"}, {"read", "example/large", "--turn", "0", "--full", "--json"}} {
 		r := &countingReader{Reader: s}
 		d := depsFor(config.Config{})
 		d.open = func(config.Config) (*service.Sessions, func() error, error) {
@@ -612,5 +553,31 @@ func TestShowWriteFailureStopsReadingPages(t *testing.T) {
 		if r.pages != 1 {
 			t.Fatalf("%v: read %d pages after stdout failed", args, r.pages)
 		}
+	}
+}
+
+func TestSearchSnippetsAreRedactedUnlessRaw(t *testing.T) {
+	s := memstore.New()
+	defer s.Close()
+	key := model.SessionKey{Agent: "example", NativeID: "secret"}
+	secret := "sk-proj-" + strings.Repeat("a", 24)
+	text := "deploy token " + secret + " for staging"
+	b := model.Batch{Sessions: []model.Session{{Key: key}}, Turns: []model.Turn{{Session: key, End: model.TurnCompleted}},
+		Items: []model.Item{{Session: key, Kind: model.ItemUserMessage, Text: &text}}}
+	if err := s.Apply(context.Background(), store.SourceState{Ref: model.SourceRef{Agent: "example", Path: "/fixture.jsonl"}}, b); err != nil {
+		t.Fatal(err)
+	}
+	d := depsFor(config.Config{})
+	d.open = func(config.Config) (*service.Sessions, func() error, error) {
+		return service.NewSessions(s), func() error { return nil }, nil
+	}
+	for _, args := range [][]string{{"search", "deploy", "--json"}, {"search", "deploy"}} {
+		out := string(successful(t, d, args...))
+		if strings.Contains(out, secret) || !strings.Contains(out, "[redacted:api_key]") {
+			t.Fatalf("%v leaked or lost the snippet:\n%s", args, out)
+		}
+	}
+	if out := string(successful(t, d, "search", "deploy", "--raw")); !strings.Contains(out, secret) {
+		t.Fatalf("--raw redacted:\n%s", out)
 	}
 }

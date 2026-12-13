@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"asx/internal/export"
+	"asx/internal/redact"
 	"asx/internal/service"
 	"asx/internal/store"
 )
@@ -63,7 +64,11 @@ func search(ctx context.Context, w io.Writer, s *service.Sessions, o options) er
 	}
 	rows := make([]hitRow, 0, len(page.Hits))
 	for _, v := range page.Hits {
-		rows = append(rows, hitRow{Agent: string(v.Session.Agent), SessionID: v.Session.NativeID, Field: string(v.Field), TurnSeq: v.TurnSeq, ItemSeq: v.ItemSeq, Snippet: v.Snippet})
+		snippet := v.Snippet
+		if !o.raw {
+			snippet, _ = redact.Apply(snippet)
+		}
+		rows = append(rows, hitRow{Agent: string(v.Session.Agent), SessionID: v.Session.NativeID, Field: string(v.Field), TurnSeq: v.TurnSeq, ItemSeq: v.ItemSeq, Snippet: snippet})
 	}
 	if o.json {
 		return writeJSON(w, struct {

@@ -361,3 +361,25 @@ func TestWindowCancellationBeforeOutputLeavesEmpty(t *testing.T) {
 		t.Fatalf("selection cancellation: %v, bytes=%d", err, out.Len())
 	}
 }
+
+func TestFinalReplyKeepsItsPositionAmongToolCalls(t *testing.T) {
+	r := seed(t, 1, false)
+	apply(t, r.Store, model.Batch{Turns: []model.Turn{{Session: testKey, Seq: 0, End: model.TurnInterrupted}}, Items: []model.Item{
+		{Session: testKey, Seq: 0, Kind: model.ItemUserMessage, Text: ptr("input")},
+		{Session: testKey, Seq: 1, Kind: model.ItemToolCall, Text: ptr("first call")},
+		{Session: testKey, Seq: 2, Kind: model.ItemAssistantMessage, Text: ptr("early")},
+		{Session: testKey, Seq: 3, Kind: model.ItemAssistantMessage, Text: ptr("final")},
+		{Session: testKey, Seq: 4, Kind: model.ItemToolCall, Text: ptr("late call")},
+	}, ToolCalls: []model.ToolCall{
+		{Session: testKey, ItemSeq: 1, Name: "Read"},
+		{Session: testKey, ItemSeq: 4, Name: "Edit"},
+	}})
+	got, text := output(t, r, Options{Turn: -1, JSON: true, Tools: true})
+	var seqs []int
+	for _, item := range got.Turns[0].Items {
+		seqs = append(seqs, item.Seq)
+	}
+	if fmt.Sprint(seqs) != "[0 1 3 4]" {
+		t.Fatalf("items %v, want the final reply between the tool calls\n%s", seqs, text)
+	}
+}

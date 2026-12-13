@@ -35,7 +35,7 @@ func Load(getenv func(string) string, userHome func() (string, error)) (Config, 
 			home = h
 		}
 		if dataDir == "" {
-			dataDir = filepath.Join(h, "Library", "Application Support", "asx")
+			dataDir = filepath.Join(h, ".asx")
 		}
 	}
 	var err error

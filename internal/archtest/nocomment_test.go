@@ -50,7 +50,7 @@ func TestNoCommentsInCode(t *testing.T) {
 				return filepath.SkipDir
 			}
 			switch d.Name() {
-			case ".git", ".idea", ".local", "node_modules", "build", "bin":
+			case ".git", ".idea", "node_modules", "build", "bin":
 				return filepath.SkipDir
 			}
 			return nil

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
+	"sort"
 
 	"asx/internal/export"
 	"asx/internal/model"
@@ -57,7 +59,8 @@ func collect(ctx context.Context, r Reader, key model.SessionKey, o Options) (se
 		}
 		if pending != nil {
 			item, c := prepareItem(*pending, key, o)
-			active.Items = append(active.Items, item)
+			at := sort.Search(len(active.Items), func(i int) bool { return active.Items[i].Seq > item.Seq })
+			active.Items = slices.Insert(active.Items, at, item)
 			if item.Text != nil {
 				active.cost += len(*item.Text)
 			}

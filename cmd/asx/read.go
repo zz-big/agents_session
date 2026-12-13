@@ -14,13 +14,21 @@ import (
 )
 
 func read(ctx context.Context, w io.Writer, s *service.Sessions, o options) error {
-	keys := make([]model.SessionKey, len(o.args))
-	offsets := make([]int, len(o.args))
+	keys, err := resolve(ctx, s, o.args, o.filter)
+	if err != nil {
+		return err
+	}
+	return readview.Write(ctx, w, s, keys, o.readOptions)
+}
+
+func resolve(ctx context.Context, s *service.Sessions, refs []string, filter store.SessionFilter) ([]model.SessionKey, error) {
+	keys := make([]model.SessionKey, len(refs))
+	offsets := make([]int, len(refs))
 	largest := -1
-	for i, ref := range o.args {
+	for i, ref := range refs {
 		n, isLatest, err := parseLatest(ref)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		offsets[i] = -1
 		if isLatest {
@@ -29,28 +37,35 @@ func read(ctx context.Context, w io.Writer, s *service.Sessions, o options) erro
 		} else {
 			key, err := parseReference(ref)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			keys[i] = key
 		}
 	}
 	if largest >= 0 {
-		page, err := s.List(ctx, store.SessionQuery{Filter: o.filter, Limit: largest + 1})
+		page, err := s.List(ctx, store.SessionQuery{Filter: filter, Limit: largest + 1})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for i, n := range offsets {
 			if n < 0 {
 				continue
 			}
 			if n >= len(page.Sessions) {
-				return fmt.Errorf("%s: %w", o.args[i], store.ErrNotFound)
+				return nil, fmt.Errorf("%s: %w", refs[i], store.ErrNotFound)
 			}
 			keys[i] = page.Sessions[n].Session.Key
 		}
 	}
+	return keys, nil
+}
 
-	return readview.Write(ctx, w, s, keys, o.readOptions)
+func checkReference(ref string) error {
+	if _, isLatest, err := parseLatest(ref); err != nil || isLatest {
+		return err
+	}
+	_, err := parseReference(ref)
+	return err
 }
 
 const maxLatest = store.MaxPageSize - 1

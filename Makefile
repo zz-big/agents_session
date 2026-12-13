@@ -3,27 +3,35 @@ MACOS_MIN ?= 11.0
 export CGO_CFLAGS += -mmacosx-version-min=$(MACOS_MIN)
 export CGO_LDFLAGS += -mmacosx-version-min=$(MACOS_MIN)
 
-.PHONY: all build app cli test vet tidy clean frontend go-build go-app
+.PHONY: all build app cli test vet tidy clean frontend frontend-dist go-build go-app
 
 # Build frontend before any Go embed consumer, including parallel make runs.
 NPM ?= npm
+FRONTEND_DEPS := frontend/node_modules/.package-lock.json
 
 all: frontend
 	$(MAKE) vet test
 	$(MAKE) go-build
 
-frontend:
+# Reinstall from the lockfile only when it changes.
+$(FRONTEND_DEPS): frontend/package.json frontend/package-lock.json
 	$(NPM) --prefix frontend ci --no-audit --no-fund
+	touch $@
+
+frontend: $(FRONTEND_DEPS)
 	$(NPM) --prefix frontend run typecheck
 	$(NPM) --prefix frontend test
 	$(NPM) --prefix frontend run build
 
-build: frontend
+frontend-dist: $(FRONTEND_DEPS)
+	$(NPM) --prefix frontend run build
+
+build: frontend-dist
 	$(MAKE) go-build
 
 go-build: go-app cli
 
-app: frontend
+app: frontend-dist
 	$(MAKE) go-app
 
 go-app:
@@ -31,7 +39,6 @@ go-app:
 
 cli:
 	go build -o bin/asx ./cmd/asx
-	go build -o bin/asx-dev ./cmd/asx-dev
 
 test:
 	go test -race -timeout 2m ./...
@@ -43,116 +50,44 @@ tidy:
 	go mod tidy
 
 clean:
-	rm -rf bin
+	rm -rf bin frontend/dist frontend/build
+
+# Production: real agent home, data in ~/.asx (the config defaults).
+.PHONY: run
+run: build
+	bin/asx-app
 
 # ---------------------------------------------------------------------------
-# Local dev stack. Everything it generates stays in .local/dev (ignored via
-# .git/info/exclude) and bin/. Nothing is written outside the project; only
-# the dev-real-* targets read real agent data, and they only read it.
-# Removals use literal project-relative paths, never variables.
-DEV_ENV  := ASX_AGENT_HOME=$(CURDIR)/.local/dev/home ASX_DATA_DIR=$(CURDIR)/.local/dev/data
-REAL_ENV := ASX_DATA_DIR=$(CURDIR)/.local/dev/data-real
-FIXTURES := internal/provider/codex/testdata
-CLAUDE_FIXTURES := internal/provider/claudecode/testdata
-SEED_CLAUDE := .local/dev/home/.claude/projects/example
-SEED_DAY := .local/dev/home/.codex/sessions/2026/01/01
+# Dev: the same real agent home as production, read only, but the database and
+# project selection live in ~/.asx-dev instead of ~/.asx.
+ifeq ($(strip $(HOME)),)
+$(error HOME is not set)
+endif
+DEV_ENV := ASX_DATA_DIR=$(HOME)/.asx-dev
 
-.PHONY: dev-tool dev-seed dev-capture dev-watch dev-status dev-sessions dev-search dev-app \
-	dev-real-app dev-real-capture dev-real-status dev-real-search dev-reset stack-test
+.PHONY: dev dev-env dev-asx dev-claude-audit dev-codex-audit stack-test
 
-dev-tool:
-	go build -o bin/asx-dev ./cmd/asx-dev
-
-# A fake agent home built from the redacted provider fixtures.
-dev-seed:
-	rm -rf .local/dev/home
-	mkdir -p $(SEED_DAY)
-	for f in recent old subagent header diverge; do cp $(FIXTURES)/$$f.jsonl $(SEED_DAY)/rollout-$$f.jsonl; done
-	cp $(FIXTURES)/session_index.jsonl .local/dev/home/.codex/session_index.jsonl
-	mkdir -p $(SEED_CLAUDE)/session-main/subagents
-	cp $(CLAUDE_FIXTURES)/main.jsonl $(SEED_CLAUDE)/session-main.jsonl
-	cp $(CLAUDE_FIXTURES)/child.jsonl $(SEED_CLAUDE)/session-main/subagents/agent-worker.jsonl
-	cp $(CLAUDE_FIXTURES)/queued.jsonl $(SEED_CLAUDE)/session-queued.jsonl
-
-dev-capture: dev-tool
-	$(DEV_ENV) bin/asx-dev capture
-
-dev-watch: dev-tool
-	$(DEV_ENV) bin/asx-dev capture -watch
-
-dev-status: dev-tool
-	$(DEV_ENV) bin/asx-dev status
-
-dev-sessions: dev-tool
-	$(DEV_ENV) bin/asx-dev sessions
-
-# make dev-search Q="some words" [FIELDS=user_input,tool]
-dev-search: dev-tool
-	$(DEV_ENV) bin/asx-dev search $(if $(FIELDS),-fields $(FIELDS)) $(Q)
-
-dev-app: app
+dev: build
 	$(DEV_ENV) bin/asx-app
 
-# Real agent data, read only, into a separate project-local database.
-dev-real-app: app
-	$(REAL_ENV) bin/asx-app
+# eval "$(make -s dev-env)" points bin/asx in this shell at the dev database.
+dev-env:
+	@echo export $(DEV_ENV)
 
-dev-real-capture: dev-tool
-	$(REAL_ENV) bin/asx-dev capture
-
-dev-real-status: dev-tool
-	$(REAL_ENV) bin/asx-dev status
-
-dev-real-search: dev-tool
-	$(REAL_ENV) bin/asx-dev search $(if $(FIELDS),-fields $(FIELDS)) $(Q)
-
-dev-reset:
-	rm -rf .local/dev/home .local/dev/data .local/dev/data-real
-
-# End-to-end on the fake home: seed, capture with the real components, query,
-# and check that a second writer on the same data directory is refused.
-stack-test: dev-seed dev-tool
-	rm -rf .local/dev/data
-	$(DEV_ENV) bin/asx-dev projects -select-all
-	$(DEV_ENV) bin/asx-dev capture
-	@out=$$($(DEV_ENV) bin/asx-dev status 2>/dev/null); echo "$$out"; \
-	  echo "$$out" | grep -q 'with_errors=0' || { echo "stack-test: source errors"; exit 1; }; \
-	  if echo "$$out" | grep -q 'sessions=0 '; then echo "stack-test: nothing captured"; exit 1; fi
-	@$(DEV_ENV) bin/asx-dev search Explain 2>/dev/null | grep -q 'user_input' || { echo "stack-test: prompt search failed"; exit 1; }
-	@$(DEV_ENV) bin/asx-dev search 'Final name' 2>/dev/null | grep -q 'title' || { echo "stack-test: title search failed"; exit 1; }
-	@$(DEV_ENV) bin/asx-dev search 'Claude final name' 2>/dev/null | grep -q 'claudecode/session-main' || { echo "stack-test: Claude title search failed"; exit 1; }
-	@$(DEV_ENV) bin/asx-dev search 'Inspect the helper' 2>/dev/null | grep -q 'claudecode/session-main/agent-worker' || { echo "stack-test: Claude child search failed"; exit 1; }
-	@$(DEV_ENV) bin/asx-dev search 'First queued prompt' 2>/dev/null | grep -q 'claudecode/session-queued' || { echo "stack-test: queued prompt search failed"; exit 1; }
-	@$(DEV_ENV) bin/asx-dev capture -watch >/dev/null 2>&1 & pid=$$!; sleep 1; \
-	  if $(DEV_ENV) bin/asx-dev capture -timeout 5s >/dev/null 2>&1; then kill $$pid; echo "stack-test: second writer was not refused"; exit 1; fi; \
-	  kill -INT $$pid; wait $$pid
-	@echo "stack-test: ok"
+# make dev-asx ARGS="list --json" [RUNNER="/usr/bin/time -l"]; the timer covers only the CLI.
+dev-asx:
+	@go build -o bin/asx ./cmd/asx
+	@$(DEV_ENV) $(RUNNER) bin/asx $(ARGS)
 
 # Aggregate format audit; never prints transcript text or native identities.
-.PHONY: dev-real-claude-audit
-dev-real-claude-audit:
-	$(REAL_ENV) python3 scripts/claude-audit.py $(or $(MODE),inspect)
-
-# Product CLI against the same real-data database as the other dev-real-* targets.
-# Set ASX_REAL_DATA_DIR to query another project-local database. RUNNER can be /usr/bin/time -l.
-ASX_REAL_DATA_DIR ?= $(CURDIR)/.local/dev/data-real
-.PHONY: dev-real-asx
-dev-real-asx:
-	@go build -o bin/asx ./cmd/asx
-	@ASX_DATA_DIR="$(ASX_REAL_DATA_DIR)" $(RUNNER) bin/asx $(ARGS)
+dev-claude-audit:
+	$(DEV_ENV) python3 scripts/claude-audit.py $(or $(MODE),inspect)
 
 # Aggregate Codex rollout identity audit; never prints paths, ids or text.
-.PHONY: dev-real-codex-audit
-dev-real-codex-audit:
-	$(REAL_ENV) python3 scripts/codex-audit.py
+dev-codex-audit:
+	$(DEV_ENV) python3 scripts/codex-audit.py
 
-# Project selection is explicit; discovery alone never starts capture.
-.PHONY: dev-projects dev-select-projects dev-real-projects
-dev-projects: dev-tool
-	$(DEV_ENV) bin/asx-dev projects
-
-dev-select-projects: dev-tool
-	$(DEV_ENV) bin/asx-dev projects -select-all
-
-dev-real-projects: dev-tool
-	$(REAL_ENV) bin/asx-dev projects $(ARGS)
+# End-to-end on a fake agent home built from the redacted provider fixtures, in a
+# temporary directory the script removes on exit; see docs/dev.md.
+stack-test: cli
+	scripts/stack-test.sh

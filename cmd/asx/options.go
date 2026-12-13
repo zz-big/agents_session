@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"asx/internal/export"
-	"asx/internal/model"
 	"asx/internal/readview"
 	"asx/internal/store"
 )
@@ -37,12 +36,9 @@ type options struct {
 	sort        store.SearchSort
 	group       store.StatsGroup
 	format      export.Format
-	here        bool
+	here, watch bool
+	raw         bool
 	readOptions readview.Options
-}
-
-func (o options) key() model.SessionKey {
-	return model.SessionKey{Agent: model.Agent(o.args[0]), NativeID: o.args[1]}
 }
 
 func parseOptions(command string, args []string, loc *time.Location) (options, *flag.FlagSet, error) {
@@ -50,7 +46,7 @@ func parseOptions(command string, args []string, loc *time.Location) (options, *
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	switch command {
-	case "list", "search", "show", "stats", "export", "status", "doctor", "read":
+	case "projects", "capture", "list", "search", "stats", "export", "status", "read":
 	default:
 		return o, fs, fmt.Errorf("unknown command %q", command)
 	}
@@ -58,8 +54,11 @@ func parseOptions(command string, args []string, loc *time.Location) (options, *
 	var filters filterOptions
 	var fields, sort, group, format string
 	var replies string
-	if command == "read" || command == "list" || command == "search" {
-		fs.BoolVar(&o.here, "here", false, "sessions under the current working directory (latest for read)")
+	if command == "read" || command == "list" || command == "search" || command == "stats" || command == "export" {
+		fs.BoolVar(&o.here, "here", false, "sessions under the current working directory (resolves latest for read and export)")
+	}
+	if command == "capture" {
+		fs.BoolVar(&o.watch, "watch", false, "keep capturing after the first pass until interrupted")
 	}
 	if command == "read" {
 		fs.BoolVar(&o.readOptions.Raw, "raw", false, "disable redaction")
@@ -68,24 +67,25 @@ func parseOptions(command string, args []string, loc *time.Location) (options, *
 		fs.IntVar(&o.readOptions.ItemBytes, "item-bytes", readview.DefaultItemBytes, "body byte limit per item")
 		fs.IntVar(&o.readOptions.SessionBytes, "session-bytes", readview.DefaultSessionBytes, "body bytes plus 64 per turn")
 	}
-	if command == "list" || command == "search" || command == "stats" || command == "read" {
+	if command == "list" || command == "search" || command == "stats" || command == "read" || command == "export" {
 		filters.bind(fs)
 	}
-	if command == "list" || command == "search" || command == "show" || command == "doctor" {
+	if command == "list" || command == "search" || command == "status" {
 		limit := store.DefaultPageSize
-		if command == "doctor" {
+		if command == "status" {
 			limit = 20
 		}
-		fs.IntVar(&o.limit, "limit", limit, "page size; for doctor, how many source errors and diagnostics to list")
+		fs.IntVar(&o.limit, "limit", limit, "page size; for status, how many source errors and diagnostics to list")
 	}
 	if command == "list" || command == "search" {
 		fs.StringVar(&o.cursor, "cursor", "", "cursor returned by the same query")
 	}
 	if command == "search" {
+		fs.BoolVar(&o.raw, "raw", false, "disable snippet redaction")
 		fs.StringVar(&fields, "fields", "", "comma-separated search fields")
 		fs.StringVar(&sort, "sort", "time", "time or relevance")
 	}
-	if command == "show" || command == "read" {
+	if command == "read" {
 		fs.BoolVar(&o.full, "full", false, "show stored reasoning and tool result bodies")
 		fs.IntVar(&o.turn, "turn", -1, "one turn sequence")
 	}
@@ -104,30 +104,26 @@ func parseOptions(command string, args []string, loc *time.Location) (options, *
 	}
 	o.args = fs.Args()
 	switch command {
-	case "list", "stats", "status", "doctor":
+	case "list", "stats", "status", "capture":
 		if len(o.args) != 0 {
 			return o, fs, errors.New("unexpected positional arguments")
 		}
-	case "read":
-		if len(o.args) == 0 {
-			return o, fs, errors.New("read requires agent/ID or latest[~N]")
+	case "projects":
+		if len(o.args) > 0 && (o.args[0] != "add" && o.args[0] != "remove" || len(o.args) == 1) {
+			return o, fs, errors.New("expected projects, projects add <dir>... or projects remove <dir>...")
+		}
+	case "read", "export":
+		if len(o.args) == 0 || command == "export" && len(o.args) != 1 {
+			return o, fs, fmt.Errorf("%s requires agent/ID or latest[~N]", command)
 		}
 		for _, ref := range o.args {
-			if _, isLatest, err := parseLatest(ref); err != nil {
+			if err := checkReference(ref); err != nil {
 				return o, fs, err
-			} else if !isLatest {
-				if _, err := parseReference(ref); err != nil {
-					return o, fs, err
-				}
 			}
 		}
 	case "search":
 		if len(o.args) == 0 {
 			return o, fs, errors.New("search requires text")
-		}
-	case "show", "export":
-		if len(o.args) != 2 || o.args[0] == "" || o.args[1] == "" {
-			return o, fs, errors.New("expected <agent> <session-id>")
 		}
 	}
 	turnSet, formatSet := false, false
@@ -146,6 +142,10 @@ func parseOptions(command string, args []string, loc *time.Location) (options, *
 	o.filter, err = filters.query(loc)
 	if err != nil {
 		return o, fs, err
+	}
+	if (command == "read" || command == "export") && filters.subagents == "" {
+		mainOnly := false
+		o.filter.Subagent = &mainOnly
 	}
 
 	if command == "search" {

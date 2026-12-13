@@ -23,7 +23,7 @@ var allowedOS = map[string]bool{
 	"ModeDir": true, "ModeSymlink": true, "ModeType": true, "ModeIrregular": true,
 }
 
-var cliEntryOS = map[string]bool{"Getwd": true, "Args": true, "Exit": true, "Stdout": true, "Stderr": true}
+var cliEntryOS = map[string]bool{"Getwd": true, "Args": true, "Exit": true, "Stdout": true, "Stderr": true, "Interrupt": true}
 
 var forbiddenImports = map[string]bool{
 	"os/exec": true, "syscall": true, "io/ioutil": true, "net": true, "net/http": true, "plugin": true,
@@ -159,13 +159,13 @@ func readOnlyViolations(name, src string) []string {
 func TestCLIEntryPermissionsStayScoped(t *testing.T) {
 	src := `package main
 import "os"
-func main(){ os.Exit(len(os.Args)); _ = os.Stdout; _ = os.Stderr; os.Getwd(); os.WriteFile("x",nil,0600) }
+func main(){ os.Exit(len(os.Args)); _ = os.Stdout; _ = os.Stderr; _ = os.Interrupt; os.Getwd(); os.WriteFile("x",nil,0600) }
 `
 	if got := readOnlyViolations("cmd/asx/main.go", src); len(got) != 1 || !strings.Contains(got[0], "os.WriteFile") {
 		t.Fatalf("entry permissions: %v", got)
 	}
 	for _, path := range []string{"internal/provider/codex/main.go", "cmd/asx/output.go"} {
-		if got := readOnlyViolations(path, src); len(got) != 6 {
+		if got := readOnlyViolations(path, src); len(got) != 7 {
 			t.Fatalf("%s: permissions leaked: %v", path, got)
 		}
 	}

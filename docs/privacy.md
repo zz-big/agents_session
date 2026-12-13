@@ -2,7 +2,7 @@
 
 ## 为什么脱敏
 
-`asx read` 读到的内容会被 agent 发往它的模型服务商：让 Codex 读 Claude Code 的会话，会话内容就会到 OpenAI。会话里可能有当时粘贴的密钥。所以 `asx read` 与 MCP 默认脱敏（用法见 [client.md](client.md#脱敏)），之后上传前也复用同一套规则。桌面阅读和导出展示的是本机原文，不脱敏（见 [desktop-ui.md](desktop-ui.md#103-内容呈现与本地边界)）。
+`asx read` 读到的内容会被 agent 发往它的模型服务商：让 Codex 读 Claude Code 的会话，会话内容就会到 OpenAI。会话里可能有当时粘贴的密钥。所以 `asx read`、`asx search` 的摘要与 MCP 默认脱敏（用法见 [client.md](client.md#脱敏)），之后上传前也复用同一套规则。桌面阅读和导出展示的是本机原文，不脱敏（见 [desktop-ui.md](desktop-ui.md#103-内容呈现与本地边界)）。
 
 ## 关键决定
 

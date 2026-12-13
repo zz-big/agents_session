@@ -1,7 +1,6 @@
-bin/
-build/
-node_modules/
+/bin/
+/frontend/node_modules/
+/frontend/dist/
+/frontend/build/
 .DS_Store
 .idea/
-
-/frontend/dist/

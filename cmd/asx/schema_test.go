@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestSchemaMismatchIsReadOnlyAndDoctorFinding(t *testing.T) {
+func TestSchemaMismatchIsReadOnlyAndStatusFinding(t *testing.T) {
 	cfg := settings(t)
 	db, err := sql.Open("sqlite", cfg.DBPath)
 	if err != nil {
@@ -23,26 +23,26 @@ func TestSchemaMismatchIsReadOnlyAndDoctorFinding(t *testing.T) {
 	}
 	before := directoryState(t, cfg.DataDir)
 	d := depsFor(cfg)
-	for _, args := range [][]string{{"list"}, {"search", "prompt"}, {"show", "codex", "missing"}, {"stats"}, {"export", "codex", "missing"}, {"status"}} {
+	for _, args := range [][]string{{"list"}, {"search", "prompt"}, {"read", "codex/missing"}, {"stats"}, {"export", "codex/missing"}} {
 		code, out, stderr := invoke(t, d, args...)
 		if code != 1 || len(out) != 0 || !strings.Contains(stderr, "rebuild") {
 			t.Fatalf("mismatch %v: %d %s", args, code, stderr)
 		}
 	}
-	report := decode[doctorView](t, successful(t, d, "doctor", "--json"))
+	report := decode[statusView](t, successful(t, d, "status", "--json"))
 	if report.Database.Readable || report.Database.Error == nil || !strings.Contains(*report.Database.Error, "rebuild") {
-		t.Fatal("doctor failed to report incompatible schema")
+		t.Fatal("status failed to report incompatible schema")
 	}
 	if !reflect.DeepEqual(before, directoryState(t, cfg.DataDir)) {
 		t.Fatal("schema check changed database")
 	}
 }
-func TestCorruptDatabaseDoctorContinuesDetection(t *testing.T) {
+func TestCorruptDatabaseStatusContinuesDetection(t *testing.T) {
 	cfg := settings(t)
 	if err := os.WriteFile(cfg.DBPath, bytes.Repeat([]byte("invalid"), 100), 0600); err != nil {
 		t.Fatal(err)
 	}
-	report := decode[doctorView](t, successful(t, depsFor(cfg), "doctor", "--json"))
+	report := decode[statusView](t, successful(t, depsFor(cfg), "status", "--json"))
 	if report.Database.Readable || report.Database.Error == nil || len(report.Agents) != 2 {
 		t.Fatal("corrupt database prevented agent detection")
 	}

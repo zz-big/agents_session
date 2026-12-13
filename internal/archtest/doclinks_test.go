@@ -167,7 +167,7 @@ func definedTests(root string) (map[string]bool, error) {
 		}
 		if d.IsDir() {
 			switch d.Name() {
-			case ".git", ".idea", ".local", "node_modules", "build", "bin":
+			case ".git", ".idea", "node_modules", "build", "bin":
 				return filepath.SkipDir
 			}
 			return nil

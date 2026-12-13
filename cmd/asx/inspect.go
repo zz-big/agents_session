@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"asx/internal/app"
@@ -11,35 +12,6 @@ import (
 	"asx/internal/export"
 	"asx/internal/service"
 )
-
-type statusView struct {
-	DataDir           string  `json:"data_dir"`
-	DatabasePath      string  `json:"database_path"`
-	DatabaseBytes     int64   `json:"database_bytes"`
-	Sources           int     `json:"sources"`
-	SourcesWithErrors int     `json:"sources_with_errors"`
-	Sessions          int     `json:"sessions"`
-	Diagnostics       int     `json:"diagnostics"`
-	Next              *string `json:"next"`
-}
-
-func status(ctx context.Context, w io.Writer, s *service.Sessions, cfg config.Config, o options, d dependencies) error {
-	info, err := d.stat(cfg.DBPath)
-	if err != nil {
-		return err
-	}
-	c, err := s.Counts(ctx)
-	if err != nil {
-		return err
-	}
-	v := statusView{DataDir: cfg.DataDir, DatabasePath: cfg.DBPath, DatabaseBytes: info.Size(),
-		Sources: c.Sources, SourcesWithErrors: c.SourcesWithErrors, Sessions: c.Sessions, Diagnostics: c.Diagnostics}
-	if o.json {
-		return writeJSON(w, v)
-	}
-	fmt.Fprintf(w, "data_dir=%s\ndatabase=%s bytes=%d\nsources=%d with_errors=%d sessions=%d diagnostics=%d\n", v.DataDir, v.DatabasePath, v.DatabaseBytes, v.Sources, v.SourcesWithErrors, v.Sessions, v.Diagnostics)
-	return nil
-}
 
 type sourceError struct {
 	Agent string `json:"agent"`
@@ -53,12 +25,26 @@ type diagnostic struct {
 	Message string     `json:"message"`
 	At      *time.Time `json:"at"`
 }
+type counts struct {
+	Sources           int `json:"sources"`
+	SourcesWithErrors int `json:"sources_with_errors"`
+	Sessions          int `json:"sessions"`
+	Diagnostics       int `json:"diagnostics"`
+}
 type databaseFinding struct {
 	Path     string  `json:"path"`
 	Readable bool    `json:"readable"`
+	Bytes    *int64  `json:"bytes"`
+	Counts   *counts `json:"counts"`
 	Error    *string `json:"error"`
 }
-type doctorView struct {
+type projectsFinding struct {
+	Selected []string `json:"selected"`
+	Error    *string  `json:"error"`
+}
+type statusView struct {
+	DataDir      string          `json:"data_dir"`
+	Projects     projectsFinding `json:"projects"`
 	Agents       []app.AgentInfo `json:"agents"`
 	Database     databaseFinding `json:"database"`
 	SourceErrors []sourceError   `json:"source_errors"`
@@ -66,25 +52,33 @@ type doctorView struct {
 	Next         *string         `json:"next"`
 }
 
-func doctor(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
+func errorText(err error) *string {
+	msg := err.Error()
+	return &msg
+}
+
+func status(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
 	agents, err := d.detect(ctx, cfg)
 	if err != nil {
 		return err
 	}
-	v := doctorView{Agents: agents, Database: databaseFinding{Path: cfg.DBPath}, SourceErrors: []sourceError{}, Diagnostics: []diagnostic{}}
+	v := statusView{DataDir: cfg.DataDir, Projects: projectsFinding{Selected: []string{}}, Agents: agents,
+		Database: databaseFinding{Path: cfg.DBPath}, SourceErrors: []sourceError{}, Diagnostics: []diagnostic{}}
+	if p, err := d.openProjects(cfg); err != nil {
+		v.Projects.Error = errorText(err)
+	} else {
+		v.Projects.Selected = append(v.Projects.Selected, p.Selected()...)
+	}
 	s, closeFn, openErr := d.open(cfg)
 	if openErr != nil {
-		msg := openErr.Error()
-		v.Database.Error = &msg
+		v.Database.Error = errorText(openErr)
 	} else {
-		readErr := doctorData(ctx, s, o, &v)
-		closeErr := closeFn()
-		if closeErr != nil {
+		readErr := statusData(ctx, s, cfg, o, d, &v)
+		if closeErr := closeFn(); closeErr != nil {
 			return closeErr
 		}
 		if readErr != nil {
-			msg := readErr.Error()
-			v.Database.Error = &msg
+			v.Database.Error = errorText(readErr)
 		} else {
 			v.Database.Readable = true
 		}
@@ -95,6 +89,14 @@ func doctor(ctx context.Context, w io.Writer, cfg config.Config, o options, d de
 	if o.json {
 		return writeJSON(w, v)
 	}
+	fmt.Fprintf(w, "data_dir=%s\nprojects=%s", v.DataDir, strings.Join(v.Projects.Selected, ","))
+	if len(v.Projects.Selected) == 0 {
+		fmt.Fprint(w, "none (asx projects add <dir>)")
+	}
+	if v.Projects.Error != nil {
+		fmt.Fprint(w, " error=", *v.Projects.Error)
+	}
+	fmt.Fprintln(w)
 	for _, a := range v.Agents {
 		fmt.Fprintf(w, "%s installed=%v version=%s path=%s model=%v tokens=%v git_branch=%v subagents=%v", a.Agent, a.Installed, display(a.Version), a.DataDir, a.Capabilities.Model, a.Capabilities.Tokens, a.Capabilities.GitBranch, a.Capabilities.Subagents)
 		if a.Error != nil {
@@ -102,7 +104,10 @@ func doctor(ctx context.Context, w io.Writer, cfg config.Config, o options, d de
 		}
 		fmt.Fprintln(w)
 	}
-	fmt.Fprintf(w, "database=%s readable=%v", v.Database.Path, v.Database.Readable)
+	fmt.Fprintf(w, "database=%s readable=%v bytes=%s", v.Database.Path, v.Database.Readable, display(v.Database.Bytes))
+	if c := v.Database.Counts; c != nil {
+		fmt.Fprintf(w, " sources=%d with_errors=%d sessions=%d diagnostics=%d", c.Sources, c.SourcesWithErrors, c.Sessions, c.Diagnostics)
+	}
 	if v.Database.Error != nil {
 		fmt.Fprint(w, " error=", *v.Database.Error)
 	}
@@ -115,7 +120,18 @@ func doctor(ctx context.Context, w io.Writer, cfg config.Config, o options, d de
 	}
 	return nil
 }
-func doctorData(ctx context.Context, s *service.Sessions, o options, v *doctorView) error {
+func statusData(ctx context.Context, s *service.Sessions, cfg config.Config, o options, d dependencies, v *statusView) error {
+	info, err := d.stat(cfg.DBPath)
+	if err != nil {
+		return err
+	}
+	size := info.Size()
+	v.Database.Bytes = &size
+	c, err := s.Counts(ctx)
+	if err != nil {
+		return err
+	}
+	v.Database.Counts = &counts{Sources: c.Sources, SourcesWithErrors: c.SourcesWithErrors, Sessions: c.Sessions, Diagnostics: c.Diagnostics}
 	errs, err := s.SourceErrors(ctx, o.limit)
 	if err != nil {
 		return err

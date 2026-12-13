@@ -1,4 +1,4 @@
-"""Read-only Codex rollout audit, invoked only through dev-real-codex-audit.
+"""Read-only Codex rollout audit, invoked only through dev-codex-audit.
 
 Counts how session_meta records relate to turns and file names, to check
 which file owns a session id. Prints aggregates only: no paths, ids or text.

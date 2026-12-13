@@ -233,7 +233,7 @@ func TestReadLatestOffsets(t *testing.T) {
 	var doc struct {
 		Sessions []readview.Header `json:"sessions"`
 	}
-	json.Unmarshal(successful(t, d, "read", "latest~2", "latest", "latest~1", "latest~0", "--json"), &doc)
+	json.Unmarshal(successful(t, d, "read", "latest~2", "latest", "latest~1", "latest~0", "--subagents", "all", "--json"), &doc)
 	want := []string{all.Sessions[2].SessionID, all.Sessions[0].SessionID, all.Sessions[1].SessionID}
 	if len(doc.Sessions) != len(want) {
 		t.Fatalf("read %d sessions, want %d (latest and latest~0 are one session)", len(doc.Sessions), len(want))
@@ -243,13 +243,48 @@ func TestReadLatestOffsets(t *testing.T) {
 			t.Fatalf("session %d = %s, want %s", i, h.SessionID, want[i])
 		}
 	}
-	if code, out, _ := invoke(t, d, "read", fmt.Sprintf("latest~%d", len(all.Sessions))); code != 1 || len(out) != 0 {
+	if code, out, _ := invoke(t, d, "read", fmt.Sprintf("latest~%d", len(all.Sessions)), "--subagents", "all"); code != 1 || len(out) != 0 {
 		t.Fatalf("beyond the last session: code=%d", code)
 	}
 	for _, ref := range []string{"latest~", "latest~x", "latest~-1", "latest~01", "latest~1000"} {
 		if code, out, _ := invoke(t, d, "read", ref); code != 2 || len(out) != 0 {
 			t.Fatalf("%s: code=%d", ref, code)
 		}
+	}
+}
+
+func TestReadLatestSkipsSubagentsByDefault(t *testing.T) {
+	cfg, core := captured(t)
+	core.Stop()
+	d := depsFor(cfg)
+	main := decode[struct {
+		Sessions []sessionRow `json:"sessions"`
+	}](t, successful(t, d, "list", "--subagents", "exclude", "--json")).Sessions
+	if len(main) != 2 {
+		t.Fatalf("fixture has %d main sessions", len(main))
+	}
+	for i, s := range main {
+		for _, command := range []string{"read", "export"} {
+			out := decode[map[string]any](t, successful(t, d, command, fmt.Sprintf("latest~%d", i), "--json"))
+			id := ""
+			if command == "read" {
+				id, _ = out["sessions"].([]any)[0].(map[string]any)["session_id"].(string)
+			} else {
+				id, _ = out["session"].(map[string]any)["session_id"].(string)
+			}
+			if id != s.SessionID {
+				t.Fatalf("%s latest~%d = %s, want main session %s", command, i, id, s.SessionID)
+			}
+		}
+	}
+	if code, _, _ := invoke(t, d, "read", "latest~2"); code != 1 {
+		t.Fatal("latest~N counted a subagent")
+	}
+	child := decode[struct {
+		Sessions []readview.Header `json:"sessions"`
+	}](t, successful(t, d, "read", "latest", "--subagents", "only", "--json")).Sessions
+	if len(child) != 1 || !strings.Contains(child[0].SessionID, "/") {
+		t.Fatalf("--subagents only did not reach the subagent: %+v", child)
 	}
 }
 
