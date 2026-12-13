@@ -259,3 +259,23 @@ func TestDesktopOutlineGivesTheFirstPromptOfEachTurnCollapsedAndCut(t *testing.T
 		t.Fatalf("wire %s, want %s", got, want)
 	}
 }
+
+func TestDesktopItemsReadBackwardBeforeATurn(t *testing.T) {
+	d := desktopFixture(t)
+	key := SessionKey{Agent: "codex", NativeID: "session-a"}
+	before := 1
+	page, err := d.Items(context.Background(), ItemRequest{Session: key, BeforeTurn: &before, Backward: true, Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 1 || page.Items[0].TurnSeq != 0 || page.Items[0].Seq != 2 || page.Next == "" {
+		t.Fatalf("first backward page %+v", page)
+	}
+	page, err = d.Items(context.Background(), ItemRequest{Session: key, BeforeTurn: &before, Backward: true, Limit: 1, Cursor: page.Next})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 1 || page.Items[0].Seq != 1 {
+		t.Fatalf("second backward page %+v", page)
+	}
+}

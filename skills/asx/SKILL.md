@@ -50,8 +50,9 @@ List and search pages end with a `next:` command; run it only if the first page 
 | `--tools` | one line per tool call: name, argument summary, result status |
 | `--turn N --full` | everything stored for turn N, including reasoning and tool results |
 | `--session-bytes 65536` | a larger budget per session |
+| `--before N` | the window of turns that ends just before turn N |
 
-When turns are omitted, the output names the command that reads them. Pass several refs to one `asx read` to compare sessions.
+When turns are omitted, the output names the `--before` command that reads the next older window. Pass several refs to one `asx read` to compare sessions.
 
 ## Rules
 

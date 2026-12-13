@@ -100,11 +100,13 @@ type SearchPage struct {
 }
 
 type ItemRequest struct {
-	Session  SessionKey       `json:"session"`
-	FromTurn int              `json:"fromTurn"`
-	Kinds    []model.ItemKind `json:"kinds"`
-	Limit    int              `json:"limit"`
-	Cursor   string           `json:"cursor"`
+	Session    SessionKey       `json:"session"`
+	FromTurn   int              `json:"fromTurn"`
+	BeforeTurn *int             `json:"beforeTurn"`
+	Backward   bool             `json:"backward"`
+	Kinds      []model.ItemKind `json:"kinds"`
+	Limit      int              `json:"limit"`
+	Cursor     string           `json:"cursor"`
 }
 
 type Item struct {
@@ -249,7 +251,7 @@ func (d *Desktop) Search(ctx context.Context, q SearchRequest) (SearchPage, erro
 }
 
 func (d *Desktop) Items(ctx context.Context, q ItemRequest) (ItemPage, error) {
-	page, err := d.r.ListItems(ctx, store.ItemQuery{Session: q.Session.model(), FromTurn: q.FromTurn, Kinds: q.Kinds, Limit: q.Limit, Cursor: q.Cursor})
+	page, err := d.r.ListItems(ctx, store.ItemQuery{Session: q.Session.model(), FromTurn: q.FromTurn, BeforeTurn: q.BeforeTurn, Backward: q.Backward, Kinds: q.Kinds, Limit: q.Limit, Cursor: q.Cursor})
 	if err != nil {
 		return ItemPage{}, err
 	}

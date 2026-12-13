@@ -1,5 +1,5 @@
 import type { ProjectGateway, ProjectSelection } from '../features/projects/projects.ts';
-import type { AttachmentKind, PageLoader, SessionIdentity, ItemKind } from '../features/sessions/history.ts';
+import type { AttachmentKind, PageLoader, PageRequest, SessionIdentity, ItemKind } from '../features/sessions/history.ts';
 import type { AttachmentContent, AttachmentKey } from '../features/sessions/attachments.ts';
 import type { OutlineLoader } from '../features/sessions/outline.ts';
 import { attachmentKinds, itemKinds } from '../features/sessions/history.ts';
@@ -65,6 +65,12 @@ function bytesOf(value: unknown): Uint8Array {
 }
 const method = (name: string) => `asx/internal/service.Desktop.${name}`;
 
+export function itemRequest(request: PageRequest) {
+  const base = { session: keyArgument(request.session), kinds: [request.kind], limit: 100, cursor: request.cursor };
+  if (request.direction === 'newer') return { ...base, fromTurn: request.anchor ?? 0, beforeTurn: null, backward: false };
+  return { ...base, fromTurn: 0, beforeTurn: request.anchor, backward: true };
+}
+
 export function createDesktopClient(call: Invoke = invoke): DesktopClient {
   return {
     async agents(signal) {
@@ -95,7 +101,7 @@ export function createDesktopClient(call: Invoke = invoke): DesktopClient {
       }), next: text(data.next) };
     },
     async loadPage(request, signal) {
-      const data = object(await call(method('Items'), [{ session: keyArgument(request.session), fromTurn: request.fromTurn, kinds: [request.kind], limit: 100, cursor: request.cursor }], signal));
+      const data = object(await call(method('Items'), [itemRequest(request)], signal));
       return {
         items: list(data.items).map(value => {
           const item = object(value), kind = text(item.kind);

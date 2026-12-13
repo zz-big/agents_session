@@ -110,11 +110,13 @@ type SessionDetail struct {
 }
 
 type ItemQuery struct {
-	Session  model.SessionKey
-	FromTurn int
-	Kinds    []model.ItemKind
-	Limit    int
-	Cursor   string
+	Session    model.SessionKey
+	FromTurn   int
+	BeforeTurn *int
+	Backward   bool
+	Kinds      []model.ItemKind
+	Limit      int
+	Cursor     string
 }
 
 type ItemPage struct {

@@ -29,7 +29,7 @@ test('zero-based positions, null text and identical text keep distinct identitie
   const history = createHistory(session, source.load);
   await history.loadMore('assistant_message');
   assert.deepEqual(history.getSnapshot().items.map(v => [v.turnSeq, v.seq, v.text]), [[0, 0, null], [0, 1, 'body'], [0, 2, 'body']]);
-  assert.equal(source.requests[0].fromTurn, 0);
+  assert.equal(source.requests[0].anchor, 0);
 });
 
 test('each kind owns its cursor and completion; complete streams do not read again', async () => {
@@ -42,8 +42,8 @@ test('each kind owns its cursor and completion; complete streams do not read aga
   await history.loadMore('assistant_message');
   assert.deepEqual(source.requests.map(r => [r.kind, r.cursor]), [['assistant_message', ''], ['reasoning', ''], ['reasoning', 'reasoning-next'], ['assistant_message', 'messages-next']]);
   const snapshot = history.getSnapshot();
-  assert.equal(snapshot.streams.reasoning.status, 'complete');
-  assert.equal(snapshot.streams.tool_result.status, 'unloaded');
+  assert.equal(snapshot.newer.reasoning.status, 'complete');
+  assert.equal(snapshot.newer.tool_result.status, 'unloaded');
 });
 
 test('overlapping identities are replaced as complete records without text deduplication', async () => {
@@ -65,8 +65,8 @@ test('load failure retains content and retries the failed cursor', async () => {
   await assert.rejects(history.loadMore('assistant_message'), { cause: failure });
   const state = history.getSnapshot();
   assert.equal(state.items.length, 1);
-  assert.equal(state.streams.assistant_message.status, 'error');
-  assert.equal(state.streams.assistant_message.cursor, 'next');
+  assert.equal(state.newer.assistant_message.status, 'error');
+  assert.equal(state.newer.assistant_message.cursor, 'next');
   await history.loadMore('assistant_message');
   assert.deepEqual(source.requests.map(r => r.cursor), ['', 'next', 'next']);
   assert.equal(history.getSnapshot().items.length, 2);
@@ -96,8 +96,8 @@ for (const outcome of ['success', 'failure']) {
     else pending.reject(new Error('stale error'));
     await old;
     assert.equal(history.getSnapshot().items[0].text, 'current');
-    assert.equal(history.getSnapshot().streams.assistant_message.status, 'complete');
-    assert.equal(source.requests[1].fromTurn, 7);
+    assert.equal(history.getSnapshot().newer.assistant_message.status, 'complete');
+    assert.equal(source.requests[1].anchor, 7);
   });
 }
 
@@ -131,7 +131,7 @@ test('cursor loops fail with context while preserving the last successful page',
   await history.loadMore('assistant_message');
   await assert.rejects(history.loadMore('assistant_message'), /cursor/);
   assert.deepEqual(history.getSnapshot().items.map(v => v.seq), [0, 1]);
-  assert.equal(history.getSnapshot().streams.assistant_message.cursor, 'b');
+  assert.equal(history.getSnapshot().newer.assistant_message.cursor, 'b');
 });
 
 test('reader copies boundary records and exposes immutable snapshots', async () => {
@@ -202,10 +202,10 @@ test('refresh invalidates every stream, tool link and previously complete covera
   const source = queued(page([item(0, 'tool_call')], '', [call(0, 2)]), page([item(2, 'tool_result')]));
   const history = createHistory(session, source.load);
   await history.loadMore('tool_call');await history.loadMore('tool_result');
-  history.refresh();
+  history.refresh(3);
   assert.equal(history.getSnapshot().items.length, 0);
   assert.equal(history.getSnapshot().toolCalls.length, 0);
-  assert(Object.values(history.getSnapshot().streams).every(s => s.status === 'unloaded'));
+  assert([...Object.values(history.getSnapshot().newer), ...Object.values(history.getSnapshot().older)].every(s => s.status === 'unloaded'));
 });
 
 test('synchronously thrown boundary errors release the request slot for retry', async () => {
@@ -214,7 +214,7 @@ test('synchronously thrown boundary errors release the request slot for retry', 
   await assert.rejects(history.loadMore('assistant_message'), /sync failure/);
   await history.loadMore('assistant_message');
   assert.equal(count, 2);
-  assert.equal(history.getSnapshot().streams.assistant_message.status, 'complete');
+  assert.equal(history.getSnapshot().newer.assistant_message.status, 'complete');
 });
 
 test('replacement without tool metadata removes a stale association', async () => {
@@ -232,7 +232,7 @@ test('superseded request completion cannot release a newer in-flight request', a
   history.refresh();
   const second = history.loadMore('assistant_message');
   old.reject(new Error('superseded'));await first;
-  assert.equal(history.getSnapshot().streams.assistant_message.status, 'loading');
+  assert.equal(history.getSnapshot().newer.assistant_message.status, 'loading');
   assert.equal(history.loadMore('assistant_message'), second);
   assert.equal(source.requests.length, 2);
   current.resolve(page([item(0)]));await second;
@@ -272,8 +272,62 @@ test('turns appear only once every conversation stream has read past them', asyn
   for (const kind of ['user_message', 'assistant_message', 'tool_call', 'compaction']) await history.loadMore(kind);
   const partial = projectReading(history.getSnapshot(), false);
   assert.deepEqual(partial.turns.map(turn => turn.seq), [0]);
-  assert.equal(partial.hasMore, true);
+  assert.equal(partial.hasNewer, true);
   assert.equal(partial.empty, false);
   await history.loadMore('assistant_message');
   assert.deepEqual(projectReading(history.getSnapshot(), false).turns.map(turn => turn.seq), [0, 1, 2]);
+});
+
+test('reading from the end loads older pages and shows turns only above the oldest partly read one', async () => {
+  const { projectReading } = await import('../src/features/sessions/timeline.ts');
+  const source = queued(
+    page([item(0, 'user_message', 'b', 1), item(0, 'user_message', 'c', 2)], 'users-older'),
+    page([item(1, 'assistant_message', 'reply c', 2)], 'replies-older'),
+    page(), page(),
+    page([item(1, 'assistant_message', 'reply a', 0), item(1, 'assistant_message', 'reply b', 1)]),
+    page([item(0, 'user_message', 'a', 0)]));
+  const history = createHistory(session, source.load);
+  history.refresh(null);
+  assert(Object.values(history.getSnapshot().newer).every(s => s.status === 'complete'));
+  for (const kind of ['user_message', 'assistant_message', 'tool_call', 'compaction']) await history.loadMore(kind, 'older');
+  assert.deepEqual(source.requests.map(r => [r.direction, r.anchor]).slice(0, 1), [['older', null]]);
+  let view = projectReading(history.getSnapshot(), false);
+  assert.deepEqual(view.turns.map(turn => turn.seq), []);
+  assert.equal(view.hasOlder, true);
+  assert.equal(view.hasNewer, false);
+  assert.deepEqual(view.older, ['assistant_message']);
+  await history.loadMore('assistant_message', 'older');
+  view = projectReading(history.getSnapshot(), false);
+  assert.deepEqual(view.turns.map(turn => turn.seq), [2]);
+  assert.deepEqual(view.older, ['user_message']);
+  await history.loadMore('user_message', 'older');
+  view = projectReading(history.getSnapshot(), false);
+  assert.deepEqual(view.turns.map(turn => turn.seq), [0, 1, 2]);
+  assert.equal(view.hasOlder, false);
+});
+
+test('an anchored reader shows the anchor turn onward and reads older turns before it', async () => {
+  const { projectReading } = await import('../src/features/sessions/timeline.ts');
+  const source = queued(
+    page([item(0, 'user_message', 'd', 3)]), page([item(1, 'assistant_message', 'reply d', 3)]), page(), page(),
+    page([item(0, 'user_message', 'c', 2)]), page([item(1, 'assistant_message', 'reply c', 2)], 'more'), page(), page());
+  const history = createHistory(session, source.load);
+  history.refresh(3);
+  for (const kind of ['user_message', 'assistant_message', 'tool_call', 'compaction']) await history.loadMore(kind);
+  let view = projectReading(history.getSnapshot(), false);
+  assert.deepEqual(view.turns.map(turn => turn.seq), [3]);
+  assert.deepEqual(view.older, ['user_message', 'assistant_message', 'tool_call', 'compaction']);
+  for (const kind of view.older) await history.loadMore(kind, 'older');
+  assert.deepEqual(source.requests.slice(4).map(r => [r.direction, r.anchor]), [['older', 3], ['older', 3], ['older', 3], ['older', 3]]);
+  view = projectReading(history.getSnapshot(), false);
+  assert.deepEqual(view.turns.map(turn => turn.seq), [3]);
+  assert.deepEqual(view.older, ['assistant_message']);
+});
+
+test('older pages may not return the anchor turn or later', async () => {
+  const history = createHistory(session, queued(page([item(0, 'user_message', 'x', 3)])).load);
+  history.refresh(3);
+  await assert.rejects(history.loadMore('user_message', 'older'), /follows requested position/);
+  assert.equal(history.getSnapshot().items.length, 0);
+  assert.throws(() => history.loadMore('user_message', 'sideways'), /direction/);
 });

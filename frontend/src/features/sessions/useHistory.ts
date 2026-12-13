@@ -1,53 +1,54 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createHistory, type History, type HistorySnapshot, type ItemKind, type PageLoader, type SessionIdentity } from './history.ts';
+import { createHistory, directions, type Direction, type History, type HistorySnapshot, type ItemKind, type PageLoader, type SessionIdentity } from './history.ts';
 
 import { conversationKinds, processKinds, projectReading } from './timeline.ts';
 
-export function useHistory(session: SessionIdentity, loadPage: PageLoader, fromTurn: number, showProcess: boolean) {
+export function useHistory(session: SessionIdentity, loadPage: PageLoader, anchor: number | null, showProcess: boolean) {
   const current = useRef<History | null>(null);
   const [snapshot, setSnapshot] = useState<HistorySnapshot | null>(null);
+  const first: Direction = anchor === null ? 'older' : 'newer';
   const publish = useCallback((history: History) => {
     if (current.current === history) setSnapshot(history.getSnapshot());
   }, []);
-  const loadKind = useCallback((kind: ItemKind) => {
+  const loadKind = useCallback((kind: ItemKind, direction: Direction) => {
     const history = current.current;
     if (!history) return;
-    const request = history.loadMore(kind);
+    const request = history.loadMore(kind, direction);
     publish(history);
     void request.then(() => publish(history), () => publish(history));
   }, [publish]);
   useEffect(() => {
     const history = createHistory({ agent: session.agent, nativeId: session.nativeId }, loadPage);
     current.current = history;
-    history.refresh(fromTurn);
-    for (const kind of conversationKinds) loadKind(kind);
+    history.refresh(anchor);
+    for (const kind of conversationKinds) loadKind(kind, first);
     return () => { current.current = null; history.dispose(); };
-  }, [session.agent, session.nativeId, loadPage, fromTurn, loadKind]);
+  }, [session.agent, session.nativeId, loadPage, anchor, first, loadKind]);
   useEffect(() => {
-    if (showProcess) for (const kind of processKinds) loadKind(kind);
-  }, [showProcess, session.agent, session.nativeId, fromTurn, loadKind]);
+    if (showProcess) for (const kind of processKinds) loadKind(kind, first);
+  }, [showProcess, session.agent, session.nativeId, anchor, first, loadKind]);
 
   const active = snapshot?.status === 'active' ? snapshot : null;
   const projection = useMemo(() => projectReading(active, showProcess), [active, showProcess]);
-  function loadVisible(status: 'ready' | 'error') {
-    const history = current.current?.getSnapshot();
-    if (history?.status !== 'active') return;
-    for (const kind of [...conversationKinds, ...processKinds]) {
-      if (history.streams[kind].status === status && (status === 'error' || showProcess || kind !== 'reasoning')) loadKind(kind);
-    }
-  }
-  const loadResults = useCallback(() => loadKind('tool_result'), [loadKind]);
+  const loadResults = useCallback(() => loadKind('tool_result', first), [loadKind, first]);
   return {
     ...projection,
-    fromTurn: active?.fromTurn ?? null,
-    loadMore: () => loadVisible('ready'),
-    retry: () => loadVisible('error'),
+    anchor: active ? active.anchor : undefined,
+    loadOlder: () => { for (const kind of projection.older) loadKind(kind, 'older'); },
+    loadNewer: () => { for (const kind of projection.newer) loadKind(kind, 'newer'); },
+    retry: () => {
+      const history = current.current?.getSnapshot();
+      if (history?.status !== 'active') return;
+      for (const direction of directions) {
+        for (const kind of [...conversationKinds, ...processKinds]) if (history[direction][kind].status === 'error') loadKind(kind, direction);
+      }
+    },
     loadResults,
     refresh() {
       const history = current.current;
       if (!history) return;
-      history.refresh(fromTurn);
-      for (const kind of showProcess ? [...conversationKinds, ...processKinds] : conversationKinds) loadKind(kind);
+      history.refresh(anchor);
+      for (const kind of showProcess ? [...conversationKinds, ...processKinds] : conversationKinds) loadKind(kind, first);
     },
   };
 }

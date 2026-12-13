@@ -36,8 +36,8 @@
 - 条目页还在正文即将超过 `MaxItemPageBytes` 前停止；一页至少一条，所以单条超大条目仍能前进。
 - `Cursor` 首页为空，之后传上一页的 `Next`，最后一页 `Next` 为空。游标记录排序中的位置而不是偏移：翻页期间写入、排在游标之前的记录不会返回，也不会重复返回。游标只对发出它的查询有效（`Limit` 可以变），其他情况是 `ErrInvalidCursor`。各实现共用 `EncodeCursor`/`DecodeCursor`。
 - `GetSession` 返回的 `SessionDetail` 不含条目正文（一个会话可达几十 MB），大小只随轮次和用量行数增长。正文用 `ListItems` 读。
-- `ItemQuery` 读一个会话的条目，按轮次、条目序号排序，从 `FromTurn` 的第一条开始。`Kinds` 在分页前过滤，空表示全部；此时 `ToolCalls` 只含以返回条目为键的调用元数据。
-- `ItemPage` 覆盖一段 (轮次, 条目序号) 位置：从游标（或 `FromTurn`）之后到本页最后一条，最后一页到结尾。`ToolCalls` 是以该段内条目为键的调用，所以翻完整个会话时每条条目和每个调用恰好出现一次。
+- `ItemQuery` 读一个会话在 `FromTurn` ≤ 轮次 < `BeforeTurn`（为空表示到结尾）范围内的条目。默认从范围第一条往后读；`Backward` 从范围最后一条往前读，游标继续向更早处走。两个方向的页内都按 (轮次, 条目序号) 升序。方向与范围属于查询身份，换方向的游标是 `ErrInvalidCursor`。`Kinds` 在分页前过滤，空表示全部；此时 `ToolCalls` 只含以返回条目为键的调用元数据。
+- `ItemPage` 覆盖一段 (轮次, 条目序号) 位置：从游标（或范围起点）到本页最后一条，最后一页到范围另一端。`ToolCalls` 是以该段内条目为键的调用，所以任一方向翻完一个范围时，每条条目和每个调用恰好出现一次。
 - `ItemPage.Attachments` 只是本页条目上的附件引用，不含内容；内容用 `GetAttachment` 逐个读。
 
 不分页的读取：

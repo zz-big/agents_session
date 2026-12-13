@@ -188,6 +188,7 @@ func TestVisibleChangeRetriesAndFullDoesNot(t *testing.T) {
 		if full {
 			o.Turn = 0
 			o.Full = true
+			apply(t, r.Store, model.Batch{Items: []model.Item{{Session: testKey, TurnSeq: 0, Seq: 1, Kind: model.ItemAssistantMessage, Text: ptr("second")}}})
 		}
 		got, text := output(t, r, o)
 		if !got.Changed {
@@ -421,5 +422,38 @@ func TestAttachmentLinesCountTowardTheSessionBudget(t *testing.T) {
 	got, _ := output(t, r, Options{Turn: -1, JSON: true, ItemBytes: DefaultItemBytes, SessionBytes: 400})
 	if len(got.Turns) != 1 || got.Turns[0].Seq != 2 || got.Omitted == nil || got.Omitted.Count != 2 {
 		t.Fatalf("window %+v", got)
+	}
+}
+
+func TestWindowReadsBackwardAndStopsOnceTheBudgetIsFull(t *testing.T) {
+	r := seed(t, 200, true)
+	r.tiny = true
+	got, _ := output(t, r, Options{Turn: -1, JSON: true, SessionBytes: 150})
+	if len(got.Turns) != 2 || got.Turns[0].Seq != 198 || got.Omitted.Count != 198 || got.Omitted.First != 0 || got.Omitted.Last != 197 {
+		t.Fatalf("window %+v", got)
+	}
+	if r.pages > 4 {
+		t.Fatalf("read %d pages for a two-turn window", r.pages)
+	}
+	if got.Omitted.ReadCommand == nil || !strings.Contains(*got.Omitted.ReadCommand, "'--before' '198'") {
+		t.Fatalf("read command %v", got.Omitted.ReadCommand)
+	}
+}
+
+func TestBeforeEndsTheWindowAtThatTurn(t *testing.T) {
+	r := seed(t, 5, true)
+	before := 3
+	got, _ := output(t, r, Options{Turn: -1, Before: &before, JSON: true, SessionBytes: 150})
+	if len(got.Turns) != 2 || got.Turns[0].Seq != 1 || got.Turns[1].Seq != 2 || got.Omitted.Count != 1 || got.Omitted.Last != 0 {
+		t.Fatalf("window %+v", got)
+	}
+	before = 0
+	got, _ = output(t, r, Options{Turn: -1, Before: &before, JSON: true})
+	if len(got.Turns) != 0 || got.Omitted != nil {
+		t.Fatalf("before the first turn %+v", got)
+	}
+	var b bytes.Buffer
+	if err := Write(context.Background(), &b, r, []model.SessionKey{testKey}, Options{Turn: 1, Before: &before}); err == nil {
+		t.Fatal("--turn with --before accepted")
 	}
 }

@@ -30,6 +30,7 @@ type options struct {
 	rawArgs     []string
 	json, full  bool
 	limit, turn int
+	before      int
 	cursor      string
 	filter      store.SessionFilter
 	fields      []store.SearchField
@@ -42,7 +43,7 @@ type options struct {
 }
 
 func parseOptions(command string, args []string, loc *time.Location) (options, *flag.FlagSet, error) {
-	o := options{command: command, rawArgs: append([]string(nil), args...), turn: -1}
+	o := options{command: command, rawArgs: append([]string(nil), args...), turn: -1, before: -1}
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	switch command {
@@ -88,6 +89,7 @@ func parseOptions(command string, args []string, loc *time.Location) (options, *
 	if command == "read" {
 		fs.BoolVar(&o.full, "full", false, "show stored reasoning and tool result bodies")
 		fs.IntVar(&o.turn, "turn", -1, "one turn sequence")
+		fs.IntVar(&o.before, "before", -1, "only turns before this sequence; the window ends there")
 	}
 	if command == "stats" {
 		fs.StringVar(&group, "by", "agent", "agent, model, repo or day")
@@ -126,10 +128,13 @@ func parseOptions(command string, args []string, loc *time.Location) (options, *
 			return o, fs, errors.New("search requires text")
 		}
 	}
-	turnSet, formatSet := false, false
+	turnSet, beforeSet, formatSet := false, false, false
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "turn" {
 			turnSet = true
+		}
+		if f.Name == "before" {
+			beforeSet = true
 		}
 		if f.Name == "format" {
 			formatSet = true
@@ -137,6 +142,12 @@ func parseOptions(command string, args []string, loc *time.Location) (options, *
 	})
 	if turnSet && o.turn < 0 {
 		return o, fs, errors.New("turn must be non-negative")
+	}
+	if beforeSet && o.before < 0 {
+		return o, fs, errors.New("before must be non-negative")
+	}
+	if turnSet && beforeSet {
+		return o, fs, errors.New("--turn and --before cannot be combined")
 	}
 	o.limit = store.PageSize(o.limit)
 	o.filter, err = filters.query(loc)
@@ -194,6 +205,9 @@ func parseOptions(command string, args []string, loc *time.Location) (options, *
 			return o, fs, errors.New("byte limits must be positive")
 		}
 		o.readOptions.Turn = o.turn
+		if beforeSet {
+			o.readOptions.Before = &o.before
+		}
 		o.readOptions.Full = o.full
 		o.readOptions.JSON = o.json
 		o.readOptions.AllReplies = replies == "all"

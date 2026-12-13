@@ -22,7 +22,7 @@ type ReaderProps = {
   target: HistoryLocation | null;
   onBack: () => void;
 };
-const tailTurns = 10, edgeDistance = 2400;
+const edgeDistance = 2400;
 type Detail = { phase: 'loading' } | { phase: 'ready'; detail: SessionDetail } | { phase: 'failed'; error: Error };
 
 function tokens(value: number): string {
@@ -67,7 +67,7 @@ export function Reader({ summary, loadDetail, loadPage, loadOutline, attachments
   const [info, setInfo] = useState(false), [process, setProcess] = useState(false);
   const [detail, setDetail] = useState<Detail>({ phase: 'loading' });
   const [activeTurn, setActiveTurn] = useState(target?.position?.turnSeq ?? 0);
-  const [start, setStart] = useState(() => target?.position ? target.position.turnSeq : Math.max(0, summary.turns - tailTurns));
+  const [start, setStart] = useState<number | null>(() => target?.position ? target.position.turnSeq : null);
   const reader = useHistory(summary.session, loadPage, start, process);
   const follow = useRef(createFollow(target?.position ? null : { kind: 'bottom' }));
   const pane = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null), outline = useRef<HTMLElement>(null);
@@ -76,7 +76,7 @@ export function Reader({ summary, loadDetail, loadPage, loadOutline, attachments
   const positioned = useRef(false);
   const pending = useRef(false), shown = useRef<readonly TimelineTurn[]>([]);
   const holdFor = () => { const followed = follow.current.target; return followed?.kind === 'turn' ? followed.seq : shown.current[0]?.seq ?? null; };
-  const waiting = pending.current && (reader.fromTurn !== start || !reader.turns.some(turn => turn.seq === holdFor()));
+  const waiting = pending.current && (reader.anchor !== start || !reader.turns.some(turn => turn.seq === holdFor()));
   const timeline = waiting ? shown.current : reader.turns;
   shown.current = timeline;
 
@@ -168,16 +168,12 @@ export function Reader({ summary, loadDetail, loadPage, loadOutline, attachments
   function loadNearEdges() {
     const root = pane.current;
     if (!root || reader.loading || reader.errors.length > 0) return;
-    if (reader.hasMore && (waiting || follow.current.target?.kind === 'bottom' || root.scrollHeight - root.scrollTop - root.clientHeight < edgeDistance)) { reader.loadMore(); return; }
-    if (waiting || start === 0 || root.scrollTop >= edgeDistance) return;
-    if (timeline.length === 0) return;
-    pending.current = true;
-    positioned.current = true;
-    setStart(Math.max(0, start - tailTurns));
+    if (reader.hasNewer && (waiting || follow.current.target?.kind === 'bottom' || root.scrollHeight - root.scrollTop - root.clientHeight < edgeDistance)) { reader.loadNewer(); return; }
+    if (!waiting && reader.hasOlder && root.scrollTop < edgeDistance) reader.loadOlder();
   }
   const edges = useRef(loadNearEdges);
   edges.current = loadNearEdges;
-  useEffect(loadNearEdges, [timeline, reader.turns, reader.fromTurn, start, reader.loading, reader.hasMore, reader.errors.length, waiting]);
+  useEffect(loadNearEdges, [timeline, reader.turns, reader.anchor, start, reader.loading, reader.hasOlder, reader.hasNewer, reader.errors.length, waiting]);
   function onScroll() {
     setPeek(null);
     const box = followBox();
@@ -188,7 +184,7 @@ export function Reader({ summary, loadDetail, loadPage, loadOutline, attachments
   function updateTurnMarker() {
     const top = pane.current?.getBoundingClientRect().top;
     if (top === undefined) return;
-    let current = start;
+    let current = start ?? timeline[0]?.seq ?? 0;
     for (const element of pane.current?.querySelectorAll<HTMLElement>('.user-message[data-turn]') ?? []) {
       if (element.getBoundingClientRect().top <= top + 120) current = Number(element.dataset.turn);
     }
@@ -218,7 +214,7 @@ export function Reader({ summary, loadDetail, loadPage, loadOutline, attachments
         <div className="conversation">
           <Conversation turns={timeline} loadResults={reader.loadResults} target={target?.position ?? null} attachments={attachments} />
           {reader.errors.length > 0 && <div className="read-error" role="alert">
-            {labels.readFailure}<details><summary>{labels.message}</summary>{reader.errors.map(({ kind, error }) => <pre key={kind}>{error.message}</pre>)}</details>
+            {labels.readFailure}<details><summary>{labels.message}</summary>{reader.errors.map(({ kind, direction, error }) => <pre key={`${direction}:${kind}`}>{error.message}</pre>)}</details>
             <button onClick={reader.retry}>{labels.retry}</button>
           </div>}
           {outlineError && <p className="muted" role="alert">{labels.outlineFailure} {outlineError.message}</p>}

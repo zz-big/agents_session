@@ -1,24 +1,25 @@
 package readview
 
 type turnWindow struct {
-	turns               []turnView
-	cost, total, budget int
-	omitted             *Omission
+	newestFirst  []turnView
+	cost, budget int
 }
 
-func (w *turnWindow) add(t turnView) {
-	w.turns = append(w.turns, t)
-	w.cost += t.cost
-	w.total += t.cost
-	for len(w.turns) > 1 && w.cost > w.budget {
-		dropped := w.turns[0]
-		if w.omitted == nil {
-			w.omitted = &Omission{First: dropped.Seq}
-		}
-		w.omitted.Last = dropped.Seq
-		w.omitted.Count++
-		w.cost -= dropped.cost
-		w.turns[0] = turnView{}
-		w.turns = w.turns[1:]
+func (w *turnWindow) add(t turnView) bool {
+	if len(w.newestFirst) > 0 && w.cost+t.cost > w.budget {
+		return false
 	}
+	w.newestFirst = append(w.newestFirst, t)
+	w.cost += t.cost
+	return true
+}
+
+func (w *turnWindow) oldest() int { return w.newestFirst[len(w.newestFirst)-1].Seq }
+
+func (w *turnWindow) ordered() []turnView {
+	out := make([]turnView, len(w.newestFirst))
+	for i, t := range w.newestFirst {
+		out[len(out)-1-i] = t
+	}
+	return out
 }

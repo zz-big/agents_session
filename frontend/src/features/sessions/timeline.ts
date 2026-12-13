@@ -1,4 +1,8 @@
-import type { ActiveHistory, AttachmentRef, HistoryItem, ItemKind, ToolCall } from './history.ts';
+import { directions, itemKinds, type ActiveHistory, type AttachmentRef, type Direction, type HistoryItem, type ItemKind, type StreamState, type ToolCall } from './history.ts';
+
+export function exhausted(history: ActiveHistory, kind: ItemKind): boolean {
+  return history.older[kind].status === 'complete' && history.newer[kind].status === 'complete';
+}
 
 type ResultView =
   | Readonly<{ status: 'unknown' }>
@@ -32,7 +36,7 @@ export function buildTimeline(history: ActiveHistory): readonly TimelineTurn[] {
       if (result?.kind === 'tool_result') {
         view = { status: 'loaded', item: result }; linked.add(resultKey);
       } else {
-        view = { status: history.streams.tool_result.status === 'complete' ? 'missing' : 'not-loaded', itemSeq: call.resultItemSeq };
+        view = { status: exhausted(history, 'tool_result') ? 'missing' : 'not-loaded', itemSeq: call.resultItemSeq };
       }
     }
     resultViews.set(identity, Object.freeze(view));
@@ -46,7 +50,7 @@ export function buildTimeline(history: ActiveHistory): readonly TimelineTurn[] {
       const result = resultViews.get(identity)!;
       entry = { type: 'tool', item, call: calls.get(identity) ?? null, result, attachments: attachedTo(identity, ...(result.status === 'loaded' ? [key(item.turnSeq, result.item.seq)] : [])) };
     } else if (item.kind === 'tool_result') {
-      entry = { type: 'result', item, relation: history.streams.tool_call.status === 'complete' ? 'unlinked' : 'unresolved', attachments: attachedTo(identity) };
+      entry = { type: 'result', item, relation: exhausted(history, 'tool_call') ? 'unlinked' : 'unresolved', attachments: attachedTo(identity) };
     } else {
       entry = { type: 'item', item, attachments: attachedTo(identity) };
     }
@@ -59,32 +63,49 @@ export function buildTimeline(history: ActiveHistory): readonly TimelineTurn[] {
 export const conversationKinds = ['user_message', 'assistant_message', 'tool_call', 'compaction'] as const;
 export const processKinds = ['reasoning', 'tool_result'] as const;
 
-export function coveredFrontier(history: ActiveHistory, showProcess: boolean): number {
-  let frontier = Number.POSITIVE_INFINITY;
-  const kinds: readonly ItemKind[] = showProcess ? [...conversationKinds, ...processKinds] : conversationKinds;
+function started(history: ActiveHistory, kind: ItemKind): boolean {
+  return (history.anchor !== 0 && history.older[kind].status !== 'unloaded') || (history.anchor !== null && history.newer[kind].status !== 'unloaded');
+}
+
+function loadable(state: StreamState): boolean { return state.status === 'ready' || state.status === 'unloaded'; }
+
+export type Coverage = Readonly<{ low: number; high: number; older: readonly ItemKind[]; newer: readonly ItemKind[] }>;
+
+export function coverage(history: ActiveHistory, showProcess: boolean): Coverage {
+  const anchor = history.anchor ?? Number.POSITIVE_INFINITY;
+  const kinds = (showProcess ? [...conversationKinds, ...processKinds] : [...conversationKinds]).filter(kind => started(history, kind));
+  const lows = new Map<ItemKind, number>(), highs = new Map<ItemKind, number>();
   for (const kind of kinds) {
-    const stream = history.streams[kind];
-    if (stream.status === 'complete' || stream.status === 'unloaded') continue;
-    let last = -1;
-    for (const item of history.items) if (item.kind === kind && item.turnSeq > last) last = item.turnSeq;
-    frontier = Math.min(frontier, last < 0 ? history.fromTurn : last);
+    let oldest = Number.POSITIVE_INFINITY, newest = Number.NEGATIVE_INFINITY;
+    for (const item of history.items) {
+      if (item.kind !== kind) continue;
+      if (item.turnSeq < anchor) oldest = Math.min(oldest, item.turnSeq);
+      else newest = Math.max(newest, item.turnSeq);
+    }
+    lows.set(kind, history.older[kind].status === 'complete' ? Number.NEGATIVE_INFINITY : Number.isFinite(oldest) ? oldest : anchor - 1);
+    highs.set(kind, history.newer[kind].status === 'complete' ? Number.POSITIVE_INFINITY : Number.isFinite(newest) ? newest : anchor);
   }
-  return frontier;
+  const low = Math.max(Number.NEGATIVE_INFINITY, ...lows.values()), high = Math.min(Number.POSITIVE_INFINITY, ...highs.values());
+  return Object.freeze({
+    low, high,
+    older: Object.freeze(kinds.filter(kind => lows.get(kind) === low && loadable(history.older[kind]))),
+    newer: Object.freeze(kinds.filter(kind => highs.get(kind) === high && loadable(history.newer[kind]))),
+  });
 }
 
 export function projectReading(history: ActiveHistory | null, showProcess: boolean) {
-  if (!history) return { turns: [] as readonly TimelineTurn[], loading: true, errors: [] as readonly { kind: string; error: Error }[], hasMore: false, empty: false };
-  const frontier = coveredFrontier(history, showProcess);
-  const turns = Object.freeze(buildTimeline(history).filter(turn => turn.seq < frontier).flatMap(turn => {
+  if (!history) return { turns: [] as readonly TimelineTurn[], loading: true, errors: [] as readonly { kind: string; direction: Direction; error: Error }[], hasOlder: false, hasNewer: false, older: [] as readonly ItemKind[], newer: [] as readonly ItemKind[], empty: false };
+  const covered = coverage(history, showProcess);
+  const turns = Object.freeze(buildTimeline(history).filter(turn => turn.seq > covered.low && turn.seq < covered.high).flatMap(turn => {
     const entries = turn.entries.filter(entry => showProcess || (entry.item.kind !== 'reasoning' && entry.type !== 'result'));
     return entries.length ? [Object.freeze({ seq: turn.seq, entries: Object.freeze(entries) })] : [];
   }));
-  const streams = Object.entries(history.streams);
-  const requested = streams.filter(([, stream]) => stream.status !== 'unloaded');
-  const errors = Object.freeze(requested.flatMap(([kind, stream]) => stream.status === 'error' ? [{ kind, error: stream.error }] : []));
-  const loading = requested.length === 0 || requested.some(([, stream]) => stream.status === 'loading');
-  const hasMore = streams.some(([kind, stream]) => stream.status === 'ready' && (showProcess || kind !== 'reasoning'));
-  return { turns, loading, errors, hasMore, empty: turns.length === 0 && !loading && !hasMore && errors.length === 0 };
+  const streams = directions.flatMap(direction => Object.entries(history[direction]).map(([kind, stream]) => ({ kind, direction, stream })));
+  const errors = Object.freeze(streams.flatMap(({ kind, direction, stream }) => stream.status === 'error' ? [{ kind, direction, error: stream.error }] : []));
+  const requested = itemKinds.some(kind => started(history, kind));
+  const loading = !requested || streams.some(({ stream }) => stream.status === 'loading');
+  const hasOlder = covered.older.length > 0, hasNewer = covered.newer.length > 0;
+  return { turns, loading, errors, hasOlder, hasNewer, older: covered.older, newer: covered.newer, empty: turns.length === 0 && !loading && !hasOlder && !hasNewer && errors.length === 0 };
 }
 
 export type TurnFold = Readonly<{ reply: number | null; process: ReadonlySet<number>; tools: number; notes: number; reasoning: number; compactions: number }>;

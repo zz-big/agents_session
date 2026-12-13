@@ -137,7 +137,7 @@ func TestReadLatestHereAndUsage(t *testing.T) {
 	successful(t, d, "list", "--json")
 	successful(t, d, "read", "--help")
 	d.config = func() (config.Config, error) { t.Fatal("usage accessed config"); return config.Config{}, nil }
-	for _, args := range [][]string{{"read"}, {"read", "bad-ref"}, {"read", "codex/"}, {"read", "codex/id", "--full"}, {"read", "codex/id", "--item-bytes", "0"}, {"read", "codex/id", "--session-bytes", "-1"}, {"read", "codex/id", "--turn", "-1"}, {"read", "codex/id", "--replies", "bad"}, {"read", "codex/id", "--resume"}} {
+	for _, args := range [][]string{{"read"}, {"read", "bad-ref"}, {"read", "codex/"}, {"read", "codex/id", "--full"}, {"read", "codex/id", "--item-bytes", "0"}, {"read", "codex/id", "--session-bytes", "-1"}, {"read", "codex/id", "--turn", "-1"}, {"read", "codex/id", "--before", "-1"}, {"read", "codex/id", "--turn", "1", "--before", "2"}, {"read", "codex/id", "--replies", "bad"}, {"read", "codex/id", "--resume"}} {
 		code, out, _ := invoke(t, d, args...)
 		if code != 2 || len(out) != 0 {
 			t.Fatalf("usage %v code=%d", args, code)

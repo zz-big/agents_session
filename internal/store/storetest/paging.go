@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -123,6 +124,98 @@ func runPaging(t *testing.T, open func(t *testing.T) store.Store) {
 		}
 	})
 
+	t.Run("paging: backward items cover the range once, newest page first, ascending within a page", func(t *testing.T) {
+		st := open(t)
+		k := key("s1")
+		mustApply(t, st, stA, model.Batch{
+			Sessions: []model.Session{{Key: k}},
+			Items:    []model.Item{item(k, 0, 1, "a"), item(k, 0, 2, "b"), item(k, 1, 0, "c"), item(k, 2, 0, "d"), item(k, 3, 0, "e")},
+			ToolCalls: []model.ToolCall{
+				{Session: k, TurnSeq: 0, ItemSeq: 0, Name: "before the first item"},
+				{Session: k, TurnSeq: 0, ItemSeq: 2, Name: "with item"},
+				{Session: k, TurnSeq: 1, ItemSeq: 5, Name: "after an item"},
+				{Session: k, TurnSeq: 3, ItemSeq: 0, Name: "outside the range"},
+			},
+		})
+		before := 3
+		q := store.ItemQuery{Session: k, BeforeTurn: &before, Backward: true, Limit: 2}
+		var pages [][]string
+		var tools []string
+		for i := 0; ; i++ {
+			page, err := st.ListItems(ctx, q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if i == 0 {
+				mustApply(t, st, stA, model.Batch{Items: []model.Item{item(k, 2, 1, "late")}})
+			}
+			var texts []string
+			for _, v := range page.Items {
+				texts = append(texts, *v.Text)
+			}
+			pages = append(pages, texts)
+			for _, v := range page.ToolCalls {
+				tools = append(tools, v.Name)
+			}
+			if page.Next == "" {
+				break
+			}
+			if i > 5 {
+				t.Fatal("paging does not terminate")
+			}
+			q.Cursor = page.Next
+		}
+		equal(t, pages, [][]string{{"c", "d"}, {"a", "b"}})
+		slices.Sort(tools)
+		equal(t, tools, []string{"after an item", "before the first item", "with item"})
+	})
+
+	t.Run("paging: items stop before BeforeTurn in both directions", func(t *testing.T) {
+		st := open(t)
+		k := key("s1")
+		mustApply(t, st, stA, model.Batch{
+			Sessions: []model.Session{{Key: k}},
+			Items:    []model.Item{item(k, 0, 0, "a"), item(k, 1, 0, "b"), item(k, 1, 1, "c"), item(k, 2, 0, "d")},
+		})
+		before := 2
+		for _, backward := range []bool{false, true} {
+			page, err := st.ListItems(ctx, store.ItemQuery{Session: k, FromTurn: 1, BeforeTurn: &before, Backward: backward})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var texts []string
+			for _, v := range page.Items {
+				texts = append(texts, *v.Text)
+			}
+			equal(t, texts, []string{"b", "c"})
+		}
+	})
+
+	t.Run("paging: backward item pages stop at MaxItemPageBytes but always progress", func(t *testing.T) {
+		st := open(t)
+		k := key("s1")
+		half := strings.Repeat("x", store.MaxItemPageBytes/2)
+		big := strings.Repeat("y", store.MaxItemPageBytes+1)
+		mustApply(t, st, stA, model.Batch{
+			Sessions: []model.Session{{Key: k}},
+			Items:    []model.Item{item(k, 0, 0, big), item(k, 0, 1, "z"), item(k, 0, 2, half), item(k, 0, 3, half)},
+		})
+		var sizes []int
+		q := store.ItemQuery{Session: k, Backward: true}
+		for {
+			page, err := st.ListItems(ctx, q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sizes = append(sizes, len(page.Items))
+			if page.Next == "" {
+				break
+			}
+			q.Cursor = page.Next
+		}
+		equal(t, sizes, []int{2, 1, 1})
+	})
+
 	t.Run("paging: item pages stop at MaxItemPageBytes but always progress", func(t *testing.T) {
 		st := open(t)
 		k := key("s1")
@@ -199,6 +292,7 @@ func runPaging(t *testing.T, open func(t *testing.T) store.Store) {
 			"search, other sort":      second(st.Search(ctx, store.SearchQuery{Text: "needle", Sort: store.SortRelevance, Cursor: h.Next})),
 			"items, other session":    second(st.ListItems(ctx, store.ItemQuery{Session: key("s2"), Cursor: i.Next})),
 			"items, other start":      second(st.ListItems(ctx, store.ItemQuery{Session: key("s1"), FromTurn: 1, Cursor: i.Next})),
+			"items, other direction":  second(st.ListItems(ctx, store.ItemQuery{Session: key("s1"), Backward: true, Cursor: i.Next})),
 			"malformed":               second(st.ListItems(ctx, store.ItemQuery{Session: key("s1"), Cursor: "not-a-cursor"})),
 		} {
 			if !errors.Is(err, store.ErrInvalidCursor) {

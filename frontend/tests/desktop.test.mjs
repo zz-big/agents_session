@@ -43,16 +43,16 @@ test('the folder chooser maps a cancelled dialog to null', async () => {
 test('existing item service is decoded without renumbering zero sequences or unknown values', async () => {
   let query;
   const client = createDesktopClient(async (method, args) => { assert.equal(method, 'asx/internal/service.Desktop.Items'); query = args[0]; return { items: [{ session: key, turnSeq: 0, seq: 0, kind: 'reasoning', text: null }], toolCalls: null, attachments: [{ session: key, turnSeq: 0, itemSeq: 0, index: 0, kind: 'image', name: null, mediaType: 'image/png', bytes: 3, stored: true }], next: '' }; });
-  const page = await client.loadPage({ session: key, fromTurn: 0, kind: 'reasoning', cursor: '' }, new AbortController().signal);
+  const page = await client.loadPage({ session: key, anchor: 0, direction: 'newer', kind: 'reasoning', cursor: '' }, new AbortController().signal);
   assert.equal(page.items[0].seq, 0); assert.equal(page.items[0].text, null); assert.deepEqual(page.toolCalls, []);
   assert.deepEqual(page.attachments, [{ session: key, turnSeq: 0, itemSeq: 0, index: 0, kind: 'image', name: null, mediaType: 'image/png', bytes: 3, stored: true }]);
-  assert.deepEqual(query.kinds, ['reasoning']); assert.equal(query.fromTurn, 0); assert.deepEqual(query.session, key);
+  assert.deepEqual(query.kinds, ['reasoning']); assert.equal(query.fromTurn, 0); assert.equal(query.backward, false); assert.equal(query.beforeTurn, null); assert.deepEqual(query.session, key);
 });
 
 test('unsafe positions and malformed project selections fail explicitly', async () => {
   const signal = new AbortController().signal;
   const unsafe = createDesktopClient(async () => ({ items: [{ session: key, turnSeq: 0, seq: Number.MAX_SAFE_INTEGER + 1, kind: 'assistant_message', text: 'value' }], toolCalls: [], next: '' }));
-  await assert.rejects(unsafe.loadPage({ session: key, fromTurn: 0, kind: 'assistant_message', cursor: '' }, signal), /unsafe/);
+  await assert.rejects(unsafe.loadPage({ session: key, anchor: 0, direction: 'newer', kind: 'assistant_message', cursor: '' }, signal), /unsafe/);
   const malformed = createDesktopClient(async () => ({ selected: 'invalid' }));
   await assert.rejects(malformed.projects(signal), /array/);
 });
@@ -113,7 +113,7 @@ test('attachment content is decoded from base64 and save goes through the native
     ['asx/internal/service.Desktop.Attachment', { session: key, turnSeq: 1, itemSeq: 2, index: 0 }],
     ['main.Files.SaveAttachment', { session: key, turnSeq: 1, itemSeq: 2, index: 0 }],
   ]);
-  await assert.rejects(createDesktopClient(async () => ({ items: [], toolCalls: [], attachments: [{ ...ref, kind: 'video', name: null, mediaType: 'video/mp4', bytes: 1, stored: true }], next: '' })).loadPage({ session: key, fromTurn: 0, kind: 'user_message', cursor: '' }, new AbortController().signal), /attachment kind/);
+  await assert.rejects(createDesktopClient(async () => ({ items: [], toolCalls: [], attachments: [{ ...ref, kind: 'video', name: null, mediaType: 'video/mp4', bytes: 1, stored: true }], next: '' })).loadPage({ session: key, anchor: 0, direction: 'newer', kind: 'user_message', cursor: '' }, new AbortController().signal), /attachment kind/);
 });
 
 test('agent names come from the backend list and reject malformed rows', async () => {
@@ -122,4 +122,13 @@ test('agent names come from the backend list and reject malformed rows', async (
   assert.deepEqual(await client.agents(signal), [{ agent: 'codex', displayName: 'Codex' }, { agent: 'future', displayName: 'Future Agent' }]);
   assert.equal(methods[0], 'asx/internal/service.Desktop.Agents');
   await assert.rejects(createDesktopClient(async () => [{ agent: 'codex' }]).agents(signal), /expected text/);
+});
+
+test('older pages ask the backend to read backward before the anchor, or from the end', async () => {
+  const { itemRequest } = await import('../src/bridge/desktop.ts');
+  const key = { agent: 'codex', nativeId: 'session-a' };
+  assert.deepEqual(itemRequest({ session: key, anchor: 4, direction: 'older', kind: 'user_message', cursor: 'c' }),
+    { session: key, kinds: ['user_message'], limit: 100, cursor: 'c', fromTurn: 0, beforeTurn: 4, backward: true });
+  assert.equal(itemRequest({ session: key, anchor: null, direction: 'older', kind: 'user_message', cursor: '' }).beforeTurn, null);
+  assert.equal(itemRequest({ session: key, anchor: 4, direction: 'newer', kind: 'user_message', cursor: '' }).fromTurn, 4);
 });

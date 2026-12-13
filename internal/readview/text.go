@@ -81,6 +81,20 @@ func readCommand(key model.SessionKey, turn int, o Options) *string {
 	return safeCommand(args, o.Raw)
 }
 
+func olderCommand(key model.SessionKey, before int, o Options) *string {
+	args := []string{"asx", "read", string(key.Agent) + "/" + key.NativeID, "--before", fmt.Sprint(before), "--session-bytes", fmt.Sprint(o.SessionBytes), "--item-bytes", fmt.Sprint(o.ItemBytes)}
+	if o.Raw {
+		args = append(args, "--raw")
+	}
+	if o.Tools {
+		args = append(args, "--tools")
+	}
+	if o.AllReplies {
+		args = append(args, "--replies", "all")
+	}
+	return safeCommand(args, o.Raw)
+}
+
 func prepareItem(e export.Entry, key model.SessionKey, o Options) (Item, map[string]int) {
 	text := e.Text
 	if !o.Full && e.ToolCall != nil {

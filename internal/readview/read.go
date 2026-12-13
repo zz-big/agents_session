@@ -13,7 +13,7 @@ import (
 )
 
 func Write(ctx context.Context, w io.Writer, r Reader, keys []model.SessionKey, o Options) (err error) {
-	if o.Turn < -1 || o.Full && o.Turn < 0 || o.ItemBytes < 0 || o.SessionBytes < 0 {
+	if o.Turn < -1 || o.Full && o.Turn < 0 || o.Turn >= 0 && o.Before != nil || o.ItemBytes < 0 || o.SessionBytes < 0 {
 		return errors.New("readview: invalid options")
 	}
 	if o.ItemBytes == 0 {
@@ -99,6 +99,7 @@ func stream(ctx context.Context, out *bufio.Writer, r Reader, key model.SessionK
 		return err
 	}
 	q := query(key, o)
+	q.Backward = false
 	page, err := r.Items(ctx, q)
 	if err != nil {
 		return err
@@ -120,9 +121,6 @@ func stream(ctx context.Context, out *bufio.Writer, r Reader, key model.SessionK
 		return err
 	}
 	err = export.Walk(ctx, q, page, r.Items, out.Flush, func(e export.Entry) error {
-		if e.TurnSeq > o.Turn {
-			return export.Stop
-		}
 		if e.Kind == string(model.ItemAssistantMessage) {
 			turn.NoReply = false
 		}

@@ -18,6 +18,7 @@ type Reader interface {
 
 type Options struct {
 	Turn                               int
+	Before                             *int
 	Full, AllReplies, Tools, Raw, JSON bool
 	ItemBytes, SessionBytes            int
 }
