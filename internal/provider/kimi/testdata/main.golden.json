@@ -1,0 +1,328 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "kimi",
+          "NativeID": "conv-main"
+        },
+        "ParentID": null,
+        "Cwd": "/work/example",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T01:00:00Z",
+        "LastActiveAt": "2026-01-01T01:30:01Z"
+      },
+      "Title": "Parser walkthrough",
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "Seq": 0,
+          "NativeID": "turn-one",
+          "StartedAt": "2026-01-01T01:00:00Z",
+          "EndedAt": "2026-01-01T01:00:10Z",
+          "End": "completed",
+          "Model": "kimi-example-model"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "Seq": 1,
+          "NativeID": "turn-two",
+          "StartedAt": "2026-01-01T01:10:00Z",
+          "EndedAt": "2026-01-01T01:10:03Z",
+          "End": "interrupted",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "Seq": 2,
+          "NativeID": "turn-three",
+          "StartedAt": "2026-01-01T01:20:00Z",
+          "EndedAt": "2026-01-01T01:20:02Z",
+          "End": "completed",
+          "Model": "kimi-other-model"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "Seq": 3,
+          "NativeID": "turn-four",
+          "StartedAt": "2026-01-01T01:30:00Z",
+          "EndedAt": null,
+          "End": "open",
+          "Model": null
+        }
+      ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 0,
+          "Key": "msg-1",
+          "InputTokens": 100,
+          "OutputTokens": 20,
+          "CacheRead": 300,
+          "CacheWrite": 0,
+          "CostUSD": null
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 0,
+          "Key": "msg-2",
+          "InputTokens": 50,
+          "OutputTokens": 30,
+          "CacheRead": 400,
+          "CacheWrite": 10,
+          "CostUSD": null
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 2,
+          "Key": "msg-3",
+          "InputTokens": 5,
+          "OutputTokens": 1,
+          "CacheRead": 0,
+          "CacheWrite": 0,
+          "CostUSD": null
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Explain the parser",
+          "Bytes": 18,
+          "At": "2026-01-01T01:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "reasoning",
+          "Text": "Look at the reader first",
+          "Bytes": 24,
+          "At": "2026-01-01T01:00:02Z"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 2,
+          "Kind": "assistant_message",
+          "Text": "Reading the files.",
+          "Bytes": 18,
+          "At": "2026-01-01T01:00:03Z"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 3,
+          "Kind": "tool_call",
+          "Text": "Shell {\"command\":\"go test ./...\"}",
+          "Bytes": 33,
+          "At": "2026-01-01T01:00:04Z"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 4,
+          "Kind": "tool_result",
+          "Text": "ok",
+          "Bytes": 2,
+          "At": "2026-01-01T01:00:05Z"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 5,
+          "Kind": "tool_call",
+          "Text": "ReadFile {\"path\":\"/work/example/missing.go\"}",
+          "Bytes": 44,
+          "At": "2026-01-01T01:00:07Z"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 6,
+          "Kind": "tool_result",
+          "Text": "file not found",
+          "Bytes": 14,
+          "At": "2026-01-01T01:00:08Z"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 7,
+          "Kind": "assistant_message",
+          "Text": "The parser reads one line at a time.",
+          "Bytes": 36,
+          "At": "2026-01-01T01:00:09Z"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 1,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Rename the type",
+          "Bytes": 15,
+          "At": "2026-01-01T01:10:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 1,
+          "Seq": 1,
+          "Kind": "tool_call",
+          "Text": "StrReplace {\"path\":\"/work/example/parser.go\"}",
+          "Bytes": 45,
+          "At": "2026-01-01T01:10:01Z"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 1,
+          "Seq": 2,
+          "Kind": "user_message",
+          "Text": "Use New instead",
+          "Bytes": 15,
+          "At": "2026-01-01T01:10:02Z"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 2,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Try again",
+          "Bytes": 9,
+          "At": "2026-01-01T01:20:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 3,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Summarize \u003cmeta awareness=\"low\" /\u003e\nas written",
+          "Bytes": 45,
+          "At": "2026-01-01T01:30:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 3,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Work in progress",
+          "Bytes": 16,
+          "At": "2026-01-01T01:30:01Z"
+        }
+      ],
+      "ToolCalls": [
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 3,
+          "NativeID": "call-1",
+          "Name": "Shell",
+          "ArgSummary": "{\"command\":\"go test ./...\"}",
+          "ResultItemSeq": 4,
+          "OK": true,
+          "Duration": null
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 5,
+          "NativeID": "call-2",
+          "Name": "ReadFile",
+          "ArgSummary": "{\"path\":\"/work/example/missing.go\"}",
+          "ResultItemSeq": 6,
+          "OK": false,
+          "Duration": null
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 1,
+          "ItemSeq": 1,
+          "NativeID": "call-3",
+          "Name": "StrReplace",
+          "ArgSummary": "{\"path\":\"/work/example/parser.go\"}",
+          "ResultItemSeq": null,
+          "OK": null,
+          "Duration": null
+        }
+      ],
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": null
+}

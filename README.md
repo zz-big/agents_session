@@ -1,6 +1,6 @@
 # asx
 
-把 Codex、Claude Code、OpenCode、Grok Build（原 Cursor）的本地会话统一采集到本地 SQLite：个人检索，任何 agent 都能用 `asx read` 读取其他 agent 的历史会话。macOS 桌面应用 + 命令行；严格只读 agent 数据，不联网。
+把 Codex、Claude Code、OpenCode、Grok Build（原 Cursor）、Kimi 的本地会话统一采集到本地 SQLite：个人检索，任何 agent 都能用 `asx read` 读取其他 agent 的历史会话。macOS 桌面应用 + 命令行；严格只读 agent 数据，不联网。
 
 需要 macOS 11+、Xcode 命令行工具、Go 1.26、Node 22.18+。
 

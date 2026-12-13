@@ -1,0 +1,27 @@
+{"type":"metadata","protocol_version":"1.4","created_at":"2026-01-01T01:00:00.000Z"}
+{"type":"config.update","time":1767229200000}
+{"type":"turn.prompt","time":1767229200000,"origin":{"kind":"user"},"input":[{"type":"text","text":"<meta awareness=\"low\" timestamp=\"2026-01-01 09:00\" />\nExplain the parser"}]}
+{"type":"llm.request","time":1767229201000,"kind":"loop","model":"kimi-example-model","provider":"example"}
+{"type":"context.append_loop_event","time":1767229201000,"event":{"type":"step.begin","turnId":"turn-one","step":1,"uuid":"u1"}}
+{"type":"context.append_loop_event","time":1767229202000,"event":{"type":"content.part","turnId":"turn-one","step":1,"uuid":"u2","stepUuid":"u1","part":{"type":"think","think":"Look at the reader first"}}}
+{"type":"context.append_loop_event","time":1767229203000,"event":{"type":"content.part","turnId":"turn-one","step":1,"uuid":"u3","stepUuid":"u1","part":{"type":"text","text":"Reading the files."}}}
+{"type":"context.append_loop_event","time":1767229204000,"event":{"type":"tool.call","turnId":"turn-one","step":1,"uuid":"u4","stepUuid":"u1","toolCallId":"call-1","name":"Shell","args":{"command":"go test ./..."},"description":"run tests","display":{"kind":"command"}}}
+{"type":"context.append_loop_event","time":1767229205000,"event":{"type":"tool.result","toolCallId":"call-1","parentUuid":"u4","result":{"output":"ok"}}}
+{"type":"context.append_loop_event","time":1767229206000,"event":{"type":"step.end","turnId":"turn-one","step":1,"uuid":"u5","messageId":"msg-1","finishReason":"tool_use","usage":{"inputOther":100,"output":20,"inputCacheRead":300,"inputCacheCreation":0}}}
+{"type":"context.append_loop_event","time":1767229207000,"event":{"type":"tool.call","turnId":"turn-one","step":2,"uuid":"u6","stepUuid":"u5","toolCallId":"call-2","name":"ReadFile","args":{"path":"/work/example/missing.go"},"display":{"kind":"file_io"}}}
+{"type":"context.append_loop_event","time":1767229208000,"event":{"type":"tool.result","toolCallId":"call-2","parentUuid":"u6","result":{"output":"file not found","isError":true}}}
+{"type":"context.append_loop_event","time":1767229209000,"event":{"type":"content.part","turnId":"turn-one","step":2,"uuid":"u7","stepUuid":"u5","part":{"type":"text","text":"The parser reads one line at a time."}}}
+{"type":"context.append_loop_event","time":1767229210000,"event":{"type":"step.end","turnId":"turn-one","step":2,"uuid":"u8","messageId":"msg-2","finishReason":"end_turn","usage":{"inputOther":50,"output":30,"inputCacheRead":400,"inputCacheCreation":10}}}
+{"type":"usage.record","time":1767229210000,"model":"kimi-example-model","usageScope":"turn","usage":{"inputOther":50,"output":30,"inputCacheRead":400,"inputCacheCreation":10}}
+{"type":"context.append_message","time":1767229211000,"message":{"role":"user","content":[{"type":"text","text":"injected context"}]}}
+{"type":"turn.prompt","time":1767229800000,"origin":{"kind":"user"},"turnId":2,"promptId":"prompt-two","input":[{"type":"text","text":"Rename the type"}]}
+{"type":"context.append_loop_event","time":1767229801000,"event":{"type":"tool.call","turnId":"turn-two","step":1,"uuid":"u9","stepUuid":"u9","toolCallId":"call-3","name":"StrReplace","args":{"path":"/work/example/parser.go"},"display":{"kind":"file_io"}}}
+{"type":"turn.steer","time":1767229802000,"origin":{"kind":"user"},"input":[{"type":"text","text":"Use New instead"}]}
+{"type":"turn.cancel","time":1767229803000,"turnId":2}
+{"type":"turn.prompt","time":"2026-01-01T01:20:00.000Z","origin":{"kind":"user"},"turnId":3,"input":[{"type":"text","text":"Try again"}]}
+{"type":"llm.request","time":1767230401000,"kind":"loop","model":"kimi-other-model"}
+{"type":"context.append_loop_event","time":1767230402000,"event":{"type":"step.end","turnId":"turn-three","step":1,"uuid":"u10","messageId":"msg-3","finishReason":"end_turn","usage":{"inputOther":5,"output":1,"inputCacheRead":0,"inputCacheCreation":0}}}
+{"type":"turn.ended","time":1767230403000,"turnId":3,"reason":"completed"}
+{"type":"prompt.completed","time":1767230403000,"promptId":"prompt-three","reason":"completed"}
+{"type":"turn.prompt","time":1767231000000,"origin":{"kind":"user"},"input":[{"type":"text","text":"Summarize <meta awareness=\"low\" />\nas written"}]}
+{"type":"context.append_loop_event","time":1767231001000,"event":{"type":"content.part","turnId":"turn-four","step":1,"uuid":"u11","stepUuid":"u11","part":{"type":"text","text":"Work in progress"}}}

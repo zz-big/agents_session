@@ -1,0 +1,120 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "kimi",
+          "NativeID": "conv-future"
+        },
+        "ParentID": null,
+        "Cwd": "/work/example",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-02T01:00:00Z",
+        "LastActiveAt": "2026-01-02T01:00:05Z"
+      },
+      "Title": "Renamed by me",
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-future"
+          },
+          "Seq": 0,
+          "NativeID": "turn-f",
+          "StartedAt": "2026-01-02T01:00:00Z",
+          "EndedAt": "2026-01-02T01:00:05Z",
+          "End": "unknown",
+          "Model": null
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-future"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Look around",
+          "Bytes": 11,
+          "At": "2026-01-02T01:00:00Z"
+        }
+      ],
+      "ToolCalls": null,
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "kimi",
+        "Path": "Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/sessions/wd_example_0000/conv-future/agents/main/wire.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:context.append_loop_event/compaction.begin",
+      "Code": "unknown_record",
+      "Message": "record kind \"context.append_loop_event/compaction.begin\" is not in the catalog",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "kimi",
+        "Path": "Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/sessions/wd_example_0000/conv-future/agents/main/wire.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:finish/max_tokens",
+      "Code": "unknown_record",
+      "Message": "record kind \"finish/max_tokens\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "kimi",
+        "Path": "Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/sessions/wd_example_0000/conv-future/agents/main/wire.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:future.thing",
+      "Code": "unknown_record",
+      "Message": "record kind \"future.thing\" is not in the catalog",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "kimi",
+        "Path": "Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/sessions/wd_example_0000/conv-future/agents/main/wire.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:input/image",
+      "Code": "unknown_record",
+      "Message": "record kind \"input/image\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "kimi",
+        "Path": "Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/sessions/wd_example_0000/conv-future/agents/main/wire.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:part/image",
+      "Code": "unknown_record",
+      "Message": "record kind \"part/image\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "kimi",
+        "Path": "Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/sessions/wd_example_0000/conv-future/agents/main/wire.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:turn_ended/failed",
+      "Code": "unknown_record",
+      "Message": "record kind \"turn_ended/failed\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

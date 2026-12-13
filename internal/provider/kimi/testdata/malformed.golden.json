@@ -1,0 +1,65 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "kimi",
+          "NativeID": "conv-partial"
+        },
+        "ParentID": null,
+        "Cwd": "/work/example",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T01:00:00Z",
+        "LastActiveAt": "2026-01-01T01:00:00Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-partial"
+          },
+          "Seq": 0,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T01:00:00Z",
+          "EndedAt": null,
+          "End": "open",
+          "Model": null
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-partial"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Real prompt",
+          "Bytes": 11,
+          "At": "2026-01-01T01:00:00Z"
+        }
+      ],
+      "ToolCalls": null,
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "kimi",
+        "Path": "Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/sessions/wd_example_0000/conv-partial/agents/main/wire.jsonl",
+        "Unit": ""
+      },
+      "Key": "0",
+      "Code": "bad_record",
+      "Message": "invalid Kimi wire record",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

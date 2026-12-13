@@ -204,3 +204,30 @@ Grok Build 是 Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.ap
 - 格式里没有：`session.repo`、`session.version`、`turn.native_id`、`turn.model`、`turn.ended_at`、`item.reasoning`、`item.compaction`、`tool.result`、`tool.ok`、`tool.duration`、`usage.*`。
 - 格式里没有附件内容：`<image_files>` 里只有外部文件路径，provider 不跟随读取，所以 `attachment.image`、`attachment.document`、`attachment.file` 都没有。
 - 未采集 `session.branch`：`SetActiveBranch` 工具的 `branchName` 是 agent 切换的分支，未必是会话所在分支；需要先核实它与会话开始时分支的关系。
+
+## Kimi
+
+来自 Kimi 桌面版 3.2.31 内嵌的 Kimi Code 运行时，本机 16 个会话目录（8 个对话、8 个标题运行）的结构统计（只计键、类型与枚举值，协议 1.4 与 1.5）；实现与语义断言见 `internal/provider/kimi/`。没有装独立的 Kimi Code CLI，它的数据目录未核实，所以不读。
+
+**文件与身份**
+- 数据目录 `~/Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/`，会话在 `sessions/<项目目录>/<会话ID>/`：`agents/main/wire.jsonl` 是只追加的事件记录，`state.json` 是会话状态（会被整体重写）。会话键取对话目录名（`conv-…`）。`sessions` 目录存在即已安装；格式里没有应用版本。
+- 只读 `agents/main`：本机没有其他 agent 目录，子 agent 的位置与格式未知。`tasks/`、`logs/`、`notify/`、`presence/` 与 `session_index.jsonl`、`projects.json` 不读。
+- 工作目录不在事件记录里。归属与解析开始时读同一会话目录的 `state.json`：取 `workDir`，旧格式取 `cwd`；读不到或不是 JSON 时归属未知，解析报错。`session_index.jsonl` 也有 `workDir`，但它是全部会话的共享索引，读它要让每个会话依赖另一个文件的变化，所以用会话自己的 `state.json`。
+- 会话目录有两种，由 `state.json` 的 `custom.sessionKind` 区分，目录名前缀与之一致：`conv-…` 是对话（`conversation`），`ctitle-…` 是 Kimi 为对话生成标题的后台运行（`conversation-title`），它的 `custom.runId` 等于所属对话的 `custom.conversationKey`。标题运行不是会话：它的 `wire.jsonl` 不按对话解析、没有归属。
+- 标题：每个 `ctitle-…/agents/main/wire.jsonl` 是一个 `Annotation` 单元，取最后一个 `turn.prompt` 之后所有 `text` 片段拼接、去掉首尾空白，非空时写为所属对话的标题，时间为最后一个片段的时间；同一项目目录里找不到唯一对应的对话则不写。`state.json` 的 `title` 在 `isCustomTitle` 为假时只是首条输入的截断，不用；`isCustomTitle` 为真时它是用户改的标题，由该对话的 `state.json`（也是 `Annotation` 单元）写入，此时标题运行不再写，两者不会互相覆盖（本机没有改过名的样本，按字段名推断）。`state.json` 与标题运行不是 JSON、字段类型不符或超过 1 MiB 记 `bad_record`；`state.json` 有两种格式：`workDir` 加 ISO 字符串时间，`id`、`cwd` 加毫秒整数时间，两种都接受。
+- 标题运行的单元只在它自己的文件变化时重读，对话的 `state.json` 后来才出现或改了 `conversationKey` 时标题不会跟着更新：本机标题运行都在对话创建之后，为此在两个单元间建路由依赖不值得；要修可以让对话 `state.json` 的变化也路由到同目录的标题运行。
+
+**轮次与条目**
+- 每行 `type` 加 `time`（毫秒整数，少数为 ISO 字符串）。`turn.prompt` 开始一轮，`input[]` 的 `text` 拼成用户正文，其他类型诊断为 `kind:input/<类型>`；轮次原生 ID 取这一轮第一个循环事件的 `turnId`（字符串）；1.5 协议顶层记录（`turn.prompt`、`turn.cancel`、`turn.ended`）也带 `turnId`，但它是整数计数，与事件里的不同，不用。Kimi 桌面版在每条输入开头注入一行 `<meta awareness="…" timestamp="…" />` 给模型，不是用户写的：用户正文开头的这一行（自闭合 `meta` 标签加换行）去掉，正文其他位置的不动。`turn.steer` 是轮次中途的补充输入，作为用户条目加进当前轮次。
+- 结束：`step.end` 的 `finishReason` 为 `end_turn` 记完成（`tool_use` 继续，其他诊断为 `kind:finish/<值>`）；`turn.cancel` 记中断；`turn.ended` 的 `reason` 为 `completed` 记完成，其他记 `unknown` 并诊断 `kind:turn_ended/<值>`。先到的结束为准，结束记录的时间为结束时间。新的 `turn.prompt` 到来时未结束的轮次记 `unknown`，最后一轮没有结束为 `open`。
+- `context.append_loop_event` 按 `event.type` 解释：`content.part` 的 `text` 为助手消息、`think` 为推理（明文）；`tool.call` 的 `name` 与 `args` 生成调用，`toolCallId` 关联随后的 `tool.result`，`result.output` 为结果，成败为 `!isError`；结果只在调用所在轮次等待，跨轮的结果丢弃。
+- 模型取这一轮最后一个 `llm.request` 的 `model`。用量取 `step.end` 的 `usage`，每步一行，键为 `messageId`：`inputOther` 为输入（不含缓存），`inputCacheRead`、`inputCacheCreation` 为缓存读写，`output` 为输出。`usage.record` 是同一用量的副本，不另记。
+- `kimi.Catalog` 处理 `turn.prompt`、`turn.steer`、`turn.cancel`、`turn.ended`、`llm.request` 与上述四种循环事件；忽略不含会话正文或是副本的记录：`context.append_loop_event/step.begin`、`context.append_message`（发给模型的上下文副本，混有注入内容）、`usage.record`、`prompt.completed`（`turn.ended` 的副本）、`metadata`、`config.update`、`permission.set_mode`、`tools.register_user_tool`、`tools.set_active_tools`、`tools.update_store`、`tools.settled`、`tool_select.initialized`、`llm.tools_snapshot`、`changeNotifier.snapshot`、`profile.bind`、`environment.set_binding`、`token_counting.measured`、`token_counting.turn_recorded`、`daimon.conversation.inlineUi.versions`。
+
+**采集覆盖**
+- 格式里没有：`session.branch`、`session.repo`、`session.version`、`usage.cost`。
+- 未采集 `session.parent`：本机没有子 agent 记录。
+- 未采集 `turn.error`：本机只见过 `completed` 与取消，出错如何表示未知。
+- 未采集 `item.compaction`：本机没有压缩事件样本。
+- 未采集 `tool.duration`：调用与结果都有时间，但 `tool.result` 不带轮次，耗时语义（排队、审批）未核实。
+- 未采集 `attachment.image`、`attachment.document`、`attachment.file`：本机输入只有 `text`，附件格式未知。

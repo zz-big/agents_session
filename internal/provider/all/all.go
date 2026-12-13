@@ -9,12 +9,13 @@ import (
 	"asx/internal/provider/claudecode"
 	"asx/internal/provider/codex"
 	"asx/internal/provider/grokbuild"
+	"asx/internal/provider/kimi"
 	"asx/internal/provider/linefile"
 	"asx/internal/provider/opencode"
 )
 
 func registered(home string, snaps opencode.Snapshots) []provider.Provider {
-	return []provider.Provider{codex.New(home), claudecode.New(home), opencode.New(home, snaps), grokbuild.New(home)}
+	return []provider.Provider{codex.New(home), claudecode.New(home), opencode.New(home, snaps), grokbuild.New(home), kimi.New(home)}
 }
 
 func Providers(home string, snaps opencode.Snapshots) []provider.Provider {

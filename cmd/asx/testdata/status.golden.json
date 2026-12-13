@@ -55,6 +55,20 @@
       "error": null,
       "installed": false,
       "version": null
+    },
+    {
+      "agent": "kimi",
+      "capabilities": {
+        "git_branch": false,
+        "model": true,
+        "subagents": false,
+        "tokens": true
+      },
+      "data_dir": "/agent-home/Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home",
+      "display_name": "Kimi",
+      "error": null,
+      "installed": false,
+      "version": null
     }
   ],
   "data_dir": "/data",

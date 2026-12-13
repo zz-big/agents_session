@@ -1,0 +1,8 @@
+{"type":"metadata","protocol_version":"1.5","created_at":"2026-01-01T01:00:05.000Z"}
+{"type":"turn.prompt","time":1767229205000,"origin":{"kind":"system"},"turnId":1,"input":[{"type":"text","text":"Write a short title for this conversation"}]}
+{"type":"context.append_loop_event","time":1767229206000,"event":{"type":"step.begin","turnId":"t-title","step":1,"uuid":"v1"}}
+{"type":"context.append_loop_event","time":1767229207000,"event":{"type":"content.part","turnId":"t-title","step":1,"uuid":"v2","part":{"type":"think","think":"Keep it short"}}}
+{"type":"context.append_loop_event","time":1767229208000,"event":{"type":"content.part","turnId":"t-title","step":1,"uuid":"v3","part":{"type":"text","text":"Parser "}}}
+{"type":"context.append_loop_event","time":1767229209000,"event":{"type":"content.part","turnId":"t-title","step":1,"uuid":"v4","part":{"type":"text","text":"walkthrough\n"}}}
+{"type":"context.append_loop_event","time":1767229210000,"event":{"type":"step.end","turnId":"t-title","step":1,"uuid":"v5","messageId":"msg-t","finishReason":"end_turn"}}
+{"type":"turn.ended","time":1767229211000,"turnId":1,"reason":"completed"}
