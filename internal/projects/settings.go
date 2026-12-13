@@ -10,7 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 )
 
 const SettingsFile = "projects.json"
@@ -27,7 +27,7 @@ func normalize(paths []string) ([]string, error) {
 	for path := range unique {
 		out = append(out, path)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out, nil
 }
 func loadSettings(path string) ([]string, error) {

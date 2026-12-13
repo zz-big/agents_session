@@ -28,7 +28,7 @@ func (d *sourceDebouncer) add(now time.Time, p provider.Provider, ref model.Sour
 		source = dirtySource{provider: p, ref: ref, first: now}
 	}
 	source.due = now.Add(d.delay)
-	latest := source.first.Add(d.delay).Add(d.delay).Add(d.delay).Add(d.delay)
+	latest := source.first.Add(4 * d.delay)
 	if source.due.After(latest) {
 		source.due = latest
 	}

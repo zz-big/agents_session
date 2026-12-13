@@ -1,12 +1,12 @@
 package capture
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
-	"reflect"
-	"sort"
+	"slices"
 	"time"
 
 	"asx/internal/fswatch"
@@ -32,11 +32,11 @@ type runState struct {
 	needReconcile bool
 	initial       bool
 	fatal         error
-	broken        map[model.SourceRef]brokenAt
-	failures      map[model.SourceRef]SourceFailure
+	failures      map[model.SourceRef]failure
 }
 
-type brokenAt struct {
+type failure struct {
+	SourceFailure
 	fingerprint   model.Fingerprint
 	parserVersion int
 }
@@ -50,7 +50,7 @@ func newRunState(e *Engine, ctx context.Context) *runState {
 	timer.Stop()
 	return &runState{
 		engine: e, ctx: ctx,
-		annotated: make(map[model.SourceRef]uint64), broken: make(map[model.SourceRef]brokenAt), failures: make(map[model.SourceRef]SourceFailure), pending: make(map[model.SourceRef]job), active: make(map[model.SourceRef]struct{}),
+		annotated: make(map[model.SourceRef]uint64), failures: make(map[model.SourceRef]failure), pending: make(map[model.SourceRef]job), active: make(map[model.SourceRef]struct{}),
 		recheck: make(map[model.SourceRef]provider.Provider), done: make(chan result, e.cfg.MaxParallelParse),
 		dirty: newSourceDebouncer(e.cfg.Debounce), timer: timer, needReconcile: true, initial: true,
 	}
@@ -111,7 +111,7 @@ func (s *runState) stopWatch() {
 	s.events = nil
 }
 func (s *runState) watch(roots []string) error {
-	if reflect.DeepEqual(roots, s.watched) {
+	if slices.Equal(roots, s.watched) {
 		return nil
 	}
 	s.stopWatch()
@@ -158,11 +158,8 @@ func (s *runState) enqueue(p provider.Provider, u provider.Unit) error {
 	if !u.Mode.Valid() || u.Ref.Agent != p.Info().Agent {
 		return s.record(job{p: p, unit: u}, fmt.Errorf("capture: invalid unit %+v: %w", u, provider.ErrBroken))
 	}
-	if b, ok := s.broken[ref]; ok {
-		if b.parserVersion == p.Info().ParserVersion && b.fingerprint == u.Fingerprint {
-			return nil
-		}
-		delete(s.broken, ref)
+	if f, ok := s.failures[ref]; ok && f.Broken && f.parserVersion == p.Info().ParserVersion && f.fingerprint == u.Fingerprint {
+		return nil
 	}
 	err := s.engine.projects.Admit(s.ctx, p, u)
 	if errors.Is(err, projects.ErrExcluded) {
@@ -208,10 +205,19 @@ func (s *runState) reconcile() error {
 		}
 		agents = append(agents, a)
 	}
-	sort.Strings(roots)
+	slices.Sort(roots)
 	if err := s.watch(roots); err != nil {
 		return err
 	}
+	for i, inv := range inventories {
+		if inv != nil {
+			agents[i].Sources = len(inv.Units)
+		}
+	}
+	s.engine.mu.Lock()
+	s.engine.status.Agents = agents
+	s.engine.dirty = true
+	s.engine.mu.Unlock()
 	for i, p := range s.engine.providers {
 		if inventories[i] == nil {
 			continue
@@ -220,7 +226,6 @@ func (s *runState) reconcile() error {
 		if err := s.engine.projects.Observe(s.ctx, p, units); err != nil {
 			return err
 		}
-		agents[i].Sources = len(units)
 		s.forgetUndiscovered(agents[i].Agent, units)
 		for _, u := range units {
 			if s.isActive(u.Ref) {
@@ -234,7 +239,6 @@ func (s *runState) reconcile() error {
 	}
 	now := time.Now()
 	s.engine.mu.Lock()
-	s.engine.status.Agents = agents
 	s.engine.status.LastReconcile = &now
 	s.engine.dirty = true
 	s.engine.mu.Unlock()
@@ -248,7 +252,7 @@ func (s *runState) nextJob() (job, bool) {
 		if s.isActive(ref) {
 			continue
 		}
-		if !found || j.unit.Modified.After(selected.unit.Modified) || (j.unit.Modified.Equal(selected.unit.Modified) && refLess(ref, selected.unit.Ref)) {
+		if !found || j.unit.Modified.After(selected.unit.Modified) || (j.unit.Modified.Equal(selected.unit.Modified) && compareRefs(ref, selected.unit.Ref) < 0) {
 			selected, found = j, true
 		}
 	}
@@ -287,7 +291,11 @@ func (s *runState) handleResult(r result) {
 		s.engine.status.Commits++
 	}
 	if r.err != nil && !r.storeFailure {
-		s.failures[r.job.unit.Ref] = SourceFailure{Ref: r.job.unit.Ref, Error: r.err.Error(), Broken: isBroken(r.err), At: time.Now().UTC()}
+		s.failures[r.job.unit.Ref] = failure{
+			SourceFailure: SourceFailure{Ref: r.job.unit.Ref, Error: r.err.Error(), Broken: isBroken(r.err), At: time.Now().UTC()},
+			fingerprint:   r.job.unit.Fingerprint,
+			parserVersion: r.job.p.Info().ParserVersion,
+		}
 	} else if r.err == nil {
 		delete(s.failures, r.job.unit.Ref)
 	}
@@ -297,11 +305,6 @@ func (s *runState) handleResult(r result) {
 	if r.storeFailure {
 		s.fatal = r.err
 		return
-	}
-	if r.err != nil && isBroken(r.err) {
-		s.broken[r.job.unit.Ref] = brokenAt{fingerprint: r.job.unit.Fingerprint, parserVersion: r.job.p.Info().ParserVersion}
-	} else if r.err == nil {
-		delete(s.broken, r.job.unit.Ref)
 	}
 	if r.job.unit.Mode == provider.Annotation && r.err == nil && !r.more {
 		s.annotated[r.job.unit.Ref] = r.job.generation
@@ -404,7 +407,6 @@ func (s *runState) flushDirty() {
 }
 
 func (s *runState) forget(ref model.SourceRef) {
-	delete(s.broken, ref)
 	if _, ok := s.failures[ref]; !ok {
 		return
 	}
@@ -425,11 +427,6 @@ func (s *runState) forgetUndiscovered(agent model.Agent, units []provider.Unit) 
 			s.forget(ref)
 		}
 	}
-	for ref := range s.broken {
-		if ref.Agent == agent && !found[ref] {
-			delete(s.broken, ref)
-		}
-	}
 	for ref := range s.annotated {
 		if ref.Agent == agent && !found[ref] {
 			delete(s.annotated, ref)
@@ -437,21 +434,15 @@ func (s *runState) forgetUndiscovered(agent model.Agent, units []provider.Unit) 
 	}
 }
 
-func sortedFailures(m map[model.SourceRef]SourceFailure) []SourceFailure {
+func sortedFailures(m map[model.SourceRef]failure) []SourceFailure {
 	out := make([]SourceFailure, 0, len(m))
 	for _, f := range m {
-		out = append(out, f)
+		out = append(out, f.SourceFailure)
 	}
-	sort.Slice(out, func(i, j int) bool { return refLess(out[i].Ref, out[j].Ref) })
+	slices.SortFunc(out, func(a, b SourceFailure) int { return compareRefs(a.Ref, b.Ref) })
 	return out
 }
 
-func refLess(a, b model.SourceRef) bool {
-	if a.Agent != b.Agent {
-		return a.Agent < b.Agent
-	}
-	if a.Path != b.Path {
-		return a.Path < b.Path
-	}
-	return a.Unit < b.Unit
+func compareRefs(a, b model.SourceRef) int {
+	return cmp.Or(cmp.Compare(a.Agent, b.Agent), cmp.Compare(a.Path, b.Path), cmp.Compare(a.Unit, b.Unit))
 }

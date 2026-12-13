@@ -96,12 +96,18 @@ func (r *rig) stop(t *testing.T) {
 		t.Fatal(err)
 	}
 }
-func (r *rig) idle(t *testing.T) {
+func (r *rig) idle(t *testing.T) { t.Helper(); r.idleAfter(t, time.Time{}) }
+
+func (r *rig) idleAfter(t *testing.T, since time.Time) {
 	t.Helper()
 	wait(t, func() bool {
 		s := r.e.Status()
-		return s.State == capture.StateIdle && s.LastReconcile != nil && s.PendingParses == 0
+		return s.State == capture.StateIdle && s.PendingParses == 0 && s.LastReconcile != nil && !s.LastReconcile.Before(since)
 	})
+}
+
+func (r *rig) use(p provider.Provider) {
+	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour, Debounce: 10 * time.Millisecond, MaxBatchBytes: 1}, []provider.Provider{p}, r.s, r.w)
 }
 func TestInitialCaptureAndUnchangedReconcile(t *testing.T) {
 	r := newRig(t, 1)
@@ -598,7 +604,7 @@ func replaceAll(model.SourceRef) provider.Mode { return provider.Replace }
 func TestReplaceUnitIsRereadWholeAndReplacesItsRows(t *testing.T) {
 	r := newRig(t, 1)
 	r.p.SetMode(replaceAll)
-	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour, MaxBatchBytes: 1}, []provider.Provider{r.p}, r.s, r.w)
+	r.use(r.p)
 	r.run()
 	r.idle(t)
 	key := model.SessionKey{Agent: testkit.Agent, NativeID: "a"}
@@ -616,5 +622,16 @@ func TestReplaceUnitIsRereadWholeAndReplacesItsRows(t *testing.T) {
 	}
 	if st, _, _ := r.s.SourceState(context.Background(), r.ref); st.Cursor != nil {
 		t.Fatalf("replace unit saved a cursor %q", st.Cursor)
+	}
+}
+
+func TestErrorsRecordedDuringReconcileAreCountedForTheAgent(t *testing.T) {
+	r := newRig(t, 1)
+	r.p.SetMode(func(model.SourceRef) provider.Mode { return 0 })
+	r.run()
+	r.idle(t)
+	s := r.e.Status()
+	if len(s.Failures) != 1 || len(s.Agents) != 1 || s.Agents[0].Errors != 1 {
+		t.Fatalf("failures %+v agents %+v, want one counted error", s.Failures, s.Agents)
 	}
 }

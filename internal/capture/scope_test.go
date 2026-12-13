@@ -146,12 +146,9 @@ func (s *titleLog) written() []string {
 }
 
 type scopedRig struct {
-	e      *capture.Engine
-	p      *testkit.Provider
-	st     store.Store
-	scope  *fakeScope
-	cancel context.CancelFunc
-	done   chan error
+	*rig
+	st    store.Store
+	scope *fakeScope
 }
 
 func newScopedRig(t *testing.T, scope *fakeScope, files ...string) *scopedRig {
@@ -161,33 +158,17 @@ func newScopedRig(t *testing.T, scope *fakeScope, files ...string) *scopedRig {
 
 func newScopedRigWith(t *testing.T, scope *fakeScope, wrap func(*testkit.Provider) provider.Provider, st store.Store, files ...string) *scopedRig {
 	t.Helper()
-	p := testkit.NewProvider(t.TempDir())
+	r := newRig(t, 0)
 	for _, f := range files {
-		write(t, filepath.Join(p.Root(), f+".log"), "first\nsecond\n")
+		write(t, filepath.Join(r.p.Root(), f+".log"), "first\nsecond\n")
 	}
-	scope.cwd = p.Root()
-	e := capture.NewScoped(capture.Options{ReconcileInterval: time.Hour}, []provider.Provider{wrap(p)}, st, testkit.NewWatcher(), scope)
-	ctx, cancel := context.WithCancel(context.Background())
-	r := &scopedRig{e: e, p: p, st: st, scope: scope, cancel: cancel, done: make(chan error, 1)}
-	go func() { r.done <- e.Run(ctx) }()
-	t.Cleanup(func() {
-		cancel()
-		if err := testkit.Recv(t, r.done, deadline); err != nil && !errors.Is(err, context.Canceled) {
-			t.Error(err)
-		}
-	})
-	return r
+	scope.cwd = r.p.Root()
+	r.e = capture.NewScoped(capture.Options{ReconcileInterval: time.Hour}, []provider.Provider{wrap(r.p)}, st, r.w, scope)
+	r.run()
+	return &scopedRig{rig: r, st: st, scope: scope}
 }
 
-func (r *scopedRig) idleAfter(t *testing.T, since time.Time) {
-	t.Helper()
-	wait(t, func() bool {
-		s := r.e.Status()
-		return s.State == capture.StateIdle && s.PendingParses == 0 && s.LastReconcile != nil && !s.LastReconcile.Before(since)
-	})
-}
-
-func (r *scopedRig) ref(name string) model.SourceRef {
+func (r *scopedRig) refOf(name string) model.SourceRef {
 	return model.SourceRef{Agent: testkit.Agent, Path: filepath.Join(r.p.Root(), name+".log")}
 }
 
@@ -227,7 +208,7 @@ func TestScopedCaptureSkipsExcludedSources(t *testing.T) {
 	if r.captured(t, "b") {
 		t.Fatal("excluded source b was captured")
 	}
-	if n := r.p.Parses(r.ref("b")); n != 0 {
+	if n := r.p.Parses(r.refOf("b")); n != 0 {
 		t.Fatalf("excluded source b parsed %d times", n)
 	}
 	if errs := r.sourceErrors(t); len(errs) != 0 {
@@ -249,7 +230,7 @@ func TestScopedCaptureDropsTheBatchOfASourceExcludedBeforeItsCommit(t *testing.T
 	if r.captured(t, "a") {
 		t.Fatal("batch committed after its source was excluded")
 	}
-	if _, ok, err := r.st.SourceState(context.Background(), r.ref("a")); err != nil || ok {
+	if _, ok, err := r.st.SourceState(context.Background(), r.refOf("a")); err != nil || ok {
 		t.Fatalf("excluded source advanced its state: ok=%v err=%v", ok, err)
 	}
 	if errs := r.sourceErrors(t); len(errs) != 0 {
@@ -274,7 +255,7 @@ func TestBatchOfAnotherSessionThanTheGrantIsABrokenSourceError(t *testing.T) {
 		t.Fatal("conflicting batch was committed")
 	}
 	errs := r.sourceErrors(t)
-	if len(errs) != 1 || errs[0].Ref != r.ref("a") || !strings.Contains(errs[0].Error, capture.ErrConflict.Error()) {
+	if len(errs) != 1 || errs[0].Ref != r.refOf("a") || !strings.Contains(errs[0].Error, capture.ErrConflict.Error()) {
 		t.Fatalf("source errors: %+v", errs)
 	}
 }
@@ -294,7 +275,7 @@ func TestAnnotationTitlesAreFilteredByTheGrantAndRereadWhenTheGenerationChanges(
 	since := time.Now()
 	r.e.ReconcileNow()
 	r.idleAfter(t, since)
-	if n := r.p.Parses(r.ref("index")); n != 1 {
+	if n := r.p.Parses(r.refOf("index")); n != 1 {
 		t.Fatalf("unchanged index parsed %d times without a generation change", n)
 	}
 	scope.mu.Lock()
@@ -304,7 +285,7 @@ func TestAnnotationTitlesAreFilteredByTheGrantAndRereadWhenTheGenerationChanges(
 	since = time.Now()
 	r.e.ReconcileNow()
 	r.idleAfter(t, since)
-	if n := r.p.Parses(r.ref("index")); n != 2 {
+	if n := r.p.Parses(r.refOf("index")); n != 2 {
 		t.Fatalf("index parsed %d times, want a reread after the generation changed", n)
 	}
 	if got := log.written(); len(got) != 3 || got[1] != "a" || got[2] != "b" {

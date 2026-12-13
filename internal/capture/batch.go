@@ -15,17 +15,13 @@ import (
 	"asx/internal/store"
 )
 
-func (e *Engine) commit(ref model.SourceRef, write func(projects.Grant) error) error {
-	return e.projects.Commit(ref, write)
-}
-
 func (e *Engine) fail(ctx context.Context, j job, err error) result {
 	out := result{job: j}
 	if ctx.Err() != nil || errors.Is(err, projects.ErrExcluded) || errors.Is(err, fs.ErrNotExist) {
 		return out
 	}
 	commitCtx := context.WithoutCancel(ctx)
-	werr := e.commit(j.unit.Ref, func(projects.Grant) error { return e.store.MarkSourceError(commitCtx, j.unit.Ref, err.Error()) })
+	werr := e.projects.Commit(j.unit.Ref, func(projects.Grant) error { return e.store.MarkSourceError(commitCtx, j.unit.Ref, err.Error()) })
 	if errors.Is(werr, projects.ErrExcluded) {
 		return out
 	}
@@ -49,7 +45,7 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 		return out
 	}
 	reset := func() error {
-		if err := e.commit(ref, func(projects.Grant) error { return e.store.ResetSource(commitCtx, ref) }); err != nil {
+		if err := e.projects.Commit(ref, func(projects.Grant) error { return e.store.ResetSource(commitCtx, ref) }); err != nil {
 			return err
 		}
 		j.state = store.SourceState{Ref: ref}
@@ -101,7 +97,7 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 			}
 		}
 		deriveRepoIDs(res.Batch.Sessions)
-		err = e.commit(ref, func(g projects.Grant) error {
+		err = e.projects.Commit(ref, func(g projects.Grant) error {
 			batch, err := granted(j.unit, g, res.Batch)
 			if err != nil {
 				return err

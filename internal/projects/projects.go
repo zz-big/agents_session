@@ -1,11 +1,12 @@
 package projects
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
-	"sort"
+	"slices"
 	"sync"
 
 	"asx/internal/model"
@@ -71,14 +72,20 @@ func (m *Manager) inspect(ctx context.Context, p provider.Provider, u provider.U
 	m.catalogMu.Lock()
 	previous, exists := m.sources[u.Ref]
 	m.catalogMu.Unlock()
-	if exists && previous.err == nil && previous.mode == u.Mode && previous.fingerprint == u.Fingerprint {
-		return previous, nil
+	if exists && previous.mode == u.Mode && previous.fingerprint == u.Fingerprint {
+		return previous, previous.err
 	}
 	out := source{mode: u.Mode, fingerprint: u.Fingerprint}
 	if u.Mode.Session() {
 		out.project, out.err = p.Identify(ctx, u.Ref)
 		if out.err == nil {
-			out.project, out.err = validProject(u.Ref, out.project)
+			out.err = out.project.Check(u.Ref.Agent)
+		}
+		if out.err != nil && ctx.Err() != nil {
+			return source{}, ctx.Err()
+		}
+		if out.err == nil && out.project.Cwd != "" {
+			out.project.Cwd = filepath.Clean(out.project.Cwd)
 		}
 	}
 	m.catalogMu.Lock()
@@ -86,16 +93,6 @@ func (m *Manager) inspect(ctx context.Context, p provider.Provider, u provider.U
 	m.resolved = nil
 	m.catalogMu.Unlock()
 	return out, out.err
-}
-
-func validProject(ref model.SourceRef, p provider.SourceProject) (provider.SourceProject, error) {
-	if err := p.Check(ref.Agent); err != nil {
-		return provider.SourceProject{}, err
-	}
-	if p.Cwd != "" {
-		p.Cwd = filepath.Clean(p.Cwd)
-	}
-	return p, nil
 }
 
 func (m *Manager) Observe(ctx context.Context, p provider.Provider, units []provider.Unit) error {
@@ -169,18 +166,12 @@ func (m *Manager) Snapshot() Snapshot {
 		for agent := range providers {
 			agents = append(agents, agent)
 		}
-		sort.Slice(agents, func(i, j int) bool { return agents[i] < agents[j] })
+		slices.Sort(agents)
 		out.Projects = append(out.Projects, Project{cwd, agents, len(agents) > 0})
 	}
-	sort.Strings(out.Selected)
-	sort.Slice(out.Projects, func(i, j int) bool { return out.Projects[i].Cwd < out.Projects[j].Cwd })
-	sort.Slice(out.Issues, func(i, j int) bool {
-		a, b := out.Issues[i], out.Issues[j]
-		if a.Agent != b.Agent {
-			return a.Agent < b.Agent
-		}
-		return a.Path < b.Path
-	})
+	slices.Sort(out.Selected)
+	slices.SortFunc(out.Projects, func(a, b Project) int { return cmp.Compare(a.Cwd, b.Cwd) })
+	slices.SortFunc(out.Issues, func(a, b Issue) int { return cmp.Or(cmp.Compare(a.Agent, b.Agent), cmp.Compare(a.Path, b.Path)) })
 	return out
 }
 

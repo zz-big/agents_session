@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
@@ -253,5 +254,91 @@ func TestFolderWithoutSessionsAndCancellation(t *testing.T) {
 	}
 	if len(m.Snapshot().Selected) != 0 {
 		t.Fatal("cancel changed authorization")
+	}
+}
+
+type unknowable struct {
+	*testkit.Provider
+	mu         sync.Mutex
+	identifies int
+}
+
+func (p *unknowable) Identify(context.Context, model.SourceRef) (provider.SourceProject, error) {
+	p.mu.Lock()
+	p.identifies++
+	p.mu.Unlock()
+	return provider.SourceProject{}, provider.ErrProjectUnknown
+}
+
+func TestUnknownOwnershipIsIdentifiedOncePerFingerprint(t *testing.T) {
+	p := &unknowable{Provider: testkit.NewProvider(t.TempDir())}
+	path := filepath.Join(p.Root(), "a.log")
+	if err := os.MkdirAll(p.Root(), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("prompt\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := projects.New(t.TempDir(), []provider.Provider{p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	selectPaths(t, m, p.Root())
+	u, err := p.Stat(context.Background(), model.SourceRef{Agent: testkit.Agent, Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if err := m.Observe(context.Background(), p, []provider.Unit{u}); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.Admit(context.Background(), p, u); !errors.Is(err, projects.ErrExcluded) {
+			t.Fatalf("unknown ownership admitted: %v", err)
+		}
+	}
+	if p.identifies != 1 {
+		t.Fatalf("identified %d times for one fingerprint", p.identifies)
+	}
+	if err := os.WriteFile(path, []byte("prompt\nmore\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if u, err = p.Stat(context.Background(), u.Ref); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Admit(context.Background(), p, u); !errors.Is(err, projects.ErrExcluded) || p.identifies != 2 {
+		t.Fatalf("changed source not identified again: %d %v", p.identifies, err)
+	}
+}
+
+type cancelling struct{ *unknowable }
+
+func (p cancelling) Identify(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+	p.unknowable.Identify(ctx, ref)
+	return provider.SourceProject{}, ctx.Err()
+}
+
+func TestCancelledIdentificationIsNotRemembered(t *testing.T) {
+	p := cancelling{&unknowable{Provider: testkit.NewProvider(t.TempDir())}}
+	if err := os.MkdirAll(p.Root(), 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(p.Root(), "a.log")
+	if err := os.WriteFile(path, []byte("prompt\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := projects.New(t.TempDir(), []provider.Provider{p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := p.Stat(context.Background(), model.SourceRef{Agent: testkit.Agent, Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_ = m.Admit(ctx, p, u)
+	_ = m.Admit(context.Background(), p, u)
+	if p.identifies != 2 {
+		t.Fatalf("identified %d times, want a retry after cancellation", p.identifies)
 	}
 }

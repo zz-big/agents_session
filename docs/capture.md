@@ -15,12 +15,12 @@
 
 生产组合根使用 `capture.NewScoped`，传入实现 `capture.Scope` 的 `projects.Manager`；`capture.New` 用内置的无范围实现，只是测试与机制入口：它覆盖全部会话、不调用 `Identify`，交出的 `Grant` 归属为空；归属为空时批次校验只要求所有行属于同一个会话。暂停/继续不能绕过范围。引擎依赖 `Scope` 接口而不是 `projects.Manager`，范围路径因此可以用假对象测试。引擎依赖的约定：
 
-- `Observe` 在准入之前看到 `Inventory` 的全部单元，指纹变了才重新 `Identify`；只更新归属目录。
+- `Observe` 在准入之前看到 `Inventory` 的全部单元，指纹变了才重新 `Identify`（失败结果同样按指纹记住，取消不记）；只更新归属目录。
 - `Admit` 对范围外的单元返回 `projects.ErrExcluded`（这是策略决定，不是来源或存储故障）；引擎随后既不解析，也不为它记录错误。
 - 解析不持范围锁。所有写入（批次、重置、来源错误）经 `Commit`：在读锁下按此刻的选择复查该单元，仍在范围内才写，并交给写入 `projects.Grant`（已解析的归属与 `Covers`；放在 `projects` 是因为 capture 已导入它，反向导入会成环）；否则返回 `projects.ErrExcluded`，引擎丢弃这次工作，不推进 cursor、不记错误。因此范围变化只丢弃真正被移出的单元的工作。
 - `Generation` 随选择变化递增，引擎据此重读 `Annotation` 单元。
 
-这些约定由 `internal/capture/scope_test.go` 用假范围验证；项目归属由 `internal/projects` 与 `internal/app` 的 `projects_test.go` 验证。
+这些约定由 `internal/capture/scope_test.go` 用假范围验证；项目归属由 `internal/projects` 与 `internal/app` 的 `projects_test.go` 验证。已知限制：“确认范围时等待正在提交的批次退出”由 `TestSelectionWaitsForAnActiveCommitAndExcludesLaterCommits` 以 30 ms 内未返回来判断，是唯一靠时间的并发断言；Go 无法不靠时间观察另一个 goroutine 正阻塞在锁上，改成确定性测试需要在 `Select` 里加只为测试存在的等待点，不值得。
 
 ## 何时解析
 
