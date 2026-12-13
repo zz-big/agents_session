@@ -11,8 +11,10 @@
 
 - `store.Writer` 只由采集引擎使用。实现不保留、也不返回调用方数据的引用；context 已结束时什么都不写。
 - `Apply` 在一个事务里写入批次与来源状态，并清除该来源的错误。每条记录整条替换同主键的旧记录，包括所属来源。
+- `Replace` 在一个事务里做 `ResetSource` 加 `Apply`。
 - `ResetSource` 删除该来源产生的全部数据及其状态。
 - `MarkSourceError` 记录错误，保留 cursor 与指纹。
+- 来源以 `SourceRef` 全部字段识别；指纹原样存取。
 
 ## 读取有界
 
@@ -29,7 +31,7 @@
 不分页的读取：
 
 - `ListSources` 返回完整来源状态（含 cursor），只给采集用。状态展示用 `Counts` 与 `SourceErrors`，它们不读 cursor，库再大状态查询也很小。
-- `SourceErrors` 按路径、agent 排序，`limit <= 0` 返回全部；`SourceError` 不含 cursor 与指纹。
+- `SourceErrors` 按路径、单元、agent 排序，`limit <= 0` 返回全部；`SourceError` 不含 cursor 与指纹。
 - `Diagnostics` 按最新优先，再按来源路径与 Key 排序，`limit <= 0` 返回全部。它随 agent 文件中不同问题的数量增长，而不是随内容增长，所以不分页。同一诊断以 (来源, Key) 识别，首次出现时间为准。
 
 ## 会话筛选与排序

@@ -3,10 +3,12 @@ package filesource
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"asx/internal/model"
@@ -28,6 +30,7 @@ type Layout struct {
 	Files   []File
 	Descend func(root, rel string) bool
 	Match   func(root, rel string) (Kind, bool)
+	Mode    func(Kind) provider.Mode
 	Version func(ctx context.Context, refs []model.SourceRef) (*string, error)
 }
 
@@ -47,7 +50,7 @@ func (l Layout) Detect(ctx context.Context) (provider.Detection, error) {
 	if !d.Installed || l.Version == nil {
 		return d, nil
 	}
-	refs, err := l.Discover(ctx)
+	refs, err := l.refs(ctx)
 	if err != nil {
 		return d, err
 	}
@@ -55,15 +58,42 @@ func (l Layout) Detect(ctx context.Context) (provider.Detection, error) {
 	return d, err
 }
 
-func (l Layout) WatchRoots(ctx context.Context) ([]string, error) {
+func (l Layout) Inventory(ctx context.Context) (provider.Inventory, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return provider.Inventory{}, err
 	}
-	return []string{l.Watch}, nil
+	fi, err := os.Stat(l.Watch)
+	if errors.Is(err, fs.ErrNotExist) || (err == nil && !fi.IsDir()) {
+		return provider.Inventory{}, nil
+	}
+	if err != nil {
+		return provider.Inventory{}, err
+	}
+	var units []provider.Unit
+	err = l.walk(ctx, func(path string, kind Kind, info fs.FileInfo) {
+		units = append(units, provider.Unit{Ref: model.SourceRef{Agent: l.Agent, Path: path}, Mode: l.modeOf(kind), Fingerprint: fingerprint(info), Modified: info.ModTime()})
+	})
+	if err != nil {
+		return provider.Inventory{}, err
+	}
+	return provider.Inventory{Units: units, Watch: []string{l.Watch}}, nil
 }
 
-func (l Layout) Discover(ctx context.Context) ([]model.SourceRef, error) {
+func (l Layout) refs(ctx context.Context) ([]model.SourceRef, error) {
 	var refs []model.SourceRef
+	err := l.walk(ctx, func(path string, _ Kind, _ fs.FileInfo) {
+		refs = append(refs, model.SourceRef{Agent: l.Agent, Path: path})
+	})
+	return refs, err
+}
+
+func (l Layout) walk(ctx context.Context, visit func(path string, kind Kind, info fs.FileInfo)) error {
+	type found struct {
+		path string
+		kind Kind
+		info fs.FileInfo
+	}
+	var all []found
 	for _, root := range l.Roots {
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if ctx.Err() != nil {
@@ -88,32 +118,73 @@ func (l Layout) Discover(ctx context.Context) ([]model.SourceRef, error) {
 				}
 				return nil
 			}
-			if _, ok := l.Match(root, rel); ok && d.Type().IsRegular() {
-				refs = append(refs, model.SourceRef{Agent: l.Agent, Path: path})
+			kind, ok := l.Match(root, rel)
+			if !ok || !d.Type().IsRegular() {
+				return nil
 			}
+			info, err := d.Info()
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			all = append(all, found{path, kind, info})
 			return nil
 		})
 		if err != nil {
-			return nil, err
+			return err
 		}
 	}
 	for _, file := range l.Files {
-		if _, err := os.Stat(file.Path); err == nil {
-			refs = append(refs, model.SourceRef{Agent: l.Agent, Path: file.Path})
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
+		info, err := os.Stat(file.Path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
 		}
+		if err != nil {
+			return err
+		}
+		all = append(all, found{file.Path, file.Kind, info})
 	}
-	sort.Slice(refs, func(i, j int) bool { return refs[i].Path < refs[j].Path })
-	return refs, nil
+	sort.Slice(all, func(i, j int) bool { return all[i].path < all[j].path })
+	for _, f := range all {
+		visit(f.path, f.kind, f.info)
+	}
+	return nil
 }
 
-func (l Layout) SourceFor(path string) (model.SourceRef, bool) {
+func (l Layout) Route(path string) provider.Route {
 	path = filepath.Clean(path)
 	if _, ok := l.Classify(path); !ok {
-		return model.SourceRef{}, false
+		return provider.Route{}
 	}
-	return model.SourceRef{Agent: l.Agent, Path: path}, true
+	return provider.Route{Refs: []model.SourceRef{{Agent: l.Agent, Path: path}}}
+}
+
+func (l Layout) Stat(ctx context.Context, ref model.SourceRef) (provider.Unit, error) {
+	if err := ctx.Err(); err != nil {
+		return provider.Unit{}, err
+	}
+	kind, ok := l.KindOf(ref)
+	if !ok {
+		return provider.Unit{}, fmt.Errorf("%s: not a source: %s: %w", l.Agent, ref.Path, provider.ErrBroken)
+	}
+	info, err := os.Stat(ref.Path)
+	if err != nil {
+		return provider.Unit{}, err
+	}
+	return provider.Unit{Ref: ref, Mode: l.modeOf(kind), Fingerprint: fingerprint(info), Modified: info.ModTime()}, nil
+}
+
+func (l Layout) modeOf(kind Kind) provider.Mode {
+	if l.Mode == nil {
+		return provider.Incremental
+	}
+	return l.Mode(kind)
+}
+
+func fingerprint(info fs.FileInfo) model.Fingerprint {
+	return model.Fingerprint(strconv.FormatInt(info.Size(), 10) + ":" + strconv.FormatInt(info.ModTime().UnixNano(), 10))
 }
 
 func (l Layout) Classify(path string) (Kind, bool) {
@@ -130,7 +201,7 @@ func (l Layout) Classify(path string) (Kind, bool) {
 }
 
 func (l Layout) KindOf(ref model.SourceRef) (Kind, bool) {
-	if ref.Agent != l.Agent || filepath.Clean(ref.Path) != ref.Path {
+	if ref.Agent != l.Agent || ref.Unit != "" || filepath.Clean(ref.Path) != ref.Path {
 		return "", false
 	}
 	return l.Classify(ref.Path)
@@ -146,15 +217,4 @@ func (l Layout) Rel(path string) (root, rel string, ok bool) {
 		return root, rel, true
 	}
 	return "", "", false
-}
-
-func (Layout) Fingerprint(ctx context.Context, ref model.SourceRef) (model.Fingerprint, error) {
-	if err := ctx.Err(); err != nil {
-		return model.Fingerprint{}, err
-	}
-	fi, err := os.Stat(ref.Path)
-	if err != nil {
-		return model.Fingerprint{}, err
-	}
-	return model.Fingerprint{Size: fi.Size(), ModTime: fi.ModTime()}, nil
 }

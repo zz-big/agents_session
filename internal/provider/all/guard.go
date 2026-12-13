@@ -37,31 +37,26 @@ func (g guarded) contain(method string, err *error) {
 
 func (g guarded) Info() provider.Info { return g.p.Info() }
 
-func (g guarded) SourceFor(path string) (model.SourceRef, bool) { return g.p.SourceFor(path) }
+func (g guarded) Route(path string) provider.Route { return g.p.Route(path) }
 
 func (g guarded) Detect(ctx context.Context) (d provider.Detection, err error) {
 	defer g.contain("Detect", &err)
 	return g.p.Detect(ctx)
 }
 
-func (g guarded) WatchRoots(ctx context.Context) (roots []string, err error) {
-	defer g.contain("WatchRoots", &err)
-	return g.p.WatchRoots(ctx)
+func (g guarded) Inventory(ctx context.Context) (inv provider.Inventory, err error) {
+	defer g.contain("Inventory", &err)
+	return g.p.Inventory(ctx)
 }
 
-func (g guarded) Discover(ctx context.Context) (refs []model.SourceRef, err error) {
-	defer g.contain("Discover", &err)
-	return g.p.Discover(ctx)
+func (g guarded) Stat(ctx context.Context, ref model.SourceRef) (u provider.Unit, err error) {
+	defer g.contain("Stat", &err)
+	return g.p.Stat(ctx, ref)
 }
 
-func (g guarded) Fingerprint(ctx context.Context, ref model.SourceRef) (fp model.Fingerprint, err error) {
-	defer g.contain("Fingerprint", &err)
-	return g.p.Fingerprint(ctx, ref)
-}
-
-func (g guarded) DescribeProject(ctx context.Context, ref model.SourceRef) (sp provider.SourceProject, err error) {
-	defer g.contain("DescribeProject", &err)
-	return g.p.DescribeProject(ctx, ref)
+func (g guarded) Identify(ctx context.Context, ref model.SourceRef) (sp provider.SourceProject, err error) {
+	defer g.contain("Identify", &err)
+	return g.p.Identify(ctx, ref)
 }
 
 func (g guarded) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (res provider.ParseResult, err error) {

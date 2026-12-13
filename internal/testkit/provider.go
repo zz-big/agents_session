@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,11 +78,15 @@ func (p *Provider) Info() provider.Info {
 	return provider.Info{Agent: Agent, DisplayName: "Fake", ParserVersion: p.version}
 }
 
-func (p *Provider) DescribeProject(_ context.Context, ref model.SourceRef) (provider.SourceProject, error) {
-	if _, ok := p.SourceFor(ref.Path); !ok {
+func (p *Provider) Identify(_ context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+	if !p.owns(ref) {
 		return provider.SourceProject{}, fmt.Errorf("%w: not a fake source", provider.ErrProjectUnknown)
 	}
-	return provider.SourceProject{Kind: provider.ProjectSession, Session: model.SessionKey{Agent: Agent, NativeID: sessionID(ref.Path)}, Cwd: p.root}, nil
+	return provider.SourceProject{Session: model.SessionKey{Agent: Agent, NativeID: sessionID(ref.Path)}, Cwd: p.root}, nil
+}
+
+func (p *Provider) owns(ref model.SourceRef) bool {
+	return ref.Agent == Agent && ref.Unit == "" && filepath.Dir(ref.Path) == p.root && filepath.Ext(ref.Path) == ".log"
 }
 
 func sessionID(path string) string { return strings.TrimSuffix(filepath.Base(path), ".log") }
@@ -91,33 +97,42 @@ func (p *Provider) Detect(context.Context) (provider.Detection, error) {
 	return provider.Detection{Installed: p.installed, DataDir: p.root}, nil
 }
 
-func (p *Provider) WatchRoots(context.Context) ([]string, error) { return []string{p.root}, nil }
-
-func (p *Provider) Discover(context.Context) ([]model.SourceRef, error) {
+func (p *Provider) Inventory(ctx context.Context) (provider.Inventory, error) {
 	paths, err := filepath.Glob(filepath.Join(p.root, "*.log"))
 	if err != nil {
-		return nil, err
+		return provider.Inventory{}, err
 	}
-	refs := make([]model.SourceRef, len(paths))
-	for i, path := range paths {
-		refs[i] = model.SourceRef{Agent: Agent, Path: path}
+	inv := provider.Inventory{Watch: []string{p.root}}
+	for _, path := range paths {
+		u, err := p.Stat(ctx, model.SourceRef{Agent: Agent, Path: path})
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return provider.Inventory{}, err
+		}
+		inv.Units = append(inv.Units, u)
 	}
-	return refs, nil
+	return inv, nil
 }
 
-func (p *Provider) SourceFor(path string) (model.SourceRef, bool) {
-	if filepath.Dir(path) != p.root || filepath.Ext(path) != ".log" {
-		return model.SourceRef{}, false
+func (p *Provider) Route(path string) provider.Route {
+	ref := model.SourceRef{Agent: Agent, Path: filepath.Clean(path)}
+	if !p.owns(ref) {
+		return provider.Route{}
 	}
-	return model.SourceRef{Agent: Agent, Path: path}, true
+	return provider.Route{Refs: []model.SourceRef{ref}}
 }
 
-func (p *Provider) Fingerprint(_ context.Context, ref model.SourceRef) (model.Fingerprint, error) {
+func (p *Provider) Stat(_ context.Context, ref model.SourceRef) (provider.Unit, error) {
+	if !p.owns(ref) {
+		return provider.Unit{}, fmt.Errorf("not a fake source: %w", provider.ErrBroken)
+	}
 	fi, err := os.Stat(ref.Path)
 	if err != nil {
-		return model.Fingerprint{}, err
+		return provider.Unit{}, err
 	}
-	return model.Fingerprint{Size: fi.Size(), ModTime: fi.ModTime()}, nil
+	return provider.Unit{Ref: ref, Mode: provider.Incremental, Fingerprint: model.Fingerprint(fmt.Sprintf("%d:%d", fi.Size(), fi.ModTime().UnixNano())), Modified: fi.ModTime()}, nil
 }
 
 const prefixMax = 4096

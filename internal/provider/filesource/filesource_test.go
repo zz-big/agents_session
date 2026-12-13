@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -39,25 +40,36 @@ func newToy(home string) provider.Provider {
 		Files:   []filesource.File{{Path: filepath.Join(root, "titles.log"), Kind: titles}},
 		Descend: func(_, rel string) bool { return !strings.HasPrefix(filepath.Base(rel), "skip") },
 		Match:   func(_, rel string) (filesource.Kind, bool) { return sessions, strings.HasSuffix(rel, ".log") },
+		Mode:    modeOf,
 	}}
+}
+
+func modeOf(kind filesource.Kind) provider.Mode {
+	if kind == titles {
+		return provider.Annotation
+	}
+	return provider.Incremental
 }
 
 func (*toy) Info() provider.Info {
 	return provider.Info{Agent: agent, DisplayName: "Toy", ParserVersion: 1}
 }
 
-func (t *toy) DescribeProject(_ context.Context, ref model.SourceRef) (provider.SourceProject, error) {
-	switch kind, _ := t.KindOf(ref); kind {
-	case titles:
-		return provider.SourceProject{Kind: provider.ProjectMetadata}, nil
-	case sessions:
-		return provider.SourceProject{Kind: provider.ProjectSession, Session: key(ref), Cwd: "/work"}, nil
+func (t *toy) Identify(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+	if kind, _ := t.KindOf(ref); kind != sessions {
+		return provider.SourceProject{}, fmt.Errorf("%w: not a toy session", provider.ErrProjectUnknown)
 	}
-	return provider.SourceProject{}, fmt.Errorf("%w: not a toy source", provider.ErrProjectUnknown)
+	return linefile.Identify(ctx, ref, nil, lines{})
 }
 
 func (t *toy) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
-	return linefile.Parse(ctx, ref, cur, lim, nil, lines{})
+	switch kind, _ := t.KindOf(ref); kind {
+	case sessions:
+		return linefile.Parse(ctx, ref, cur, lim, nil, lines{})
+	case titles:
+		return linefile.Parse(ctx, ref, cur, lim, nil, titleLines{})
+	}
+	return provider.ParseResult{}, fmt.Errorf("not a toy source: %w", provider.ErrBroken)
 }
 
 func key(ref model.SourceRef) model.SessionKey {
@@ -67,15 +79,23 @@ func key(ref model.SourceRef) model.SessionKey {
 type state struct {
 	linefile.Checkpoint
 	Turns int
+	Key   model.SessionKey
 }
+
+const toyCwd = "/work"
 
 type lines struct{}
 
-func (lines) Start(model.SourceRef) (*state, error) {
-	return &state{}, nil
+func (lines) Start(ref model.SourceRef) (*state, error) {
+	return &state{Key: key(ref)}, nil
 }
 
-func (lines) Resume(_ model.SourceRef, s *state) bool { return s.Turns >= 0 }
+func (lines) Resume(ref model.SourceRef, s *state) bool { return s.Turns >= 0 && s.Key == key(ref) }
+
+func (lines) Identity(s *state) (model.Session, bool) {
+	cwd := toyCwd
+	return model.Session{Key: s.Key, Cwd: &cwd}, true
+}
 
 func (lines) Line(ref model.SourceRef, s *state, _ int64, line []byte, b *model.Batch) error {
 	text := strings.TrimSuffix(string(line), "\n")
@@ -90,8 +110,25 @@ func (lines) Line(ref model.SourceRef, s *state, _ int64, line []byte, b *model.
 
 func (lines) Finish(ref model.SourceRef, _ *state, b *model.Batch) {
 	if len(b.Turns) > 0 {
-		b.Sessions = []model.Session{{Key: key(ref)}}
+		cwd := toyCwd
+		b.Sessions = []model.Session{{Key: key(ref), Cwd: &cwd}}
 	}
+}
+
+type titleState struct{ linefile.Checkpoint }
+
+type titleLines struct{}
+
+func (titleLines) Start(model.SourceRef) (*titleState, error) { return &titleState{}, nil }
+func (titleLines) Resume(model.SourceRef, *titleState) bool   { return true }
+func (titleLines) Identity(*titleState) (model.Session, bool) { return model.Session{}, false }
+func (titleLines) Line(_ model.SourceRef, _ *titleState, _ int64, line []byte, b *model.Batch) error {
+	id, title, ok := strings.Cut(strings.TrimSuffix(string(line), "\n"), "=")
+	if !ok {
+		return errors.New("bad title")
+	}
+	b.Titles = append(b.Titles, model.SessionTitle{Session: model.SessionKey{Agent: agent, NativeID: id}, Title: title})
+	return nil
 }
 
 var cases = []providertest.FileCase{
@@ -99,7 +136,7 @@ var cases = []providertest.FileCase{
 	{Name: "nested sessions and a fixed file", Files: map[string]string{
 		".toy/sessions/2026/a.log": "x\n!bad\ny\n",
 		".toy/sessions/b.log":      "z\n",
-		".toy/titles.log":          "t\n",
+		".toy/titles.log":          "a=Greeting\nnot a title\n",
 	}},
 }
 
@@ -117,7 +154,7 @@ func write(t *testing.T, path, content string) {
 	}
 }
 
-func TestDiscoverSkipsPrunedDirectoriesUnmatchedFilesAndSymlinks(t *testing.T) {
+func TestInventorySkipsPrunedDirectoriesUnmatchedFilesAndSymlinks(t *testing.T) {
 	home := t.TempDir()
 	p := newToy(home)
 	sessions := filepath.Join(home, ".toy", "sessions")
@@ -127,34 +164,71 @@ func TestDiscoverSkipsPrunedDirectoriesUnmatchedFilesAndSymlinks(t *testing.T) {
 	if err := os.Symlink(filepath.Join(sessions, "keep.log"), filepath.Join(sessions, "link.log")); err != nil {
 		t.Fatal(err)
 	}
-	refs, err := p.Discover(context.Background())
+	inv, err := p.Inventory(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
+	var refs []model.SourceRef
+	for _, u := range inv.Units {
+		refs = append(refs, u.Ref)
+	}
 	want := []model.SourceRef{{Agent: agent, Path: filepath.Join(sessions, "keep.log")}}
-	if !reflect.DeepEqual(refs, want) {
-		t.Fatalf("Discover = %v, want %v", refs, want)
+	if !reflect.DeepEqual(refs, want) || !reflect.DeepEqual(inv.Watch, []string{filepath.Join(home, ".toy")}) {
+		t.Fatalf("Inventory = %+v, want units %v", inv, want)
 	}
 }
 
-func TestSourceForRejectsPathsOutsideRootsAndTheRootItself(t *testing.T) {
+func TestInventoryIsEmptyWhenNotInstalled(t *testing.T) {
+	inv, err := newToy(t.TempDir()).Inventory(context.Background())
+	if err != nil || len(inv.Units) != 0 || len(inv.Watch) != 0 {
+		t.Fatalf("Inventory = %+v, %v", inv, err)
+	}
+}
+
+func TestStatGivesModeAndAFingerprintThatChangesWithTheFile(t *testing.T) {
+	home := t.TempDir()
+	p := newToy(home)
+	index := filepath.Join(home, ".toy", "titles.log")
+	write(t, index, "a=x\n")
+	ref := model.SourceRef{Agent: agent, Path: index}
+	before, err := p.Stat(context.Background(), ref)
+	if err != nil || before.Mode != provider.Annotation || before.Fingerprint == "" {
+		t.Fatalf("Stat = %+v, %v", before, err)
+	}
+	write(t, index, "a=x\nb=y\n")
+	after, _ := p.Stat(context.Background(), ref)
+	if after.Fingerprint == before.Fingerprint {
+		t.Fatal("fingerprint did not change with the file")
+	}
+	if err := os.Remove(index); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Stat(context.Background(), ref); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Stat on a removed file: %v", err)
+	}
+	if _, err := p.Stat(context.Background(), model.SourceRef{Agent: agent, Path: index, Unit: "u"}); !errors.Is(err, provider.ErrBroken) {
+		t.Fatalf("Stat on a foreign ref: %v", err)
+	}
+}
+
+func TestRouteRejectsPathsOutsideRootsAndTheRootItself(t *testing.T) {
 	home := t.TempDir()
 	p := newToy(home)
 	sessions := filepath.Join(home, ".toy", "sessions")
 	for _, path := range []string{sessions, filepath.Join(home, ".toy", "other.log"), filepath.Join(sessions, "..", "escape.log")} {
-		if ref, ok := p.SourceFor(path); ok {
-			t.Errorf("SourceFor(%s) accepted %v", path, ref)
+		if r := p.Route(path); len(r.Refs) != 0 || r.Rescan {
+			t.Errorf("Route(%s) = %+v", path, r)
 		}
 	}
-	if _, ok := p.SourceFor(filepath.Join(sessions, "x", "..", "a.log")); !ok {
-		t.Error("SourceFor rejected an uncleaned path inside a root")
+	if r := p.Route(filepath.Join(sessions, "x", "..", "a.log")); len(r.Refs) != 1 || r.Refs[0].Path != filepath.Join(sessions, "a.log") {
+		t.Errorf("Route of an uncleaned path inside a root = %+v", r)
 	}
-	if _, ok := p.SourceFor(filepath.Join(home, ".toy", "titles.log")); !ok {
-		t.Error("SourceFor rejected a fixed file")
+	if r := p.Route(filepath.Join(home, ".toy", "titles.log")); len(r.Refs) != 1 {
+		t.Error("Route rejected a fixed file")
 	}
 }
 
-func TestClassifyGivesTheKindDiscoverAndSourceForAgreeOn(t *testing.T) {
+func TestClassifyGivesTheKindInventoryAndRouteAgreeOn(t *testing.T) {
 	home := t.TempDir()
 	p := newToy(home).(*toy)
 	session := filepath.Join(home, ".toy", "sessions", "2026", "a.log")
@@ -163,7 +237,7 @@ func TestClassifyGivesTheKindDiscoverAndSourceForAgreeOn(t *testing.T) {
 		if got, ok := p.Classify(path); !ok || got != want {
 			t.Errorf("Classify(%s) = %q, %v; want %q", path, got, ok, want)
 		}
-		ref, _ := p.SourceFor(path)
+		ref := p.Route(path).Refs[0]
 		if got, ok := p.KindOf(ref); !ok || got != want {
 			t.Errorf("KindOf(%v) = %q, %v; want %q", ref, got, ok, want)
 		}
@@ -172,6 +246,7 @@ func TestClassifyGivesTheKindDiscoverAndSourceForAgreeOn(t *testing.T) {
 		{Agent: "other", Path: session},
 		{Agent: agent, Path: filepath.Join(home, ".toy", "sessions") + "/x/../a.log"},
 		{Agent: agent, Path: filepath.Join(home, ".toy", "notes.txt")},
+		{Agent: agent, Path: session, Unit: "u"},
 	} {
 		if kind, ok := p.KindOf(ref); ok {
 			t.Errorf("KindOf(%v) accepted %q", ref, kind)

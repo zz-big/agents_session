@@ -78,7 +78,7 @@ func TestSessionIndexTitles(t *testing.T) {
 		t.Fatalf("index diagnostics = %d, want 2 (invalid JSON, empty id)", indexDiags)
 	}
 	p := codex.New(t.TempDir())
-	if _, ok := p.SourceFor(filepath.Join(t.TempDir(), "session_index.jsonl")); ok {
+	if r := p.Route(filepath.Join(t.TempDir(), "session_index.jsonl")); len(r.Refs) != 0 {
 		t.Fatal("an index outside the Codex root was accepted")
 	}
 }
@@ -259,7 +259,7 @@ func TestCompressedAndPlainReplacement(t *testing.T) {
 				t.Fatal(err)
 			}
 			s := memstore.New()
-			ref, _ := p.SourceFor(plain)
+			ref := p.Route(plain).Refs[0]
 			drain(t, p, ref, s)
 			base := storetest.Dump(t, s)
 			enc, err := zstd.NewWriter(nil)
@@ -271,7 +271,7 @@ func TestCompressedAndPlainReplacement(t *testing.T) {
 			if err = os.WriteFile(compressed, enc.EncodeAll([]byte(content), nil), 0600); err != nil {
 				t.Fatal(err)
 			}
-			ref, _ = p.SourceFor(compressed)
+			ref = p.Route(compressed).Refs[0]
 			other := memstore.New()
 			drain(t, p, ref, other)
 			got := storetest.Dump(t, other)

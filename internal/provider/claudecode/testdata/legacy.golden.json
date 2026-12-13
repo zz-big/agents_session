@@ -203,7 +203,8 @@
     {
       "Source": {
         "Agent": "claudecode",
-        "Path": ".claude/projects/example/legacy.jsonl"
+        "Path": ".claude/projects/example/legacy.jsonl",
+        "Unit": ""
       },
       "Key": "kind:future-metadata",
       "Code": "unknown_record",

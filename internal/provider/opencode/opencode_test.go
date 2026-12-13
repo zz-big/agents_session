@@ -14,7 +14,7 @@ func TestUnimplementedProviderDeclaresEveryFieldMissing(t *testing.T) {
 			t.Errorf("%s declared %v", f, info.Coverage[f])
 		}
 	}
-	if _, err := New("/Users/me").Discover(t.Context()); !errors.Is(err, errors.ErrUnsupported) {
-		t.Fatalf("Discover error %v", err)
+	if _, err := New("/Users/me").Inventory(t.Context()); !errors.Is(err, errors.ErrUnsupported) {
+		t.Fatalf("Inventory error %v", err)
 	}
 }

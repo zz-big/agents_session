@@ -17,7 +17,6 @@ import (
 
 	"asx/internal/memstore"
 	"asx/internal/model"
-	"asx/internal/projects"
 	"asx/internal/provider"
 	"asx/internal/store"
 	"asx/internal/store/storetest"
@@ -33,35 +32,58 @@ type FileCase struct {
 func RunFile(t *testing.T, newProvider func(home string) provider.Provider, cases []FileCase) {
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
-			t.Run("discover and map paths", func(t *testing.T) {
-				home, p, refs := setup(t, newProvider, c)
-				if len(refs) != len(c.Files) {
-					t.Fatalf("discovered %d sources, want %d", len(refs), len(c.Files))
+			t.Run("inventory, route and stat agree", func(t *testing.T) {
+				home, p, units := setup(t, newProvider, c)
+				if len(units) != len(c.Files) {
+					t.Fatalf("inventory has %d units, want %d", len(units), len(c.Files))
 				}
-				for path, ref := range refs {
-					got, ok := p.SourceFor(path)
-					if !ok || got != ref {
-						t.Fatalf("SourceFor(%s) = %v, %v", path, got, ok)
+				for path, u := range units {
+					if !u.Mode.Valid() {
+						t.Fatalf("%s has invalid mode %d", path, u.Mode)
+					}
+					if r := p.Route(path); !slices.Contains(r.Refs, u.Ref) {
+						t.Fatalf("Route(%s) = %+v, want it to contain %v", path, r, u.Ref)
+					}
+					got, err := p.Stat(context.Background(), u.Ref)
+					if err != nil || got != u {
+						t.Fatalf("Stat(%v) = %+v, %v; inventory has %+v", u.Ref, got, err, u)
 					}
 				}
-				if _, ok := p.SourceFor(filepath.Join(home, "unrelated.txt")); ok {
-					t.Fatal("SourceFor accepted an unrelated path")
+				if r := p.Route(filepath.Join(home, "unrelated.txt")); len(r.Refs) != 0 || r.Rescan {
+					t.Fatalf("Route of an unrelated path = %+v", r)
+				}
+			})
+
+			t.Run("whole-unit modes parse in one call", func(t *testing.T) {
+				_, p, units := setup(t, newProvider, c)
+				for _, u := range units {
+					if u.Mode == provider.Incremental {
+						continue
+					}
+					res := parse(t, p, u.Ref, nil, 0)
+					if res.More || res.Reset {
+						t.Fatalf("%s mode %d returned More=%v Reset=%v", u.Ref.Path, u.Mode, res.More, res.Reset)
+					}
+					b := res.Batch
+					if u.Mode == provider.Annotation && len(b.Sessions)+len(b.Turns)+len(b.Items)+len(b.ToolCalls)+len(b.Usage)+len(b.Attachments) > 0 {
+						t.Fatalf("annotation %s produced rows other than titles and diagnostics", u.Ref.Path)
+					}
 				}
 			})
 
 			t.Run("any batch size gives the same result", func(t *testing.T) {
-				_, p, refs := setup(t, newProvider, c)
-				base := parseAll(t, p, refs, 0)
+				_, p, units := setup(t, newProvider, c)
+				base := parseAll(t, p, units, 0)
 				for _, mb := range []int64{1, 13, 256} {
-					if got := parseAll(t, p, refs, mb); !reflect.DeepEqual(got, base) {
+					if got := parseAll(t, p, units, mb); !reflect.DeepEqual(got, base) {
 						t.Fatalf("MaxBytes=%d differs from unlimited parse", mb)
 					}
 				}
 			})
 
 			t.Run("turn ends only move forward", func(t *testing.T) {
-				_, p, refs := setup(t, newProvider, c)
-				for _, ref := range refs {
+				_, p, units := setup(t, newProvider, c)
+				for _, ref := range incremental(units) {
 					last := map[[2]any]model.Turn{}
 					var cur model.Cursor
 					for {
@@ -84,8 +106,8 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 			})
 
 			t.Run("MaxBytes bounds each batch", func(t *testing.T) {
-				home, p, refs := setup(t, newProvider, c)
-				for path, ref := range refs {
+				home, p, units := setup(t, newProvider, c)
+				for path, ref := range incremental(units) {
 					lines := bytes.Count([]byte(c.Files[rel(t, home, path)]), []byte("\n"))
 					var cur model.Cursor
 					for i := 1; i <= lines; i++ {
@@ -102,17 +124,22 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 			})
 
 			t.Run("progressive appends never reset", func(t *testing.T) {
-				home, p, refs := setup(t, newProvider, c)
-				base := parseAll(t, p, refs, 0)
+				home, p, units := setup(t, newProvider, c)
+				base := parseAll(t, p, units, 0)
 				st := memstore.New()
-				for path, ref := range refs {
+				for _, path := range sortedPaths(units) {
+					u := units[path]
+					if u.Mode != provider.Incremental {
+						apply(t, p, u, 0, st)
+						continue
+					}
 					content := []byte(c.Files[rel(t, home, path)])
 					write(t, path, nil)
 					var cur model.Cursor
 					step := max(7, len(content)/256)
 					for i := 0; i < len(content); i += step {
 						write(t, path, content[:min(i+step, len(content))])
-						cur = drain(t, p, ref, cur, 0, st)
+						cur = drain(t, p, u.Ref, cur, 0, st)
 					}
 				}
 				if got := storetest.Dump(t, st); !reflect.DeepEqual(got, base) {
@@ -121,8 +148,8 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 			})
 
 			t.Run("drained source yields nothing", func(t *testing.T) {
-				_, p, refs := setup(t, newProvider, c)
-				for _, ref := range refs {
+				_, p, units := setup(t, newProvider, c)
+				for _, ref := range incremental(units) {
 					cur := drain(t, p, ref, nil, 0, memstore.New())
 					res := parse(t, p, ref, cur, 0)
 					if res.More || res.Reset || !bytes.Equal(res.Next, cur) || !reflect.DeepEqual(res.Batch, model.Batch{}) {
@@ -132,9 +159,11 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 			})
 
 			t.Run("project ownership agrees with the parse", func(t *testing.T) {
-				_, p, refs := setup(t, newProvider, c)
-				if err := ownershipConflict(context.Background(), t.TempDir(), p, refs); err != nil {
-					t.Fatal(err)
+				_, p, units := setup(t, newProvider, c)
+				for _, path := range sortedPaths(units) {
+					if problem := ownershipProblem(t, p, units[path]); problem != "" {
+						t.Errorf("%s: %s", path, problem)
+					}
 				}
 			})
 
@@ -151,17 +180,17 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 			})
 
 			t.Run("parse is deterministic", func(t *testing.T) {
-				_, p, refs := setup(t, newProvider, c)
-				for _, ref := range refs {
-					if a, b := parse(t, p, ref, nil, 0), parse(t, p, ref, nil, 0); !reflect.DeepEqual(a, b) {
+				_, p, units := setup(t, newProvider, c)
+				for _, u := range units {
+					if a, b := parse(t, p, u.Ref, nil, 0), parse(t, p, u.Ref, nil, 0); !reflect.DeepEqual(a, b) {
 						t.Fatal("two parses from nil differ")
 					}
 				}
 			})
 
 			t.Run("malformed cursors never panic or error", func(t *testing.T) {
-				_, p, refs := setup(t, newProvider, c)
-				for _, ref := range refs {
+				_, p, units := setup(t, newProvider, c)
+				for _, ref := range incremental(units) {
 					valid := drain(t, p, ref, nil, 0, memstore.New())
 					EachMutation(valid, func(bad model.Cursor) bool {
 						checkCursor(t, p, ref, bad)
@@ -171,8 +200,8 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 			})
 
 			t.Run("cursor that no longer fits resets", func(t *testing.T) {
-				_, p, refs := setup(t, newProvider, c)
-				for path, ref := range refs {
+				_, p, units := setup(t, newProvider, c)
+				for path, ref := range incremental(units) {
 					cur := drain(t, p, ref, nil, 0, memstore.New())
 					orig, _ := os.ReadFile(path)
 					if len(orig) < 2 {
@@ -190,27 +219,26 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 			})
 
 			t.Run("agent files are only read", func(t *testing.T) {
-				home, p, refs := setup(t, newProvider, c)
+				home, p, units := setup(t, newProvider, c)
 				freeze(t, home)
 				before := treeState(t, home)
 				ctx := context.Background()
 				if _, err := p.Detect(ctx); err != nil {
 					t.Fatalf("Detect on a read-only home: %v", err)
 				}
-				if _, err := p.WatchRoots(ctx); err != nil {
-					t.Fatalf("WatchRoots on a read-only home: %v", err)
+				if _, err := p.Inventory(ctx); err != nil {
+					t.Fatalf("Inventory on a read-only home: %v", err)
 				}
-				if _, err := p.Discover(ctx); err != nil {
-					t.Fatalf("Discover on a read-only home: %v", err)
-				}
-				for _, ref := range refs {
-					if _, err := p.Fingerprint(ctx, ref); err != nil {
-						t.Fatalf("Fingerprint on a read-only home: %v", err)
+				for _, u := range units {
+					if _, err := p.Stat(ctx, u.Ref); err != nil {
+						t.Fatalf("Stat on a read-only home: %v", err)
 					}
-					if _, err := p.DescribeProject(ctx, ref); err != nil && !errors.Is(err, provider.ErrProjectUnknown) {
-						t.Fatalf("DescribeProject on a read-only home: %v", err)
+					if u.Mode.Session() {
+						if _, err := p.Identify(ctx, u.Ref); err != nil && !errors.Is(err, provider.ErrProjectUnknown) {
+							t.Fatalf("Identify on a read-only home: %v", err)
+						}
 					}
-					drain(t, p, ref, nil, 0, memstore.New())
+					apply(t, p, u, 0, memstore.New())
 				}
 				if after := treeState(t, home); !reflect.DeepEqual(after, before) {
 					t.Fatalf("agent home changed:\nbefore %v\nafter  %v", before, after)
@@ -220,47 +248,52 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 	}
 }
 
-func ownershipConflict(ctx context.Context, dataDir string, p provider.Provider, refs map[string]model.SourceRef) error {
-	m, err := projects.New(dataDir, []provider.Provider{p})
-	if err != nil {
-		return err
+func ownershipProblem(t *testing.T, p provider.Provider, u provider.Unit) string {
+	t.Helper()
+	if !u.Mode.Session() {
+		return ""
 	}
-	if _, err := m.Select(ctx, []string{string(filepath.Separator)}); err != nil {
-		return err
+	project, err := p.Identify(context.Background(), u.Ref)
+	if errors.Is(err, provider.ErrProjectUnknown) {
+		return ""
+	}
+	if err != nil {
+		return fmt.Sprintf("Identify: %v", err)
+	}
+	if project.Session.NativeID == "" || project.Session.Agent != u.Ref.Agent || (project.Cwd == "" && project.ParentID == "") || (project.Cwd != "" && !filepath.IsAbs(project.Cwd)) {
+		return fmt.Sprintf("invalid ownership %+v", project)
 	}
 	st := memstore.New()
-	paths := make([]string, 0, len(refs))
-	for path := range refs {
+	apply(t, p, u, 0, st)
+	for _, s := range storetest.Dump(t, st).Sessions {
+		got := s.Session
+		if got.Key != project.Session {
+			return fmt.Sprintf("parse gives session %v, ownership says %v", got.Key, project.Session)
+		}
+		if project.Cwd != "" && got.Cwd != nil && filepath.Clean(*got.Cwd) != filepath.Clean(project.Cwd) {
+			return fmt.Sprintf("parse gives cwd %q, ownership says %q", *got.Cwd, project.Cwd)
+		}
+	}
+	return ""
+}
+
+func incremental(units map[string]provider.Unit) map[string]model.SourceRef {
+	out := map[string]model.SourceRef{}
+	for path, u := range units {
+		if u.Mode == provider.Incremental {
+			out[path] = u.Ref
+		}
+	}
+	return out
+}
+
+func sortedPaths(units map[string]provider.Unit) []string {
+	paths := make([]string, 0, len(units))
+	for path := range units {
 		paths = append(paths, path)
 	}
 	sort.Strings(paths)
-	for _, path := range paths {
-		ref := refs[path]
-		lease, err := m.Admit(ctx, p, ref)
-		if errors.Is(err, projects.ErrExcluded) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		var cur model.Cursor
-		for {
-			res, err := m.Parse(ctx, lease, p, cur, provider.Limits{})
-			if err != nil {
-				return fmt.Errorf("%s: %w", ref.Path, err)
-			}
-			state := store.SourceState{Ref: ref, Cursor: res.Next, ParserVersion: p.Info().ParserVersion}
-			err = m.Apply(lease, res.Batch, func(b model.Batch) error { return st.Apply(ctx, state, b) })
-			if err != nil {
-				return fmt.Errorf("%s: project ownership disagrees with the parse: %w", ref.Path, err)
-			}
-			cur = res.Next
-			if !res.More || res.Reset {
-				break
-			}
-		}
-	}
-	return nil
+	return paths
 }
 
 func freeze(t *testing.T, home string) {
@@ -393,6 +426,7 @@ func checkCursor(t *testing.T, p provider.Provider, ref model.SourceRef, cur mod
 }
 
 func setupF(f *testing.F, newProvider func(string) provider.Provider, c FileCase) (string, provider.Provider, map[string]model.SourceRef) {
+	f.Helper()
 	home, err := filepath.EvalSymlinks(f.TempDir())
 	if err != nil {
 		f.Fatal(err)
@@ -407,13 +441,15 @@ func setupF(f *testing.F, newProvider func(string) provider.Provider, c FileCase
 		}
 	}
 	p := newProvider(home)
-	found, err := p.Discover(context.Background())
+	inv, err := p.Inventory(context.Background())
 	if err != nil {
 		f.Fatal(err)
 	}
 	refs := map[string]model.SourceRef{}
-	for _, ref := range found {
-		refs[ref.Path] = ref
+	for _, u := range inv.Units {
+		if u.Mode == provider.Incremental {
+			refs[u.Ref.Path] = u.Ref
+		}
 	}
 	return home, p, refs
 }
@@ -468,7 +504,7 @@ func Golden(t *testing.T, path string, v any) {
 	}
 }
 
-func setup(t *testing.T, newProvider func(string) provider.Provider, c FileCase) (string, provider.Provider, map[string]model.SourceRef) {
+func setup(t *testing.T, newProvider func(string) provider.Provider, c FileCase) (string, provider.Provider, map[string]provider.Unit) {
 	t.Helper()
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -478,29 +514,41 @@ func setup(t *testing.T, newProvider func(string) provider.Provider, c FileCase)
 		write(t, filepath.Join(home, r), []byte(content))
 	}
 	p := newProvider(home)
-	found, err := p.Discover(context.Background())
+	inv, err := p.Inventory(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	refs := map[string]model.SourceRef{}
-	for _, ref := range found {
-		refs[ref.Path] = ref
+	units := map[string]provider.Unit{}
+	for _, u := range inv.Units {
+		units[u.Ref.Path] = u
 	}
-	return home, p, refs
+	return home, p, units
 }
 
-func parseAll(t *testing.T, p provider.Provider, refs map[string]model.SourceRef, maxBytes int64) storetest.Snapshot {
+func parseAll(t *testing.T, p provider.Provider, units map[string]provider.Unit, maxBytes int64) storetest.Snapshot {
 	t.Helper()
 	st := memstore.New()
-	paths := make([]string, 0, len(refs))
-	for path := range refs {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
-	for _, path := range paths {
-		drain(t, p, refs[path], nil, maxBytes, st)
+	for _, path := range sortedPaths(units) {
+		apply(t, p, units[path], maxBytes, st)
 	}
 	return storetest.Dump(t, st)
+}
+
+func apply(t *testing.T, p provider.Provider, u provider.Unit, maxBytes int64, st *memstore.Store) {
+	t.Helper()
+	if u.Mode == provider.Incremental {
+		drain(t, p, u.Ref, nil, maxBytes, st)
+		return
+	}
+	res := parse(t, p, u.Ref, nil, 0)
+	state := store.SourceState{Ref: u.Ref, Fingerprint: u.Fingerprint, ParserVersion: p.Info().ParserVersion}
+	write := st.Apply
+	if u.Mode == provider.Replace {
+		write = st.Replace
+	}
+	if err := write(context.Background(), state, res.Batch); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func drain(t *testing.T, p provider.Provider, ref model.SourceRef, cur model.Cursor, maxBytes int64, st *memstore.Store) model.Cursor {

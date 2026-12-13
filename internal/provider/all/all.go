@@ -38,12 +38,13 @@ func Census(ctx context.Context, home string) (map[model.Agent]*linefile.Census,
 		if !d.Installed {
 			continue
 		}
-		refs, err := p.Discover(ctx)
+		inv, err := p.Inventory(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", agent, err)
 		}
 		census := linefile.NewCensus()
-		for _, ref := range refs {
+		for _, u := range inv.Units {
+			ref := u.Ref
 			catalog, dec, ok := c.CatalogFor(ref)
 			if !ok {
 				continue

@@ -42,6 +42,7 @@ type SourceState struct {
 
 type Writer interface {
 	Apply(ctx context.Context, state SourceState, batch model.Batch) error
+	Replace(ctx context.Context, state SourceState, batch model.Batch) error
 	ResetSource(ctx context.Context, ref model.SourceRef) error
 	MarkSourceError(ctx context.Context, ref model.SourceRef, msg string) error
 }

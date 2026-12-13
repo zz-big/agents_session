@@ -153,7 +153,8 @@
     {
       "Source": {
         "Agent": "claudecode",
-        "Path": ".claude/projects/example/session-ancestry.jsonl"
+        "Path": ".claude/projects/example/session-ancestry.jsonl",
+        "Unit": ""
       },
       "Key": "kind:future-metadata",
       "Code": "unknown_record",

@@ -3,7 +3,6 @@ package providertest
 import (
 	"bytes"
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,7 +10,6 @@ import (
 	"time"
 
 	"asx/internal/model"
-	"asx/internal/projects"
 	"asx/internal/provider"
 	"asx/internal/provider/linefile"
 	"asx/internal/store"
@@ -118,13 +116,13 @@ func TestInvariantsFlagRepoIDTruncatedMessagesAndDanglingResults(t *testing.T) {
 
 type misowned struct{ *testkit.Provider }
 
-func (p misowned) DescribeProject(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
-	d, err := p.Provider.DescribeProject(ctx, ref)
+func (p misowned) Identify(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+	d, err := p.Provider.Identify(ctx, ref)
 	d.Session.NativeID = "someone-else"
 	return d, err
 }
 
-func TestOwnershipCheckCatchesADescriptionThatDisagreesWithTheParse(t *testing.T) {
+func TestOwnershipCheckCatchesAnIdentityThatDisagreesWithTheParse(t *testing.T) {
 	home := t.TempDir()
 	fake := testkit.NewProvider(home)
 	path := filepath.Join(fake.Root(), "a.log")
@@ -134,12 +132,15 @@ func TestOwnershipCheckCatchesADescriptionThatDisagreesWithTheParse(t *testing.T
 	if err := os.WriteFile(path, []byte("hello\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	refs := map[string]model.SourceRef{path: {Agent: testkit.Agent, Path: path}}
-	if err := ownershipConflict(context.Background(), t.TempDir(), fake, refs); err != nil {
-		t.Fatalf("agreeing provider: %v", err)
+	u, err := fake.Stat(context.Background(), model.SourceRef{Agent: testkit.Agent, Path: path})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := ownershipConflict(context.Background(), t.TempDir(), misowned{fake}, refs); !errors.Is(err, projects.ErrConflict) {
-		t.Fatalf("disagreeing provider: %v", err)
+	if problem := ownershipProblem(t, fake, u); problem != "" {
+		t.Fatalf("agreeing provider: %s", problem)
+	}
+	if problem := ownershipProblem(t, misowned{fake}, u); !strings.Contains(problem, "someone-else") {
+		t.Fatalf("disagreeing provider: %q", problem)
 	}
 }
 

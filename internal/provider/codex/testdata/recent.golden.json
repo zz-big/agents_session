@@ -245,7 +245,8 @@
     {
       "Source": {
         "Agent": "codex",
-        "Path": ".codex/sessions/2026/01/01/rollout-recent.jsonl"
+        "Path": ".codex/sessions/2026/01/01/rollout-recent.jsonl",
+        "Unit": ""
       },
       "Key": "4554",
       "Code": "bad_record",

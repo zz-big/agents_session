@@ -21,7 +21,7 @@ func TestMissingChildCwdReturnsExplicitParentIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := claudecode.New(home)
-	description, err := p.DescribeProject(context.Background(), model.SourceRef{Agent: claudecode.Agent, Path: path})
+	description, err := p.Identify(context.Background(), model.SourceRef{Agent: claudecode.Agent, Path: path})
 	if err != nil || description.ParentID != "main" || description.Session.NativeID != "main/agent-worker" || description.Cwd != "" {
 		t.Fatalf("ownership: %+v %v", description, err)
 	}
@@ -38,7 +38,7 @@ func TestProjectProbeIgnoresOpaqueAndMainFileSidechainMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := claudecode.New(home)
-	description, err := p.DescribeProject(context.Background(), model.SourceRef{Agent: claudecode.Agent, Path: path})
+	description, err := p.Identify(context.Background(), model.SourceRef{Agent: claudecode.Agent, Path: path})
 	if err != nil || description.Cwd != "/work/main" {
 		t.Fatalf("metadata: %+v %v", description, err)
 	}
@@ -72,7 +72,7 @@ func TestSessionCwdStaysAtTheProbedStartWhenTheShellMovesIntoASubdirectory(t *te
 	}
 	p := claudecode.New(home)
 	ref := model.SourceRef{Agent: claudecode.Agent, Path: path}
-	description, err := p.DescribeProject(context.Background(), ref)
+	description, err := p.Identify(context.Background(), ref)
 	if err != nil {
 		t.Fatal(err)
 	}

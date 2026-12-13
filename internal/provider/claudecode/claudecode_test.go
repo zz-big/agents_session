@@ -169,21 +169,21 @@ func TestDetectionAndSourceBoundaries(t *testing.T) {
 	if d, err := p.Detect(ctx); err != nil || !d.Installed || d.Version == nil || *d.Version != "2.1.0" {
 		t.Fatalf("detection %+v %v", d, err)
 	}
-	refs, err := p.Discover(ctx)
-	if err != nil || len(refs) != 2 {
-		t.Fatalf("sources %+v %v", refs, err)
+	inv, err := p.Inventory(ctx)
+	if err != nil || len(inv.Units) != 2 {
+		t.Fatalf("sources %+v %v", inv, err)
 	}
 	for _, name := range []string{".claude/projects/../outside.jsonl", ".claude/projects/example/session-main/tool-results/private.jsonl", ".claude/settings.json", ".claude/projects/example/session-main/subagents/agent-.jsonl"} {
-		if _, ok := p.SourceFor(filepath.Join(home, name)); ok {
+		if r := p.Route(filepath.Join(home, name)); len(r.Refs) != 0 {
 			t.Errorf("accepted %s", name)
 		}
 	}
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := p.Discover(canceled); err == nil {
+	if _, err := p.Inventory(canceled); err == nil {
 		t.Fatal("discovery ignored cancellation")
 	}
-	if _, err := p.Parse(canceled, refs[0], nil, provider.Limits{}); err == nil {
+	if _, err := p.Parse(canceled, inv.Units[0].Ref, nil, provider.Limits{}); err == nil {
 		t.Fatal("parse ignored cancellation")
 	}
 }
@@ -278,7 +278,7 @@ func TestToolTextAndCursorAreBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := claudecode.New(home)
-	ref, _ := p.SourceFor(path)
+	ref := p.Route(path).Refs[0]
 	res, err := p.Parse(context.Background(), ref, nil, provider.Limits{})
 	if err != nil || len(res.Batch.ToolCalls) != 1 {
 		t.Fatalf("call %+v %v", res, err)

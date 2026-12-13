@@ -28,11 +28,11 @@ func TestBatchCarriesFinalStateOnce(t *testing.T) {
 	home := t.TempDir()
 	write(t, home, map[string]string{mainPath: fixture(t, "main")})
 	p := claudecode.New(home)
-	refs, err := p.Discover(context.Background())
-	if err != nil || len(refs) != 1 {
-		t.Fatalf("sources %+v %v", refs, err)
+	inv, err := p.Inventory(context.Background())
+	if err != nil || len(inv.Units) != 1 {
+		t.Fatalf("sources %+v %v", inv, err)
 	}
-	res, err := p.Parse(context.Background(), refs[0], nil, provider.Limits{})
+	res, err := p.Parse(context.Background(), inv.Units[0].Ref, nil, provider.Limits{})
 	if err != nil {
 		t.Fatal(err)
 	}

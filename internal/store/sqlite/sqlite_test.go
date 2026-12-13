@@ -161,7 +161,7 @@ func TestTimestampPrecision(t *testing.T) {
 	ctx := context.Background()
 	instant := time.Date(2026, 1, 2, 3, 4, 5, 123456789, time.FixedZone("offset", 3600))
 	k := model.SessionKey{Agent: "codex", NativeID: "s"}
-	st := store.SourceState{Ref: model.SourceRef{Agent: "codex", Path: "/a"}, Fingerprint: model.Fingerprint{ModTime: instant}}
+	st := store.SourceState{Ref: model.SourceRef{Agent: "codex", Path: "/a"}}
 	if err = s.Apply(ctx, st, model.Batch{Sessions: []model.Session{{Key: k, StartedAt: &instant}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -171,10 +171,6 @@ func TestTimestampPrecision(t *testing.T) {
 	}
 	if !d.Session.StartedAt.Equal(instant.Truncate(time.Millisecond)) || d.Session.StartedAt.Location() != time.UTC {
 		t.Fatal("timestamp not UTC milliseconds")
-	}
-	saved, _, err := s.SourceState(ctx, st.Ref)
-	if err != nil || !saved.Fingerprint.ModTime.Equal(instant) {
-		t.Fatal("filesystem precision lost")
 	}
 }
 

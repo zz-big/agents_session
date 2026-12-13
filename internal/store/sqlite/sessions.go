@@ -14,7 +14,7 @@ import (
 )
 
 func (s *database) SourceState(ctx context.Context, ref model.SourceRef) (store.SourceState, bool, error) {
-	st, err := scanSource(s.r.QueryRowContext(ctx, "SELECT "+sourceCols+" FROM sources WHERE agent=? AND path=?", ref.Agent, ref.Path))
+	st, err := scanSource(s.r.QueryRowContext(ctx, "SELECT "+sourceCols+" FROM sources WHERE agent=? AND path=? AND unit=?", ref.Agent, ref.Path, ref.Unit))
 	if errors.Is(err, sql.ErrNoRows) {
 		return store.SourceState{}, false, nil
 	}
@@ -22,7 +22,7 @@ func (s *database) SourceState(ctx context.Context, ref model.SourceRef) (store.
 }
 
 func (s *database) ListSources(ctx context.Context) ([]store.SourceState, error) {
-	return collect(ctx, s.r, "SELECT "+sourceCols+" FROM sources ORDER BY path, agent", nil, scanSource)
+	return collect(ctx, s.r, "SELECT "+sourceCols+" FROM sources ORDER BY path, unit, agent", nil, scanSource)
 }
 
 func (s *database) Counts(ctx context.Context) (store.Counts, error) {
@@ -33,14 +33,14 @@ func (s *database) Counts(ctx context.Context) (store.Counts, error) {
 }
 
 func (s *database) SourceErrors(ctx context.Context, limit int) ([]store.SourceError, error) {
-	q, args := "SELECT agent, path, last_error FROM sources WHERE last_error IS NOT NULL ORDER BY path, agent", []any(nil)
+	q, args := "SELECT agent, path, unit, last_error FROM sources WHERE last_error IS NOT NULL ORDER BY path, unit, agent", []any(nil)
 	if limit > 0 {
 		q, args = q+" LIMIT ?", []any{limit}
 	}
 	return collect(ctx, s.r, q, args, func(r scanner) (store.SourceError, error) {
 		var v store.SourceError
 		var agent string
-		err := r.Scan(&agent, &v.Ref.Path, &v.Error)
+		err := r.Scan(&agent, &v.Ref.Path, &v.Ref.Unit, &v.Error)
 		v.Ref.Agent = model.Agent(agent)
 		return v, err
 	})
@@ -176,8 +176,8 @@ func (s *database) GetSession(ctx context.Context, k model.SessionKey) (store.Se
 }
 
 func (s *database) Diagnostics(ctx context.Context, limit int) ([]model.Diagnostic, error) {
-	q := `SELECT s.agent, s.path, d.key, d.code, d.message, d.at FROM diagnostics d JOIN sources s ON s.id=d.source_id
-		ORDER BY d.at DESC, s.path, d.key`
+	q := `SELECT s.agent, s.path, s.unit, d.key, d.code, d.message, d.at FROM diagnostics d JOIN sources s ON s.id=d.source_id
+		ORDER BY d.at DESC, s.path, s.unit, d.key`
 	var args []any
 	if limit > 0 {
 		q += " LIMIT ?"
@@ -187,7 +187,7 @@ func (s *database) Diagnostics(ctx context.Context, limit int) ([]model.Diagnost
 		var v model.Diagnostic
 		var agent, code string
 		var at int64
-		err := r.Scan(&agent, &v.Source.Path, &v.Key, &code, &v.Message, &at)
+		err := r.Scan(&agent, &v.Source.Path, &v.Source.Unit, &v.Key, &code, &v.Message, &at)
 		v.Code = model.DiagnosticCode(code)
 		v.Source.Agent = model.Agent(agent)
 		v.At = time.UnixMilli(at).UTC()

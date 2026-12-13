@@ -6,14 +6,14 @@ import (
 	"strings"
 )
 
-const schemaVersion = 3
+const schemaVersion = 4
 
 const schema = `
 CREATE TABLE sources(
-  id INTEGER PRIMARY KEY, agent TEXT NOT NULL, path TEXT NOT NULL,
-  size INTEGER NOT NULL DEFAULT 0, mtime_ns INTEGER NOT NULL DEFAULT 0,
+  id INTEGER PRIMARY KEY, agent TEXT NOT NULL, path TEXT NOT NULL, unit TEXT NOT NULL DEFAULT '',
+  fingerprint TEXT NOT NULL DEFAULT '',
   cursor BLOB, parser_version INTEGER NOT NULL DEFAULT 0, last_error TEXT,
-  UNIQUE(agent, path));
+  UNIQUE(agent, path, unit));
 CREATE TABLE sessions(
   agent TEXT NOT NULL, native_id TEXT NOT NULL, source_id INTEGER NOT NULL,
   parent_id TEXT, cwd TEXT, repo TEXT, repo_id TEXT, branch TEXT, agent_version TEXT,

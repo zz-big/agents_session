@@ -53,7 +53,8 @@
     {
       "Source": {
         "Agent": "claudecode",
-        "Path": ".claude/projects/example/session-partial.jsonl"
+        "Path": ".claude/projects/example/session-partial.jsonl",
+        "Unit": ""
       },
       "Key": "0",
       "Code": "bad_record",

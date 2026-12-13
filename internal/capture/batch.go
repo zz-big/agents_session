@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path/filepath"
 	"time"
 
 	"asx/internal/model"
@@ -14,90 +15,85 @@ import (
 	"asx/internal/store"
 )
 
+func (e *Engine) commit(ref model.SourceRef, write func(projects.Grant) error) error {
+	return e.projects.Commit(ref, write)
+}
+
+func (e *Engine) fail(ctx context.Context, j job, err error) result {
+	out := result{job: j}
+	if ctx.Err() != nil || errors.Is(err, projects.ErrExcluded) || errors.Is(err, fs.ErrNotExist) {
+		return out
+	}
+	commitCtx := context.WithoutCancel(ctx)
+	werr := e.commit(j.unit.Ref, func(projects.Grant) error { return e.store.MarkSourceError(commitCtx, j.unit.Ref, err.Error()) })
+	if errors.Is(werr, projects.ErrExcluded) {
+		return out
+	}
+	if werr != nil {
+		out.err, out.storeFailure = werr, true
+		return out
+	}
+	out.err = err
+	return out
+}
+
 func (e *Engine) runBatch(ctx context.Context, j job) result {
 	out := result{job: j}
+	ref := j.unit.Ref
 	commitCtx := context.WithoutCancel(ctx)
-	write := func(fn func() error) error {
-		if j.lease != nil {
-			return e.projects.Write(j.lease, fn)
-		}
-		return fn()
-	}
-	fail := func(err error) result {
-		if ctx.Err() != nil || errors.Is(err, projects.ErrExcluded) {
+	storeFailure := func(err error) result {
+		if errors.Is(err, projects.ErrExcluded) {
 			return out
 		}
-		if errors.Is(err, fs.ErrNotExist) {
-			return out
-		}
-		if writeErr := write(func() error { return e.store.MarkSourceError(commitCtx, j.ref, err.Error()) }); errors.Is(writeErr, projects.ErrExcluded) {
-			return out
-		} else if writeErr != nil {
-			out.err = writeErr
-			out.storeFailure = true
-		} else {
-			out.err = err
-		}
+		out.err, out.storeFailure = err, true
 		return out
 	}
 	reset := func() error {
-		if j.lease != nil && j.lease.Shared() {
-			j.state = store.SourceState{Ref: j.ref}
-			return nil
-		}
-
-		if err := write(func() error { return e.store.ResetSource(commitCtx, j.ref) }); err != nil {
+		if err := e.commit(ref, func(projects.Grant) error { return e.store.ResetSource(commitCtx, ref) }); err != nil {
 			return err
 		}
-		j.state = store.SourceState{Ref: j.ref}
+		j.state = store.SourceState{Ref: ref}
 		return nil
 	}
-	if j.state.ParserVersion != 0 && j.state.ParserVersion != j.p.Info().ParserVersion {
+	incremental := j.unit.Mode == provider.Incremental
+	version := j.p.Info().ParserVersion
+	if incremental && j.state.ParserVersion != 0 && j.state.ParserVersion != version {
 		if err := reset(); err != nil {
-			if errors.Is(err, projects.ErrExcluded) {
-				return out
-			}
-			out.err = err
-			out.storeFailure = true
-			return out
+			return storeFailure(err)
 		}
 	}
 	for {
-		var res provider.ParseResult
-		var err error
-		limits := provider.Limits{MaxBytes: e.cfg.MaxBatchBytes}
-		if j.lease != nil {
-			res, err = e.projects.Parse(ctx, j.lease, j.p, j.state.Cursor, limits)
-		} else {
-			res, err = j.p.Parse(ctx, j.ref, j.state.Cursor, limits)
+		var cursor model.Cursor
+		var limits provider.Limits
+		if incremental {
+			cursor, limits = j.state.Cursor, provider.Limits{MaxBytes: e.cfg.MaxBatchBytes}
 		}
+		res, err := j.p.Parse(ctx, ref, cursor, limits)
 		if err != nil {
-			return fail(err)
+			return e.fail(ctx, j, err)
+		}
+		if !incremental && (res.Reset || res.More) {
+			return e.fail(ctx, j, fmt.Errorf("capture: whole-unit parse asked to continue: %w", provider.ErrBroken))
 		}
 		if res.Reset {
 			j.resets++
 			if j.resets > 1 {
-				return fail(fmt.Errorf("capture: repeated source reset: %w", provider.ErrBroken))
+				return e.fail(ctx, j, fmt.Errorf("capture: repeated source reset: %w", provider.ErrBroken))
 			}
 			if err := reset(); err != nil {
-				if errors.Is(err, projects.ErrExcluded) {
-					return out
-				}
-				out.err = err
-				out.storeFailure = true
-				return out
+				return storeFailure(err)
 			}
 			continue
 		}
 		if res.More && (len(res.Next) == 0 || string(res.Next) == string(j.state.Cursor)) {
-			return fail(fmt.Errorf("capture: parser made no progress: %w", provider.ErrBroken))
+			return e.fail(ctx, j, fmt.Errorf("capture: parser made no progress: %w", provider.ErrBroken))
 		}
-		j.state.Ref = j.ref
-		j.state.Cursor = res.Next
-		j.state.ParserVersion = j.p.Info().ParserVersion
-		j.state.LastError = nil
+		state := store.SourceState{Ref: ref, ParserVersion: version, Fingerprint: j.state.Fingerprint}
+		if incremental {
+			state.Cursor = res.Next
+		}
 		if !res.More {
-			j.state.Fingerprint = j.fingerprint
+			state.Fingerprint = j.unit.Fingerprint
 		}
 		for i := range res.Batch.Diagnostics {
 			if res.Batch.Diagnostics[i].At.IsZero() {
@@ -105,28 +101,80 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 			}
 		}
 		deriveRepoIDs(res.Batch.Sessions)
-		apply := func(batch model.Batch) error { return e.store.Apply(commitCtx, j.state, batch) }
-		if j.lease != nil {
-			err = e.projects.Apply(j.lease, res.Batch, apply)
-		} else {
-			err = apply(res.Batch)
-		}
-		if errors.Is(err, projects.ErrExcluded) {
-			return out
-		}
-		if errors.Is(err, projects.ErrConflict) {
-			return fail(err)
+		err = e.commit(ref, func(g projects.Grant) error {
+			batch, err := granted(j.unit, g, res.Batch)
+			if err != nil {
+				return err
+			}
+			if j.unit.Mode == provider.Replace {
+				return e.store.Replace(commitCtx, state, batch)
+			}
+			return e.store.Apply(commitCtx, state, batch)
+		})
+		if errors.Is(err, ErrConflict) {
+			return e.fail(ctx, j, err)
 		}
 		if err != nil {
-			out.err = err
-			out.storeFailure = true
-			return out
+			return storeFailure(err)
 		}
-		out.job = j
-		out.more = res.More
-		out.committed = true
+		j.state = state
+		out.job, out.more, out.committed = j, res.More, true
 		return out
 	}
+}
+
+func granted(u provider.Unit, g projects.Grant, b model.Batch) (model.Batch, error) {
+	for _, d := range b.Diagnostics {
+		if d.Source != u.Ref {
+			return model.Batch{}, fmt.Errorf("%w: foreign diagnostic", ErrConflict)
+		}
+	}
+	if !u.Mode.Session() {
+		if len(b.Sessions)+len(b.Turns)+len(b.Items)+len(b.ToolCalls)+len(b.Usage)+len(b.Attachments) > 0 {
+			return model.Batch{}, fmt.Errorf("%w: annotation carries session rows", ErrConflict)
+		}
+		out := model.Batch{Diagnostics: b.Diagnostics}
+		for _, t := range b.Titles {
+			if g.Covers(t.Session) {
+				out.Titles = append(out.Titles, t)
+			}
+		}
+		return out, nil
+	}
+	own := g.Project.Session
+	if own.NativeID == "" {
+		return model.Batch{}, fmt.Errorf("%w: session ownership unknown", ErrConflict)
+	}
+	for _, s := range b.Sessions {
+		if s.Key != own || (s.Cwd != nil && filepath.Clean(*s.Cwd) != g.Project.Cwd) {
+			return model.Batch{}, fmt.Errorf("%w: project changed; selection requires review", ErrConflict)
+		}
+	}
+	keys := make([]model.SessionKey, 0, len(b.Turns)+len(b.Items)+len(b.ToolCalls)+len(b.Usage)+len(b.Titles)+len(b.Attachments))
+	for _, r := range b.Turns {
+		keys = append(keys, r.Session)
+	}
+	for _, r := range b.Items {
+		keys = append(keys, r.Session)
+	}
+	for _, r := range b.ToolCalls {
+		keys = append(keys, r.Session)
+	}
+	for _, r := range b.Usage {
+		keys = append(keys, r.Session)
+	}
+	for _, r := range b.Titles {
+		keys = append(keys, r.Session)
+	}
+	for _, r := range b.Attachments {
+		keys = append(keys, r.Session)
+	}
+	for _, k := range keys {
+		if k != own {
+			return model.Batch{}, fmt.Errorf("%w: row of another session", ErrConflict)
+		}
+	}
+	return b, nil
 }
 
 func deriveRepoIDs(sessions []model.Session) {

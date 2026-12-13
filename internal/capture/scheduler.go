@@ -19,7 +19,7 @@ type runState struct {
 	engine        *Engine
 	ctx           context.Context
 	pending       map[model.SourceRef]job
-	metadataEpoch map[model.SourceRef]uint64
+	annotated     map[model.SourceRef]uint64
 	active        map[model.SourceRef]struct{}
 	recheck       map[model.SourceRef]provider.Provider
 	done          chan result
@@ -42,7 +42,7 @@ type brokenAt struct {
 }
 
 func isBroken(err error) bool {
-	return errors.Is(err, provider.ErrBroken) || errors.Is(err, projects.ErrConflict)
+	return errors.Is(err, provider.ErrBroken) || errors.Is(err, ErrConflict)
 }
 
 func newRunState(e *Engine, ctx context.Context) *runState {
@@ -50,7 +50,7 @@ func newRunState(e *Engine, ctx context.Context) *runState {
 	timer.Stop()
 	return &runState{
 		engine: e, ctx: ctx,
-		metadataEpoch: make(map[model.SourceRef]uint64), broken: make(map[model.SourceRef]brokenAt), failures: make(map[model.SourceRef]SourceFailure), pending: make(map[model.SourceRef]job), active: make(map[model.SourceRef]struct{}),
+		annotated: make(map[model.SourceRef]uint64), broken: make(map[model.SourceRef]brokenAt), failures: make(map[model.SourceRef]SourceFailure), pending: make(map[model.SourceRef]job), active: make(map[model.SourceRef]struct{}),
 		recheck: make(map[model.SourceRef]provider.Provider), done: make(chan result, e.cfg.MaxParallelParse),
 		dirty: newSourceDebouncer(e.cfg.Debounce), timer: timer, needReconcile: true, initial: true,
 	}
@@ -127,52 +127,63 @@ func (s *runState) watch(roots []string) error {
 }
 func (s *runState) isActive(ref model.SourceRef) bool { _, ok := s.active[ref]; return ok }
 
-func (s *runState) enqueue(p provider.Provider, ref model.SourceRef) error {
-	var lease *projects.Lease
-	if s.engine.projects != nil {
-		var err error
-		lease, err = s.engine.projects.Admit(s.ctx, p, ref)
-		if errors.Is(err, projects.ErrExcluded) {
-			delete(s.pending, ref)
-			s.forget(ref)
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-	}
-
-	fp, err := p.Fingerprint(s.ctx, ref)
+func (s *runState) enqueueRef(p provider.Provider, ref model.SourceRef) error {
+	u, err := p.Stat(s.ctx, ref)
 	if errors.Is(err, fs.ErrNotExist) {
 		s.forget(ref)
 		return nil
 	}
 	if err != nil {
-		write := func() error { return s.engine.store.MarkSourceError(s.ctx, ref, err.Error()) }
-		if lease != nil {
-			if err := s.engine.projects.Write(lease, write); !errors.Is(err, projects.ErrExcluded) {
-				return err
-			}
+		if s.ctx.Err() != nil {
+			return s.ctx.Err()
+		}
+		return s.record(job{p: p, unit: provider.Unit{Ref: ref}}, err)
+	}
+	return s.enqueue(p, u)
+}
+
+func (s *runState) record(j job, err error) error {
+	r := s.engine.fail(s.ctx, j, err)
+	if r.storeFailure {
+		return r.err
+	}
+	if r.err != nil {
+		s.handleResult(r)
+	}
+	return nil
+}
+
+func (s *runState) enqueue(p provider.Provider, u provider.Unit) error {
+	ref := u.Ref
+	if !u.Mode.Valid() || u.Ref.Agent != p.Info().Agent {
+		return s.record(job{p: p, unit: u}, fmt.Errorf("capture: invalid unit %+v: %w", u, provider.ErrBroken))
+	}
+	if b, ok := s.broken[ref]; ok {
+		if b.parserVersion == p.Info().ParserVersion && b.fingerprint == u.Fingerprint {
 			return nil
 		}
-		return write()
+		delete(s.broken, ref)
+	}
+	err := s.engine.projects.Admit(s.ctx, p, u)
+	if errors.Is(err, projects.ErrExcluded) {
+		delete(s.pending, ref)
+		s.forget(ref)
+		return nil
+	}
+	if err != nil {
+		if s.ctx.Err() != nil {
+			return s.ctx.Err()
+		}
+		return s.record(job{p: p, unit: u}, err)
 	}
 	st, ok, err := s.engine.store.SourceState(s.ctx, ref)
 	if err != nil {
 		return err
 	}
-	if b, ok := s.broken[ref]; ok {
-		if b.parserVersion == p.Info().ParserVersion && b.fingerprint.Size == fp.Size && b.fingerprint.ModTime.Equal(fp.ModTime) {
-			return nil
-		}
-		delete(s.broken, ref)
-	}
-	replay := lease != nil && lease.Shared() && s.metadataEpoch[ref] != lease.Generation()
-	if replay {
-		st.Cursor = nil
-	}
-	if replay || !ok || st.LastError != nil || st.ParserVersion != p.Info().ParserVersion || fp.Size != st.Fingerprint.Size || !fp.ModTime.Equal(st.Fingerprint.ModTime) {
-		s.pending[ref] = job{p: p, ref: ref, fingerprint: fp, state: st, lease: lease}
+	generation := s.engine.projects.Generation()
+	replay := u.Mode == provider.Annotation && s.annotated[ref] != generation
+	if replay || !ok || st.LastError != nil || st.ParserVersion != p.Info().ParserVersion || st.Fingerprint != u.Fingerprint {
+		s.pending[ref] = job{p: p, unit: u, state: st, generation: generation}
 	}
 	return nil
 }
@@ -180,17 +191,19 @@ func (s *runState) enqueue(p provider.Provider, ref model.SourceRef) error {
 func (s *runState) reconcile() error {
 	var agents []AgentStatus
 	var roots []string
-	for _, p := range s.engine.providers {
+	inventories := make([]*provider.Inventory, len(s.engine.providers))
+	for i, p := range s.engine.providers {
 		detection, err := p.Detect(s.ctx)
 		a := AgentStatus{Agent: p.Info().Agent, Detection: detection}
 		if err != nil {
 			a.Errors++
 		} else if detection.Installed {
-			r, err := p.WatchRoots(s.ctx)
+			inv, err := p.Inventory(s.ctx)
 			if err != nil {
 				a.Errors++
 			} else {
-				roots = append(roots, r...)
+				inventories[i] = &inv
+				roots = append(roots, inv.Watch...)
 			}
 		}
 		agents = append(agents, a)
@@ -200,27 +213,21 @@ func (s *runState) reconcile() error {
 		return err
 	}
 	for i, p := range s.engine.providers {
-		if !agents[i].Detection.Installed {
+		if inventories[i] == nil {
 			continue
 		}
-		refs, err := p.Discover(s.ctx)
-		if err != nil {
-			agents[i].Errors++
-			continue
+		units := inventories[i].Units
+		if err := s.engine.projects.Observe(s.ctx, p, units); err != nil {
+			return err
 		}
-		if s.engine.projects != nil {
-			if err := s.engine.projects.Observe(s.ctx, p, refs); err != nil {
-				return err
-			}
-		}
-		agents[i].Sources = len(refs)
-		s.forgetUndiscovered(agents[i].Agent, refs)
-		for _, ref := range refs {
-			if s.isActive(ref) {
-				s.recheck[ref] = p
+		agents[i].Sources = len(units)
+		s.forgetUndiscovered(agents[i].Agent, units)
+		for _, u := range units {
+			if s.isActive(u.Ref) {
+				s.recheck[u.Ref] = p
 				continue
 			}
-			if err = s.enqueue(p, ref); err != nil {
+			if err := s.enqueue(p, u); err != nil {
 				return err
 			}
 		}
@@ -241,7 +248,7 @@ func (s *runState) nextJob() (job, bool) {
 		if s.isActive(ref) {
 			continue
 		}
-		if !found || j.fingerprint.ModTime.After(selected.fingerprint.ModTime) || (j.fingerprint.ModTime.Equal(selected.fingerprint.ModTime) && ref.Path < selected.ref.Path) {
+		if !found || j.unit.Modified.After(selected.unit.Modified) || (j.unit.Modified.Equal(selected.unit.Modified) && refLess(ref, selected.unit.Ref)) {
 			selected, found = j, true
 		}
 	}
@@ -259,19 +266,19 @@ func (s *runState) dispatch() {
 			s.engine.mu.Unlock()
 			return
 		}
-		delete(s.pending, j.ref)
-		s.active[j.ref] = struct{}{}
+		delete(s.pending, j.unit.Ref)
+		s.active[j.unit.Ref] = struct{}{}
 		go func() { s.done <- s.engine.runBatch(s.ctx, j) }()
 		s.engine.mu.Unlock()
 	}
 }
 
 func (s *runState) handleResult(r result) {
-	delete(s.active, r.job.ref)
+	delete(s.active, r.job.unit.Ref)
 	s.engine.mu.Lock()
 	if r.err != nil {
 		for i := range s.engine.status.Agents {
-			if s.engine.status.Agents[i].Agent == r.job.ref.Agent {
+			if s.engine.status.Agents[i].Agent == r.job.unit.Ref.Agent {
 				s.engine.status.Agents[i].Errors++
 			}
 		}
@@ -280,9 +287,9 @@ func (s *runState) handleResult(r result) {
 		s.engine.status.Commits++
 	}
 	if r.err != nil && !r.storeFailure {
-		s.failures[r.job.ref] = SourceFailure{Ref: r.job.ref, Error: r.err.Error(), Broken: isBroken(r.err), At: time.Now().UTC()}
+		s.failures[r.job.unit.Ref] = SourceFailure{Ref: r.job.unit.Ref, Error: r.err.Error(), Broken: isBroken(r.err), At: time.Now().UTC()}
 	} else if r.err == nil {
-		delete(s.failures, r.job.ref)
+		delete(s.failures, r.job.unit.Ref)
 	}
 	s.engine.status.Failures = sortedFailures(s.failures)
 	s.engine.dirty = true
@@ -292,22 +299,22 @@ func (s *runState) handleResult(r result) {
 		return
 	}
 	if r.err != nil && isBroken(r.err) {
-		s.broken[r.job.ref] = brokenAt{fingerprint: r.job.fingerprint, parserVersion: r.job.p.Info().ParserVersion}
+		s.broken[r.job.unit.Ref] = brokenAt{fingerprint: r.job.unit.Fingerprint, parserVersion: r.job.p.Info().ParserVersion}
 	} else if r.err == nil {
-		delete(s.broken, r.job.ref)
+		delete(s.broken, r.job.unit.Ref)
 	}
-	if r.job.lease != nil && r.job.lease.Shared() && r.err == nil && !r.more {
-		s.metadataEpoch[r.job.ref] = r.job.lease.Generation()
+	if r.job.unit.Mode == provider.Annotation && r.err == nil && !r.more {
+		s.annotated[r.job.unit.Ref] = r.job.generation
 	}
 	if r.more {
-		if _, exists := s.pending[r.job.ref]; !exists {
-			s.pending[r.job.ref] = r.job
+		if _, exists := s.pending[r.job.unit.Ref]; !exists {
+			s.pending[r.job.unit.Ref] = r.job
 		}
 		return
 	}
-	if p, ok := s.recheck[r.job.ref]; ok {
-		delete(s.recheck, r.job.ref)
-		if err := s.enqueue(p, r.job.ref); err != nil {
+	if p, ok := s.recheck[r.job.unit.Ref]; ok {
+		delete(s.recheck, r.job.unit.Ref)
+		if err := s.enqueueRef(p, r.job.unit.Ref); err != nil {
 			s.fatal = err
 		}
 	}
@@ -316,7 +323,7 @@ func (s *runState) handleResult(r result) {
 func (s *runState) drainWorkers() {
 	for len(s.active) > 0 {
 		r := <-s.done
-		delete(s.active, r.job.ref)
+		delete(s.active, r.job.unit.Ref)
 		if r.storeFailure && s.fatal == nil {
 			s.fatal = r.err
 		}
@@ -370,7 +377,11 @@ func (s *runState) handleEvent(ev fswatch.Event, ok bool) {
 	}
 	now := time.Now()
 	for _, p := range s.engine.providers {
-		if ref, ok := p.SourceFor(ev.Path); ok {
+		route := p.Route(ev.Path)
+		if route.Rescan {
+			s.needReconcile = true
+		}
+		for _, ref := range route.Refs {
 			s.dirty.add(now, p, ref)
 		}
 	}
@@ -386,7 +397,7 @@ func (s *runState) flushDirty() {
 	for _, source := range ready {
 		if s.isActive(source.ref) {
 			s.recheck[source.ref] = source.provider
-		} else if err := s.enqueue(source.provider, source.ref); err != nil {
+		} else if err := s.enqueueRef(source.provider, source.ref); err != nil {
 			s.fatal = err
 		}
 	}
@@ -404,10 +415,10 @@ func (s *runState) forget(ref model.SourceRef) {
 	s.engine.mu.Unlock()
 }
 
-func (s *runState) forgetUndiscovered(agent model.Agent, refs []model.SourceRef) {
-	found := make(map[model.SourceRef]bool, len(refs))
-	for _, ref := range refs {
-		found[ref] = true
+func (s *runState) forgetUndiscovered(agent model.Agent, units []provider.Unit) {
+	found := make(map[model.SourceRef]bool, len(units))
+	for _, u := range units {
+		found[u.Ref] = true
 	}
 	for ref := range s.failures {
 		if ref.Agent == agent && !found[ref] {
@@ -419,6 +430,11 @@ func (s *runState) forgetUndiscovered(agent model.Agent, refs []model.SourceRef)
 			delete(s.broken, ref)
 		}
 	}
+	for ref := range s.annotated {
+		if ref.Agent == agent && !found[ref] {
+			delete(s.annotated, ref)
+		}
+	}
 }
 
 func sortedFailures(m map[model.SourceRef]SourceFailure) []SourceFailure {
@@ -426,11 +442,16 @@ func sortedFailures(m map[model.SourceRef]SourceFailure) []SourceFailure {
 	for _, f := range m {
 		out = append(out, f)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Ref.Agent != out[j].Ref.Agent {
-			return out[i].Ref.Agent < out[j].Ref.Agent
-		}
-		return out[i].Ref.Path < out[j].Ref.Path
-	})
+	sort.Slice(out, func(i, j int) bool { return refLess(out[i].Ref, out[j].Ref) })
 	return out
+}
+
+func refLess(a, b model.SourceRef) bool {
+	if a.Agent != b.Agent {
+		return a.Agent < b.Agent
+	}
+	if a.Path != b.Path {
+		return a.Path < b.Path
+	}
+	return a.Unit < b.Unit
 }

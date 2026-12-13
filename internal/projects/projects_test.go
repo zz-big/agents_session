@@ -18,11 +18,8 @@ import (
 
 type described struct{ *testkit.Provider }
 
-func (p described) DescribeProject(_ context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+func (p described) Identify(_ context.Context, ref model.SourceRef) (provider.SourceProject, error) {
 	name := filepath.Base(ref.Path)
-	if name == "index.log" {
-		return provider.SourceProject{Kind: provider.ProjectMetadata}, nil
-	}
 	cwd := "/work/a"
 	if name == "b.log" {
 		cwd = "/work/b"
@@ -30,29 +27,61 @@ func (p described) DescribeProject(_ context.Context, ref model.SourceRef) (prov
 	if name == "child.log" {
 		cwd = "/work/a/child"
 	}
-	return provider.SourceProject{Kind: provider.ProjectSession, Session: model.SessionKey{Agent: testkit.Agent, NativeID: name[:len(name)-4]}, Cwd: cwd}, nil
+	return provider.SourceProject{Session: model.SessionKey{Agent: testkit.Agent, NativeID: name[:len(name)-4]}, Cwd: cwd}, nil
 }
-func setup(t *testing.T) (*projects.Manager, described, string, map[string]model.SourceRef) {
+
+func (p described) Stat(ctx context.Context, ref model.SourceRef) (provider.Unit, error) {
+	u, err := p.Provider.Stat(ctx, ref)
+	if filepath.Base(ref.Path) == "index.log" {
+		u.Mode = provider.Annotation
+	}
+	return u, err
+}
+
+func (p described) Inventory(ctx context.Context) (provider.Inventory, error) {
+	inv, err := p.Provider.Inventory(ctx)
+	for i := range inv.Units {
+		inv.Units[i], _ = p.Stat(ctx, inv.Units[i].Ref)
+	}
+	return inv, err
+}
+
+func setup(t *testing.T) (*projects.Manager, described, string, map[string]provider.Unit) {
 	t.Helper()
 	home, dir := t.TempDir(), t.TempDir()
 	p := described{testkit.NewProvider(home)}
 	if err := os.MkdirAll(p.Root(), 0700); err != nil {
 		t.Fatal(err)
 	}
-	refs := make(map[string]model.SourceRef)
+	units := make(map[string]provider.Unit)
 	for _, name := range []string{"a", "b", "child", "index"} {
 		path := filepath.Join(p.Root(), name+".log")
 		if err := os.WriteFile(path, []byte("prompt\n"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		refs[name] = model.SourceRef{Agent: testkit.Agent, Path: path}
+		u, err := p.Stat(context.Background(), model.SourceRef{Agent: testkit.Agent, Path: path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		units[name] = u
 	}
 	m, err := projects.New(dir, []provider.Provider{p})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return m, p, dir, refs
+	return m, p, dir, units
 }
+
+func commit(m *projects.Manager, u provider.Unit) (provider.SourceProject, func(model.SessionKey) bool, error) {
+	var project provider.SourceProject
+	var covers func(model.SessionKey) bool
+	err := m.Commit(u.Ref, func(g projects.Grant) error {
+		project, covers = g.Project, g.Covers
+		return nil
+	})
+	return project, covers, err
+}
+
 func selectPaths(t *testing.T, m *projects.Manager, paths ...string) {
 	t.Helper()
 	if _, err := m.Select(context.Background(), paths); err != nil {
@@ -68,11 +97,11 @@ func TestDiscoveryDoesNotParseOrAuthorize(t *testing.T) {
 	if len(snapshot.Projects) != 0 || len(snapshot.Selected) != 0 {
 		t.Fatalf("snapshot: %+v", snapshot)
 	}
-	for _, ref := range refs {
-		if p.Parses(ref) != 0 {
+	for _, u := range refs {
+		if p.Parses(u.Ref) != 0 {
 			t.Fatal("discovery parsed content")
 		}
-		if _, err := m.Admit(context.Background(), p, ref); !errors.Is(err, projects.ErrExcluded) {
+		if err := m.Admit(context.Background(), p, u); !errors.Is(err, projects.ErrExcluded) {
 			t.Fatalf("unselected admitted: %v", err)
 		}
 	}
@@ -84,15 +113,12 @@ func TestSelectionCoversSubdirectoriesPersistsAndClears(t *testing.T) {
 	m, p, dir, refs := setup(t)
 	selectPaths(t, m, "/work/a/.", "/work/a")
 	for _, name := range []string{"a", "child"} {
-		if _, err := m.Admit(context.Background(), p, refs[name]); err != nil {
+		if err := m.Admit(context.Background(), p, refs[name]); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	if _, err := m.Admit(context.Background(), p, refs["b"]); !errors.Is(err, projects.ErrExcluded) {
+	if err := m.Admit(context.Background(), p, refs["b"]); !errors.Is(err, projects.ErrExcluded) {
 		t.Fatal("foreign project admitted")
-	}
-	if _, err := m.Admit(context.Background(), p, model.SourceRef{Agent: testkit.Agent, Path: filepath.Join(p.Root(), "ab.log")}); !errors.Is(err, projects.ErrExcluded) {
-		t.Fatal("missing source admitted")
 	}
 	if got := m.Snapshot().Projects; len(got) != 1 || got[0].Cwd != "/work/a" || !got[0].Available {
 		t.Fatalf("selected projects: %+v", got)
@@ -108,7 +134,7 @@ func TestSelectionCoversSubdirectoriesPersistsAndClears(t *testing.T) {
 		t.Fatal("selection not restored")
 	}
 	selectPaths(t, restarted)
-	if _, err := restarted.Admit(context.Background(), p, refs["a"]); !errors.Is(err, projects.ErrExcluded) {
+	if err := restarted.Admit(context.Background(), p, refs["a"]); !errors.Is(err, projects.ErrExcluded) {
 		t.Fatal("clear did not exclude")
 	}
 }
@@ -125,10 +151,10 @@ func TestSaveFailureAndCorruptionNeverExpandAuthorization(t *testing.T) {
 	if _, err := m.Select(context.Background(), []string{"/work/b"}); err == nil {
 		t.Fatal("save should fail")
 	}
-	if _, err := m.Admit(context.Background(), p, refs["a"]); err != nil {
+	if err := m.Admit(context.Background(), p, refs["a"]); err != nil {
 		t.Fatal("failure changed old selection")
 	}
-	if _, err := m.Admit(context.Background(), p, refs["b"]); !errors.Is(err, projects.ErrExcluded) {
+	if err := m.Admit(context.Background(), p, refs["b"]); !errors.Is(err, projects.ErrExcluded) {
 		t.Fatal("failed selection granted access")
 	}
 	if err := os.Remove(path); err != nil {
@@ -143,15 +169,21 @@ func TestSaveFailureAndCorruptionNeverExpandAuthorization(t *testing.T) {
 		}
 	}
 }
-func TestSelectionCommitFenceAndStaleLease(t *testing.T) {
+func TestSelectionWaitsForAnActiveCommitAndExcludesLaterCommits(t *testing.T) {
 	m, p, _, refs := setup(t)
 	selectPaths(t, m, "/work/a")
-	lease, err := m.Admit(context.Background(), p, refs["a"])
-	if err != nil {
+	if err := m.Admit(context.Background(), p, refs["a"]); err != nil {
 		t.Fatal(err)
 	}
+	gen := m.Generation()
 	entered, release, finished := make(chan struct{}), make(chan struct{}), make(chan error, 1)
-	go func() { finished <- m.Write(lease, func() error { close(entered); <-release; return nil }) }()
+	go func() {
+		finished <- m.Commit(refs["a"].Ref, func(projects.Grant) error {
+			close(entered)
+			<-release
+			return nil
+		})
+	}()
 	<-entered
 	changing := make(chan error, 1)
 	go func() { _, err := m.Select(context.Background(), []string{"/work/b"}); changing <- err }()
@@ -167,45 +199,53 @@ func TestSelectionCommitFenceAndStaleLease(t *testing.T) {
 	if err := <-changing; err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Write(lease, func() error { t.Fatal("stale write invoked"); return nil }); !errors.Is(err, projects.ErrExcluded) {
-		t.Fatalf("stale write: %v", err)
+	if err := m.Commit(refs["a"].Ref, func(projects.Grant) error { t.Fatal("excluded write invoked"); return nil }); !errors.Is(err, projects.ErrExcluded) {
+		t.Fatalf("commit after exclusion: %v", err)
 	}
-	if _, err := m.Parse(context.Background(), lease, p, nil, provider.Limits{}); !errors.Is(err, projects.ErrExcluded) {
-		t.Fatal("stale parse invoked")
-	}
-	if p.Parses(refs["a"]) != 0 {
-		t.Fatal("stale lease parsed")
+	if m.Generation() == gen {
+		t.Fatal("selection change did not advance the generation")
 	}
 }
-func TestSharedTitlesOnlySelectedSessionsAndOwnershipConflict(t *testing.T) {
+
+func TestUnrelatedSelectionChangeKeepsCommitsOfCoveredSources(t *testing.T) {
 	m, p, _, refs := setup(t)
 	selectPaths(t, m, "/work/a")
-	lease, err := m.Admit(context.Background(), p, refs["index"])
+	if err := m.Admit(context.Background(), p, refs["child"]); err != nil {
+		t.Fatal(err)
+	}
+	selectPaths(t, m, "/work/a", "/work/b")
+	project, _, err := commit(m, refs["child"])
+	if err != nil || project.Cwd != "/work/a/child" || project.Session.NativeID != "child" {
+		t.Fatalf("commit after an unrelated change: %+v %v", project, err)
+	}
+}
+
+func TestAnnotationCommitCoversOnlySelectedSessions(t *testing.T) {
+	m, p, _, refs := setup(t)
+	if err := m.Admit(context.Background(), p, refs["index"]); !errors.Is(err, projects.ErrExcluded) {
+		t.Fatalf("annotation admitted with nothing selected: %v", err)
+	}
+	if _, err := m.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	selectPaths(t, m, "/work/a")
+	if err := m.Admit(context.Background(), p, refs["index"]); err != nil {
+		t.Fatal(err)
+	}
+	_, covers, err := commit(m, refs["index"])
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, b := model.SessionKey{Agent: testkit.Agent, NativeID: "a"}, model.SessionKey{Agent: testkit.Agent, NativeID: "b"}
-	batch := model.Batch{Titles: []model.SessionTitle{{Session: a, Title: "a"}, {Session: b, Title: "b"}}, Items: []model.Item{{Session: b}}}
-	if err := m.Apply(lease, batch, func(filtered model.Batch) error {
-		if len(filtered.Titles) != 1 || filtered.Titles[0].Session != a || len(filtered.Items) != 0 {
-			t.Fatal("shared metadata leaked")
+	for name, want := range map[string]bool{"a": true, "child": true, "b": false, "index": false} {
+		if got := covers(model.SessionKey{Agent: testkit.Agent, NativeID: name}); got != want {
+			t.Errorf("covers(%s) = %v, want %v", name, got, want)
 		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
 	}
-	if err := m.Apply(lease, model.Batch{Diagnostics: []model.Diagnostic{{Source: refs["b"]}}}, func(model.Batch) error { t.Fatal("foreign diagnostic committed"); return nil }); !errors.Is(err, projects.ErrConflict) {
-		t.Fatalf("shared diagnostic: %v", err)
-	}
-	own, _ := m.Admit(context.Background(), p, refs["a"])
-	cwd := "/work/b"
-	if err := m.Apply(own, model.Batch{Sessions: []model.Session{{Key: a, Cwd: &cwd}}}, func(model.Batch) error { t.Fatal("conflicting batch committed"); return nil }); !errors.Is(err, projects.ErrConflict) {
-		t.Fatalf("conflict: %v", err)
-	}
-	if err := m.Apply(own, model.Batch{Attachments: []model.Attachment{{Session: b}}}, func(model.Batch) error { t.Fatal("foreign attachment committed"); return nil }); !errors.Is(err, projects.ErrConflict) {
-		t.Fatalf("foreign attachment: %v", err)
+	if snap := m.Snapshot(); len(snap.Issues) != 0 {
+		t.Fatalf("annotation reported as an ownership issue: %+v", snap.Issues)
 	}
 }
+
 func TestFolderWithoutSessionsAndCancellation(t *testing.T) {
 	m, _, _, _ := setup(t)
 	snapshot, err := m.Select(context.Background(), []string{"/work/new"})

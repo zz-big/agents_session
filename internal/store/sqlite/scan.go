@@ -43,7 +43,7 @@ func fromMS(v sql.NullInt64) *time.Time {
 type scanner interface{ Scan(dest ...any) error }
 
 const (
-	sourceCols  = "agent, path, size, mtime_ns, cursor, parser_version, last_error"
+	sourceCols  = "agent, path, unit, fingerprint, cursor, parser_version, last_error"
 	sessionCols = "s.agent, s.native_id, s.parent_id, s.cwd, s.repo, s.repo_id, s.branch, s.agent_version, s.started_at, s.last_active_at"
 	turnCols    = "seq, native_id, started_at, ended_at, end_state, model"
 	itemCols    = "turn, seq, kind, text, bytes, at"
@@ -54,16 +54,14 @@ const (
 func scanSource(r scanner) (store.SourceState, error) {
 	var st store.SourceState
 	var agent string
-	var mtime int64
+	var fingerprint string
 	var cursor []byte
 	var lastErr sql.Null[string]
-	if err := r.Scan(&agent, &st.Ref.Path, &st.Fingerprint.Size, &mtime, &cursor, &st.ParserVersion, &lastErr); err != nil {
+	if err := r.Scan(&agent, &st.Ref.Path, &st.Ref.Unit, &fingerprint, &cursor, &st.ParserVersion, &lastErr); err != nil {
 		return st, err
 	}
 	st.Ref.Agent = model.Agent(agent)
-	if mtime != 0 {
-		st.Fingerprint.ModTime = time.Unix(0, mtime)
-	}
+	st.Fingerprint = model.Fingerprint(fingerprint)
 	if cursor != nil {
 		st.Cursor = model.Cursor(cursor)
 	}

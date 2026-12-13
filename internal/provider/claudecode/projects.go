@@ -2,8 +2,6 @@ package claudecode
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 
 	"asx/internal/model"
@@ -11,43 +9,15 @@ import (
 	"asx/internal/provider/linefile"
 )
 
-func (p *Provider) DescribeProject(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
-	source, ok := p.transcript(ref.Path)
-	if !ok || source.ref != ref {
-		return provider.SourceProject{}, fmt.Errorf("%w: unsupported Claude source", provider.ErrProjectUnknown)
+func (p *Provider) Identify(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+	if _, ok := (transcripts{p}).source(ref); !ok {
+		return provider.SourceProject{}, fmt.Errorf("claudecode: %w: not a transcript", provider.ErrProjectUnknown)
 	}
-	cwd, err := projectCwd(ctx, ref.Path, source.parent != nil)
-	if err != nil && errors.Is(err, provider.ErrProjectUnknown) && source.parent != nil {
-		return provider.SourceProject{Kind: provider.ProjectSession, Session: model.SessionKey{Agent: Agent, NativeID: source.id}, ParentID: *source.parent}, nil
-	}
+	project, err := linefile.Identify(ctx, ref, nil, transcripts{p})
 	if err != nil {
 		return provider.SourceProject{}, fmt.Errorf("claudecode: project metadata: %w", err)
 	}
-	return provider.SourceProject{Kind: provider.ProjectSession, Session: model.SessionKey{Agent: Agent, NativeID: source.id}, Cwd: cwd}, nil
+	return project, nil
 }
-func projectCwd(ctx context.Context, path string, child bool) (string, error) {
-	var cwd string
-	err := linefile.Probe(ctx, path, nil, func(line []byte) (bool, error) {
-		var r struct {
-			Cwd         string          `json:"cwd"`
-			Type        string          `json:"type"`
-			IsSidechain bool            `json:"isSidechain"`
-			Attachment  json.RawMessage `json:"attachment"`
-		}
-		if json.Unmarshal(line, &r) != nil || r.Cwd == "" || (r.IsSidechain && !child) {
-			return false, nil
-		}
-		switch r.Type {
-		case "user", "assistant", "system", "custom-title":
-		case "attachment":
-			if len(r.Attachment) == 0 || string(r.Attachment) == "null" {
-				return false, nil
-			}
-		default:
-			return false, nil
-		}
-		cwd = r.Cwd
-		return true, nil
-	})
-	return cwd, err
-}
+
+func (transcripts) Identity(c *checkpoint) (model.Session, bool) { return c.Session, c.Session.Cwd != nil }

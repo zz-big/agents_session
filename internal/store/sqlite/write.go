@@ -62,13 +62,15 @@ func (w *writeTx) commit() error { return w.tx.Commit() }
 func (w *writeTx) rollback() { w.tx.Rollback() }
 
 func (w *writeTx) sourceID(ref model.SourceRef) (int64, error) {
-	if err := w.exec("INSERT INTO sources(agent,path) VALUES(?,?) ON CONFLICT(agent,path) DO NOTHING", ref.Agent, ref.Path); err != nil {
+	if err := w.exec("INSERT INTO sources(agent,path,unit) VALUES(?,?,?) ON CONFLICT(agent,path,unit) DO NOTHING", ref.Agent, ref.Path, ref.Unit); err != nil {
 		return 0, err
 	}
 	var id int64
-	err := w.queryRow("SELECT id FROM sources WHERE agent=? AND path=?", []any{ref.Agent, ref.Path}, &id)
+	err := w.queryRow(sourceIDQuery, []any{ref.Agent, ref.Path, ref.Unit}, &id)
 	return id, err
 }
+
+const sourceIDQuery = "SELECT id FROM sources WHERE agent=? AND path=? AND unit=?"
 
 func (s *database) Apply(ctx context.Context, st store.SourceState, b model.Batch) error {
 	w, err := s.beginWrite(ctx)
@@ -76,6 +78,28 @@ func (s *database) Apply(ctx context.Context, st store.SourceState, b model.Batc
 		return err
 	}
 	defer w.rollback()
+	if err = w.apply(st, b); err != nil {
+		return err
+	}
+	return w.commit()
+}
+
+func (s *database) Replace(ctx context.Context, st store.SourceState, b model.Batch) error {
+	w, err := s.beginWrite(ctx)
+	if err != nil {
+		return err
+	}
+	defer w.rollback()
+	if err = w.reset(st.Ref); err != nil {
+		return err
+	}
+	if err = w.apply(st, b); err != nil {
+		return err
+	}
+	return w.commit()
+}
+
+func (w *writeTx) apply(st store.SourceState, b model.Batch) error {
 	src, err := w.sourceID(st.Ref)
 	if err != nil {
 		return err
@@ -87,11 +111,8 @@ func (s *database) Apply(ctx context.Context, st store.SourceState, b model.Batc
 			return err
 		}
 	}
-	if err = w.exec("UPDATE sources SET size=?, mtime_ns=?, cursor=?, parser_version=?, last_error=NULL WHERE id=?",
-		st.Fingerprint.Size, st.Fingerprint.ModTime.UnixNano(), []byte(st.Cursor), st.ParserVersion, src); err != nil {
-		return err
-	}
-	return w.commit()
+	return w.exec("UPDATE sources SET fingerprint=?, cursor=?, parser_version=?, last_error=NULL WHERE id=?",
+		string(st.Fingerprint), []byte(st.Cursor), st.ParserVersion, src)
 }
 
 func (w *writeTx) sessions(src int64, b model.Batch) error {
@@ -240,10 +261,17 @@ func (s *database) ResetSource(ctx context.Context, ref model.SourceRef) error {
 		return err
 	}
 	defer w.rollback()
+	if err = w.reset(ref); err != nil {
+		return err
+	}
+	return w.commit()
+}
+
+func (w *writeTx) reset(ref model.SourceRef) error {
 	var src int64
-	err = w.queryRow("SELECT id FROM sources WHERE agent=? AND path=?", []any{ref.Agent, ref.Path}, &src)
+	err := w.queryRow(sourceIDQuery, []any{ref.Agent, ref.Path, ref.Unit}, &src)
 	if errors.Is(err, sql.ErrNoRows) {
-		return w.commit()
+		return nil
 	}
 	if err != nil {
 		return err
@@ -253,7 +281,7 @@ func (s *database) ResetSource(ctx context.Context, ref model.SourceRef) error {
 			return err
 		}
 	}
-	return w.commit()
+	return nil
 }
 
 func (s *database) MarkSourceError(ctx context.Context, ref model.SourceRef, msg string) error {

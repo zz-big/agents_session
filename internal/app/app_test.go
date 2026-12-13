@@ -336,7 +336,7 @@ func TestCrashRecovery(t *testing.T) {
 		}
 		defer s.Close()
 		st, ok, err := s.SourceState(context.Background(), ref(cfg).Ref)
-		if err != nil || !ok || len(st.Cursor) == 0 || st.Fingerprint.Size != 0 {
+		if err != nil || !ok || len(st.Cursor) == 0 || st.Fingerprint != "" {
 			t.Fatalf("not an interrupted capture: %+v %v %v", st, ok, err)
 		}
 	}
@@ -602,7 +602,7 @@ func TestQueuedInputAppendAndRestart(t *testing.T) {
 			return false
 		}
 		for _, s := range sources {
-			if s.Ref.Path == path && s.Fingerprint.Size == int64(len(initial)+half) {
+			if s.Ref.Path == path && strings.HasPrefix(string(s.Fingerprint), fmt.Sprintf("%d:", len(initial)+half)) {
 				return true
 			}
 		}

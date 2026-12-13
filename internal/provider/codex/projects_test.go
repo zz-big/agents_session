@@ -2,7 +2,6 @@ package codex_test
 
 import (
 	"asx/internal/model"
-	"asx/internal/provider"
 	"asx/internal/provider/codex"
 	"asx/internal/provider/providertest"
 	"context"
@@ -37,8 +36,8 @@ func TestProjectMetadataCompressionAndOwnHeader(t *testing.T) {
 		}
 		p := codex.New(home)
 		ref := model.SourceRef{Agent: codex.Agent, Path: path}
-		description, err := p.DescribeProject(context.Background(), ref)
-		if err != nil || description.Cwd != "/work/child" || description.Session.NativeID != own || description.Kind != provider.ProjectSession {
+		description, err := p.Identify(context.Background(), ref)
+		if err != nil || description.Cwd != "/work/child" || description.Session.NativeID != own {
 			t.Fatalf("metadata: %+v %v", description, err)
 		}
 		after, err := os.ReadFile(path)
@@ -68,7 +67,7 @@ func TestResumedRolloutProjectMatchesParsedSession(t *testing.T) {
 	if err := os.WriteFile(path, data, 0400); err != nil {
 		t.Fatal(err)
 	}
-	description, err := codex.New(home).DescribeProject(context.Background(), model.SourceRef{Agent: codex.Agent, Path: path})
+	description, err := codex.New(home).Identify(context.Background(), model.SourceRef{Agent: codex.Agent, Path: path})
 	if err != nil || description.Session.NativeID != resumed || description.Cwd != *snap.Sessions[0].Session.Cwd || description.ParentID != "" {
 		t.Fatalf("project %+v %v, want the parsed session %s in %s", description, err, resumed, *snap.Sessions[0].Session.Cwd)
 	}

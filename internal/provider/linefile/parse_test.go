@@ -12,7 +12,9 @@ import (
 
 type counted struct {
 	linefile.Checkpoint
-	Lines int
+	Lines   int
+	Session model.Session
+	Final   bool
 }
 
 type counter struct{}
@@ -24,7 +26,36 @@ func (counter) Line(_ model.SourceRef, s *counted, _ int64, line []byte, _ *mode
 		return errors.New("not a record")
 	}
 	s.Lines++
+	switch text := string(line); {
+	case len(text) > 4 && text[:4] == "cwd=":
+		s.Session = model.Session{Key: model.SessionKey{Agent: "fake", NativeID: "s"}, Cwd: &[]string{text[4:]}[0]}
+		s.Final = true
+	case len(text) > 7 && text[:7] == "parent=":
+		s.Session = model.Session{Key: model.SessionKey{Agent: "fake", NativeID: "s"}, ParentID: &[]string{text[7:]}[0]}
+	}
 	return nil
+}
+
+func (counter) Identity(s *counted) (model.Session, bool) { return s.Session, s.Final }
+
+func TestIdentifyStopsAtTheFirstFinalIdentityOfTheParsingMachine(t *testing.T) {
+	ref := model.SourceRef{Agent: "fake", Path: file(t, "parent=p\ncwd=/work/a\ncwd=/work/b\n")}
+	got, err := linefile.Identify(context.Background(), ref, nil, counter{})
+	if err != nil || got.Cwd != "/work/a" || got.ParentID != "" || got.Session.NativeID != "s" {
+		t.Fatalf("Identify = %+v, %v", got, err)
+	}
+}
+
+func TestIdentifyFallsBackToTheTentativeIdentityAtTheBound(t *testing.T) {
+	ref := model.SourceRef{Agent: "fake", Path: file(t, "parent=p\nok\n")}
+	got, err := linefile.Identify(context.Background(), ref, nil, counter{})
+	if err != nil || got.ParentID != "p" || got.Cwd != "" {
+		t.Fatalf("Identify = %+v, %v", got, err)
+	}
+	ref = model.SourceRef{Agent: "fake", Path: file(t, "ok\nok\n")}
+	if _, err := linefile.Identify(context.Background(), ref, nil, counter{}); !errors.Is(err, provider.ErrProjectUnknown) {
+		t.Fatalf("no identity: %v", err)
+	}
 }
 
 func TestParseRecordsLineErrorsAsBadRecordsWithoutAFinisher(t *testing.T) {

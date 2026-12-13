@@ -79,6 +79,22 @@ func (s *Store) Apply(ctx context.Context, st store.SourceState, b model.Batch) 
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.apply(st, b)
+	return nil
+}
+
+func (s *Store) Replace(ctx context.Context, st store.SourceState, b model.Batch) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.reset(st.Ref)
+	s.apply(st, b)
+	return nil
+}
+
+func (s *Store) apply(st store.SourceState, b model.Batch) {
 	b = cloneBatch(b)
 	st = cloneState(st)
 	src := st.Ref
@@ -112,7 +128,6 @@ func (s *Store) Apply(ctx context.Context, st store.SourceState, b model.Batch) 
 	}
 	st.LastError = nil
 	s.sources[src] = st
-	return nil
 }
 
 func (s *Store) ResetSource(ctx context.Context, ref model.SourceRef) error {
@@ -121,6 +136,11 @@ func (s *Store) ResetSource(ctx context.Context, ref model.SourceRef) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.reset(ref)
+	return nil
+}
+
+func (s *Store) reset(ref model.SourceRef) {
 	deleteFrom(s.sessions, ref)
 	deleteFrom(s.turns, ref)
 	deleteFrom(s.items, ref)
@@ -134,7 +154,16 @@ func (s *Store) ResetSource(ctx context.Context, ref model.SourceRef) error {
 		}
 	}
 	delete(s.sources, ref)
-	return nil
+}
+
+func refLess(a, b model.SourceRef) bool {
+	if a.Path != b.Path {
+		return a.Path < b.Path
+	}
+	if a.Unit != b.Unit {
+		return a.Unit < b.Unit
+	}
+	return a.Agent < b.Agent
 }
 
 func deleteFrom[K comparable, T any](m map[K]row[T], ref model.SourceRef) {
@@ -174,7 +203,7 @@ func (s *Store) ListSources(context.Context) ([]store.SourceState, error) {
 	for _, st := range s.sources {
 		out = append(out, cloneState(st))
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Ref.Path < out[j].Ref.Path })
+	sort.Slice(out, func(i, j int) bool { return refLess(out[i].Ref, out[j].Ref) })
 	return out, nil
 }
 
@@ -199,12 +228,7 @@ func (s *Store) SourceErrors(_ context.Context, limit int) ([]store.SourceError,
 			out = append(out, store.SourceError{Ref: st.Ref, Error: *st.LastError})
 		}
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Ref.Path != out[j].Ref.Path {
-			return out[i].Ref.Path < out[j].Ref.Path
-		}
-		return out[i].Ref.Agent < out[j].Ref.Agent
-	})
+	sort.Slice(out, func(i, j int) bool { return refLess(out[i].Ref, out[j].Ref) })
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]
 	}
@@ -468,8 +492,8 @@ func (s *Store) Diagnostics(_ context.Context, limit int) ([]model.Diagnostic, e
 		if !out[i].At.Equal(out[j].At) {
 			return out[i].At.After(out[j].At)
 		}
-		if out[i].Source.Path != out[j].Source.Path {
-			return out[i].Source.Path < out[j].Source.Path
+		if out[i].Source.Path != out[j].Source.Path || out[i].Source.Unit != out[j].Source.Unit {
+			return refLess(out[i].Source, out[j].Source)
 		}
 		return out[i].Key < out[j].Key
 	})

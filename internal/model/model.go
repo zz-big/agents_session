@@ -7,12 +7,10 @@ type Agent string
 type SourceRef struct {
 	Agent Agent
 	Path  string
+	Unit  string
 }
 
-type Fingerprint struct {
-	Size    int64
-	ModTime time.Time
-}
+type Fingerprint string
 
 type Cursor []byte
 

@@ -32,6 +32,7 @@ func New(home string) *Provider {
 			Roots:   []string{filepath.Join(root, "sessions"), filepath.Join(root, "archived_sessions")},
 			Files:   []filesource.File{{Path: filepath.Join(root, "session_index.jsonl"), Kind: indexSource}},
 			Match:   isRollout,
+			Mode:    modeOf,
 		},
 	}
 }
@@ -43,6 +44,13 @@ func (*Provider) Info() provider.Info {
 		ParserVersion: 6,
 		Coverage:      coverage,
 	}
+}
+
+func modeOf(kind filesource.Kind) provider.Mode {
+	if kind == indexSource {
+		return provider.Annotation
+	}
+	return provider.Incremental
 }
 
 func isRollout(_, rel string) (filesource.Kind, bool) {

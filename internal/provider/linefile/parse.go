@@ -24,6 +24,7 @@ type Machine[S State] interface {
 	Start(ref model.SourceRef) (S, error)
 	Resume(ref model.SourceRef, s S) bool
 	Line(ref model.SourceRef, s S, offset int64, line []byte, b *model.Batch) error
+	Identity(s S) (session model.Session, final bool)
 }
 
 type Finisher[S State] interface {

@@ -3,41 +3,50 @@ package provider
 import (
 	"context"
 	"errors"
+	"time"
 
 	"asx/internal/model"
 )
 
 var ErrBroken = errors.New("provider: source broken")
 
-type Identity interface {
+type Provider interface {
 	Info() Info
-}
-
-type Locator interface {
 	Detect(ctx context.Context) (Detection, error)
-	WatchRoots(ctx context.Context) ([]string, error)
-	Discover(ctx context.Context) ([]model.SourceRef, error)
-	SourceFor(path string) (model.SourceRef, bool)
-}
-
-type Changes interface {
-	Fingerprint(ctx context.Context, ref model.SourceRef) (model.Fingerprint, error)
-}
-
-type Owner interface {
-	DescribeProject(ctx context.Context, ref model.SourceRef) (SourceProject, error)
-}
-
-type Parser interface {
+	Inventory(ctx context.Context) (Inventory, error)
+	Route(path string) Route
+	Stat(ctx context.Context, ref model.SourceRef) (Unit, error)
+	Identify(ctx context.Context, ref model.SourceRef) (SourceProject, error)
 	Parse(ctx context.Context, ref model.SourceRef, cursor model.Cursor, lim Limits) (ParseResult, error)
 }
 
-type Provider interface {
-	Identity
-	Locator
-	Changes
-	Owner
-	Parser
+type Mode uint8
+
+const (
+	Incremental Mode = iota + 1
+	Replace
+	Annotation
+)
+
+func (m Mode) Valid() bool { return m >= Incremental && m <= Annotation }
+
+func (m Mode) Session() bool { return m == Incremental || m == Replace }
+
+type Unit struct {
+	Ref         model.SourceRef
+	Mode        Mode
+	Fingerprint model.Fingerprint
+	Modified    time.Time
+}
+
+type Inventory struct {
+	Units []Unit
+	Watch []string
+}
+
+type Route struct {
+	Refs   []model.SourceRef
+	Rescan bool
 }
 
 type Info struct {

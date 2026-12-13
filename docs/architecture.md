@@ -7,17 +7,17 @@
 | 包 | 负责 | 不做 | 契约 |
 |---|---|---|---|
 | `internal/model` | 统一数据模型，各层共享的唯一类型来源 | 不依赖任何项目内包 | 规则见 [data-model.md](data-model.md) |
-| `internal/provider` | 适配器接口 | — | 文件型：`providertest.RunFile` |
+| `internal/provider` | 适配器接口：来源单元与模式、清单、事件路由、归属、解析 | — | 文件型：`providertest.RunFile` |
 | `internal/provider/<agent>` | 发现来源，从 cursor 增量解析为 `model.Batch` | 不写库、不监听 | 同上 + golden 文件 |
 | `internal/provider/all` | 已启用的 provider 清单；每个 provider 包一层保护，把方法中的 panic 转成带 agent 与方法名的错误，并透传被包装者实现的可选接口（`linefile.Cataloged`）；`Census` 也经过保护层 | — | `guard_test.go` |
-| `internal/provider/linefile` | 文件型 provider 共用的续读机制：偏移 + 前 4 KiB 哈希、只交付完整行、批次上限、`More` 探测、带校验和与状态结构指纹的 cursor 外壳；`Parse` 驱动（`Line` 报错记 `bad_record`，可选收尾，之后 `Compact`）、归属探测 `Probe`（有界读取的上限也在这里）、zstd 解码器、记录目录 `Catalog`（类型 → 处理 / 忽略，目录外类型记 `unknown_record`）与可选接口 `Cataloged` | 不解释行内容、不定义 cursor 内容 | `linefile_test.go` + 各 provider 的 `RunFile` |
+| `internal/provider/linefile` | 文件型 provider 共用的续读机制：偏移 + 前 4 KiB 哈希、只交付完整行、批次上限、`More` 探测、带校验和与状态结构指纹的 cursor 外壳；`Parse` 驱动（`Line` 报错记 `bad_record`，可选收尾，之后 `Compact`）、归属驱动 `Identify`（以有界前缀运行同一个 `Machine`，上限也在这里）、zstd 解码器、记录目录 `Catalog`（类型 → 处理 / 忽略，目录外类型记 `unknown_record`）与可选接口 `Cataloged` | 不解释行内容、不定义 cursor 内容 | `linefile_test.go` + 各 provider 的 `RunFile` |
 | `internal/provider/assemble` | 把解析结果组装成模型行的共用规则：记录时间转 UTC 毫秒；条目编号、工具文本按 `ToolTextLimit` 截断、字节数含隐藏内容、空正文只给用户消息留空串；轮次状态 `Turn`（待配对调用、已见条目 ID）与工具调用 / 结果配对（参数摘要按 `ArgSummaryLimit` 截断）；附件的默认媒体类型与大小上限 | 不决定轮次如何划分、哪条记录是哪种条目 | `assemble_test.go` + 各 provider 的 golden |
-| `internal/provider/filesource` | 文件型 provider 的路径布局：安装检测、监听根、发现、路径到来源种类（`Classify`/`KindOf`）、指纹 | 不打开会话文件内容（版本探测由 provider 提供） | `filesource_test.go`（含用 `Layout` + `linefile.Parse` 组装的最小 provider 跑 `RunFile`） |
+| `internal/provider/filesource` | 文件型 provider 的路径布局：安装检测、单元清单与监听根（`Inventory`）、事件路径到单元（`Route`）、单元状态（`Stat`）、路径到来源种类与模式（`Classify`/`KindOf`/`Mode`） | 不打开会话文件内容（版本探测由 provider 提供） | `filesource_test.go`（含用 `Layout` + `linefile.Parse` 组装的最小 provider 跑 `RunFile`） |
 | `internal/fswatch` | 报告目录变更，事件丢失时报 Overflow | 不解析、不过滤 agent | 实现自测 |
 | `internal/store` | 存储接口，语义见 [store.md](store.md) | — | `storetest.Run` |
 | `internal/store/sqlite` | SQLite 实现，拥有表结构及其版本；结构见 [store.md](store.md#sqlite-实现) | 不调用 provider | 同上 |
-| `internal/projects` | 会话归属目录、已选文件夹覆盖判断、明确父子归属、独立设置与授权栅栏 | 不解析正文、不操作 store | `projects_test.go`、app 集成测试 |
-| `internal/capture` | 采集调度：对账、去抖、重置、重试、并发；暂停/恢复；状态；写入前统一由 `Repo` 推导 `RepoID` | 不认识任何 agent 格式；不读路径配置（只收 `capture.Options`，由 `app` 从 `config` 映射） | [capture.md](capture.md)；用 `testkit` + `memstore` 测，项目范围用实现 `capture.Scope` 的假对象测（`scope_test.go`） |
+| `internal/projects` | 会话归属目录（按单元指纹缓存 `Identify`）、明确父子归属、已选文件夹覆盖判断、独立设置、提交时的范围栅栏（`Commit`） | 不解析正文、不操作 store、不校验批次内容 | `projects_test.go`、app 集成测试 |
+| `internal/capture` | 采集调度：对账、去抖、按单元模式写入、重置、重试、并发；暂停/恢复；状态；写入前校验批次与归属一致、由 `Repo` 推导 `RepoID` | 不认识任何 agent 格式；不读路径配置（只收 `capture.Options`，由 `app` 从 `config` 映射） | [capture.md](capture.md)；用 `testkit` + `memstore` 测，项目范围用实现 `capture.Scope` 的假对象测（`scope_test.go`） |
 | `internal/readview` | agent 历史读取的选择、整轮预算窗口、脱敏与文本/JSON 展示 | 不解析命令引用、不打开数据库或 agent 文件 | 包内语义与并发变化测试 |
 | `internal/redact` | 高置信度凭据形式的纯文本匹配及替换位置 | 不访问文件或网络，不负责截断 | 每条规则正反例与重叠测试 |
 | `internal/export` | Markdown / JSON 流式导出、可移植输出类型与转换 | 不读 agent 文件、不拥有输出 writer | 包内语义与失败路径测试 |
@@ -92,9 +92,9 @@ Go 版本以 `go.mod` 为准；前端精确版本与解析结果以 `frontend/pa
 
 ### provider
 
-原则：机制相同且能用契约测试固定的，放公共模块；语义解释（轮次如何划分、用量如何计、输入如何分类）留在各自适配器。依赖单向：`model` ← `provider` ← 公共机制（`linefile` 与 `filesource` 并列，只依赖 `provider`；`filesource` 的契约测试借 `linefile.Parse` 组装最小 provider，所以分层规则允许它导入 `linefile`；`assemble` 只依赖 `model`）← 各适配器 ← `provider/all` ← `app`；`capture` 依赖 `provider` 接口和自己定义的 `Scope` 接口（`projects.Manager` 实现；capture 只借用 `projects.Lease`、`projects.Source` 与错误值），`projects` 只依赖 `provider/model`，并只通过角色接口使用 provider（见 [provider.md](provider.md#接口语义)）；适配器之间不互相导入（`archtest` 检查）。
+原则：机制相同且能用契约测试固定的，放公共模块；语义解释（轮次如何划分、用量如何计、输入如何分类）留在各自适配器。依赖单向：`model` ← `provider` ← 公共机制（`linefile` 与 `filesource` 并列，只依赖 `provider`；`filesource` 的契约测试借 `linefile.Parse` 组装最小 provider，所以分层规则允许它导入 `linefile`；`assemble` 只依赖 `model`）← 各适配器 ← `provider/all` ← `app`；`capture` 依赖 `provider` 接口和自己定义的 `Scope` 接口（`projects.Manager` 实现；capture 只借用 `projects.ErrExcluded` 与 `projects.Grant`），`projects` 只依赖 `provider/model`；适配器之间不互相导入（`archtest` 检查）。
 
-公共部分：`provider`（接口）、`linefile`（文件续读、cursor 外壳与 `Parse` 驱动）、`filesource`（路径布局）、`assemble`（条目、工具配对与附件的组装规则）、`providertest`（契约）、`all`（登记），职责见上方包表，语义见 [provider.md](provider.md#接口语义)。一个文件型 provider 嵌入 `filesource.Layout`，`Parse` 交给 `linefile.Parse` 并实现 `linefile.Machine`，自己只写路径规则、记录目录、行的语义和归属探测；不适合的 agent 可以只用其中一层，直接实现 `provider.Provider`。刻意不共享：
+公共部分：`provider`（接口）、`linefile`（文件续读、cursor 外壳与 `Parse` 驱动）、`filesource`（路径布局）、`assemble`（条目、工具配对与附件的组装规则）、`providertest`（契约）、`all`（登记），职责见上方包表，语义见 [provider.md](provider.md#接口语义)。一个文件型 provider 嵌入 `filesource.Layout`，`Parse` 交给 `linefile.Parse` 并实现 `linefile.Machine`，自己只写路径规则、记录目录和行的语义，归属由 `Machine.Identity` 从同一个状态读出；不适合的 agent 可以只用其中一层，直接实现 `provider.Provider`。刻意不共享：
 
 - 轮次划分：Codex 有显式轮次 ID，Claude Code 靠父链与输入身份推断，合并只会增加分支开关；两者共用的只是轮次内的组装（`assemble.Turn`）。
 - 指针、JSON 取值等几行的小函数：至少三个适配器以相同行为使用时再抽取。时间解析例外，它承载“库中统一存 UTC 毫秒”的规则，放在 `assemble`。

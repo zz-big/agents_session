@@ -100,7 +100,7 @@ func Dump(t testing.TB, r store.Reader) Snapshot {
 var (
 	srcA = model.SourceRef{Agent: "a", Path: "/a.jsonl"}
 	srcB = model.SourceRef{Agent: "b", Path: "/b.jsonl"}
-	stA  = store.SourceState{Ref: srcA, Fingerprint: model.Fingerprint{Size: 10, ModTime: ts(1)}, Cursor: model.Cursor("c1"), ParserVersion: 1}
+	stA  = store.SourceState{Ref: srcA, Fingerprint: model.Fingerprint("10:1"), Cursor: model.Cursor("c1"), ParserVersion: 1}
 	stB  = store.SourceState{Ref: srcB, ParserVersion: 1}
 )
 
@@ -125,8 +125,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		}
 		equal(t, got.Cursor, stA.Cursor)
 		equal(t, got.ParserVersion, stA.ParserVersion)
-		equal(t, got.Fingerprint.Size, stA.Fingerprint.Size)
-		equal(t, got.Fingerprint.ModTime.Equal(stA.Fingerprint.ModTime), true)
+		equal(t, got.Fingerprint, stA.Fingerprint)
 	})
 
 	t.Run("apply with a cancelled context writes nothing", func(t *testing.T) {
@@ -217,6 +216,58 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		equal(t, len(got.Usage), 1)
 	})
 
+	t.Run("sources differing only by unit are separate", func(t *testing.T) {
+		st := open(t)
+		u1 := model.SourceRef{Agent: "db", Path: "/db.sqlite", Unit: "u1"}
+		u2 := model.SourceRef{Agent: "db", Path: "/db.sqlite", Unit: "u2"}
+		mustApply(t, st, store.SourceState{Ref: u1, Fingerprint: "f1", ParserVersion: 1}, fullBatch("s1", u1))
+		mustApply(t, st, store.SourceState{Ref: u2, Fingerprint: "f2", ParserVersion: 1}, fullBatch("s2", u2))
+		if err := st.MarkSourceError(ctx, u2, "busy"); err != nil {
+			t.Fatal(err)
+		}
+		got, ok, err := st.SourceState(ctx, u1)
+		if err != nil || !ok {
+			t.Fatalf("source state: ok=%v err=%v", ok, err)
+		}
+		equal(t, got.Fingerprint, model.Fingerprint("f1"))
+		equal(t, got.LastError == nil, true)
+		errs, _ := st.SourceErrors(ctx, 0)
+		equal(t, errs, []store.SourceError{{Ref: u2, Error: "busy"}})
+		if err := st.ResetSource(ctx, u1); err != nil {
+			t.Fatal(err)
+		}
+		snap := Dump(t, st)
+		equal(t, len(snap.Sessions), 1)
+		equal(t, snap.Sessions[0].Session.Key.NativeID, "s2")
+		equal(t, snap.Diagnostics[0].Source, u2)
+	})
+
+	t.Run("replace drops the source's old rows and writes the batch atomically", func(t *testing.T) {
+		st := open(t)
+		mustApply(t, st, stA, fullBatch("s1", srcA))
+		mustApply(t, st, stB, fullBatch("s2", srcB))
+		next := store.SourceState{Ref: srcA, Fingerprint: "f2", ParserVersion: 2}
+		if err := st.Replace(ctx, next, sparseBatch("s3", srcA)); err != nil {
+			t.Fatal(err)
+		}
+		snap := Dump(t, st)
+		var keys []string
+		for _, s := range snap.Sessions {
+			keys = append(keys, s.Session.Key.NativeID)
+		}
+		equal(t, keys, []string{"s2", "s3"})
+		got, _, _ := st.SourceState(ctx, srcA)
+		equal(t, got.Fingerprint, next.Fingerprint)
+		equal(t, got.Cursor == nil, true)
+		equal(t, got.ParserVersion, 2)
+		cctx, cancel := context.WithCancel(ctx)
+		cancel()
+		if err := st.Replace(cctx, stA, model.Batch{}); err == nil {
+			t.Fatal("Replace with a cancelled context succeeded")
+		}
+		equal(t, len(Dump(t, st).Sessions), 2)
+	})
+
 	t.Run("reset removes only that source", func(t *testing.T) {
 		st := open(t)
 		mustApply(t, st, stA, fullBatch("s1", srcA))
@@ -245,7 +296,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 			t.Fatalf("last error = %v", got.LastError)
 		}
 		equal(t, got.Cursor, stA.Cursor)
-		equal(t, got.Fingerprint.Size, stA.Fingerprint.Size)
+		equal(t, got.Fingerprint, stA.Fingerprint)
 		mustApply(t, st, stA, model.Batch{})
 		got, _, _ = st.SourceState(ctx, srcA)
 		if got.LastError != nil {

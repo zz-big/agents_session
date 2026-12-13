@@ -212,7 +212,7 @@ func TestResetRewriteVersionAndDeletedSource(t *testing.T) {
 	r.e.ReconcileNow()
 	wait(t, func() bool {
 		st, _, _ := r.s.SourceState(context.Background(), r.ref)
-		return st.Fingerprint.Size == 12
+		return strings.HasPrefix(string(st.Fingerprint), "12:")
 	})
 	r.idle(t)
 	d, err := storetest.ReadSession(context.Background(), r.s, model.SessionKey{Agent: testkit.Agent, NativeID: "a"})
@@ -404,11 +404,11 @@ func TestUnrelatedEventsDoNotDelayCapture(t *testing.T) {
 
 type vanishing struct{ *testkit.Provider }
 
-func (p vanishing) Fingerprint(ctx context.Context, ref model.SourceRef) (model.Fingerprint, error) {
+func (p vanishing) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
 	if filepath.Base(ref.Path) == "a.log" {
-		return model.Fingerprint{}, fmt.Errorf("fake: stat %s: %w", ref.Path, fs.ErrNotExist)
+		return provider.ParseResult{}, fmt.Errorf("fake: open %s: %w", ref.Path, fs.ErrNotExist)
 	}
-	return p.Provider.Fingerprint(ctx, ref)
+	return p.Provider.Parse(ctx, ref, cur, lim)
 }
 
 func TestWrappedNotExistSkipsTheSourceWithoutAnError(t *testing.T) {
@@ -526,5 +526,109 @@ func TestChangesSignalCommittedBatches(t *testing.T) {
 	r.e.ReconcileNow()
 	for r.e.Status().Commits == commits {
 		testkit.Recv(t, changes, deadline)
+	}
+}
+
+type misowned struct{ *testkit.Provider }
+
+func (p misowned) Identify(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+	sp, err := p.Provider.Identify(ctx, ref)
+	sp.Session.NativeID = "someone-else"
+	return sp, err
+}
+
+func TestUnscopedCaptureStillRejectsRowsOfAnotherSessionThanTheIdentifiedOne(t *testing.T) {
+	r := newRig(t, 1)
+	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour}, []provider.Provider{misowned{r.p}}, r.s, r.w)
+	r.run()
+	r.idle(t)
+	if _, err := r.s.GetSession(context.Background(), model.SessionKey{Agent: testkit.Agent, NativeID: "a"}); err == nil {
+		t.Fatal("rows of another session than the identified one were committed")
+	}
+	failures := r.e.Status().Failures
+	if len(failures) != 1 || !failures[0].Broken || !strings.Contains(failures[0].Error, capture.ErrConflict.Error()) {
+		t.Fatalf("failures %+v, want one broken conflict", failures)
+	}
+}
+
+type rescanning struct{ *testkit.Provider }
+
+func (p rescanning) Route(path string) provider.Route {
+	if filepath.Base(path) == "catalog.db" {
+		return provider.Route{Rescan: true}
+	}
+	return p.Provider.Route(path)
+}
+
+func TestRouteRescanTriggersAFullReconcile(t *testing.T) {
+	r := newRig(t, 1)
+	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour, Debounce: 10 * time.Millisecond}, []provider.Provider{rescanning{r.p}}, r.s, r.w)
+	r.run()
+	r.idle(t)
+	before := *r.e.Status().LastReconcile
+	r.w.Send(fswatch.Event{Path: filepath.Join(r.p.Root(), "catalog.db")})
+	wait(t, func() bool { return r.e.Status().LastReconcile.After(before) })
+}
+
+type wholeButContinuing struct{ *testkit.Provider }
+
+func (p wholeButContinuing) Inventory(ctx context.Context) (provider.Inventory, error) {
+	inv, err := p.Provider.Inventory(ctx)
+	for i := range inv.Units {
+		inv.Units[i].Mode = provider.Replace
+	}
+	return inv, err
+}
+
+func (p wholeButContinuing) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
+	res, err := p.Provider.Parse(ctx, ref, cur, provider.Limits{MaxBytes: 1})
+	res.More = true
+	return res, err
+}
+
+func TestReplaceUnitThatAsksToContinueIsBroken(t *testing.T) {
+	r := newRig(t, 1)
+	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour}, []provider.Provider{wholeButContinuing{r.p}}, r.s, r.w)
+	r.run()
+	r.idle(t)
+	if _, err := r.s.GetSession(context.Background(), model.SessionKey{Agent: testkit.Agent, NativeID: "a"}); err == nil {
+		t.Fatal("a whole-unit parse that asked to continue was committed")
+	}
+	failures := r.e.Status().Failures
+	if len(failures) != 1 || !failures[0].Broken {
+		t.Fatalf("failures %+v, want one broken source", failures)
+	}
+}
+
+type replacing struct{ *testkit.Provider }
+
+func (p replacing) Inventory(ctx context.Context) (provider.Inventory, error) {
+	inv, err := p.Provider.Inventory(ctx)
+	for i := range inv.Units {
+		inv.Units[i].Mode = provider.Replace
+	}
+	return inv, err
+}
+
+func TestReplaceUnitIsRereadWholeAndReplacesItsRows(t *testing.T) {
+	r := newRig(t, 1)
+	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour, MaxBatchBytes: 1}, []provider.Provider{replacing{r.p}}, r.s, r.w)
+	r.run()
+	r.idle(t)
+	key := model.SessionKey{Agent: testkit.Agent, NativeID: "a"}
+	if d, err := storetest.ReadSession(context.Background(), r.s, key); err != nil || len(d.Items) != 2 {
+		t.Fatalf("first read %+v %v, want both lines in one batch", d, err)
+	}
+	write(t, r.ref.Path, "replacement\n")
+	since := *r.e.Status().LastReconcile
+	r.e.ReconcileNow()
+	wait(t, func() bool { return r.e.Status().LastReconcile.After(since) })
+	r.idle(t)
+	d, err := storetest.ReadSession(context.Background(), r.s, key)
+	if err != nil || len(d.Items) != 1 || *d.Items[0].Text != "replacement" {
+		t.Fatalf("replaced %+v %v", d, err)
+	}
+	if st, _, _ := r.s.SourceState(context.Background(), r.ref); st.Cursor != nil {
+		t.Fatalf("replace unit saved a cursor %q", st.Cursor)
 	}
 }

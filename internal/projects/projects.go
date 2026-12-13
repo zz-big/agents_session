@@ -13,7 +13,11 @@ import (
 )
 
 var ErrExcluded = errors.New("projects: source excluded")
-var ErrConflict = errors.New("projects: source ownership conflict")
+
+type Grant struct {
+	Project provider.SourceProject
+	Covers  func(model.SessionKey) bool
+}
 
 type Project struct {
 	Cwd       string        `json:"cwd"`
@@ -30,30 +34,16 @@ type Snapshot struct {
 	Selected []string  `json:"selected"`
 	Issues   []Issue   `json:"issues"`
 }
-type Source interface {
-	provider.Identity
-	provider.Locator
-	provider.Changes
-	provider.Owner
-}
 
 type source struct {
-	description provider.SourceProject
+	mode        provider.Mode
+	project     provider.SourceProject
 	fingerprint model.Fingerprint
 	err         error
 }
 
-type Lease struct {
-	ref         model.SourceRef
-	description provider.SourceProject
-	generation  uint64
-}
-
-func (l *Lease) Shared() bool       { return l.description.Kind == provider.ProjectMetadata }
-func (l *Lease) Generation() uint64 { return l.generation }
-
 type Manager struct {
-	providers  []Source
+	providers  []provider.Provider
 	path       string
 	mu         sync.RWMutex
 	selected   map[string]bool
@@ -74,60 +64,49 @@ func New(dataDir string, ps []provider.Provider) (*Manager, error) {
 	for _, path := range paths {
 		selected[path] = true
 	}
-	sources := make([]Source, len(ps))
-	for i, p := range ps {
-		sources[i] = p
-	}
-	return &Manager{providers: sources, path: path, selected: selected, generation: 1, sources: make(map[model.SourceRef]source), discovery: make(map[model.Agent]error)}, nil
-}
-func (m *Manager) inspect(ctx context.Context, p Source, ref model.SourceRef) (source, error) {
-	fp, err := p.Fingerprint(ctx, ref)
-	if err != nil {
-		return source{}, err
-	}
-	m.catalogMu.Lock()
-	previous, exists := m.sources[ref]
-	m.catalogMu.Unlock()
-	if exists && previous.err == nil && (previous.fingerprint.Size == fp.Size && previous.fingerprint.ModTime.Equal(fp.ModTime)) {
-		return previous, nil
-	}
-	description, err := p.DescribeProject(ctx, ref)
-	if err == nil && description.Kind == provider.ProjectSession {
-		if description.Session.Agent != ref.Agent || description.Session.NativeID == "" || (description.Cwd != "" && !filepath.IsAbs(description.Cwd)) || (description.Cwd == "" && description.ParentID == "") {
-			err = fmt.Errorf("%w: invalid session ownership", provider.ErrProjectUnknown)
-		} else {
-			if description.Cwd != "" {
-				description.Cwd = filepath.Clean(description.Cwd)
-			}
-		}
-	} else if err == nil && description.Kind != provider.ProjectMetadata {
-		err = fmt.Errorf("%w: invalid source kind", provider.ErrProjectUnknown)
-	}
-	out := source{description: description, fingerprint: fp, err: err}
-	m.catalogMu.Lock()
-	m.sources[ref] = out
-	m.resolved = nil
-	m.catalogMu.Unlock()
-	return out, err
+	return &Manager{providers: ps, path: path, selected: selected, generation: 1, sources: make(map[model.SourceRef]source), discovery: make(map[model.Agent]error)}, nil
 }
 
-func (m *Manager) Observe(ctx context.Context, p Source, refs []model.SourceRef) error {
+func (m *Manager) inspect(ctx context.Context, p provider.Provider, u provider.Unit) (source, error) {
+	m.catalogMu.Lock()
+	previous, exists := m.sources[u.Ref]
+	m.catalogMu.Unlock()
+	if exists && previous.err == nil && previous.mode == u.Mode && previous.fingerprint == u.Fingerprint {
+		return previous, nil
+	}
+	out := source{mode: u.Mode, fingerprint: u.Fingerprint}
+	if u.Mode.Session() {
+		out.project, out.err = p.Identify(ctx, u.Ref)
+		if out.err == nil {
+			out.project, out.err = validProject(u.Ref, out.project)
+		}
+	}
+	m.catalogMu.Lock()
+	m.sources[u.Ref] = out
+	m.resolved = nil
+	m.catalogMu.Unlock()
+	return out, out.err
+}
+
+func validProject(ref model.SourceRef, p provider.SourceProject) (provider.SourceProject, error) {
+	if p.Session.Agent != ref.Agent || p.Session.NativeID == "" || (p.Cwd != "" && !filepath.IsAbs(p.Cwd)) || (p.Cwd == "" && p.ParentID == "") {
+		return provider.SourceProject{}, fmt.Errorf("%w: invalid session ownership", provider.ErrProjectUnknown)
+	}
+	if p.Cwd != "" {
+		p.Cwd = filepath.Clean(p.Cwd)
+	}
+	return p, nil
+}
+
+func (m *Manager) Observe(ctx context.Context, p provider.Provider, units []provider.Unit) error {
 	present := make(map[model.SourceRef]bool)
-	for _, ref := range refs {
+	for _, u := range units {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		present[ref] = true
-		if _, err := m.inspect(ctx, p, ref); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			m.catalogMu.Lock()
-			v := m.sources[ref]
-			v.err = err
-			m.sources[ref] = v
-			m.resolved = nil
-			m.catalogMu.Unlock()
+		present[u.Ref] = true
+		if _, err := m.inspect(ctx, p, u); err != nil && ctx.Err() != nil {
+			return ctx.Err()
 		}
 	}
 	m.catalogMu.Lock()
@@ -143,7 +122,7 @@ func (m *Manager) Observe(ctx context.Context, p Source, refs []model.SourceRef)
 }
 func (m *Manager) Refresh(ctx context.Context) (Snapshot, error) {
 	for _, p := range m.providers {
-		refs, err := p.Discover(ctx)
+		inv, err := p.Inventory(ctx)
 		if err != nil {
 			if ctx.Err() != nil {
 				return Snapshot{}, ctx.Err()
@@ -153,7 +132,7 @@ func (m *Manager) Refresh(ctx context.Context) (Snapshot, error) {
 			m.catalogMu.Unlock()
 			continue
 		}
-		if err := m.Observe(ctx, p, refs); err != nil {
+		if err := m.Observe(ctx, p, inv.Units); err != nil {
 			return Snapshot{}, err
 		}
 	}
@@ -175,10 +154,10 @@ func (m *Manager) Snapshot() Snapshot {
 			out.Issues = append(out.Issues, Issue{ref.Agent, ref.Path, src.err.Error()})
 			continue
 		}
-		if src.description.Kind != provider.ProjectSession {
+		if !src.mode.Session() {
 			continue
 		}
-		if root := m.coveringLocked(src.description.Cwd); root != "" {
+		if root := m.coveringLocked(src.project.Cwd); root != "" {
 			grouped[root][ref.Agent] = true
 		}
 	}
@@ -250,109 +229,58 @@ func (m *Manager) Select(ctx context.Context, paths []string) (Snapshot, error) 
 	m.mu.Unlock()
 	return m.Snapshot(), nil
 }
-func (m *Manager) Admit(ctx context.Context, p Source, ref model.SourceRef) (*Lease, error) {
-	src, err := m.inspect(ctx, p, ref)
-	if err != nil {
-		return nil, errors.Join(ErrExcluded, err)
+func (m *Manager) Generation() uint64 {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.generation
+}
+
+func (m *Manager) Admit(ctx context.Context, p provider.Provider, u provider.Unit) error {
+	if _, err := m.inspect(ctx, p, u); err != nil {
+		return errors.Join(ErrExcluded, err)
 	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	m.catalogMu.Lock()
-	src = m.resolvedLocked()[ref]
+	src, ok := m.resolvedLocked()[u.Ref]
 	m.catalogMu.Unlock()
-	if src.err != nil {
-		return nil, errors.Join(ErrExcluded, src.err)
-	}
-	lease := &Lease{ref, src.description, m.generation}
-	if !m.allowed(lease) {
-		return nil, ErrExcluded
-	}
-	return lease, nil
-}
-func (m *Manager) allowed(l *Lease) bool {
-	return l != nil && l.generation == m.generation && ((l.Shared() && len(m.selected) > 0) || (!l.Shared() && m.coveringLocked(l.description.Cwd) != ""))
-}
-func (m *Manager) Parse(ctx context.Context, l *Lease, p provider.Parser, cursor model.Cursor, limits provider.Limits) (provider.ParseResult, error) {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	if !m.allowed(l) {
-		return provider.ParseResult{}, ErrExcluded
-	}
-	return p.Parse(ctx, l.ref, cursor, limits)
+	return m.admittedLocked(src, ok)
 }
 
-func (m *Manager) Write(l *Lease, write func() error) error {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	if !m.allowed(l) {
+func (m *Manager) admittedLocked(src source, ok bool) error {
+	switch {
+	case !ok:
 		return ErrExcluded
+	case src.err != nil:
+		return errors.Join(ErrExcluded, src.err)
+	case src.mode.Session() && m.coveringLocked(src.project.Cwd) != "":
+		return nil
+	case !src.mode.Session() && len(m.selected) > 0:
+		return nil
 	}
-	return write()
+	return ErrExcluded
 }
-func (m *Manager) Apply(l *Lease, batch model.Batch, write func(model.Batch) error) error {
+
+func (m *Manager) Commit(ref model.SourceRef, write func(Grant) error) error {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	if !m.allowed(l) {
-		return ErrExcluded
-	}
-	for _, diagnostic := range batch.Diagnostics {
-		if diagnostic.Source != l.ref {
-			return fmt.Errorf("%w: foreign diagnostic", ErrConflict)
-		}
-	}
-	if l.Shared() {
-		filtered := model.Batch{Diagnostics: append([]model.Diagnostic(nil), batch.Diagnostics...)}
-		m.catalogMu.Lock()
-		allowed := make(map[model.SessionKey]bool)
-		for _, src := range m.resolvedLocked() {
-			if src.err == nil && src.description.Kind == provider.ProjectSession && m.coveringLocked(src.description.Cwd) != "" {
-				allowed[src.description.Session] = true
+	m.catalogMu.Lock()
+	resolved := m.resolvedLocked()
+	src, ok := resolved[ref]
+	var covered map[model.SessionKey]bool
+	if ok && !src.mode.Session() {
+		covered = make(map[model.SessionKey]bool)
+		for _, s := range resolved {
+			if s.err == nil && s.mode.Session() && m.coveringLocked(s.project.Cwd) != "" {
+				covered[s.project.Session] = true
 			}
 		}
-		m.catalogMu.Unlock()
-		for _, title := range batch.Titles {
-			if allowed[title.Session] {
-				filtered.Titles = append(filtered.Titles, title)
-			}
-		}
-		return write(filtered)
 	}
-	for _, session := range batch.Sessions {
-		if session.Key != l.description.Session || (session.Cwd != nil && filepath.Clean(*session.Cwd) != l.description.Cwd) {
-			return fmt.Errorf("%w: project changed; selection requires review", ErrConflict)
-		}
+	m.catalogMu.Unlock()
+	if err := m.admittedLocked(src, ok); err != nil {
+		return err
 	}
-	for _, item := range batch.Items {
-		if item.Session != l.description.Session {
-			return fmt.Errorf("%w: foreign session item", ErrConflict)
-		}
-	}
-	for _, turn := range batch.Turns {
-		if turn.Session != l.description.Session {
-			return fmt.Errorf("%w: foreign turn", ErrConflict)
-		}
-	}
-	for _, usage := range batch.Usage {
-		if usage.Session != l.description.Session {
-			return fmt.Errorf("%w: foreign usage", ErrConflict)
-		}
-	}
-	for _, call := range batch.ToolCalls {
-		if call.Session != l.description.Session {
-			return fmt.Errorf("%w: foreign tool call", ErrConflict)
-		}
-	}
-	for _, title := range batch.Titles {
-		if title.Session != l.description.Session {
-			return fmt.Errorf("%w: foreign title", ErrConflict)
-		}
-	}
-	for _, attachment := range batch.Attachments {
-		if attachment.Session != l.description.Session {
-			return fmt.Errorf("%w: foreign attachment", ErrConflict)
-		}
-	}
-	return write(batch)
+	return write(Grant{Project: src.project, Covers: func(k model.SessionKey) bool { return covered[k] }})
 }
 
 func (m *Manager) resolvedLocked() map[model.SourceRef]source {
@@ -361,8 +289,8 @@ func (m *Manager) resolvedLocked() map[model.SourceRef]source {
 	}
 	byKey := make(map[model.SessionKey][]source)
 	for _, src := range m.sources {
-		if src.err == nil && src.description.Kind == provider.ProjectSession {
-			key := src.description.Session
+		if src.err == nil && src.mode.Session() {
+			key := src.project.Session
 			byKey[key] = append(byKey[key], src)
 		}
 	}
@@ -384,9 +312,9 @@ func (m *Manager) resolvedLocked() map[model.SourceRef]source {
 		defer delete(visiting, key)
 		out := result{}
 		for _, src := range byKey[key] {
-			value := result{cwd: src.description.Cwd}
-			if value.cwd == "" && src.description.ParentID != "" {
-				value = resolve(model.SessionKey{Agent: key.Agent, NativeID: src.description.ParentID})
+			value := result{cwd: src.project.Cwd}
+			if value.cwd == "" && src.project.ParentID != "" {
+				value = resolve(model.SessionKey{Agent: key.Agent, NativeID: src.project.ParentID})
 			}
 			if value.err != nil {
 				out.err = value.err
@@ -407,9 +335,9 @@ func (m *Manager) resolvedLocked() map[model.SourceRef]source {
 	}
 	out := make(map[model.SourceRef]source, len(m.sources))
 	for ref, src := range m.sources {
-		if src.err == nil && src.description.Kind == provider.ProjectSession {
-			value := resolve(src.description.Session)
-			src.description.Cwd = value.cwd
+		if src.err == nil && src.mode.Session() {
+			value := resolve(src.project.Session)
+			src.project.Cwd = value.cwd
 			src.err = value.err
 		}
 		out[ref] = src
