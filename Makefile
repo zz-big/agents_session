@@ -3,13 +3,30 @@ MACOS_MIN ?= 11.0
 export CGO_CFLAGS += -mmacosx-version-min=$(MACOS_MIN)
 export CGO_LDFLAGS += -mmacosx-version-min=$(MACOS_MIN)
 
-.PHONY: all build app cli test vet tidy clean
+.PHONY: all build app cli test vet tidy clean frontend go-build go-app
 
-all: vet test build
+# Build frontend before any Go embed consumer, including parallel make runs.
+NPM ?= npm
 
-build: app cli
+all: frontend
+	$(MAKE) vet test
+	$(MAKE) go-build
 
-app:
+frontend:
+	$(NPM) --prefix frontend ci --no-audit --no-fund
+	$(NPM) --prefix frontend run typecheck
+	$(NPM) --prefix frontend test
+	$(NPM) --prefix frontend run build
+
+build: frontend
+	$(MAKE) go-build
+
+go-build: go-app cli
+
+app: frontend
+	$(MAKE) go-app
+
+go-app:
 	go build -o bin/asx-app ./cmd/asx-app
 
 cli:
@@ -41,7 +58,7 @@ SEED_CLAUDE := .local/dev/home/.claude/projects/example
 SEED_DAY := .local/dev/home/.codex/sessions/2026/01/01
 
 .PHONY: dev-tool dev-seed dev-capture dev-watch dev-status dev-sessions dev-search dev-app \
-	dev-real-capture dev-real-status dev-real-search dev-reset stack-test
+	dev-real-app dev-real-capture dev-real-status dev-real-search dev-reset stack-test
 
 dev-tool:
 	go build -o bin/asx-dev ./cmd/asx-dev
@@ -77,6 +94,9 @@ dev-app: app
 	$(DEV_ENV) bin/asx-app
 
 # Real agent data, read only, into a separate project-local database.
+dev-real-app: app
+	$(REAL_ENV) bin/asx-app
+
 dev-real-capture: dev-tool
 	$(REAL_ENV) bin/asx-dev capture
 
@@ -93,6 +113,7 @@ dev-reset:
 # and check that a second writer on the same data directory is refused.
 stack-test: dev-seed dev-tool
 	rm -rf .local/dev/data
+	$(DEV_ENV) bin/asx-dev projects -select-all
 	$(DEV_ENV) bin/asx-dev capture
 	@out=$$($(DEV_ENV) bin/asx-dev status 2>/dev/null); echo "$$out"; \
 	  echo "$$out" | grep -q 'with_errors=0' || { echo "stack-test: source errors"; exit 1; }; \
@@ -123,3 +144,14 @@ dev-real-asx:
 .PHONY: dev-real-codex-audit
 dev-real-codex-audit:
 	$(REAL_ENV) python3 scripts/codex-audit.py
+
+# Project selection is explicit; discovery alone never starts capture.
+.PHONY: dev-projects dev-select-projects dev-real-projects
+dev-projects: dev-tool
+	$(DEV_ENV) bin/asx-dev projects
+
+dev-select-projects: dev-tool
+	$(DEV_ENV) bin/asx-dev projects -select-all
+
+dev-real-projects: dev-tool
+	$(REAL_ENV) bin/asx-dev projects $(ARGS)

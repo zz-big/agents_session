@@ -5,7 +5,8 @@
 | 来源 | 唯一负责 | 状态 |
 |---|---|---|
 | [overview.md](overview.md) | 目标、范围、约束、已定决策 | 待审核 |
-| [app.md](app.md) | App 的形态与面板 | 待审核 |
+| [app.md](app.md) | 桌面进程、窗口与菜单栏边界 | 待审核 |
+| [desktop-ui.md](desktop-ui.md) | Desktop Web 前端：页面、展示数据、交互、组件与分期设计 | 设计、J0 工程与 J-P 接线；见任务报告 |
 | [plan-m0-m1.md](plan-m0-m1.md) | M0–M1 任务、顺序、待定项 | 待审核 |
 | [architecture.md](architecture.md) | 包的职责、契约在哪、依赖理由、编译 | 待审核 |
 | [data-model.md](data-model.md) | 建模规则：主键、未知、粒度、版本 | 待审核 |

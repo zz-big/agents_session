@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -78,24 +79,27 @@ func recordedVersion(ctx context.Context, path string) (string, error) {
 		return "", err
 	}
 	defer f.Close()
-	reader := bufio.NewReader(f)
-	for range versionLines {
+	scan := bufio.NewScanner(io.LimitReader(f, (1<<20)+1))
+	scan.Buffer(make([]byte, 4096), (1<<20)+1)
+	for n := 0; n < versionLines && scan.Scan(); n++ {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
-		line, err := reader.ReadBytes('\n')
-		if err != nil {
-			if err == io.EOF {
-				return "", nil
-			}
-			return "", err
+		if len(scan.Bytes()) > 1<<20 {
+			return "", nil
 		}
 		var r struct {
 			Version string `json:"version"`
 		}
-		if json.Unmarshal(line, &r) == nil && r.Version != "" {
+		if json.Unmarshal(scan.Bytes(), &r) == nil && r.Version != "" {
 			return r.Version, nil
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if err := scan.Err(); err != nil && !errors.Is(err, bufio.ErrTooLong) {
+		return "", err
 	}
 	return "", nil
 }

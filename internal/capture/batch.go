@@ -6,6 +6,8 @@ import (
 	"os"
 	"time"
 
+	"asx/internal/model"
+	"asx/internal/projects"
 	"asx/internal/provider"
 	"asx/internal/store"
 )
@@ -13,14 +15,22 @@ import (
 func (e *Engine) runBatch(ctx context.Context, j job) result {
 	out := result{job: j}
 	commitCtx := context.WithoutCancel(ctx)
+	write := func(fn func() error) error {
+		if j.lease != nil {
+			return e.projects.Write(j.lease, fn)
+		}
+		return fn()
+	}
 	fail := func(err error) result {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || errors.Is(err, projects.ErrExcluded) {
 			return out
 		}
 		if os.IsNotExist(err) {
 			return out
 		}
-		if writeErr := e.store.MarkSourceError(commitCtx, j.ref, err.Error()); writeErr != nil {
+		if writeErr := write(func() error { return e.store.MarkSourceError(commitCtx, j.ref, err.Error()) }); errors.Is(writeErr, projects.ErrExcluded) {
+			return out
+		} else if writeErr != nil {
 			out.err = writeErr
 			out.storeFailure = true
 		} else {
@@ -29,7 +39,14 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 		return out
 	}
 	reset := func() error {
-		if err := e.store.ResetSource(commitCtx, j.ref); err != nil {
+		// Shared metadata replay must preserve titles belonging to retained,
+		// currently unselected history. Rewind its cursor without deleting rows.
+		if j.lease != nil && j.lease.Shared() {
+			j.state = store.SourceState{Ref: j.ref}
+			return nil
+		}
+
+		if err := write(func() error { return e.store.ResetSource(commitCtx, j.ref) }); err != nil {
 			return err
 		}
 		j.state = store.SourceState{Ref: j.ref}
@@ -37,13 +54,23 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 	}
 	if j.state.ParserVersion != 0 && j.state.ParserVersion != j.p.ParserVersion() {
 		if err := reset(); err != nil {
+			if errors.Is(err, projects.ErrExcluded) {
+				return out
+			}
 			out.err = err
 			out.storeFailure = true
 			return out
 		}
 	}
 	for {
-		res, err := j.p.Parse(ctx, j.ref, j.state.Cursor, provider.Limits{MaxBytes: e.cfg.MaxBatchBytes})
+		var res provider.ParseResult
+		var err error
+		limits := provider.Limits{MaxBytes: e.cfg.MaxBatchBytes}
+		if j.lease != nil {
+			res, err = e.projects.Parse(ctx, j.lease, j.p, j.state.Cursor, limits)
+		} else {
+			res, err = j.p.Parse(ctx, j.ref, j.state.Cursor, limits)
+		}
 		if err != nil {
 			return fail(err)
 		}
@@ -53,6 +80,9 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 				return fail(errors.New("capture: repeated source reset"))
 			}
 			if err := reset(); err != nil {
+				if errors.Is(err, projects.ErrExcluded) {
+					return out
+				}
 				out.err = err
 				out.storeFailure = true
 				return out
@@ -76,7 +106,19 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 			}
 		}
 		// Once Parse produced a batch, finish its atomic commit even on shutdown.
-		if err := e.store.Apply(commitCtx, j.state, res.Batch); err != nil {
+		apply := func(batch model.Batch) error { return e.store.Apply(commitCtx, j.state, batch) }
+		if j.lease != nil {
+			err = e.projects.Apply(j.lease, res.Batch, apply)
+		} else {
+			err = apply(res.Batch)
+		}
+		if errors.Is(err, projects.ErrExcluded) {
+			return out
+		}
+		if errors.Is(err, projects.ErrConflict) {
+			return fail(err)
+		}
+		if err != nil {
 			out.err = err
 			out.storeFailure = true
 			return out

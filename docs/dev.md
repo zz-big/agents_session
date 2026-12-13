@@ -21,10 +21,13 @@ bin/                    asx-app、asx、asx-dev
 | 命令 | 作用 |
 |---|---|
 | `make dev-seed` | 用 Codex 与 Claude Code 测试样例生成假主目录 |
-| `make dev-capture` / `dev-watch` | 无界面采集一遍后退出 / 持续监听 |
+| `make dev-projects` / `dev-select-projects` | 查看假数据候选 / 明确选择所有当前假数据目录 |
+| `make dev-capture` / `dev-watch` | 按已保存范围无界面采集一遍后退出 / 持续监听 |
+| `make dev-real-projects [ARGS="-select-all或-clear"]` | 查看真实候选；仅显式传参才保存真实采集范围 |
 | `make dev-status` / `dev-sessions` | 来源、会话、错误、诊断数量 / 最近的会话 |
 | `make dev-search Q="..." [FIELDS=user_input,tool]` | 搜索 |
 | `make dev-app` | 用假数据启动桌面应用 |
+| `make dev-real-app` | 用真实 agent 主目录启动桌面，库与项目选择保存在 `.local/dev/data-real/`；未选项目不采集正文 |
 | `make dev-real-capture` / `dev-real-status` / `dev-real-search Q="..."` | 同上，读真实数据 |
 | `make dev-reset` | 清空 `.local/dev` 下的假主目录和两个库 |
 | `make stack-test` | 全链路：生成假数据 → 真实组件采集 → 查询 → 检查第二个写入进程被拒绝 |
@@ -43,7 +46,7 @@ Codex 的只读身份核对：`make dev-real-codex-audit` 统计 rollout 文件�
 先用假主目录采集，再查询同一个库：
 
 ```bash
-make dev-seed dev-capture cli
+make dev-seed dev-select-projects dev-capture cli
 ASX_AGENT_HOME="$PWD/.local/dev/home" ASX_DATA_DIR="$PWD/.local/dev/data" bin/asx list --json
 ASX_AGENT_HOME="$PWD/.local/dev/home" ASX_DATA_DIR="$PWD/.local/dev/data" bin/asx search prompt --limit 2
 ASX_AGENT_HOME="$PWD/.local/dev/home" ASX_DATA_DIR="$PWD/.local/dev/data" bin/asx show claudecode session-main --turn 1 --full
@@ -85,3 +88,16 @@ make dev-real-asx ARGS="read latest~1 --here --json"
 默认窗口读取完成后才开始输出该会话，检测到元数据变化时重试一次并标记 changed；完整轮次模式开始输出后不重试。来源删除或输出失败可能使整个命令失败，已输出部分不能撤回。每个会话输出后刷新，失败后不读取下一个会话。脱敏是有限的格式启发式（规则见 `internal/redact`：凭据赋值按键名判断；像变量名的裸值默认按代码保留，只在 env、export、`--flag`、header、URL 查询参数（整个编码值）、YAML 映射等数据语境中脱敏；另有 Bearer 与已知密钥格式），不保证识别所有机密；结果及边界见 [I-report.md](tasks/I-report.md)。
 
 明确的 shell `-c` 命令（sh/bash/dash/zsh/ksh，支持与 i/l 组合）开头的大写 env 赋值只取一个词；大写键本身不作为 shell 命令的证据。普通引号字段参数中的凭据值按整个字符串处理，以对应的闭合引号为边界，不推断内部是否为表单；其中的 `&`、`#` 和百分号编码会一并脱敏，即使凭据前面还有普通字段。实际 URL 的查询参数仍保留后续参数和 fragment。YAML 独立普通标量中的紧邻 `#` 属于值，空白后的 `#` 才作为注释保留。边界扫描是保守的词法子集，不是完整 shell/YAML 解析器。
+
+## Desktop 前端工程
+
+需要已有 Node >=22.18 与 npm；纯 TypeScript 行为测试使用 Node 内置类型擦除，但正式类型检查仍由 TypeScript 执行（[Node 官方说明](https://nodejs.org/api/typescript.html#type-stripping)）。首次构建需从 registry 安装锁定的开发依赖；生成的 App 不使用 CDN、模型 SDK 或远程资源。
+
+- `make frontend`：锁文件安装 → 类型检查 → 领域与组件静态测试 → 重建 `frontend/dist`。
+- `make all`：前端完成后运行 Go 检查、race 测试并构建。
+- `make app` / `make dev-app`：先生成最新前端，再构建/运行桌面。
+- `npm --prefix frontend test`：已安装依赖时单独验证前端行为。组件测试在 `frontend/build/component-tests` 生成临时 SSR 产物，不监听端口。
+
+当前入口通过 Wails 读取实际 App 服务；无选择时打开项目选择，确认保存后才启动对应项目采集。开发启动仍指向隔离假主目录，但不再使用 demo 桥接。失败直接显示，不回落假数据。projects.json 与数据库都在对应 DataDir；旧库缺失设置也不会自动采集全部。独立设计原型仍单独维护；正式工程只逐批交付已有行为，不发布未实现的辅助页面控件。
+
+应用内置的签名 Node 可能无法加载 Rollup 原生构建模块；本机使用已经安装的普通 Node 发行版（本轮 Homebrew Node 22.23.1）验证通过。必要时在命令环境调整 PATH 选择已有 Node，不修改可执行文件签名或系统安全设置。

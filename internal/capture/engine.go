@@ -10,6 +10,7 @@ import (
 	"asx/internal/config"
 	"asx/internal/fswatch"
 	"asx/internal/model"
+	"asx/internal/projects"
 	"asx/internal/provider"
 	"asx/internal/store"
 )
@@ -18,6 +19,7 @@ type Engine struct {
 	cfg       config.Config
 	providers []provider.Provider
 	store     store.Store
+	projects  *projects.Manager
 	watcher   fswatch.Watcher
 	mu        sync.Mutex
 	status    Status
@@ -26,6 +28,8 @@ type Engine struct {
 	wake      chan struct{}
 }
 
+// New is the unrestricted low-level engine constructor used by engine tests.
+// Application and developer entry points must use NewScoped through app.New.
 func New(cfg config.Config, providers []provider.Provider, st store.Store, w fswatch.Watcher) *Engine {
 	if cfg.ReconcileInterval <= 0 {
 		cfg.ReconcileInterval = time.Hour
@@ -38,6 +42,18 @@ func New(cfg config.Config, providers []provider.Provider, st store.Store, w fsw
 	}
 	return &Engine{cfg: cfg, providers: providers, store: st, watcher: w, wake: make(chan struct{}, 1), status: Status{State: StateStopped}}
 }
+
+// NewScoped is the production constructor. A missing project manager is a
+// programming error, never a request for unrestricted capture.
+func NewScoped(cfg config.Config, ps []provider.Provider, st store.Store, w fswatch.Watcher, scope *projects.Manager) *Engine {
+	if scope == nil {
+		panic("capture: project scope is required")
+	}
+	e := New(cfg, ps, st, w)
+	e.projects = scope
+	return e
+}
+
 func (e *Engine) Pause()  { e.mu.Lock(); e.paused = true; e.mu.Unlock(); e.ReconcileNow() }
 func (e *Engine) Resume() { e.mu.Lock(); e.paused = false; e.mu.Unlock(); e.ReconcileNow() }
 func (e *Engine) ReconcileNow() {
@@ -70,6 +86,7 @@ type job struct {
 	fingerprint model.Fingerprint
 	state       store.SourceState
 	resets      int
+	lease       *projects.Lease
 }
 type result struct {
 	job          job

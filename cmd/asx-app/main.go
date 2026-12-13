@@ -36,6 +36,7 @@ func main() {
 			application.NewService(&lifecycle{core: core}),
 			application.NewService(core.Sessions),
 			application.NewService(core.Control),
+			application.NewService(core.Projects),
 		},
 		Assets: application.AssetOptions{Handler: application.BundledAssetFileServer(dist)},
 		Mac: application.MacOptions{
@@ -48,6 +49,9 @@ func main() {
 		Width:  1100,
 		Height: 720,
 		URL:    "/",
+		Mac: application.MacWindow{
+			TitleBar: application.MacTitleBarHidden,
+		},
 	})
 	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		win.Hide()

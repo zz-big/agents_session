@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -177,6 +178,11 @@ func RunFile(t *testing.T, newProvider func(home string) provider.Provider, case
 				for _, ref := range refs {
 					if _, err := p.Fingerprint(ctx, ref); err != nil {
 						t.Fatalf("Fingerprint on a read-only home: %v", err)
+					}
+					if inspector, ok := p.(provider.ProjectProvider); ok {
+						if _, err := inspector.DescribeProject(ctx, ref); err != nil && !errors.Is(err, provider.ErrProjectUnknown) {
+							t.Fatalf("DescribeProject on a read-only home: %v", err)
+						}
 					}
 					drain(t, p, ref, nil, 0, memstore.New())
 				}

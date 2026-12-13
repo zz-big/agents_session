@@ -1,0 +1,30 @@
+{
+  "name": "asx-desktop",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs && npm run test:components",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "test:components": "node --test tests/components/*.test.mjs"
+  },
+  "dependencies": {
+    "@assistant-ui/core": "0.3.38",
+    "@assistant-ui/react": "0.15.38",
+    "@assistant-ui/react-markdown": "0.14.26",
+    "radix-ui": "1.8.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "rehype-highlight": "7.0.2",
+    "remark-gfm": "4.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.0.2",
+    "vite": "7.3.1"
+  }
+}

@@ -79,6 +79,17 @@ func captured(t *testing.T) (config.Config, *app.Core) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	snapshot, err := core.Projects.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := make([]string, 0, len(snapshot.Projects))
+	for _, project := range snapshot.Projects {
+		paths = append(paths, project.Cwd)
+	}
+	if _, err := core.Projects.Select(context.Background(), paths); err != nil {
+		t.Fatal(err)
+	}
 	core.Start()
 	t.Cleanup(func() { core.Stop() })
 	awaitIdle(t, core)

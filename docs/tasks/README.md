@@ -77,3 +77,18 @@ H 的实现与验收记录见 [H-report.md](H-report.md)。
 Shared paths, frozen contracts and the report format are as in Step 1.
 
 I 的实现与验收记录见 [I-report.md](I-report.md)。恢复命令已移出 I，作为后续独立任务。
+
+
+# Step 6
+
+**Goal:** deliver a local desktop reading workflow over the existing backend: browse sessions, read the timeline, search and navigate to a hit, and inspect capture state. Follow the approved component direction, scheme A.
+
+| Task | Owns | Depends on | Status |
+|---|---|---|---|
+| [J](J-desktop-ui.md) desktop Web UI | `frontend/`, `i18n/`, desktop adapters and build paths explicitly listed in J | H, I | J0 core/scaffold implemented; real binding pending review |
+
+The page and interaction design lives in [desktop-ui.md](../desktop-ui.md). File-change facts, resume commands, MCP and sync remain independent future tasks; they are not prerequisites for the first desktop UI delivery.
+
+J 第一批实现、验收和未完成项见 [J-report.md](J-report.md)；下一步读取边界见 [J-read-boundary-review.md](J-read-boundary-review.md)，尚未实施。
+
+新增产品前置：[J-P 先选项目再采集](J-project-capture-review.md)。用户要求实施后已接通候选发现、范围保存与引擎限制，验收见 [J-P-report.md](J-P-report.md)。完整 J1 项目内分页及独立 DesktopRead facade 仍未交付。

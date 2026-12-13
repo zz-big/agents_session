@@ -14,6 +14,7 @@ import (
 	"asx/internal/capture"
 	"asx/internal/config"
 	"asx/internal/fswatch"
+	"asx/internal/projects"
 	"asx/internal/provider/all"
 	"asx/internal/service"
 	"asx/internal/store"
@@ -23,6 +24,7 @@ import (
 type Core struct {
 	Sessions *service.Sessions
 	Control  *service.Control
+	Projects *ProjectService
 
 	store    store.Store
 	lock     *os.File
@@ -62,10 +64,19 @@ func New(cfg config.Config) (*Core, error) {
 		lock.Close()
 		return nil, err
 	}
-	eng := capture.New(cfg, all.Providers(cfg.Home), st, fswatch.New())
+	ps := all.Providers(cfg.Home)
+	scope, err := projects.New(cfg.DataDir, ps)
+	if err != nil {
+		st.Close()
+		lock.Close()
+		return nil, err
+	}
+	eng := capture.NewScoped(cfg, ps, st, fswatch.New(), scope)
+	reader := service.NewSessions(st)
 	return &Core{
-		Sessions: service.NewSessions(st),
+		Sessions: reader,
 		Control:  service.NewControl(eng),
+		Projects: &ProjectService{scope: scope, engine: eng, sessions: reader},
 		store:    st,
 		lock:     lock,
 		engine:   eng,

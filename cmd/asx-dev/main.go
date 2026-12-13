@@ -33,6 +33,8 @@ func main() {
 	fmt.Fprintf(os.Stderr, "agent home: %s\ndata dir:   %s\n", cfg.Home, cfg.DataDir)
 	args := os.Args[2:]
 	switch os.Args[1] {
+	case "projects":
+		err = runProjects(cfg, args)
 	case "capture":
 		err = runCapture(cfg, args)
 	case "status":
@@ -52,6 +54,7 @@ func main() {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage: asx-dev <command>
+  projects [-select-all | -clear]    discover projects or explicitly select all candidates
   capture [-watch] [-timeout 10m]   capture until idle (or keep watching), then stop
   status                            sources, sessions, errors, diagnostics
   sessions [-limit 20]              most recent sessions
@@ -209,6 +212,48 @@ func runSearch(cfg config.Config, args []string) error {
 	}
 	if page.Next != "" {
 		fmt.Printf("(more results; raise -limit, at most %d)\n", store.MaxPageSize)
+	}
+	return nil
+}
+
+func runProjects(cfg config.Config, args []string) error {
+	fs := flag.NewFlagSet("projects", flag.ContinueOnError)
+	all := fs.Bool("select-all", false, "explicitly select all discovered project directories")
+	clear := fs.Bool("clear", false, "stop capturing all projects; keep existing history")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *all && *clear {
+		return errors.New("projects: choose select-all or clear")
+	}
+	core, err := app.New(cfg)
+	if err != nil {
+		return err
+	}
+	defer core.Stop()
+	snapshot, err := core.Projects.List(context.Background())
+	if err != nil {
+		return err
+	}
+	if *all || *clear {
+		paths := []string{}
+		if *all {
+			for _, project := range snapshot.Projects {
+				if project.Available {
+					paths = append(paths, project.Cwd)
+				}
+			}
+		}
+		snapshot, err = core.Projects.Select(context.Background(), paths)
+		if err != nil {
+			return err
+		}
+	}
+	for _, project := range snapshot.Projects {
+		fmt.Printf("selected=%v available=%v %s\n", project.Selected, project.Available, project.Cwd)
+	}
+	for _, issue := range snapshot.Issues {
+		fmt.Fprintf(os.Stderr, "projects: %s: %s\n", issue.Path, issue.Message)
 	}
 	return nil
 }

@@ -51,6 +51,9 @@ func fixture(t *testing.T, name string) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if name == "late" {
+		data = bytes.Replace(data, []byte(`"id":"session-late"`), []byte(`"id":"session-late","cwd":"/workspace/demo"`), 1)
+	}
 	return data
 }
 func put(t *testing.T, path string, data []byte) {
@@ -78,6 +81,17 @@ func start(t *testing.T, cfg config.Config) *Core {
 	t.Helper()
 	c, err := New(cfg)
 	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := c.Projects.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := make([]string, 0, len(snapshot.Projects))
+	for _, project := range snapshot.Projects {
+		paths = append(paths, project.Cwd)
+	}
+	if _, err := c.Projects.Select(context.Background(), paths); err != nil {
 		t.Fatal(err)
 	}
 	c.Start()

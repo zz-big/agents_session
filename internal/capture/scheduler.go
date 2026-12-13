@@ -2,6 +2,7 @@ package capture
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"reflect"
@@ -10,6 +11,7 @@ import (
 
 	"asx/internal/fswatch"
 	"asx/internal/model"
+	"asx/internal/projects"
 	"asx/internal/provider"
 )
 
@@ -19,6 +21,7 @@ type runState struct {
 	engine        *Engine
 	ctx           context.Context
 	pending       map[model.SourceRef]job
+	metadataEpoch map[model.SourceRef]uint64
 	active        map[model.SourceRef]struct{}
 	recheck       map[model.SourceRef]provider.Provider
 	done          chan result
@@ -38,7 +41,7 @@ func newRunState(e *Engine, ctx context.Context) *runState {
 	timer.Stop()
 	return &runState{
 		engine: e, ctx: ctx,
-		pending: make(map[model.SourceRef]job), active: make(map[model.SourceRef]struct{}),
+		metadataEpoch: make(map[model.SourceRef]uint64), pending: make(map[model.SourceRef]job), active: make(map[model.SourceRef]struct{}),
 		recheck: make(map[model.SourceRef]provider.Provider), done: make(chan result, e.cfg.MaxParallelParse),
 		dirty: newSourceDebouncer(e.cfg.Debounce), timer: timer, needReconcile: true, initial: true,
 	}
@@ -116,19 +119,43 @@ func (s *runState) watch(roots []string) error {
 func (s *runState) isActive(ref model.SourceRef) bool { _, ok := s.active[ref]; return ok }
 
 func (s *runState) enqueue(p provider.Provider, ref model.SourceRef) error {
+	var lease *projects.Lease
+	if s.engine.projects != nil {
+		var err error
+		lease, err = s.engine.projects.Admit(s.ctx, p, ref)
+		if errors.Is(err, projects.ErrExcluded) {
+			delete(s.pending, ref)
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+
 	fp, err := p.Fingerprint(s.ctx, ref)
 	if os.IsNotExist(err) {
 		return nil
 	}
 	if err != nil {
-		return s.engine.store.MarkSourceError(s.ctx, ref, err.Error())
+		write := func() error { return s.engine.store.MarkSourceError(s.ctx, ref, err.Error()) }
+		if lease != nil {
+			if err := s.engine.projects.Write(lease, write); !errors.Is(err, projects.ErrExcluded) {
+				return err
+			}
+			return nil
+		}
+		return write()
 	}
 	st, ok, err := s.engine.store.SourceState(s.ctx, ref)
 	if err != nil {
 		return err
 	}
-	if !ok || st.LastError != nil || st.ParserVersion != p.ParserVersion() || fp.Size != st.Fingerprint.Size || !fp.ModTime.Equal(st.Fingerprint.ModTime) {
-		s.pending[ref] = job{p: p, ref: ref, fingerprint: fp, state: st}
+	replay := lease != nil && lease.Shared() && s.metadataEpoch[ref] != lease.Generation()
+	if replay {
+		st.Cursor = nil
+	}
+	if replay || !ok || st.LastError != nil || st.ParserVersion != p.ParserVersion() || fp.Size != st.Fingerprint.Size || !fp.ModTime.Equal(st.Fingerprint.ModTime) {
+		s.pending[ref] = job{p: p, ref: ref, fingerprint: fp, state: st, lease: lease}
 	}
 	return nil
 }
@@ -163,6 +190,11 @@ func (s *runState) reconcile() error {
 		if err != nil {
 			agents[i].Errors++
 			continue
+		}
+		if s.engine.projects != nil {
+			if err := s.engine.projects.Observe(s.ctx, p, refs); err != nil {
+				return err
+			}
 		}
 		agents[i].Sources = len(refs)
 		for _, ref := range refs {
@@ -231,6 +263,9 @@ func (s *runState) handleResult(r result) {
 	if r.storeFailure {
 		s.fatal = r.err
 		return
+	}
+	if r.job.lease != nil && r.job.lease.Shared() && r.err == nil && !r.more {
+		s.metadataEpoch[r.job.ref] = r.job.lease.Generation()
 	}
 	if r.more {
 		if _, exists := s.pending[r.job.ref]; !exists {
