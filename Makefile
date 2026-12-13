@@ -82,7 +82,7 @@ uninstall:
 	rm -f $(HOME)/.local/bin/asx $(CLAUDE_SKILL) $(SKILL_HOME)/SKILL.md
 	-rmdir $(SKILL_HOME)
 
-.PHONY: dev dev-shell dev-asx dev-claude-audit dev-codex-audit stack-test
+.PHONY: dev dev-shell dev-asx dev-claude-audit dev-codex-audit dev-opencode-audit stack-test
 
 dev: build
 	$(DEV_ENV) bin/asx-app
@@ -109,6 +109,10 @@ dev-census:
 # Aggregate Codex rollout identity audit; never prints paths, ids or text.
 dev-codex-audit:
 	$(DEV_ENV) python3 scripts/codex-audit.py
+
+# OpenCode schema audit on a copy of its database; prints schema facts and counts only.
+dev-opencode-audit:
+	$(DEV_ENV) python3 scripts/opencode-audit.py
 
 # End-to-end on a fake agent home built from the redacted provider fixtures, in a
 # temporary directory the script removes on exit; see docs/dev.md.
