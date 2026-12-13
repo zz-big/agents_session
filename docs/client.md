@@ -28,7 +28,7 @@ M2 不做“跨 agent 转交”，而是给所有 agent 同一个**读取历史�
 |---|---|
 | `--replies all` | 每轮全部助手消息 |
 | `--tools` | 工具调用，每次一行：名称、参数摘要、成功 / 失败 / 未返回；最终回复保持在它原来的位置 |
-| `--files` | 改动的文件；未实现，依赖下文“文件改动” |
+| `--files` | 改动的文件；未实现，见 [roadmap.md](roadmap.md#待定) |
 | `--turn N --full` | 指定轮次的全部条目，含推理与工具结果 |
 
 ### 体积
@@ -57,14 +57,6 @@ M2 不做“跨 agent 转交”，而是给所有 agent 同一个**读取历史�
 ## 脱敏
 
 `asx read`、`asx search` 的摘要与 MCP 默认脱敏；用户明确需要原文时加 `--raw`。摘要按 `SnippetRunes` 截取后再脱敏，截断在窗口边缘的凭据可能不再匹配规则。为什么脱敏、匹配什么不匹配什么，见 [privacy.md](privacy.md)。
-
-## 恢复会话
-
-恢复命令尚未实现，也不附带在 `asx read` 输出中。届时由用户自己运行，asx 不执行。命令是 agent 专属事实，由各 provider 以纯函数提供（返回参数列表，从不执行），格式按官方文档核实后写进 [provider.md](provider.md)，不通过运行 agent 程序（包括 `--help`）获取。
-
-## 文件改动（未实现）
-
-`--files` 及会话详情需要文件改动事实：`model` 新增 `FileChange{Session, TurnSeq, ItemSeq, Path, Op}`，由 provider 在解析时从完整工具参数中得出（存储的参数摘要只有 512 字节），只记录工具调用声明的改动，不读文件系统；需更新 [store.md](store.md#建模规则)、storetest、两个 provider 的样例与 golden，并升 ParserVersion。默认读取已通过 `store.ItemQuery.Kinds` 跳过工具结果正文，`--here` 由 `store.SessionFilter.CwdUnder` 在 SQL 中完成。
 
 ## 命令行行为
 
