@@ -26,15 +26,16 @@
 
 **契约测试**
 - `providertest.RunFile`：每次调用检查上述 `Parse` 规则与诊断；`Inventory`、`Route`、`Stat` 三者一致；每个会话单元的 `Identify` 只能成功或 `ErrProjectUnknown`，成功时会话键与工作目录和完整解析一致；轮次的 `End` 只按 `open` → `unknown` → 终态（`completed`、`interrupted`、`error`）前进，`EndedAt` 设置后不清空；压缩前后入库相同；只读冻结的 home 上运行；快照不变量：provider 不填 `RepoID`，最后活跃不早于开始，正文不长于字节数（只有工具与推理条目可以更短），工具调用有名称且 `ResultItemSeq` 指向同一轮的工具结果。时间可以未知。
-- **采集覆盖**：`provider.Fields` 的每个字段，provider 声明 `Captured`、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。`providertest.Coverage` 检查已采集的字段至少有一个样例产出，其余字段没有样例产出。样例分不出 `Absent` 与 `Missing`，这一区分来自真实数据的核实，写在各 agent 的“采集覆盖”里；`provider/all` 的测试要求每个 `Absent` 与 `Missing` 字段在那里点名。
+- **采集覆盖**：`provider.Fields` 的每个字段，provider 声明 `Captured`、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。`providertest.Coverage` 检查已采集的字段至少有一个样例产出，其余字段没有样例产出。样例分不出 `Absent` 与 `Missing`，这一区分来自真实数据的核实，写在各 agent 的“采集覆盖”里；`provider/all` 的测试要求每个 `Absent` 与 `Missing` 字段在那里点名；全部声明汇总在[采集覆盖矩阵](#采集覆盖矩阵)。
 - 样例的 `Files` 是明文；磁盘上只有编码格式的来源（如 zstd 多帧）设置 `FileCase.Encode`，契约测试写盘前都经它编码，截断、改写前缀、逐段写入都先作用在明文上再编码，行数与目录消融也按明文计。逐字节截断编码后文件的情况由该 provider 自己的测试覆盖。
 - **记录目录**：行格式的 provider 实现可选接口 `linefile.Cataloged`（`Catalogs()`、`CatalogFor(ref)`），保护层透传它。目录声明每种记录类型处理或忽略（`<父>/*` 只覆盖直接下一级，只能用于忽略）；解析器把已解码的类型交给 `Catalog.Report`，目录外的类型以 `kind:<类型>` 为键记 `unknown_record`；目录的 `Kind` 复用解析器的取类型函数。`providertest.Catalog` 检查样例里的类型都已登记（刻意测试的未知类型列在 `Unknown` 里且必须报出诊断）、每个处理类型都有样例，并逐类型消融：把该类型的行换成等长空对象，处理类型至少在一个样例里改变结果，忽略类型从不改变结果。`provider/all` 的测试要求每个忽略类型在该 agent 一节点名并写明原因；`archtest` 要求跑 `RunFile` 的也跑 `Coverage`，有 `CatalogFor` 的也跑 `Catalog`。
 
 **组装规则（`provider/assemble`）**
-- 时间：RFC 3339 转 UTC 截到毫秒（`assemble.Time`），解析失败为未知。
+- 时间：RFC 3339 转 UTC 截到毫秒（`assemble.Time`），解析失败为未知；毫秒整数用 `assemble.Millis`，不大于 0 为未知。
 - 正文：工具调用与结果截断到 64 KiB（`ToolTextLimit`），其他完整保存；`Bytes` 是截断前长度加只计长度的隐藏内容（加密推理、`redacted_thinking`）；空正文只有用户消息留空串。工具参数摘要截断到 512 字节（`ArgSummaryLimit`）。
 - 工具配对：调用登记在所在轮次的 `assemble.Turn`，结果到达时写入 `ResultItemSeq`、`OK` 与可选耗时。
 - 附件：缺媒体类型记 `application/octet-stream`，超过 `model.MaxAttachmentBytes` 只记大小。
+- 时间线（`assemble.Timeline`，内嵌在 cursor 状态里）：`Begin` 开新轮次并放宽会话开始时间；`Open` 在没有进行中的轮次时开一个起点未知的轮次；`End` 设置终态与结束时间，先到的为准；`Close` 在新输入到来时把未结束的轮次记为给定状态，结束时间保持未知；每次推进最后活跃时间，并把会话最新状态放进批次。`Resumes` 检查续读的状态属于同一会话且轮次计数与当前轮次一致。
 - 轮次如何划分、哪条记录成为哪种条目由各 provider 决定。
 
 **项目归属（`Identify`）**
@@ -60,6 +61,38 @@
 - `Layout` 提供 `Detect`、`Inventory`、`Route`、`Stat`，provider 嵌入它并只声明路径规则。`Watch` 目录存在即已安装，也是唯一的监听根；`DataDir` 用于展示与另存时的目录排除；`Version` 可选。
 - `Match` 给出相对路径是否是来源及其种类（`filesource.Kind`），`Files` 是带种类的固定文件，`Mode` 按种类给出模式（缺省 `Incremental`）。多种来源时每种一个 `Machine` 与 cursor 类型，`Parse`、`Identify`、`CatalogFor` 按 `KindOf(ref)` 分派；`KindOf` 不认得的 ref，`Parse` 报 `ErrBroken`。
 - `Inventory` 遍历 `Roots`（`Descend` 为假的目录跳过），只收普通文件；遍历中消失的忽略。`Classify` 是路径到种类的唯一解释，`Inventory`、`Route`、`Stat` 共用它，`Rel` 供 provider 从相对路径解释会话身份。`Route` 从不报 `Rescan`。指纹由大小与修改时间编码。
+
+## 采集覆盖矩阵
+
+各 provider 对 `provider.Fields` 的声明一览：✓ 已采集，— 格式里没有（`Absent`），○ 格式里有或可能有、尚未采集（`Missing`，待补）。每格的理由与补齐所需的核实写在对应 agent 一节的“采集覆盖”里。表由 `TestProviderDocCoverageMatrixMatchesDeclaredCoverage` 按各 provider 的 `Coverage` 生成并比对，改了声明就按测试输出替换此表。
+
+| | Codex | Claude Code | OpenCode | Grok Build | Kimi | DeepSeek Harness |
+|---|---|---|---|---|---|---|
+| `session.cwd` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `session.branch` | ✓ | ✓ | ○ | ○ | — | — |
+| `session.repo` | ✓ | — | ○ | — | — | — |
+| `session.version` | ✓ | ✓ | ✓ | — | — | — |
+| `session.title` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `session.parent` | ✓ | ✓ | ✓ | ✓ | ○ | ○ |
+| `turn.native_id` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| `turn.model` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| `turn.ended_at` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| `turn.interrupted` | ✓ | ✓ | ○ | ✓ | ✓ | ○ |
+| `turn.error` | ✓ | — | ✓ | ✓ | ○ | ✓ |
+| `item.reasoning` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| `item.tool_call` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `item.compaction` | ✓ | ✓ | ○ | — | ○ | ○ |
+| `tool.args` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `tool.result` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| `tool.ok` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| `tool.duration` | ✓ | ○ | ○ | — | ○ | ✓ |
+| `usage.tokens` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| `usage.cache_read` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| `usage.cache_write` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| `usage.cost` | — | ○ | ○ | — | — | — |
+| `attachment.image` | ✓ | ✓ | ○ | — | ○ | ○ |
+| `attachment.document` | — | ✓ | ○ | — | ○ | ○ |
+| `attachment.file` | ○ | ○ | ○ | — | ○ | ○ |
 
 ## 诊断分类
 

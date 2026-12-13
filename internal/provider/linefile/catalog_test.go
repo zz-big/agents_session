@@ -30,3 +30,13 @@ func TestCatalogReportsEachUnregisteredKindUnderOneKey(t *testing.T) {
 		t.Fatalf("diagnostics %+v", b.Diagnostics)
 	}
 }
+
+func TestReportUnknownAddsOneDiagnosticPerKindInABatch(t *testing.T) {
+	var b model.Batch
+	for _, kind := range []string{"part/x", "part/x", "part/y"} {
+		ReportUnknown(&b, kind)
+	}
+	if len(b.Diagnostics) != 2 || b.Diagnostics[0].Key != "kind:part/x" || b.Diagnostics[1].Key != "kind:part/y" || b.Diagnostics[0].Code != model.DiagnosticUnknownRecord {
+		t.Fatalf("diagnostics %+v", b.Diagnostics)
+	}
+}

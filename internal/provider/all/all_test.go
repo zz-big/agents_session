@@ -72,6 +72,40 @@ func TestCatalogIgnoredKindsAreExplainedInTheAgentSection(t *testing.T) {
 
 var supportName = map[provider.Support]string{provider.Absent: "absent", provider.Missing: "missing"}
 
+var supportMark = map[provider.Support]string{provider.Captured: "✓", provider.Absent: "—", provider.Missing: "○"}
+
+func coverageMatrix(ps []provider.Provider) string {
+	var b strings.Builder
+	b.WriteString("| |")
+	for _, p := range ps {
+		b.WriteString(" " + p.Info().DisplayName + " |")
+	}
+	b.WriteString("\n|---|")
+	for range ps {
+		b.WriteString("---|")
+	}
+	b.WriteString("\n")
+	for _, f := range provider.Fields {
+		b.WriteString("| `" + string(f) + "` |")
+		for _, p := range ps {
+			b.WriteString(" " + supportMark[p.Info().Coverage[f]] + " |")
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+func TestProviderDocCoverageMatrixMatchesDeclaredCoverage(t *testing.T) {
+	data, err := os.ReadFile("../../../docs/provider.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := coverageMatrix(Providers("/Users/me", nil))
+	if !strings.Contains(string(data), want) {
+		t.Errorf("docs/provider.md coverage matrix is out of date; replace it with:\n%s", want)
+	}
+}
+
 func TestRegisteredCoverageDeclaresEveryFieldAndDocumentsUncapturedOnes(t *testing.T) {
 	for _, p := range Providers("/Users/me", nil) {
 		info := p.Info()

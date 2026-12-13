@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"strings"
-	"time"
 
 	"asx/internal/model"
 	"asx/internal/provider/linefile"
@@ -148,13 +147,6 @@ func (t openTail) Read(p []byte) (int, error) {
 		err = io.EOF
 	}
 	return n, err
-}
-
-func millis(ms int64) *time.Time {
-	if ms <= 0 {
-		return nil
-	}
-	return new(time.UnixMilli(ms).UTC())
 }
 
 func texts(parts []part) string {

@@ -8,10 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/assemble"
 )
 
 const maxMetaBytes = 1 << 20
@@ -56,11 +56,7 @@ func (p *Provider) parseMeta(ctx context.Context, ref model.SourceRef, id string
 	case m.SessionID != id:
 		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Source: ref, Key: "meta", Code: model.DiagnosticIdentityConflict, Message: "session metadata names another session"})
 	case strings.TrimSpace(m.Title) != "":
-		var at *time.Time
-		if m.UpdatedAtMs > 0 {
-			at = new(time.UnixMilli(m.UpdatedAtMs).UTC())
-		}
-		b.Titles = append(b.Titles, model.SessionTitle{Session: model.SessionKey{Agent: Agent, NativeID: id}, Title: strings.TrimSpace(m.Title), UpdatedAt: at})
+		b.Titles = append(b.Titles, model.SessionTitle{Session: model.SessionKey{Agent: Agent, NativeID: id}, Title: strings.TrimSpace(m.Title), UpdatedAt: assemble.Millis(m.UpdatedAtMs)})
 	}
 	return provider.ParseResult{Batch: b}, nil
 }

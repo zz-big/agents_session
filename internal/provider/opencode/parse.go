@@ -39,13 +39,13 @@ func build(ref model.SourceRef, r record) model.Batch {
 }
 
 func (x *builder) session(s sessionRow) {
-	row := model.Session{Key: x.key, AgentVersion: nonEmpty(s.version), Cwd: nonEmpty(s.directory), StartedAt: millis(s.created), LastActiveAt: millis(s.updated)}
+	row := model.Session{Key: x.key, AgentVersion: nonEmpty(s.version), Cwd: nonEmpty(s.directory), StartedAt: assemble.Millis(s.created), LastActiveAt: assemble.Millis(s.updated)}
 	if s.parent.Valid && s.parent.String != "" {
 		row.ParentID = &s.parent.String
 	}
 	x.b.Sessions = append(x.b.Sessions, row)
 	if s.title.Valid && s.title.String != "" {
-		x.b.Titles = append(x.b.Titles, model.SessionTitle{Session: x.key, Title: s.title.String, UpdatedAt: millis(s.updated)})
+		x.b.Titles = append(x.b.Titles, model.SessionTitle{Session: x.key, Title: s.title.String, UpdatedAt: assemble.Millis(s.updated)})
 	}
 }
 
@@ -55,7 +55,7 @@ func (x *builder) message(m messageRow, parts []partRow) {
 		x.diagnose(model.DiagnosticBadRecord, "message:"+m.id, "message data is not valid JSON")
 		return
 	}
-	at := millis(m.created)
+	at := assemble.Millis(m.created)
 	switch m.kind {
 	case "user":
 		x.finish(model.TurnUnknown)
@@ -140,7 +140,7 @@ func (x *builder) part(t *assemble.Turn, p partRow, fallback *time.Time) {
 	}
 	at := fallback
 	if data.Time.Created != nil {
-		at = millis(*data.Time.Created)
+		at = assemble.Millis(*data.Time.Created)
 	}
 	switch p.kind {
 	case "text":
@@ -201,14 +201,6 @@ func (x *builder) unknown(kind string) {
 
 func (x *builder) diagnose(code model.DiagnosticCode, key, message string) {
 	x.b.Diagnostics = append(x.b.Diagnostics, model.Diagnostic{Source: x.ref, Key: key, Code: code, Message: message})
-}
-
-func millis(v int64) *time.Time {
-	if v <= 0 {
-		return nil
-	}
-	t := time.UnixMilli(v).UTC()
-	return &t
 }
 
 func nonEmpty(s string) *string {

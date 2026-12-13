@@ -32,7 +32,7 @@ func (t transcripts) Start(ref model.SourceRef) (*checkpoint, error) {
 	if !ok {
 		return nil, fmt.Errorf("deepseek: invalid source %s: %w", ref.Path, provider.ErrBroken)
 	}
-	return &checkpoint{Identity: id, Session: model.Session{Key: model.SessionKey{Agent: Agent, NativeID: id}}, Durations: map[string]int64{}}, nil
+	return &checkpoint{Timeline: assemble.NewTimeline(model.Session{Key: model.SessionKey{Agent: Agent, NativeID: id}}), Identity: id, Durations: map[string]int64{}}, nil
 }
 
 func (t transcripts) Resume(ref model.SourceRef, c *checkpoint) bool {
@@ -50,7 +50,7 @@ func (transcripts) Line(ref model.SourceRef, c *checkpoint, _ int64, line []byte
 		return errRecord
 	}
 	Catalog.Report(r.Type, b)
-	return c.consume(ref, r, millis(r.Time), b)
+	return c.consume(ref, r, assemble.Millis(r.Time), b)
 }
 
 func data[T any](r record) (T, error) {
@@ -70,8 +70,8 @@ func (c *checkpoint) consume(ref model.SourceRef, r record, at *time.Time, b *mo
 		if err != nil {
 			return err
 		}
-		c.close(model.TurnUnknown, b)
-		t := c.begin(at, b)
+		c.Close(model.TurnUnknown, b)
+		t := c.Begin(at, b)
 		t.Turn.NativeID = new(strconv.Itoa(d.Turn))
 		b.Turns = append(b.Turns, t.Turn)
 	case "turn/end":
@@ -85,12 +85,12 @@ func (c *checkpoint) consume(ref model.SourceRef, r record, at *time.Time, b *mo
 		}
 		switch kind {
 		case "completed":
-			c.end(model.TurnCompleted, at, b)
+			c.End(model.TurnCompleted, at, b)
 		case "error":
-			c.end(model.TurnError, at, b)
+			c.End(model.TurnError, at, b)
 		default:
-			report(b, "turn_end/"+kind)
-			c.end(model.TurnUnknown, at, b)
+			linefile.ReportUnknown(b, "turn_end/"+kind)
+			c.End(model.TurnUnknown, at, b)
 		}
 	case "user/message":
 		m, err := data[message](r)
@@ -109,7 +109,7 @@ func (c *checkpoint) consume(ref model.SourceRef, r record, at *time.Time, b *mo
 		if err != nil {
 			return err
 		}
-		t := c.open(at, b)
+		t := c.Open(at, b)
 		seq := t.Add(model.ItemToolCall, assemble.CallText(d.Name, d.Arguments), 0, at, b)
 		t.Call(d.CallID, d.Name, d.Arguments, seq, b)
 	case "job/settled":
@@ -155,10 +155,10 @@ func (c *checkpoint) header(ref model.SourceRef, r record, b *model.Batch) {
 	if r.Cwd != "" {
 		c.Session.Cwd = new(r.Cwd)
 	}
-	if at := millis(r.CreatedAt); at != nil {
+	if at := assemble.Millis(r.CreatedAt); at != nil {
 		c.Session.StartedAt = at
 	}
-	c.touch(millis(r.CreatedAt), b)
+	c.Touch(assemble.Millis(r.CreatedAt), b)
 }
 
 func (c *checkpoint) user(m message, at *time.Time, b *model.Batch) {
@@ -166,19 +166,19 @@ func (c *checkpoint) user(m message, at *time.Time, b *model.Batch) {
 		return
 	}
 	if m.Source.Kind != "user" {
-		report(b, "user_source/"+m.Source.Kind)
+		linefile.ReportUnknown(b, "user_source/"+m.Source.Kind)
 		return
 	}
 	for _, p := range m.Content {
 		if p.Type != "text" {
-			report(b, "input/"+p.Type)
+			linefile.ReportUnknown(b, "input/"+p.Type)
 		}
 	}
-	c.open(at, b).Add(model.ItemUserMessage, texts(m.Content), 0, at, b)
+	c.Open(at, b).Add(model.ItemUserMessage, texts(m.Content), 0, at, b)
 }
 
 func (c *checkpoint) assistant(d assistantData, at *time.Time, b *model.Batch) {
-	t := c.open(at, b)
+	t := c.Open(at, b)
 	c.model(d.Message.Source.Model, b)
 	for _, p := range d.Message.Content {
 		switch p.Type {
@@ -188,7 +188,7 @@ func (c *checkpoint) assistant(d assistantData, at *time.Time, b *model.Batch) {
 			t.Add(model.ItemReasoning, p.Text, 0, at, b)
 		case "tool-call":
 		default:
-			report(b, "part/"+p.Type)
+			linefile.ReportUnknown(b, "part/"+p.Type)
 		}
 	}
 	if u := d.Usage; u != nil {
@@ -200,7 +200,7 @@ func (c *checkpoint) result(m message, at *time.Time, b *model.Batch) {
 	if c.Current == nil || !c.Current.Awaits(m.ToolCallID) {
 		return
 	}
-	c.touch(at, b)
+	c.Touch(at, b)
 	var dur *time.Duration
 	if ms, ok := c.Durations[m.ToolCallID]; ok {
 		dur = new(time.Duration(ms) * time.Millisecond)
@@ -216,60 +216,4 @@ func (c *checkpoint) model(name string, b *model.Batch) {
 	}
 	c.Current.Turn.Model = new(name)
 	b.Turns = append(b.Turns, c.Current.Turn)
-}
-
-func (c *checkpoint) begin(at *time.Time, b *model.Batch) *assemble.Turn {
-	t := assemble.NewTurn(model.Turn{Session: c.Session.Key, Seq: c.Turns, StartedAt: at, End: model.TurnOpen})
-	c.Current, c.Ended = &t, false
-	c.Turns++
-	if at != nil && (c.Session.StartedAt == nil || at.Before(*c.Session.StartedAt)) {
-		c.Session.StartedAt = at
-	}
-	c.touch(at, b)
-	return c.Current
-}
-
-func (c *checkpoint) open(at *time.Time, b *model.Batch) *assemble.Turn {
-	if c.Current == nil || c.Ended {
-		c.begin(nil, b)
-		b.Turns = append(b.Turns, c.Current.Turn)
-	}
-	c.touch(at, b)
-	return c.Current
-}
-
-func (c *checkpoint) touch(at *time.Time, b *model.Batch) {
-	if at != nil && (c.Session.LastActiveAt == nil || at.After(*c.Session.LastActiveAt)) {
-		c.Session.LastActiveAt = at
-	}
-	b.Sessions = []model.Session{c.Session}
-}
-
-func (c *checkpoint) end(end model.TurnEnd, at *time.Time, b *model.Batch) {
-	if c.Current == nil || c.Ended {
-		return
-	}
-	c.Current.Turn.End = end
-	c.Current.Turn.EndedAt = at
-	c.Ended = true
-	c.touch(at, b)
-	b.Turns = append(b.Turns, c.Current.Turn)
-}
-
-func (c *checkpoint) close(end model.TurnEnd, b *model.Batch) {
-	if c.Current != nil && !c.Ended {
-		c.Current.Turn.End = end
-		c.Ended = true
-		b.Turns = append(b.Turns, c.Current.Turn)
-	}
-}
-
-func report(b *model.Batch, kind string) {
-	key := linefile.UnknownKey(kind)
-	for _, d := range b.Diagnostics {
-		if d.Key == key {
-			return
-		}
-	}
-	b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: key, Code: model.DiagnosticUnknownRecord, Message: fmt.Sprintf("record kind %q is not handled", kind)})
 }

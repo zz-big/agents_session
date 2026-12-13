@@ -115,10 +115,7 @@ func recordTime(raw json.RawMessage) *time.Time {
 		return nil
 	}
 	if ms, err := strconv.ParseInt(string(raw), 10, 64); err == nil {
-		if ms <= 0 {
-			return nil
-		}
-		return new(time.UnixMilli(ms).UTC())
+		return assemble.Millis(ms)
 	}
 	var s string
 	if json.Unmarshal(raw, &s) != nil {
