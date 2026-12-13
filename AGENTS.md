@@ -1,51 +1,56 @@
-# Implementation Guide
+# AGENTS.md
 
-Start with `docs/README.md`: it says which document or code owns each kind of fact. Docs are in Chinese. Product and technical constraints are in `docs/overview.md`; current status and next steps in `docs/roadmap.md`.
+asx collects coding-agent sessions (Codex, Claude Code; OpenCode planned) on macOS into one local SQLite database derived from agent files, for personal search and for agents to read earlier sessions; team sharing comes later. A Wails desktop app (`cmd/asx-app`, `frontend/`) and a read-only CLI (`cmd/asx`) share `internal/service`.
 
-## Rules
+## Read first
 
-### Code and layering
+- `docs/README.md` says which doc or code owns each fact; read the owning doc before changing its area. Docs are in Chinese.
+- Constraints and decisions: `docs/overview.md`. Status and next steps: `docs/roadmap.md`. Packages and contracts: `docs/architecture.md`.
 
-- Interfaces and types live in code; tests verify behavior (`storetest`, `providertest`); layering and code rules live in `archtest`. Usage, ownership, lifecycle and the reasons behind a design live in the owning doc under `docs/` (see `docs/README.md`); docs link to tests rather than duplicating detailed acceptance cases.
-- Only `internal/app` knows concrete implementations, and it only wires them: no business logic there. A new feature for the desktop or the CLI is a method in `internal/service`, shared by Wails bindings and commands.
-- Frozen contracts: `internal/model`, `internal/provider/provider.go`, `internal/store/store.go`, `storetest`, `providertest`, `memstore` and `archtest`. If one must change, propose it first with the signature, semantics, every caller and the regression scope; keep it minimal, update the owning doc, and say why in your report.
-- `make all` must pass. Register every new package in `archtest`.
-- No comments in code (Go, C, frontend TS/JS, CSS, HTML): they drift from the code and mislead the next reader. Say what code does through names and types, lock behavior in tests whose names state it, and put preconditions, pitfalls and reasons in the owning doc. The only exceptions are compiler directives (`//go:`, `//export`, `//line`), the cgo preamble, ported-code copyright lines and `/* @vite-ignore */`; `archtest` (`TestNoCommentsInCode`) enforces this.
-- Unimplemented paths return a wrapped `errors.ErrUnsupported`; the owning doc or `docs/roadmap.md` records the gap until it is implemented.
-- No CJK text in code, `AGENTS.md` or `CLAUDE.md`. UI text goes in `i18n/`, docs in `docs/`.
+## Never
 
-### Providers and agent data
+- Write, create, delete, rename, or change permissions or times of agent files or configuration; run an agent's program; use the network. Agent data is the user's.
+- Point a test or dev command at real agent data except through the `dev-real-*` targets, which only read it.
+- Put personal data in code, fixtures or docs: real names, account names, host aliases, home paths, emails, real session IDs. Use placeholders (`/Users/me`, `example.com`, `team/project`). Fixtures are short excerpts with fake paths, prompts, contents and IDs, and no secrets.
 
-- Every file-based provider (append-only, newline-delimited) passes `providertest.RunFile`; database-backed providers such as OpenCode get their own contract when implemented. Every provider ships redacted fixtures, hand-written semantic assertions, and golden files (`providertest.Golden`, `-update` to rewrite). When you rewrite golden files, state in your report which behavior changed and why.
-- Fixture redaction: short excerpts only; replace paths, prompts, file contents and IDs with fakes; no secrets, tokens, emails or hostnames.
-- Agent data is read-only: never write, create, delete, rename, or change permissions or times of agent files or configuration, never run an agent's program, no network. `archtest` (`TestAgentDataIsReadOnly`) checks the provider, fswatch and capture packages; `providertest.RunFile` runs every provider on a read-only home and fails if anything under it changes.
-- No personal data anywhere in code, fixtures or docs: no real names, account names, host aliases, home paths, emails or real session IDs. Use placeholders (`/Users/me`, `example.com`, `team/project`). `archtest` checks generic patterns, plus the terms in your local, untracked `.git/info/asx-private-terms` (one per line).
+## Code
 
-### Dependencies and ported code
+- Only `internal/app` knows concrete implementations, and it only wires them. A new desktop or CLI feature is a method in `internal/service`.
+- Fix the cause in the layer that owns it; delete workarounds the fix makes obsolete. Never swallow errors or hide failures behind fallbacks.
+- Unimplemented paths return a wrapped `errors.ErrUnsupported`; the owning doc or `docs/roadmap.md` records the gap.
+- No comments in code: names, types and test names say what code does; preconditions, pitfalls and reasons go in the owning doc.
+- No CJK text in code, `AGENTS.md` or `CLAUDE.md`. UI text goes in `i18n/`.
+- A rule a machine can check belongs in `internal/archtest`, not only in prose.
 
-- New dependencies: mature, permissively licensed (MIT, BSD, Apache; ISC for frontend packages), pinned in `go.mod` or `frontend/package-lock.json`; add the reason to the dependency table in `docs/architecture.md`.
-- Ported code keeps its upstream copyright line (agentsview: `// Copyright (c) 2026 Kenn Software LLC, MIT License.`) and gets a row in `THIRD_PARTY_NOTICES.md` with upstream path and commit.
+Enforced by tests, so read the failure rather than this list: layering and package registration (`TestLayering`; register every new package in `rules`), agent data read-only (`TestAgentDataIsReadOnly`, and `providertest.RunFile` on a frozen home), no comments (`TestNoCommentsInCode`), no CJK (`TestNoCJKInCode`), personal data (`TestNoPersonalDataInCode`, plus your untracked `.git/info/asx-private-terms`), doc links, anchors, test names and paths named in docs (`TestDocLinks`).
 
-### Docs
+## Ask first
 
-- Docs state current facts only: no status lines, dates, phase or task codes, or "this round" narratives in design docs. Update the owning doc in the same change as the behavior.
-- Do not add task specs or reports under `docs/`. Task scope and acceptance come in the conversation or an issue; the report goes in the PR description or the final reply, and history lives in git. Update `docs/roadmap.md` when a stage item lands or a next step changes.
+Explain the trade-off and wait for a yes before:
 
-### Done and report
+- Changing a frozen contract: `internal/model`, `internal/provider/provider.go`, `internal/store/store.go`, `storetest`, `providertest`, `memstore`, `archtest`. State the signature, semantics, every caller and the regression scope.
+- Adding a dependency. It must be mature, permissively licensed (MIT, BSD, Apache; ISC for frontend), pinned, and get a row in the dependency table of `docs/architecture.md`.
+- A larger refactor or a new package.
 
-- A task is done only when each automated acceptance item has a named test that exists and passes, and each manual check is recorded in the report with its steps and result.
-- Report format:
+## Tests
 
-  ```
-  | Acceptance item | Test name or manual steps | Result |
-  |---|---|---|
-  | Restart resumes from cursor | TestRestartResumes | pass |
+- Behavior is locked by tests whose names state it. A bug fix comes with a test that failed before it; never weaken a failing test to make it pass.
+- Stores pass `storetest.Run`; file-based providers pass `providertest.RunFile` and ship redacted fixtures, hand-written semantic assertions and golden files (`-update` rewrites them). A rewritten golden needs the behavior change and its reason in your reply.
+- Test races deterministically with `testkit.Gate` (park the operation at the critical point), never with sleeps.
 
-  Commands run: ...
-  Behavior changes: ...
-  Interface changes: none, or what and why
-  Not verified: ...
-  ```
+## Working
+
+- `make all` passes before you report work as done; then reread the diff as a reviewer.
+- After two failed attempts at the same problem, stop and report hypotheses and evidence.
+- Ported code keeps its upstream copyright line and gets a row in `THIRD_PARTY_NOTICES.md` with upstream path and commit.
+- In the final reply, lead with the result; name behavior and interface changes and anything you could not verify.
+
+## Docs
+
+- Update the owning doc in the same change as the behavior; one fact has one home, other places link to it.
+- State current facts only: no dates, status lines, phase or task codes, or change narratives. History lives in git.
+- A known limitation says why it is not fixed now and what would fix it.
+- No task specs or reports under `docs/`. Update `docs/roadmap.md` when a stage item lands or a next step changes.
 
 ## Commands
 
@@ -54,5 +59,3 @@ make all          # frontend checks/build + vet + race tests + build
 make frontend     # frontend only: install from lockfile, typecheck, tests, rebuild dist
 make stack-test   # end-to-end on a fake agent home; see docs/dev.md
 ```
-
-Never point a test or dev command at real data except through the `dev-real-*` targets, which only read it.

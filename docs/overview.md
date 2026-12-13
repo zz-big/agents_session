@@ -16,7 +16,7 @@
 2. **跨 agent 读取历史会话**：任何 agent 的新会话都能按需读取任何 agent 的旧会话（默认只读用户输入与最终回复），由 agent 自己调用 `asx`，见 [client.md](client.md)。
 3. **分级分享 + 本地脱敏预览**：本机 / 我的设备 / 团队 / 组织逐级开启，上传前在本地脱敏并可预览；团队只看聚合。
 
-因此 M1 的个人功能做薄，交互设计参考 agentsview（见 [app.md](app.md) 的“参考设计”），重心放在 M2 的会话读取与 M3–M4 的同步和分享。个人只需浏览历史时，agentsview 已经够用。
+因此 M1 的个人功能做薄，交互设计参考 agentsview，重心放在 M2 的会话读取与 M3–M4 的同步和分享。个人只需浏览历史时，agentsview 已经够用。
 
 ## 阶段
 
@@ -66,9 +66,9 @@
 
 ## 已定决策
 
-1. **裁剪**：Codex 推理块的 `encrypted_content` 可选，可以去掉；`compacted` 记录里的加密压缩块必填，必须保留。（源码结论，M2 实测确认）
+1. **裁剪**：Codex 推理块的 `encrypted_content` 可选，可以去掉；`compacted` 记录里的加密压缩块必填，必须保留。
 2. **端到端加密**：首版不做。服务端团队自部署，靠访问控制；加密会使服务端无法建索引。
 3. **解析器来源**：从 agentsview（MIT）按需移植 Claude Code、Codex 的解析逻辑（支持按偏移增量解析），不整体 fork；不用 SpecStory（文件一变就整份重解析，且依赖其埋点包）。以后新增 agent 时同样先移植 agentsview 的对应解析（其代码在 `internal/` 下，无法作为依赖导入），接入 `linefile` 与契约测试；只在真要接入该 agent 时移植，并在 `THIRD_PARTY_NOTICES.md` 记录来源 commit 以便跟进上游。采集引擎、存储、中文分词不换。
-4. **文件监听**：FSEvents，移植 agentsview 的实现（暂定）。不用 kqueue：Codex 会话文件多，kqueue 每个文件占一个文件描述符。
+4. **文件监听**：FSEvents，移植 agentsview 的实现。不用 kqueue：Codex 会话文件多，kqueue 每个文件占一个文件描述符。
 5. **定位**：只做上面“定位”中的三项差异，不追 agentsview 的功能广度。
 6. **先选项目再采集**：首次使用先发现候选项目目录，由用户明确选择后才回填和增量采集；没有选择时不采集。项目选择是采集范围，不是浏览筛选，也不启用云端同步。规则见 [capture.md](capture.md#项目范围)。

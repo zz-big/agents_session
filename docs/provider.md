@@ -68,7 +68,7 @@
 
 **记录**
 - 每行都有 `type`、`payload`、`timestamp`、`ordinal`（文件内递增，不重复）。
-- `session_meta`（头部）：`id`、`cwd`、`git`、`cli_version`；子 agent 的 `source.subagent.thread_spawn.parent_thread_id` 指向父会话。一个 rollout 文件就是一个会话，键取文件名末尾的线程 ID（`rollout-<时间>-<id>.jsonl[.zst]`），元数据取 `id` 与之相同的头部。本机核实（`make dev-real-codex-audit`）：分叉的子 agent 文件（632 个）先写自己的头部（含 `forked_from_id`、`parent_thread_id`），再写一份父会话头部的副本；恢复会话的新文件（57 个）只有一个头部，`id` 与 `session_id` 都是原会话 ID，带 `history_base`。旧实现取首个轮次前的最后一个头部，使分叉文件的轮次写进父会话、恢复文件写进原会话，9,359 条工具调用指向了别的文件的条目；按文件取键后为 0，且没有两个文件共用一个键。恢复文件与原会话之间没有关联字段，作为独立会话保存。
+- `session_meta`（头部）：`id`、`cwd`、`git`、`cli_version`；子 agent 的 `source.subagent.thread_spawn.parent_thread_id` 指向父会话。一个 rollout 文件就是一个会话，键取文件名末尾的线程 ID（`rollout-<时间>-<id>.jsonl[.zst]`），元数据取 `id` 与之相同的头部。本机核实（`make dev-real-codex-audit`）：分叉的子 agent 文件（632 个）先写自己的头部（含 `forked_from_id`、`parent_thread_id`），再写一份父会话头部的副本；恢复会话的新文件（57 个）只有一个头部，`id` 与 `session_id` 都是原会话 ID，带 `history_base`。按文件取键时没有两个文件共用一个键，工具调用都指向本文件的条目。恢复文件与原会话之间没有关联字段，作为独立会话保存。
 - 轮次：`event_msg` 的 `task_started` 开始，`task_complete` 或 `turn_aborted`（中断）结束，都带 `turn_id`。
 - 前一轮的 `item_completed` 可能在下一轮 `task_started` 之后才到（本机 16 个文件共 28 条），按 `turn_id` 归回原来那一轮；`turn_id` 与当前轮不同的结束事件不改当前轮。评审模式的条目带一个没有 `task_started` 的 `turn_id`，单独成一轮，因为没有结束事件，这一轮一直是 `open`。`started_at` / `completed_at` 使用 Unix 秒；条目的 `completed_at_ms` 使用 Unix 毫秒。
 - 条目有两套流，**只能取一套**，否则重复：
@@ -91,4 +91,10 @@
 - 消息在生成过程中原地更新，按 `time_updated` 增量读。
 - 轮次边界、token 字段：尚未核实消息数据内容。
 - 同库有 `credential`、`account` 等表，**不读**。
-- 只读读取方式（快照、行级水位）见 [architecture.md](architecture.md) 的“数据库型 provider”。
+**只读读取方式（OpenCode 实现前确定）**
+
+OpenCode 的数据是 SQLite 库。即使以只读模式打开，WAL 模式下读者也会写 `-shm` 中的读标记，这违反“agent 数据只读”；且 `archtest` 禁止 provider 导入 `database/sql`。计划：
+
+- 新增 provider 包 `sqliteread`（位于 `internal/provider` 下），是唯一允许导入 SQLite 驱动的 provider 包，在 `archtest` 中作为显式登记的例外；其他 provider 包仍禁止。
+- 先用 `os.Open` 把库文件及 `-wal` 复制为本项目数据目录下的快照，再打开快照读取；agent 文件只被读取，`providertest` 的只读冻结检查照常适用。两个文件不是原子复制，agent 可能在中途检查点：复制前后比较两者的大小与修改时间，不一致则重试，快照打不开按暂时不可读处理。
+- cursor 记录行级水位（如 `time_updated`、行版本），不用字节偏移；契约另写 `providertest.RunDB`，覆盖原地更新、删除、快照落后于 WAL。
