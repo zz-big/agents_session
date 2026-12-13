@@ -11,11 +11,15 @@ import type { SessionSummary } from '../features/sessions/browser.ts';
 import { SearchDialog } from '../features/search/SearchDialog.tsx';
 import type { SearchTarget } from '../features/search/search.ts';
 import { Icon } from '../components/ui/Icon.tsx';
+import { AgentNames, agentNameMap, type AgentName } from '../components/ui/AgentIcon.tsx';
 import { Sidebar, type Theme } from './Sidebar.tsx';
 
-type Projects = { phase: 'loading' } | { phase: 'ready'; snapshot: ProjectSnapshot } | { phase: 'failed'; error: Error };
+type Projects = { phase: 'loading' } | { phase: 'ready'; snapshot: ProjectSnapshot; agents: readonly AgentName[] } | { phase: 'failed'; error: Error };
 type Selection = { summary: SessionSummary; position: SearchTarget['position'] };
 const failure = (cause: unknown) => cause instanceof Error ? cause : new Error(String(cause));
+export function agentList(agents: readonly AgentName[]): string {
+  return agents.length ? agents.map(a => a.displayName).join(labels.agentSeparator) : labels.supportedAgents;
+}
 
 function useClock(intervalMs: number) {
   const [now, setNow] = useState(() => Date.now());
@@ -31,6 +35,9 @@ export function App({ client }: { client: DesktopClient }) {
   const [theme, setTheme] = useState<Theme>('system');
   const lifetime = useRef(new AbortController()), opening = useRef(new AbortController());
   const snapshot = projects.phase === 'ready' ? projects.snapshot : null;
+  const agents = projects.phase === 'ready' ? projects.agents : null;
+  const names = useMemo(() => agentNameMap(agents ?? []), [agents]);
+  const agentText = agentList(agents ?? []);
   const now = useClock(60_000);
   const loadSessions = useCallback((project: string, cursor: string, signal: AbortSignal) => client.sessions(project, cursor, signal), [client]);
   const attachments = useMemo<AttachmentAccess>(() => ({
@@ -41,8 +48,8 @@ export function App({ client }: { client: DesktopClient }) {
   async function discover(signal: AbortSignal) {
     setProjects({ phase: 'loading' });
     try {
-      const value = await client.projects(signal);
-      if (!signal.aborted) setProjects({ phase: 'ready', snapshot: value });
+      const [value, agents] = await Promise.all([client.projects(signal), client.agents(signal)]);
+      if (!signal.aborted) setProjects({ phase: 'ready', snapshot: value, agents });
     } catch (cause) { if (!signal.aborted) setProjects({ phase: 'failed', error: failure(cause) }); }
   }
   useEffect(() => {
@@ -54,7 +61,7 @@ export function App({ client }: { client: DesktopClient }) {
     return () => { controller.abort(); opening.current.abort(); window.removeEventListener('keydown', keydown); };
   }, [client]);
   async function changeProjects(paths: readonly string[]) {
-    try { setProjects({ phase: 'ready', snapshot: await client.selectProjects(paths, lifetime.current.signal) }); }
+    try { const value = await client.selectProjects(paths, lifetime.current.signal); setProjects({ phase: 'ready', snapshot: value, agents: agents ?? [] }); }
     catch (cause) { if (!lifetime.current.signal.aborted) notices.push(failure(cause)); }
   }
   async function addProject() {
@@ -81,13 +88,13 @@ export function App({ client }: { client: DesktopClient }) {
   const target = selection ? { session: selection.summary.session, position: selection.position } : null;
   const classes = 'desktop' + (!listOpen ? ' list-closed' : '') + (mobileDetail ? ' show-detail' : '');
   const hasProjects = (snapshot?.selected.length ?? 0) > 0;
-  return <main className={classes} data-theme={theme} style={{ colorScheme: theme === 'system' ? 'light dark' : theme }}>
+  return <AgentNames.Provider value={names}><main className={classes} data-theme={theme} style={{ colorScheme: theme === 'system' ? 'light dark' : theme }}>
     <Sidebar open={listOpen} theme={theme} onTheme={setTheme} onToggle={toggleSidebar} onSearch={() => setSearchOpen(true)} onAddProject={() => { void addProject(); }}>
       {projects.phase === 'loading' && <p className="empty" role="status">{labels.discoveringProjects}</p>}
       {projects.phase === 'failed' && <div className="empty" role="alert">{projects.error.message}<button onClick={() => { void discover(lifetime.current.signal); }}>{labels.retry}</button></div>}
       {snapshot && snapshot.selected.map(project => <ProjectSection key={project} project={project} load={loadSessions} now={now}
         selected={selection?.summary.session ?? null} onSelect={select} onRemove={() => removeProject(project)} />)}
-      {snapshot && !hasProjects && <p className="empty">{labels.noProjects}</p>}
+      {snapshot && !hasProjects && <p className="empty">{labels.noProjects.replace('{agents}', agentText)}</p>}
     </Sidebar>
     {selection ? <ErrorBoundary key={JSON.stringify([selection.summary.session, selection.position])} fallback={(error, reset) => <section className="reader empty-reader" role="alert">
         <h1>{labels.readerFailed}</h1><p className="muted">{error.message}</p><button className="primary-button" onClick={reset}>{labels.retry}</button>
@@ -96,10 +103,10 @@ export function App({ client }: { client: DesktopClient }) {
     </ErrorBoundary> :
       projects.phase !== 'ready' ? <section className="reader empty-reader" /> : <section className="reader empty-reader">
         <h1>{hasProjects ? labels.pickSession : labels.welcome}</h1>
-        <p className="muted">{hasProjects ? labels.pickSessionNotice : labels.welcomeNotice}</p>
+        <p className="muted">{hasProjects ? labels.pickSessionNotice : labels.welcomeNotice.replace('{agents}', agentText)}</p>
         {hasProjects ? <button className="primary-button" onClick={() => setSearchOpen(true)}><Icon name="search" />{labels.search}</button> :
           <button className="primary-button" onClick={() => { void addProject(); }}><Icon name="folderPlus" />{labels.addProject}</button>}
       </section>}
     <SearchDialog open={searchOpen} search={client.search} onOpen={target => { void openHit(target); }} onClose={() => setSearchOpen(false)} />
-  </main>;
+  </main></AgentNames.Provider>;
 }

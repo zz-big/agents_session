@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import labels from '../../../../i18n/desktop.zh-CN.json' with { type: 'json' };
 import { Icon } from '../../components/ui/Icon.tsx';
-import { ProviderIcon, providerName } from '../../components/ui/ProviderIcon.tsx';
+import { AgentIcon, useAgentName } from '../../components/ui/AgentIcon.tsx';
 import { folderName } from '../projects/projects.ts';
 import type { HistoryLocation, PageLoader, SessionIdentity } from './history.ts';
 import { sessionRef, type SessionDetail, type SessionSummary } from './browser.ts';
@@ -37,8 +37,9 @@ function SessionInfo({ summary, detail, process, onProcess, onClose }: {
     catch { setCopied('failed'); }
   }
   const value = detail.phase === 'ready' ? detail.detail : null;
+  const agentName = useAgentName(summary.session.agent);
   const rows: [string, string][] = [
-    [labels.provider, providerName(summary.provider) + (value?.agentVersion ? ` ${value.agentVersion}` : '')],
+    [labels.provider, agentName + (value?.agentVersion ? ` ${value.agentVersion}` : '')],
     [labels.directory, summary.cwd ?? labels.unknown],
     [labels.branch, summary.branch ?? labels.unknown],
     [labels.startedAt, fullTime(summary.startedAt)],
@@ -203,7 +204,7 @@ export function Reader({ summary, loadDetail, loadPage, attachments, target, onB
   return <article className="reader" onKeyDown={event => { if (event.key === 'Escape') setInfo(false); }}>
     <header className="reader-header">
       <button className="mobile-back" onClick={onBack} aria-label={labels.back}>‹</button>
-      <ProviderIcon provider={summary.provider} />
+      <AgentIcon agent={summary.session.agent} />
       <div className="reader-title"><h1 title={summary.title ?? labels.untitled}>{summary.title ?? labels.untitled}</h1>{subtitle && <small>{subtitle}</small>}</div>
       <div className="reader-actions">
         <button onClick={() => { positioned.current = false; follow.current.set(target?.position ? null : { kind: 'bottom' }); reader.refresh(); }} aria-label={labels.reload} title={labels.reload}><Icon name="refresh" /></button>

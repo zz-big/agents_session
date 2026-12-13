@@ -2,11 +2,13 @@ import type { ProjectGateway, ProjectSnapshot } from '../features/projects/proje
 import type { AttachmentKind, PageLoader, SessionIdentity, ItemKind } from '../features/sessions/history.ts';
 import type { AttachmentContent, AttachmentKey } from '../features/sessions/attachments.ts';
 import { attachmentKinds, itemKinds } from '../features/sessions/history.ts';
-import type { Provider, SessionDetail, SessionPage, SessionSummary } from '../features/sessions/browser.ts';
+import type { SessionDetail, SessionPage, SessionSummary } from '../features/sessions/browser.ts';
+import type { AgentName } from '../components/ui/AgentIcon.tsx';
 import { searchTarget, type SearchHit } from '../features/search/search.ts';
 
 export type SearchPage = Readonly<{ hits: readonly SearchHit[]; next: string }>;
 export interface DesktopClient extends ProjectGateway {
+  agents(signal: AbortSignal): Promise<readonly AgentName[]>;
   sessions(project: string, cursor: string, signal: AbortSignal): Promise<SessionPage>;
   summary(key: SessionIdentity, signal: AbortSignal): Promise<SessionDetail>;
   search(text: string, cursor: string, signal: AbortSignal): Promise<SearchPage>;
@@ -43,14 +45,10 @@ function count(value: unknown): number { if (typeof value !== 'number' || !Numbe
 function sequence(value: unknown): number { if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error('desktop: unsafe item position'); return value; }
 function list(value: unknown): readonly unknown[] { if (value === null) return []; if (!Array.isArray(value)) throw new Error('desktop: expected array'); return value; }
 function identity(value: unknown): SessionIdentity { const key = object(value); return { agent: text(key.agent), nativeId: text(key.nativeId) }; }
-function provider(agent: string): Provider {
-  if (agent === 'codex' || agent === 'claudecode') return agent;
-  return 'unknown';
-}
 function summaryOf(value: unknown): SessionSummary {
   const row = object(value), session = identity(row.session);
   return {
-    session, provider: provider(session.agent), title: nullableText(row.title), cwd: nullableText(row.cwd), project: text(row.project),
+    session, title: nullableText(row.title), cwd: nullableText(row.cwd), project: text(row.project),
     branch: nullableText(row.branch), startedAt: nullableText(row.startedAt), lastActiveAt: nullableText(row.lastActiveAt), turns: count(row.turns),
   };
 }
@@ -73,6 +71,9 @@ const method = (name: string) => `asx/internal/service.Desktop.${name}`;
 
 export function createDesktopClient(call: Invoke = invoke): DesktopClient {
   return {
+    async agents(signal) {
+      return list(await call(method('Agents'), [], signal)).map(value => { const a = object(value); return { agent: text(a.agent), displayName: text(a.displayName) }; });
+    },
     async projects(signal) { return projectSnapshot(await call(method('Projects'), [], signal)); },
     async selectProjects(paths, signal) { return projectSnapshot(await call(method('SelectProjects'), [[...paths]], signal)); },
     async chooseFolder(signal) { const path = text(await call('main.Folders.Choose', [], signal)); return path === '' ? null : path; },

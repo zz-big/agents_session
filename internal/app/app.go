@@ -13,6 +13,7 @@ import (
 	"asx/internal/config"
 	"asx/internal/fswatch"
 	"asx/internal/projects"
+	"asx/internal/provider"
 	"asx/internal/provider/all"
 	"asx/internal/service"
 	"asx/internal/store"
@@ -71,7 +72,7 @@ func New(cfg config.Config) (*Core, error) {
 	return &Core{
 		Sessions: service.NewSessions(st),
 		Control:  control,
-		Desktop: service.NewDesktop(st, scope, control, func(ctx context.Context) ([]string, error) {
+		Desktop: service.NewDesktop(st, scope, control, agentNames(ps), func(ctx context.Context) ([]string, error) {
 			var roots []string
 			for _, p := range ps {
 				d, err := p.Detect(ctx)
@@ -160,4 +161,13 @@ func OpenCapture(cfg config.Config) (*service.Capture, func() error, error) {
 		return nil, nil, err
 	}
 	return service.NewCapture(core.Desktop, core.Start), core.Stop, nil
+}
+
+func agentNames(ps []provider.Provider) []service.Agent {
+	out := make([]service.Agent, 0, len(ps))
+	for _, p := range ps {
+		info := p.Info()
+		out = append(out, service.Agent{Agent: info.Agent, DisplayName: info.DisplayName})
+	}
+	return out
 }

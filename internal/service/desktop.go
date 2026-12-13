@@ -21,11 +21,19 @@ type Desktop struct {
 	scope      *projects.Manager
 	control    *Control
 	agentRoots func(context.Context) ([]string, error)
+	agents     []Agent
 }
 
-func NewDesktop(r store.Reader, scope *projects.Manager, control *Control, agentRoots func(context.Context) ([]string, error)) *Desktop {
-	return &Desktop{r: r, scope: scope, control: control, agentRoots: agentRoots}
+type Agent struct {
+	Agent       model.Agent `json:"agent"`
+	DisplayName string      `json:"displayName"`
 }
+
+func NewDesktop(r store.Reader, scope *projects.Manager, control *Control, agents []Agent, agentRoots func(context.Context) ([]string, error)) *Desktop {
+	return &Desktop{r: r, scope: scope, control: control, agents: append([]Agent(nil), agents...), agentRoots: agentRoots}
+}
+
+func (d *Desktop) Agents() []Agent { return append([]Agent(nil), d.agents...) }
 
 type SessionKey struct {
 	Agent    model.Agent `json:"agent"`

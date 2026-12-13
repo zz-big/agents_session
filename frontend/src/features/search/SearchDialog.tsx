@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import labels from '../../../../i18n/desktop.zh-CN.json' with { type: 'json' };
 import { Icon } from '../../components/ui/Icon.tsx';
-import { ProviderIcon } from '../../components/ui/ProviderIcon.tsx';
+import { AgentIcon } from '../../components/ui/AgentIcon.tsx';
 import { folderName } from '../projects/projects.ts';
 import { relativeTime } from '../sessions/time.ts';
 import { highlight, plainSnippet, type SearchHit, type SearchTarget } from './search.ts';
@@ -14,7 +14,6 @@ type SearchDialogProps = {
   onOpen: (target: SearchTarget) => void;
   onClose: () => void;
 };
-function provider(agent: string) { return agent === 'codex' || agent === 'claudecode' ? agent : 'unknown'; }
 export function SearchDialog({ open, search, onOpen, onClose }: SearchDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null), input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState(''), [composing, setComposing] = useState(false);
@@ -53,7 +52,7 @@ export function SearchDialog({ open, search, onOpen, onClose }: SearchDialogProp
       <kbd>esc</kbd></label>
     <div className="search-results">
       {state.hits.map(hit => <button key={JSON.stringify([hit.target, hit.field])} className="search-hit" onClick={() => onOpen(hit.target)}>
-        <span className="hit-head"><ProviderIcon provider={provider(hit.target.session.agent)} /><strong>{hit.title ?? labels.untitled}</strong>
+        <span className="hit-head"><AgentIcon agent={hit.target.session.agent} /><strong>{hit.title ?? labels.untitled}</strong>
           <small>{[hit.project ? folderName(hit.project) : '', relativeTime(hit.at, now)].filter(Boolean).join(' · ')}</small></span>
         <span className="hit-snippet"><small className="hit-field">{labels.searchFields[hit.field]}</small>{highlight(plainSnippet(hit.text), needle).map((part, index) => part.match ? <mark key={index}>{part.text}</mark> : part.text)}</span>
       </button>)}

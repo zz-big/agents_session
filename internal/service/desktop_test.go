@@ -55,7 +55,7 @@ func desktopFixtureWithRoots(t *testing.T, roots []string) *Desktop {
 	if _, err := scope.Select(context.Background(), []string{"/work"}); err != nil {
 		t.Fatal(err)
 	}
-	return NewDesktop(st, scope, nil, func(context.Context) ([]string, error) { return roots, nil })
+	return NewDesktop(st, scope, nil, []Agent{{Agent: "fake", DisplayName: "Fake Agent"}}, func(context.Context) ([]string, error) { return roots, nil })
 }
 
 func wire(t *testing.T, v any) string {
@@ -202,5 +202,17 @@ func TestDesktopSaveAttachmentRefusesAgentDataAndWritesElsewhere(t *testing.T) {
 	}
 	if data, err := os.ReadFile(target); err != nil || string(data) != "png" {
 		t.Fatalf("saved %q %v", data, err)
+	}
+}
+
+func TestDesktopListsAgentsWithDisplayNamesAsACopy(t *testing.T) {
+	d := desktopFixture(t)
+	got := d.Agents()
+	if len(got) != 1 || got[0].Agent != "fake" || got[0].DisplayName != "Fake Agent" {
+		t.Fatalf("agents %+v", got)
+	}
+	got[0].DisplayName = "changed"
+	if d.Agents()[0].DisplayName != "Fake Agent" {
+		t.Fatal("Agents exposed internal state")
 	}
 }

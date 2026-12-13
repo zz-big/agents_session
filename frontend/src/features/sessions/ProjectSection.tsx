@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import labels from '../../../../i18n/desktop.zh-CN.json' with { type: 'json' };
 import { Icon } from '../../components/ui/Icon.tsx';
-import { ProviderIcon } from '../../components/ui/ProviderIcon.tsx';
+import { AgentIcon } from '../../components/ui/AgentIcon.tsx';
 import { folderName } from '../projects/projects.ts';
 import { sessionIdentity, type SessionSummary } from './browser.ts';
 import type { SessionIdentity } from './history.ts';
@@ -31,7 +31,7 @@ export function ProjectSection({ project, load, selected, now, onSelect, onRemov
         aria-current={chosen === sessionIdentity(summary.session) ? 'page' : undefined}
         title={summary.title ?? labels.untitled} onClick={() => onSelect(summary)}>
         <span className="session-title">{summary.title ?? labels.untitled}</span>
-        <span className="session-meta"><ProviderIcon provider={summary.provider} /><time dateTime={summary.lastActiveAt ?? undefined}>{relativeTime(summary.lastActiveAt, now)}</time></span>
+        <span className="session-meta"><AgentIcon agent={summary.session.agent} /><time dateTime={summary.lastActiveAt ?? undefined}>{relativeTime(summary.lastActiveAt, now)}</time></span>
       </button>)}
       {state.phase === 'ready' && state.sessions.length === 0 && <p className="waiting-sessions">{labels.waitingSessions}</p>}
       {state.phase === 'loading' && state.sessions.length === 0 && <p className="waiting-sessions" role="status">{labels.loadingSessions}</p>}

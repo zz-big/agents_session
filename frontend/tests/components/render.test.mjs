@@ -5,16 +5,16 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import labels from '../../../i18n/desktop.zh-CN.json' with { type: 'json' };
 
-let ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog;
+let ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList;
 before(async () => {
   await build({ configFile: false, logLevel: 'silent', build: {
     ssr: 'tests/render-entry.tsx', outDir: 'build/component-tests', emptyOutDir: true,
     rollupOptions: { output: { entryFileNames: 'render-entry.js' } },
   } });
-  ({ ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog } = await import('../../build/component-tests/render-entry.js'));
+  ({ ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList } = await import('../../build/component-tests/render-entry.js'));
 });
 const session = { agent: 'example', nativeId: 'fixture' };
-const summary = { session, provider: 'codex', title: '<img src="https://example.com/track" onerror="alert(1)">', cwd: '/work/example', project: '/work/example', branch: null, startedAt: null, lastActiveAt: null, turns: 0 };
+const summary = { session, title: '<img src="https://example.com/track" onerror="alert(1)">', cwd: '/work/example', project: '/work/example', branch: null, startedAt: null, lastActiveAt: null, turns: 0 };
 const ssrOnly = async () => { throw new Error('unexpected SSR I/O'); };
 
 test('project sections render the folder name and untrusted titles as text', () => {
@@ -35,7 +35,7 @@ test('reader header escapes untrusted metadata before any message request', () =
 
 test('application shell offers folder selection and search without a candidate list', () => {
   const markup = renderToStaticMarkup(createElement(App, { client: {
-    projects: ssrOnly, selectProjects: ssrOnly, chooseFolder: ssrOnly,
+    agents: ssrOnly, projects: ssrOnly, selectProjects: ssrOnly, chooseFolder: ssrOnly,
     sessions: async () => ({ sessions: [], next: '' }), summary: ssrOnly,
     search: async () => ({ hits: [], next: '' }), loadPage: ssrOnly,
   } }));
@@ -166,4 +166,19 @@ test('an image-only prompt shows its attachment without an empty text line', () 
   ] }]);
   assert(markup.includes('class="attachment-thumb"'));
   assert(!markup.includes('message-text'));
+});
+
+test('agent icons use the backend display name and fall back for unknown agents', () => {
+  const names = new Map([['codex', 'Codex'], ['future', 'Future Agent']]);
+  const render = agent => renderToStaticMarkup(createElement(AgentNames.Provider, { value: names }, createElement(AgentIcon, { agent })));
+  assert.match(render('codex'), /<img[^>]*alt="Codex"/);
+  const future = render('future');
+  assert(!future.includes('<img') && future.includes('aria-label="Future Agent"') && future.includes('title="Future Agent"') && future.includes('<svg'));
+  assert(render('unlisted').includes('aria-label="unlisted"'));
+});
+
+test('the agent list in copy comes from the backend and never names agents itself', () => {
+  assert.equal(agentList([{ agent: 'a', displayName: 'Alpha' }, { agent: 'b', displayName: 'Beta' }]), 'Alpha' + labels.agentSeparator + 'Beta');
+  assert.equal(agentList([]), labels.supportedAgents);
+  for (const key of ['noProjects', 'welcomeNotice']) assert(labels[key].includes('{agents}') && !/Codex|Claude/.test(labels[key]));
 });

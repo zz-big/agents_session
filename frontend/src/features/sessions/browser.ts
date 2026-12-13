@@ -1,9 +1,7 @@
 import type { SessionIdentity } from './history.ts';
 
-export type Provider = 'codex' | 'claudecode' | 'unknown';
 export type SessionSummary = Readonly<{
   session: SessionIdentity;
-  provider: Provider;
   title: string | null;
   cwd: string | null;
   project: string;

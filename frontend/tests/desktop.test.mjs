@@ -58,7 +58,7 @@ test('sessions page one project and search keeps opaque cursors with session con
   const signal = new AbortController().signal;
   const rows = await client.sessions('/work/example', 'opaque', signal);
   assert.deepEqual(requests[0].args, [{ project: '/work/example', cursor: 'opaque' }]);
-  assert.equal(rows.sessions[0].title, null); assert.equal(rows.sessions[0].turns, 3); assert.equal(rows.sessions[0].provider, 'codex'); assert.equal(rows.next, 'next-session');
+  assert.equal(rows.sessions[0].title, null); assert.equal(rows.sessions[0].turns, 3); assert.equal('provider' in rows.sessions[0], false); assert.equal(rows.next, 'next-session');
   const hits = await client.search('found', 'query-cursor', signal);
   assert.equal(hits.hits[0].target.position, null); assert.equal(hits.hits[0].title, 'Example'); assert.equal(hits.next, 'next-search');
   assert.equal(requests[1].method, 'asx/internal/service.Desktop.Search'); assert.equal(requests[1].args[0].cursor, 'query-cursor');
@@ -106,4 +106,12 @@ test('attachment content is decoded from base64 and save goes through the native
     ['main.Files.SaveAttachment', { session: key, turnSeq: 1, itemSeq: 2, index: 0 }],
   ]);
   await assert.rejects(createDesktopClient(async () => ({ items: [], toolCalls: [], attachments: [{ ...ref, kind: 'video', name: null, mediaType: 'video/mp4', bytes: 1, stored: true }], next: '' })).loadPage({ session: key, fromTurn: 0, kind: 'user_message', cursor: '' }, new AbortController().signal), /attachment kind/);
+});
+
+test('agent names come from the backend list and reject malformed rows', async () => {
+  const signal = new AbortController().signal, methods = [];
+  const client = createDesktopClient(async method => { methods.push(method); return [{ agent: 'codex', displayName: 'Codex' }, { agent: 'future', displayName: 'Future Agent' }]; });
+  assert.deepEqual(await client.agents(signal), [{ agent: 'codex', displayName: 'Codex' }, { agent: 'future', displayName: 'Future Agent' }]);
+  assert.equal(methods[0], 'asx/internal/service.Desktop.Agents');
+  await assert.rejects(createDesktopClient(async () => [{ agent: 'codex' }]).agents(signal), /expected text/);
 });
