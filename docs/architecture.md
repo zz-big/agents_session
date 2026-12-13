@@ -87,7 +87,7 @@
 | `Projects` | CLI | 只读刷新归属并读取已选范围 |
 | `Capture` | CLI | 修改项目范围，采集到空闲 |
 | `Control` | App 菜单栏 | 采集控制；只在 App 进程可用，不注册给 Wails |
-| `Desktop` | 桌面 WebView | 唯一的前端门面；传输类型为 camelCase JSON，只含前端读取的字段；方法语义见 [desktop-ui.md](desktop-ui.md#12-依赖的后端接口) |
+| `Desktop` | 桌面 WebView | 唯一的前端门面；传输类型为 camelCase JSON，只含前端读取的字段；方法语义见 [desktop-ui.md](desktop-ui.md#9-依赖的后端接口) |
 
 另存附件只写用户在系统对话框里选定、且不在任何 agent 数据目录内的路径；目录清单由 `app` 从各 provider 的 `Detect` 注入。
 
