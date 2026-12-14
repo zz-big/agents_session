@@ -6,13 +6,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import zhCatalog from '../../../i18n/desktop.zh-CN.json' with { type: 'json' };
 import enCatalog from '../../../i18n/desktop.en.json' with { type: 'json' };
 
-let labels, IntegrationList, ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList, SessionInfo, TurnNav, SettingsPanel, SettingsSectionBody, ProjectFolders, EmptyReader;
+let labels, IntegrationList, RemoteAccessView, ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList, SessionInfo, TurnNav, SettingsPanel, SettingsSectionBody, ProjectFolders, EmptyReader;
 before(async () => {
   await build({ configFile: false, logLevel: 'silent', build: {
     ssr: 'tests/render-entry.tsx', outDir: 'build/component-tests', emptyOutDir: true,
     rollupOptions: { output: { entryFileNames: 'render-entry.js' } },
   } });
-  ({ labels, IntegrationList, ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList, SessionInfo, TurnNav, SettingsPanel, SettingsSectionBody, ProjectFolders, EmptyReader } = await import('../../build/component-tests/render-entry.js'));
+  ({ labels, IntegrationList, RemoteAccessView, ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList, SessionInfo, TurnNav, SettingsPanel, SettingsSectionBody, ProjectFolders, EmptyReader } = await import('../../build/component-tests/render-entry.js'));
 });
 const session = { agent: 'example', nativeId: 'fixture' };
 const summary = { session, title: '<img src="https://example.com/track" onerror="alert(1)">', cwd: '/work/example', project: '/work/example', branch: null, startedAt: null, lastActiveAt: null, turns: 0 };
@@ -86,13 +86,13 @@ test('application shell offers folder selection and search without a candidate l
   assert(!markup.includes('type="checkbox"'));
 });
 
-const settingsProps = { theme: 'dark', onTheme() {}, language: 'en', onLanguage() {}, onClose() {}, projects: createElement('p', null, 'folder slot'), integrations: createElement('p', null, 'integration slot') };
+const settingsProps = { theme: 'dark', onTheme() {}, language: 'en', onLanguage() {}, onClose() {}, projects: createElement('p', null, 'folder slot'), integrations: createElement('p', null, 'integration slot'), remote: createElement('p', null, 'remote slot') };
 
 test('settings page lists its sections beside the content, with a way back and general selected first', () => {
   const markup = renderToStaticMarkup(createElement(SettingsPanel, settingsProps));
   assert(markup.includes(`<span>${labels.back}</span></button>`) && markup.includes('class="settings-back"'));
   const nav = markup.slice(markup.indexOf('<nav'), markup.indexOf('</nav>'));
-  const order = [labels.general, labels.projects, labels.integrations, labels.about].map(text => nav.indexOf(`<span>${text}</span>`));
+  const order = [labels.general, labels.projects, labels.integrations, labels.remoteAccess, labels.about].map(text => nav.indexOf(`<span>${text}</span>`));
   assert(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), `nav order ${order}`);
   assert.equal(nav.match(/aria-current="page"/g)?.length, 1);
   assert(/aria-current="page"><svg[^]*?<span>[^<]*<\/span>/.exec(nav)[0].includes(labels.general));
@@ -317,4 +317,35 @@ test('the empty reader names the add-folder action once when there are no projec
   assert.equal(none.split(labels.addProject).length - 1, 1);
   assert(!none.includes('<h1'));
   assert(render(true).includes(`<h1>${labels.pickSession}</h1>`));
+});
+
+test('remote access shows sign-in while Tailscale waits for login, and the copyable command once running', () => {
+  const base = { loginUrl: '', stalled: false, address: '', command: '', error: '', devices: [] };
+  const render = value => renderToStaticMarkup(createElement(RemoteAccessView, { state: { phase: 'ready', value, busy: null, error: null }, now: 0, onApply() {}, onRetry() {} }));
+  const off = render({ ...base, state: 'off' });
+  assert(off.includes(labels.remoteTurnOn) && off.includes(labels.remoteStateOff) && off.includes(labels.remoteAccessHint) && !off.includes(labels.remoteDevices) && !off.includes(labels.remoteForget));
+  const login = render({ ...base, state: 'login', loginUrl: 'https://login.example.com/a' });
+  assert(login.includes(labels.remoteSignIn) && login.includes(labels.remoteTurnOff) && !login.includes('https://login.example.com/a') && !login.includes(labels.remoteStalled) && !login.includes(labels.remoteForget));
+  const stuck = render({ ...base, state: 'login', stalled: true });
+  assert(stuck.includes(labels.remoteStalled) && stuck.includes(labels.remoteTurnOff) && !stuck.includes(`>${labels.remoteSignIn}<`));
+  const running = render({ ...base, state: 'running', address: 'asx-mac.example.ts.net', command: 'asx remote use asx-mac.example.ts.net' });
+  assert(running.includes('<code>asx remote use asx-mac.example.ts.net</code>') && running.includes(labels.remoteStateRunning) && running.includes('<small>asx-mac.example.ts.net</small>') && running.includes(labels.remoteConnectHint) && running.includes(labels.remoteNoDevices) && running.includes(labels.remoteForget));
+});
+
+test('remote access lists every device that queried this Mac with its status, last visit and actions', () => {
+  const now = Date.parse('2026-01-02T03:10:00Z');
+  const device = (id, name, status) => ({ id, name, user: `${name}@example.com`, lastSeen: '2026-01-02T03:04:05Z', status });
+  const value = { state: 'running', loginUrl: '', stalled: false, address: 'h', command: 'asx remote use h', error: '',
+    devices: [device('n1', 'laptop', 'own'), device('n2', 'guest-box', 'waiting'), device('n3', 'work-box', 'allowed'), device('n4', 'old-box', 'blocked')] };
+  const markup = renderToStaticMarkup(createElement(RemoteAccessView, { state: { phase: 'ready', value, busy: 'allow:n2', error: null }, now, onApply() {}, onRetry() {} }));
+  assert(markup.includes(labels.remoteDevices));
+  const rows = markup.split('<li class="list-row remote-device ').slice(1);
+  const has = (row, ...texts) => texts.every(t => row.includes(t));
+  assert(has(rows[0], 'guest-box', labels.remoteStatusWaiting, 'guest-box@example.com', labels.remoteAllow, labels.remoteBlock), 'waiting devices come first');
+  assert(has(rows[1], 'laptop', labels.remoteStatusOwn, labels.remoteBlock) && !rows[1].includes('laptop@example.com') && !rows[1].includes(`>${labels.remoteAllow}<`));
+  assert(has(rows[2], 'work-box', 'work-box@example.com', labels.remoteBlock) && !rows[2].includes('remote-badge'));
+  assert(has(rows[3], 'old-box', labels.remoteStatusBlocked, labels.remoteAllow) && !rows[3].includes(`>${labels.remoteBlock}<`));
+  assert(rows.every(row => row.includes(labels.time.minutes.replace('{n}', '5'))));
+  assert.equal(markup.match(/aria-busy="true"/g)?.length, 1);  const off = renderToStaticMarkup(createElement(RemoteAccessView, { state: { phase: 'ready', value: { ...value, state: 'off', address: '', command: '' }, busy: null, error: null }, now, onApply() {}, onRetry() {} }));
+  assert(off.includes(labels.remoteDevices) && off.includes('old-box') && off.includes(labels.remoteTurnOn), 'devices stay manageable while remote access is off');
 });

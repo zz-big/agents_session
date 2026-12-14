@@ -14,7 +14,7 @@
 | `internal/provider/assemble` | 组装模型行的共用规则：时间、条目、工具配对、会话时间线；附件的种类与媒体类型、引用型附件、按条目编号与诊断（`Attacher`） | 不决定轮次划分与条目种类，不读文件 | `assemble_test.go`、`timeline_test.go`、`attachments_test.go` + 各 provider 的 golden |
 | `internal/provider/all` | 已启用的 provider 清单（依赖经 `all.Deps` 注入）；panic 保护层；记录类型统计 `Census` | — | `guard_test.go`、`census_test.go` |
 | `internal/snapshot` | 把会被原地修改的数据库文件（库与 `-wal`）复制成一致的快照 | 不打开数据库、不认识任何 agent | `snapshot_test.go` |
-| `internal/fswatch` | 报告目录变更，事件丢失时报 Overflow | 不解析、不过滤 agent | 实现自测 |
+| `internal/fswatch` | 报告目录变更，事件丢失时报 Overflow；只有 macOS（FSEvents，需要 cgo）实现，其他平台 `Watch` 返回 `ErrUnsupported`，所以 Linux 上的 `asx` 只用来查询远程 Mac | 不解析、不过滤 agent | 实现自测 |
 | `internal/store` | 存储接口 | — | [store.md](store.md)；`storetest.Run` |
 | `internal/store/sqlite` | SQLite 实现，拥有表结构及其版本 | 不调用 provider | 同上 |
 | `internal/projects` | 会话归属目录、已选文件夹的覆盖判断、项目设置、提交时的范围栅栏 | 不解析正文、不操作 store | `projects_test.go`、app 集成测试 |
@@ -28,8 +28,10 @@
 | `skills` | 内嵌 `skills/asx/SKILL.md`，供安装使用 | — | — |
 | `internal/config` | 路径与默认值 | — | — |
 | `internal/repoid` | 仓库地址 → 规范化标识 | 不解析 SSH 别名 | 包内测试 |
+| `internal/remote` | 远程查询：把 `store.Reader` 包装成 HTTP+JSON 的服务端与客户端、按调用方身份授权、默认远程目标，见 [client.md](client.md#远程查询) | 不写库；不含 Tailscale | `storetest.Run` 跑通远程客户端 + 授权测试 |
+| `internal/remote/tailnet` | 内嵌的 Tailscale 节点：登录、状态、监听与身份查询 | 由 `internal/app/tailnethost` 包成 `app.NewRemoteHost`，`cmd/asx-app` 与 `asx remote serve` 把它传给 `app.New`；`app` 不导入它，入口也不直接导入它。生产代码没有“无远程”的实现，测试在测试文件里各自提供 | 节点名、卡住判断测试 |
 | `internal/textindex` | 搜索唯一的分词与匹配语义 | 不依赖数据库 | 包内测试 + `storetest` 搜索用例 |
-| `cmd/asx-app` | 桌面应用入口（Wails）；系统对话框 `Folders`（选项目文件夹）、`Files`（附件另存为）；启动时确保 `asx` 命令链接；窗口大小 | 除窗口大小外不自己写文件 | `window_test.go` |
+| `cmd/asx-app` | 桌面应用入口（Wails）；系统对话框 `Folders`（选项目文件夹）、`Files`（附件另存为）、`Links`（用浏览器打开远程访问的登录链接）；启动时确保 `asx` 命令链接；窗口大小 | 除窗口大小外不自己写文件 | `window_test.go` |
 | `cmd/asx` | 命令行：参数校验、调度、文本与 JSON 展示，见 [client.md](client.md) | 不调用具体 store / provider / capture | 命令 golden、集成测试、`make stack-test` |
 | `cmd/asx-census` | 开发命令：输出 `app.Census` 的 JSON，见 [dev.md](dev.md#命令) | 不打开数据库、不写文件 | `census_test.go`（`provider/all`） |
 | `frontend` | 桌面 WebView 前端与内嵌产物，见 [frontend.md](frontend.md) | — | — |
@@ -102,6 +104,7 @@ Go 版本以 `go.mod` 为准；前端精确版本与解析结果以 `frontend/pa
 | github.com/wailsapp/wails/v3 | 桌面应用与菜单栏，Go 原生 |
 | modernc.org/sqlite | 纯 Go，免 cgo，含 FTS5；也用于只读打开 OpenCode 库的快照 |
 | github.com/klauspost/compress/zstd | 流式读取 Codex 与 DeepSeek Harness 的压缩会话，BSD-3-Clause |
+| tailscale.com（tsnet） | 远程查询的设备间加密通道，BSD-3-Clause；App 与 `asx remote serve` 内嵌它（`asx` 因此约 35 MB），只在开启远程访问时运行，日志上传关闭。版本受本项目 Go 版本限制：更新的版本要求更新的 Go |
 | react / react-dom | 桌面组件与渲染，MIT |
 | react-markdown | 历史消息的 Markdown 渲染，MIT；组件可逐个覆盖（链接、图片、代码头、表格），关闭原始 HTML |
 | remark-gfm / rehype-highlight | 表格、列表扩展与本地代码高亮，MIT；不解析原始 HTML，不执行代码 |

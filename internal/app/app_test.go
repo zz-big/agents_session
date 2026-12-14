@@ -81,7 +81,7 @@ func source(cfg config.Config) string {
 }
 func start(t *testing.T, cfg config.Config) *Core {
 	t.Helper()
-	c, err := New(cfg)
+	c, err := New(cfg, WithoutRemote)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +281,7 @@ func TestCrashRecovery(t *testing.T) {
 		if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
 			t.Fatal(err)
 		}
-		c, err := New(cfg)
+		c, err := New(cfg, WithoutRemote)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -368,7 +368,7 @@ func TestCrashRecovery(t *testing.T) {
 func TestStopWaitsForCommitAndInterruptedBackfill(t *testing.T) {
 	cfg := settings(t)
 	put(t, source(cfg), fixture(t, "old"))
-	c, err := New(cfg)
+	c, err := New(cfg, WithoutRemote)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -435,17 +435,17 @@ func TestInheritedMetadataDoesNotOverwriteParent(t *testing.T) {
 
 func TestSecondWriterOnSameDataDirIsRefused(t *testing.T) {
 	cfg := settings(t)
-	first, err := New(cfg)
+	first, err := New(cfg, WithoutRemote)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New(cfg); !errors.Is(err, ErrInUse) {
+	if _, err := New(cfg, WithoutRemote); !errors.Is(err, ErrInUse) {
 		t.Fatalf("second New = %v, want ErrInUse", err)
 	}
 	if err := first.Stop(); err != nil {
 		t.Fatal(err)
 	}
-	again, err := New(cfg)
+	again, err := New(cfg, WithoutRemote)
 	if err != nil {
 		t.Fatalf("New after Stop = %v", err)
 	}

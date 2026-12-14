@@ -1,0 +1,19 @@
+.remote-access{display:flex;flex-direction:column;gap:18px}
+.remote-access .settings-section{display:flex;flex-direction:column;gap:8px}
+.remote-alert{color:var(--danger)}
+.remote-status{min-height:60px}
+.remote-dot{width:8px;height:8px;border-radius:50%;flex:none;margin:0 4px;background:var(--line)}
+.remote-dot-on{background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+.remote-dot-alert{background:var(--danger)}
+.remote-command{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.remote-command code{flex:1;min-width:0;overflow-wrap:anywhere;user-select:all;font-family:var(--font-mono);font-size:12.5px}
+.remote-actions{display:flex;gap:6px;flex:none}
+.row-button-primary{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.row-button-primary:hover{background:var(--fg);opacity:.88}
+.remote-badge{margin-left:8px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:500;vertical-align:1px}
+.remote-badge-waiting{background:var(--accent-soft);color:var(--accent)}
+.remote-badge-blocked{color:var(--danger);border:1px solid currentColor}
+.remote-device-blocked .list-text>span{color:var(--sub)}
+.link-button{background:none;border:0;padding:0;font-size:12px;color:var(--sub);text-decoration:underline;text-underline-offset:2px}
+.link-button:hover{color:var(--danger)}
+.remote-copy{color:var(--sub);flex:none}

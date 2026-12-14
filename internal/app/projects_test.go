@@ -20,7 +20,7 @@ func TestProjectSelectionDefaultEmptyAndSharedTitleBackfill(t *testing.T) {
 	put(t, source(cfg), a)
 	put(t, filepath.Join(filepath.Dir(source(cfg)), "rollout-b.jsonl"), b)
 	put(t, filepath.Join(cfg.Home, ".codex/session_index.jsonl"), []byte("{\"id\":\"session-main\",\"thread_name\":\"Project A\",\"updated_at\":\"2026-01-01T00:01:00Z\"}\n{\"id\":\"session-b\",\"thread_name\":\"Project B\",\"updated_at\":\"2026-01-01T00:01:00Z\"}\n"))
-	c, err := New(cfg)
+	c, err := New(cfg, WithoutRemote)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestProjectSelectionDefaultEmptyAndSharedTitleBackfill(t *testing.T) {
 	if err := c.Stop(); err != nil {
 		t.Fatal(err)
 	}
-	c, err = New(cfg)
+	c, err = New(cfg, WithoutRemote)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestProjectSelectionDefaultEmptyAndSharedTitleBackfill(t *testing.T) {
 func TestProjectUnknownSourceNeverFallsBackToCapture(t *testing.T) {
 	cfg := settings(t)
 	put(t, source(cfg), []byte("{\"type\":\"session_meta\",\"payload\":{\"id\":\"unknown\"}}\n"))
-	c, err := New(cfg)
+	c, err := New(cfg, WithoutRemote)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,14 +113,14 @@ func TestProjectUnknownSourceNeverFallsBackToCapture(t *testing.T) {
 func TestProjectSettingsCorruptionFailsStartupWithoutRebuildingHistory(t *testing.T) {
 	cfg := settings(t)
 	put(t, filepath.Join(cfg.DataDir, "projects.json"), []byte("invalid"))
-	if c, err := New(cfg); err == nil {
+	if c, err := New(cfg, WithoutRemote); err == nil {
 		c.Stop()
 		t.Fatal("corrupt selection accepted")
 	}
 	if err := os.WriteFile(filepath.Join(cfg.DataDir, "projects.json"), []byte("{\"projects\":[]}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	c, err := New(cfg)
+	c, err := New(cfg, WithoutRemote)
 	if err != nil {
 		t.Fatalf("failed startup leaked lock: %v", err)
 	}

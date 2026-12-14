@@ -25,6 +25,7 @@ type Desktop struct {
 	agentRoots func(context.Context) ([]string, error)
 	agents     []Agent
 	installer  *install.Installer
+	remote     RemoteHost
 }
 
 type Agent struct {
@@ -32,8 +33,8 @@ type Agent struct {
 	DisplayName string      `json:"displayName"`
 }
 
-func NewDesktop(r store.Reader, scope *projects.Manager, control *Control, agents []Agent, agentRoots func(context.Context) ([]string, error), installer *install.Installer) *Desktop {
-	return &Desktop{r: r, scope: scope, control: control, agents: append([]Agent(nil), agents...), agentRoots: agentRoots, installer: installer}
+func NewDesktop(r store.Reader, scope *projects.Manager, control *Control, agents []Agent, agentRoots func(context.Context) ([]string, error), installer *install.Installer, remote RemoteHost) *Desktop {
+	return &Desktop{r: r, scope: scope, control: control, agents: append([]Agent(nil), agents...), agentRoots: agentRoots, installer: installer, remote: remote}
 }
 
 func (d *Desktop) Agents() []Agent { return append([]Agent(nil), d.agents...) }

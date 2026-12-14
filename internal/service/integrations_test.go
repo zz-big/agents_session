@@ -18,7 +18,7 @@ func TestIntegrationsListEveryAgentWithItsSkillPathAndInstallingASkillAlsoLinksT
 	}
 	agents := []Agent{{Agent: "claudecode", DisplayName: "Claude Code"}, {Agent: "codex", DisplayName: "Codex"}, {Agent: "kimi", DisplayName: "Kimi"}, {Agent: "toy", DisplayName: "Toy"}}
 	roots := map[model.Agent]string{"claudecode": ".claude/skills", "codex": ".agents/skills", "kimi": ".agents/skills"}
-	d := NewDesktop(nil, nil, nil, agents, nil, install.New(home, []byte("---\nname: asx\n---\n"), cli, roots))
+	d := NewDesktop(nil, nil, nil, agents, nil, install.New(home, []byte("---\nname: asx\n---\n"), cli, roots), nil)
 	got, err := d.Integrations(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +47,7 @@ func TestEnsureCommandLinksTheBundledCommand(t *testing.T) {
 	if err := os.WriteFile(cli, []byte("fake"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	d := NewDesktop(nil, nil, nil, nil, nil, install.New(t.TempDir(), []byte("---\nname: asx\n---\n"), cli, nil))
+	d := NewDesktop(nil, nil, nil, nil, nil, install.New(t.TempDir(), []byte("---\nname: asx\n---\n"), cli, nil), nil)
 	if err := EnsureCommand(context.Background(), d); err != nil {
 		t.Fatal(err)
 	}

@@ -17,6 +17,8 @@
   --backdrop:light-dark(#0000002e,#00000080);
   --backdrop-strong:light-dark(#0000004d,#000000a6);
   --danger:light-dark(#c4402f,#ef8a7a);
+  --ok:light-dark(#2f8a4c,#6cc98a);
+  --ok-soft:color-mix(in srgb,var(--ok) 22%,transparent);
   --code-keyword:light-dark(#cf222e,#ff7b72);
   --code-string:light-dark(#0a3069,#a5d6ff);
   --code-number:light-dark(#0550ae,#79c0ff);

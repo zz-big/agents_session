@@ -13,6 +13,7 @@ import (
 
 	"asx/frontend"
 	"asx/internal/app"
+	"asx/internal/app/tailnethost"
 	"asx/internal/config"
 	"asx/internal/service"
 )
@@ -22,7 +23,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	core, err := app.New(cfg)
+	core, err := app.New(cfg, tailnethost.New)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -33,6 +34,7 @@ func main() {
 
 	folders := &Folders{}
 	files := &Files{desktop: core.Desktop}
+	links := &Links{desktop: core.Desktop}
 	wapp := application.New(application.Options{
 		Name: "asx",
 		Services: []application.Service{
@@ -40,6 +42,7 @@ func main() {
 			application.NewService(core.Desktop),
 			application.NewService(folders),
 			application.NewService(files),
+			application.NewService(links),
 		},
 		Assets: application.AssetOptions{Handler: application.BundledAssetFileServer(dist)},
 		Mac: application.MacOptions{
@@ -154,5 +157,13 @@ func (f *Files) SaveAttachment(ctx context.Context, key service.AttachmentKey) (
 			CanCreateDirectories(true).
 			AttachToWindow(f.window).
 			PromptForSingleSelection()
+	})
+}
+
+type Links struct{ desktop *service.Desktop }
+
+func (l *Links) OpenRemoteLogin(ctx context.Context) error {
+	return service.OpenRemoteLogin(ctx, l.desktop, func(url string) error {
+		return application.Get().Browser.OpenURL(url)
 	})
 }

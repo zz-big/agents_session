@@ -38,6 +38,8 @@ type options struct {
 	group       store.StatsGroup
 	format      export.Format
 	here, watch bool
+	remote      string
+	local       bool
 	raw         bool
 	readOptions readview.Options
 }
@@ -83,21 +85,35 @@ func parseOptions(name string, args []string, loc *time.Location) (options, *fla
 	return o, fs, cmd.check(&o, &v)
 }
 
-var limitUsage = fmt.Sprintf("page size, at most %d; for status, how many source errors and diagnostics to list", store.MaxPageSize)
+var pageUsage = fmt.Sprintf("page size, at most %d", store.MaxPageSize)
 
 func bindFilters(fs *flag.FlagSet, o *options, v *flagValues) {
-	fs.BoolVar(&o.here, "here", false, "sessions under the current working directory (resolves latest for read and export)")
+	bindQueryTarget(fs, o)
 	v.filters.bind(fs)
+}
+
+func bindQueryTarget(fs *flag.FlagSet, o *options) {
+	fs.StringVar(&o.remote, "remote", "", "query this host for this command only")
+	fs.BoolVar(&o.local, "local", false, "query this machine for this command only")
+}
+
+func bindHere(fs *flag.FlagSet, o *options, what string) {
+	fs.BoolVar(&o.here, "here", false, what)
+}
+
+func bindList(fs *flag.FlagSet, o *options, v *flagValues) {
+	bindHere(fs, o, "only sessions under the current working directory")
+	bindPage(fs, o, v)
 }
 
 func bindPage(fs *flag.FlagSet, o *options, v *flagValues) {
 	bindFilters(fs, o, v)
-	fs.IntVar(&o.limit, "limit", store.DefaultPageSize, limitUsage)
+	fs.IntVar(&o.limit, "limit", store.DefaultPageSize, pageUsage)
 	fs.StringVar(&o.cursor, "cursor", "", "cursor returned by the same query")
 }
 
 func bindStatus(fs *flag.FlagSet, o *options, _ *flagValues) {
-	fs.IntVar(&o.limit, "limit", 20, limitUsage)
+	fs.IntVar(&o.limit, "limit", 20, "how many source errors and diagnostics to list")
 }
 
 func bindCapture(fs *flag.FlagSet, o *options, _ *flagValues) {
@@ -107,6 +123,7 @@ func bindCapture(fs *flag.FlagSet, o *options, _ *flagValues) {
 func bindNothing(*flag.FlagSet, *options, *flagValues) {}
 
 func bindRead(fs *flag.FlagSet, o *options, v *flagValues) {
+	bindHere(fs, o, "latest means the latest session under the current working directory")
 	bindFilters(fs, o, v)
 	fs.BoolVar(&o.readOptions.Raw, "raw", false, "disable redaction")
 	fs.BoolVar(&o.readOptions.Tools, "tools", false, "include tool calls, never tool result bodies")
@@ -119,6 +136,7 @@ func bindRead(fs *flag.FlagSet, o *options, v *flagValues) {
 }
 
 func bindSearch(fs *flag.FlagSet, o *options, v *flagValues) {
+	bindHere(fs, o, "only sessions under the current working directory")
 	bindPage(fs, o, v)
 	fs.BoolVar(&o.raw, "raw", false, "disable snippet redaction")
 	fs.StringVar(&v.fields, "fields", "", "comma-separated search fields")
@@ -126,11 +144,13 @@ func bindSearch(fs *flag.FlagSet, o *options, v *flagValues) {
 }
 
 func bindStats(fs *flag.FlagSet, o *options, v *flagValues) {
+	bindHere(fs, o, "only sessions under the current working directory")
 	bindFilters(fs, o, v)
 	fs.StringVar(&v.group, "by", "agent", "agent, model, repo or day")
 }
 
 func bindExport(fs *flag.FlagSet, o *options, v *flagValues) {
+	bindHere(fs, o, "latest means the latest session under the current working directory")
 	bindFilters(fs, o, v)
 	fs.StringVar(&v.format, "format", "markdown", "markdown or json")
 }
@@ -162,6 +182,23 @@ func checkReferences(o *options, countOK bool) error {
 		if err := checkReference(ref); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func checkRemote(o *options, _ *flagValues) error {
+	var sub string
+	if len(o.args) > 0 {
+		sub = o.args[0]
+	}
+	valid := len(o.args) == 0 ||
+		len(o.args) == 1 && (sub == "off" || sub == "serve" || sub == "devices") ||
+		len(o.args) == 2 && (sub == "use" || sub == "allow" || sub == "block" || sub == "serve" && o.args[1] == "off")
+	if !valid {
+		return errors.New("usage: asx remote [use <host> | off | serve [off] | devices | allow <id> | block <id>]")
+	}
+	if o.json && (sub == "serve" || sub == "allow" || sub == "block") {
+		return fmt.Errorf("remote %s has no --json", sub)
 	}
 	return nil
 }

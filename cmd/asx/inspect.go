@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -48,9 +49,30 @@ type statusView struct {
 	Projects     projectsFinding `json:"projects"`
 	Agents       []app.AgentInfo `json:"agents"`
 	Database     databaseFinding `json:"database"`
+	Remote       remoteFinding   `json:"remote"`
 	SourceErrors []sourceError   `json:"source_errors"`
 	Diagnostics  []diagnostic    `json:"diagnostics"`
 	Next         *string         `json:"next"`
+}
+
+type remoteFinding struct {
+	Target  *string `json:"target"`
+	Serving bool    `json:"serving"`
+	Error   *string `json:"error"`
+}
+
+func remoteStatus(cfg config.Config, d dependencies) remoteFinding {
+	var f remoteFinding
+	host, err := d.target(cfg.DataDir)
+	if err == nil && host != "" {
+		f.Target = &host
+	}
+	serving, servingErr := servingHere(cfg)
+	f.Serving = serving
+	if err = errors.Join(err, servingErr); err != nil {
+		f.Error = errorText(err)
+	}
+	return f
 }
 
 func errorText(err error) *string {
@@ -87,6 +109,7 @@ func status(ctx context.Context, w io.Writer, cfg config.Config, o options, d de
 			v.Database.Readable = true
 		}
 	}
+	v.Remote = remoteStatus(cfg, d)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -114,6 +137,15 @@ func status(ctx context.Context, w io.Writer, cfg config.Config, o options, d de
 	}
 	if v.Database.Error != nil {
 		fmt.Fprint(w, " error=", *v.Database.Error)
+	}
+	fmt.Fprintln(w)
+	target := "this-machine"
+	if v.Remote.Target != nil {
+		target = *v.Remote.Target
+	}
+	fmt.Fprintf(w, "remote queries=%s serving=%v", target, v.Remote.Serving)
+	if v.Remote.Error != nil {
+		fmt.Fprint(w, " error=", *v.Remote.Error)
 	}
 	fmt.Fprintln(w)
 	for _, v := range v.SourceErrors {

@@ -1,0 +1,29 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"asx/internal/remote"
+	"asx/internal/store"
+)
+
+var errNoRemote = fmt.Errorf("remote access is not part of this test: %w", errors.ErrUnsupported)
+
+type noRemote struct{ access *remote.Access }
+
+func WithoutRemote(_, _ string, _ store.Reader, access *remote.Access) RemoteHost {
+	return noRemote{access: access}
+}
+
+func (n noRemote) Status(context.Context) (remote.HostStatus, error) {
+	d, err := n.access.Devices()
+	return remote.HostStatus{State: remote.HostOff, Devices: d}, err
+}
+func (noRemote) SetEnabled(context.Context, bool) error { return errNoRemote }
+func (noRemote) Forget(context.Context) error           { return errNoRemote }
+func (noRemote) Allow(string) error                     { return errNoRemote }
+func (noRemote) Block(string) error                     { return errNoRemote }
+func (noRemote) Resume() error                          { return nil }
+func (noRemote) Close() error                           { return nil }

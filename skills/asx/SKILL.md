@@ -5,7 +5,7 @@ description: Read earlier coding-agent sessions (Codex, Claude Code, OpenCode, G
 
 # asx: earlier agent sessions
 
-`asx` reads a local, read-only index of the Codex, Claude Code, OpenCode, Grok Build (formerly Cursor), Kimi and DeepSeek Harness sessions in the projects the user selected. It never changes agent files and never uses the network. Output is redacted by default.
+`asx` reads a local, read-only index of the Codex, Claude Code, OpenCode, Grok Build (formerly Cursor), Kimi and DeepSeek Harness sessions in the projects the user selected. It never changes agent files and uses the network only to query another machine over Tailscale after `asx remote use`. Output is redacted by default.
 
 ## When to use
 
@@ -29,6 +29,8 @@ asx search "<words>" --here         # find sessions that mention something
 Inside an agent, `latest` is usually your own running session, so start with `latest~1`. `latest~N` counts main sessions only; add `--subagents all` to include subagent sessions.
 
 Filter by agent with `--agent codex` or `--agent claudecode`; by time with `--since 2026-01-01`.
+
+After `asx remote use <host>`, queries go to that machine (`asx remote` shows where). There `--here` is refused: use `--repo <remote URL>`, or `--local` for this machine.
 
 ## Read in small steps
 

@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-把 Codex、Claude Code、OpenCode、Grok Build（原 Cursor）、Kimi、DeepSeek Harness 的本地会话统一采集到本地 SQLite：个人检索，任何 agent 都能用 `asx read` 读取其他 agent 的历史会话。macOS 桌面应用 + 命令行；严格只读 agent 数据，不联网。
+把 Codex、Claude Code、OpenCode、Grok Build（原 Cursor）、Kimi、DeepSeek Harness 的本地会话统一采集到本地 SQLite：个人检索，任何 agent 都能用 `asx read` 读取其他 agent 的历史会话。macOS 桌面应用 + 命令行；严格只读 agent 数据，默认不联网（只在你开启远程查询时经 Tailscale 连接自己的设备）。
 
 需要 macOS 11+、Xcode 命令行工具、Go 1.26、Node 22.18+。
 

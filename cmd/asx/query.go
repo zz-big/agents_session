@@ -32,6 +32,10 @@ func list(ctx context.Context, w io.Writer, s *service.Sessions, o options, d de
 			Next     *string      `json:"next"`
 		}{rows, nextValue(page.Next)})
 	}
+	if len(rows) == 0 {
+		_, err := fmt.Fprintln(w, "no sessions match")
+		return err
+	}
 	for _, v := range rows {
 		title := "untitled"
 		if v.Title != nil {
@@ -74,6 +78,10 @@ func search(ctx context.Context, w io.Writer, s *service.Sessions, o options, _ 
 			Hits []hitRow `json:"hits"`
 			Next *string  `json:"next"`
 		}{rows, nextValue(page.Next)})
+	}
+	if len(rows) == 0 {
+		_, err := fmt.Fprintln(w, "no matches")
+		return err
 	}
 	type group struct {
 		agent, id string

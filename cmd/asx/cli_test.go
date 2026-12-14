@@ -77,7 +77,7 @@ func captured(t *testing.T) (config.Config, *app.Core) {
 	put(t, filepath.Join(cfg.Home, ".codex/sessions/2026/01/01/rollout-main.jsonl"), []byte(old))
 	put(t, filepath.Join(cfg.Home, ".claude/projects/example/session-main.jsonl"), fixture(t, "claudecode", "main"))
 	put(t, filepath.Join(cfg.Home, ".claude/projects/example/session-main/subagents/agent-worker.jsonl"), fixture(t, "claudecode", "child"))
-	core, err := app.New(cfg)
+	core, err := app.New(cfg, withoutRemote)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,8 +314,14 @@ func TestPagingFiltersAndTextGroups(t *testing.T) {
 	if len(filtered.Sessions) != 1 || filtered.Sessions[0].ParentID == nil {
 		t.Fatal("filters ignored")
 	}
-	if empty := successful(t, d, "search", "!!!"); len(empty) != 0 {
-		t.Fatal("empty text query produced output")
+	if empty := string(successful(t, d, "search", "!!!")); empty != "no matches\n" {
+		t.Fatalf("empty search printed %q, want a no-matches line", empty)
+	}
+	if empty := string(successful(t, d, "list", "--repo", "nothing/here")); empty != "no sessions match\n" {
+		t.Fatalf("empty list printed %q, want a no-sessions line", empty)
+	}
+	if empty := successful(t, d, "list", "--repo", "nothing/here", "--json"); !strings.Contains(string(empty), `"sessions":[]`) {
+		t.Fatalf("empty list --json: %s", empty)
 	}
 	if line := string(successful(t, d, "list", "--agent", "codex")); !strings.Contains(line, "08:00:06 TEST") {
 		t.Fatalf("local display zone ignored: %s", line)
@@ -330,7 +336,7 @@ func TestUsageErrorsBeforeDatabaseAccess(t *testing.T) {
 			t.Fatalf("usage %v: %d %s %s", args, code, out, stderr)
 		}
 	}
-	for _, args := range [][]string{{}, {"--help"}, {"read", "--help"}, {"projects", "--help"}, {"capture", "--help"}} {
+	for _, args := range [][]string{{}, {"--help"}, {"help"}, {"help", "read"}, {"read", "--help"}, {"projects", "--help"}, {"capture", "--help"}} {
 		code, _, stderr := invoke(t, d, args...)
 		if code != 0 || stderr != "" {
 			t.Fatal("help needs database")
@@ -370,7 +376,7 @@ func TestReadOnlyMissingDatabaseAndRuntimeErrors(t *testing.T) {
 	before := directoryState(t, cfg.DataDir)
 	for _, args := range [][]string{{"list"}, {"search", "prompt"}, {"read", "codex/missing"}, {"stats"}, {"export", "codex/missing"}} {
 		code, out, stderr := invoke(t, d, args...)
-		if code != 1 || len(out) != 0 || !strings.Contains(stderr, "start the app") {
+		if code != 1 || len(out) != 0 || !strings.Contains(stderr, "asx projects add <dir> && asx capture") {
 			t.Fatalf("missing DB %d %s", code, stderr)
 		}
 	}
@@ -599,5 +605,26 @@ func TestLimitMustBePositiveAndIsCappedAtTheLargestPage(t *testing.T) {
 	}
 	if o, _, err := parseOptions("list", nil, loc); err != nil || o.limit != store.DefaultPageSize {
 		t.Errorf("default limit: %d %v", o.limit, err)
+	}
+}
+
+func TestHelpForACommandListsItsSubcommandsAndOnlyItsOwnFlagText(t *testing.T) {
+	d := defaults()
+	_, raw, _ := invoke(t, d, "help", "remote")
+	out := string(raw)
+	for _, want := range []string{"asx remote serve [off]", "asx remote devices", "asx remote allow|block <id>"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("help remote lacks %q:\n%s", want, out)
+		}
+	}
+	_, raw, _ = invoke(t, d, "list", "--help")
+	out = string(raw)
+	if strings.Contains(out, "for status") || strings.Contains(out, "latest means") {
+		t.Fatalf("list help carries other commands' flag text:\n%s", out)
+	}
+	_, raw, _ = invoke(t, d, "read", "--help")
+	out = string(raw)
+	if !strings.Contains(out, "latest means the latest session under the current working directory") {
+		t.Fatalf("read help does not say what --here does for read:\n%s", out)
 	}
 }

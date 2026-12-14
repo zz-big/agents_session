@@ -10,16 +10,16 @@ function Swatch({ scheme }: { scheme: 'light' | 'dark' }) {
   return <span className="theme-swatch" data-scheme={scheme}><i className="swatch-side" /><i className="swatch-main"><b /><b /></i></span>;
 }
 
-const settingsSections = ['general', 'projects', 'integrations', 'about'] as const;
+const settingsSections = ['general', 'projects', 'integrations', 'remote', 'about'] as const;
 type SettingsSection = typeof settingsSections[number];
-const sectionLabels: Readonly<Record<SettingsSection, string>> = { general: labels.general, projects: labels.projects, integrations: labels.integrations, about: labels.about };
-const sectionIcons: Readonly<Record<SettingsSection, IconName>> = { general: 'settings', projects: 'folder', integrations: 'terminal', about: 'info' };
+const sectionLabels: Readonly<Record<SettingsSection, string>> = { general: labels.general, projects: labels.projects, integrations: labels.integrations, remote: labels.remoteAccess, about: labels.about };
+const sectionIcons: Readonly<Record<SettingsSection, IconName>> = { general: 'settings', projects: 'folder', integrations: 'terminal', remote: 'devices', about: 'info' };
 const languageLabels: Readonly<Record<Language, string>> = { system: labels.system, ...labels.languageNames };
 
 type SettingsContent = {
   theme: Theme; onTheme: (theme: Theme) => void;
   language: Language; onLanguage: (language: Language) => void;
-  projects: ReactNode; integrations: ReactNode;
+  projects: ReactNode; integrations: ReactNode; remote: ReactNode;
 };
 
 export function SettingsPanel({ onClose, ...content }: SettingsContent & { onClose: () => void }) {
@@ -49,7 +49,7 @@ export function SettingsPanel({ onClose, ...content }: SettingsContent & { onClo
   </section>;
 }
 
-export function SettingsSectionBody({ section, theme, onTheme, language, onLanguage, projects, integrations }: SettingsContent & { section: SettingsSection }) {
+export function SettingsSectionBody({ section, theme, onTheme, language, onLanguage, projects, integrations, remote }: SettingsContent & { section: SettingsSection }) {
   return <div className="settings-content">
     <h1>{sectionLabels[section]}</h1>
     {section === 'general' && <>
@@ -75,6 +75,7 @@ export function SettingsSectionBody({ section, theme, onTheme, language, onLangu
     </>}
     {section === 'projects' && projects}
     {section === 'integrations' && integrations}
+    {section === 'remote' && remote}
     {section === 'about' && <p className="muted">{labels.localOnly}</p>}
   </div>;
 }

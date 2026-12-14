@@ -3,14 +3,13 @@ package main
 import (
 	"context"
 	"os"
-	"os/signal"
+
+	"asx/internal/app"
 )
 
 func main() {
 	deps := defaults()
 	deps.cwd, deps.cwdErr = os.Getwd()
-	deps.interrupt = func(ctx context.Context) (context.Context, context.CancelFunc) {
-		return signal.NotifyContext(ctx, os.Interrupt)
-	}
+	deps.interrupt = app.UntilStopped
 	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr, deps))
 }

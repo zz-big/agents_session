@@ -8,6 +8,7 @@ import { ProjectFolders, ProjectSection, useProjects } from '../features/project
 import { Reader, type AttachmentAccess } from '../features/reader/index.ts';
 import { SearchDialog } from '../features/search/index.ts';
 import { AgentIntegrations } from '../features/integrations/index.ts';
+import { RemoteAccessSettings } from '../features/remote/index.ts';
 import { AgentNames, agentNameMap } from '../components/ui/AgentIcon.tsx';
 import { EmptyReader } from './EmptyReader.tsx';
 import { ErrorBoundary } from './NoticeStack.tsx';
@@ -59,6 +60,7 @@ export function App({ client, storage, reload, settingsAtStart = false }: { clie
     {nav.settingsOpen && <SettingsPanel theme={theme} onTheme={setTheme} onClose={nav.closeSettings}
       language={readLanguage(storage)} onLanguage={language => changeLanguage(storage, language, reload)}
       integrations={<AgentIntegrations gateway={client} />}
+      remote={<RemoteAccessSettings gateway={client} />}
       projects={<ProjectFolders state={projects.state} onAdd={addProject} onRemove={removeProject} onRetry={projects.retry} />} />}
     <SearchDialog open={nav.searchOpen} search={client.search} onOpen={target => { void nav.openHit(target); }} onClose={nav.closeSearch} />
   </main></AgentNames.Provider>;

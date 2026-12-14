@@ -18,6 +18,7 @@ import (
 	"asx/internal/projects"
 	"asx/internal/provider"
 	"asx/internal/provider/all"
+	"asx/internal/remote"
 	"asx/internal/service"
 	"asx/internal/snapshot"
 	"asx/internal/store"
@@ -33,6 +34,7 @@ type Core struct {
 	snapshots *snapshot.Store
 	lock      *os.File
 	engine    *capture.Engine
+	remote    RemoteHost
 	scope     *projects.Manager
 	cancel    context.CancelFunc
 	wg        sync.WaitGroup
@@ -45,7 +47,15 @@ type Core struct {
 
 var ErrInUse = errors.New("app: data directory is in use by another asx process")
 
-func New(cfg config.Config) (*Core, error) {
+type RemoteHost interface {
+	service.RemoteHost
+	Resume() error
+	Close() error
+}
+
+type NewRemoteHost func(dir, hostname string, r store.Reader, access *remote.Access) RemoteHost
+
+func New(cfg config.Config, newRemote NewRemoteHost) (*Core, error) {
 	core, ps, err := openCore(cfg)
 	if err != nil {
 		return nil, err
@@ -54,9 +64,18 @@ func New(cfg config.Config) (*Core, error) {
 	if err != nil {
 		return nil, errors.Join(err, core.Stop())
 	}
+	access, err := remote.OpenAccess(remote.AccessFile(cfg.DataDir), nil)
+	if err != nil {
+		return nil, errors.Join(err, core.Stop())
+	}
+	hostname, err := os.Hostname()
+	if err != nil {
+		return nil, errors.Join(err, core.Stop())
+	}
+	core.remote = newRemote(filepath.Join(cfg.DataDir, "tailscale"), hostname, core.store, access)
 	core.Desktop = service.NewDesktop(core.store, core.scope, core.Control, agentNames(ps), func(ctx context.Context) ([]string, error) {
 		return dataDirs(ctx, ps)
-	}, install.New(cfg.Home, skills.ASX, command, skillRoots(ps)))
+	}, install.New(cfg.Home, skills.ASX, command, skillRoots(ps)), core.remote)
 	return core, nil
 }
 
@@ -138,6 +157,11 @@ func (c *Core) Start() {
 			fmt.Fprintln(os.Stderr, "capture:", err)
 		}
 	}()
+	if c.remote != nil {
+		if err := c.remote.Resume(); err != nil {
+			fmt.Fprintln(os.Stderr, "remote access:", err)
+		}
+	}
 }
 
 func (c *Core) Stop() error {
@@ -149,7 +173,11 @@ func (c *Core) Stop() error {
 		}
 		c.mu.Unlock()
 		c.wg.Wait()
-		c.stopErr = errors.Join(c.snapshots.Close(), c.store.Close(), c.lock.Close())
+		var remoteErr error
+		if c.remote != nil {
+			remoteErr = c.remote.Close()
+		}
+		c.stopErr = errors.Join(remoteErr, c.snapshots.Close(), c.store.Close(), c.lock.Close())
 	})
 	return c.stopErr
 }
@@ -157,7 +185,7 @@ func (c *Core) Stop() error {
 func OpenReadOnly(cfg config.Config) (*service.Sessions, func() error, error) {
 	if _, err := os.Stat(cfg.DBPath); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil, fmt.Errorf("database not found at %s; start the app to create it: %w", cfg.DBPath, err)
+			return nil, nil, fmt.Errorf("database not found at %s; create it with asx projects add <dir> && asx capture, or by starting the asx app: %w", cfg.DBPath, err)
 		}
 		return nil, nil, err
 	}

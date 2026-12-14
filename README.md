@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-asx collects local sessions from Codex, Claude Code, OpenCode, Grok Build (formerly Cursor), Kimi and DeepSeek Harness into one local SQLite database: search them yourself, and let any agent read another agent's earlier sessions with `asx read`. A macOS desktop app plus a command line; agent data is strictly read-only, and nothing goes over the network.
+asx collects local sessions from Codex, Claude Code, OpenCode, Grok Build (formerly Cursor), Kimi and DeepSeek Harness into one local SQLite database: search them yourself, and let any agent read another agent's earlier sessions with `asx read`. A macOS desktop app plus a command line; agent data is strictly read-only, and nothing goes over the network unless you turn on remote queries between your own devices over Tailscale.
 
 Requires macOS 11+, the Xcode command line tools, Go 1.26 and Node 22.18+.
 
