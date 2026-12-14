@@ -15,7 +15,6 @@ import (
 	"asx/internal/config"
 	"asx/internal/model"
 	"asx/internal/readview"
-	"asx/internal/service"
 	"asx/internal/store"
 	"asx/internal/testkit"
 )
@@ -345,8 +344,8 @@ func TestReadRelativeReferencesShareOneAnchor(t *testing.T) {
 				return s.Apply(ctx, store.SourceState{}, model.Batch{Sessions: []model.Session{{Key: model.SessionKey{Agent: "example", NativeID: id}, LastActiveAt: &at}}})
 			}
 			d := depsFor(config.Config{})
-			d.open = func(config.Config) (*service.Sessions, func() error, error) {
-				return service.NewSessions(r), func() error { return nil }, nil
+			d.open = func(config.Config) (store.Reader, func() error, error) {
+				return r, func() error { return nil }, nil
 			}
 			got := decode[struct {
 				Sessions []readview.Header `json:"sessions"`

@@ -186,7 +186,7 @@ func (c *Core) Stop() error {
 	return c.stopErr
 }
 
-func OpenReadOnly(cfg config.Config) (*service.Sessions, func() error, error) {
+func OpenReadOnly(cfg config.Config) (store.Reader, func() error, error) {
 	if _, err := os.Stat(cfg.DBPath); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil, fmt.Errorf("database not found at %s; create it with asx projects add <dir> && asx capture, or by starting the asx app: %w", cfg.DBPath, err)
@@ -197,7 +197,7 @@ func OpenReadOnly(cfg config.Config) (*service.Sessions, func() error, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return service.NewSessions(st), st.Close, nil
+	return st, st.Close, nil
 }
 
 func OpenProjects(cfg config.Config) (*service.Projects, func() error, error) {

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -10,56 +9,18 @@ import (
 
 	"asx/internal/config"
 	"asx/internal/model"
-	"asx/internal/readview"
 	"asx/internal/service"
 	"asx/internal/store"
 )
 
 func read(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
-	machines, placed, closeFn, err := placeRefs(ctx, cfg, o, d)
-	if err != nil {
-		return err
-	}
-	return errors.Join(service.ReadEverywhere(ctx, w, machines, placed, o.readOptions), closeFn())
-}
-
-func resolve(ctx context.Context, s *service.Sessions, refs []string, filter store.SessionFilter) ([]model.SessionKey, error) {
-	keys := make([]model.SessionKey, len(refs))
-	offsets := make([]int, len(refs))
-	largest := -1
-	for i, ref := range refs {
-		n, isLatest, err := parseLatest(ref)
+	return withMachines(cfg, o, d, func(m opened) error {
+		placed, err := place(ctx, m, o, d)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		offsets[i] = -1
-		if isLatest {
-			offsets[i] = n
-			largest = max(largest, n)
-		} else {
-			key, err := parseReference(ref)
-			if err != nil {
-				return nil, err
-			}
-			keys[i] = key
-		}
-	}
-	if largest >= 0 {
-		page, err := s.List(ctx, store.SessionQuery{Filter: filter, Limit: largest + 1})
-		if err != nil {
-			return nil, err
-		}
-		for i, n := range offsets {
-			if n < 0 {
-				continue
-			}
-			if n >= len(page.Sessions) {
-				return nil, readview.NotFound("session " + refs[i])
-			}
-			keys[i] = page.Sessions[n].Session.Key
-		}
-	}
-	return keys, nil
+		return service.ReadEverywhere(ctx, w, placed.Machines, placed.Sessions, o.readOptions)
+	})
 }
 
 func checkReference(ref string) error {

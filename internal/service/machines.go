@@ -77,20 +77,22 @@ func (m *Machines) reader(host string) (MachineReader, error) {
 	return r, nil
 }
 
-func (m *Machines) Open() ([]Machine, error) {
+func (m *Machines) Listed() ([]Machine, []MachineError, error) {
 	hosts, err := m.List()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := make([]Machine, 0, len(hosts))
+	var out []Machine
+	var failed []MachineError
 	for _, host := range hosts {
 		r, err := m.reader(host)
 		if err != nil {
-			return nil, err
+			failed = append(failed, MachineError{Machine: host, Err: err})
+			continue
 		}
 		out = append(out, Machine{Name: host, Reader: r})
 	}
-	return out, nil
+	return out, failed, nil
 }
 
 func (m *Machines) Add(ctx context.Context, host string) (hosts []string, sessions int, err error) {

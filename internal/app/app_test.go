@@ -244,7 +244,7 @@ func TestPauseResumeAndStopReadOnly(t *testing.T) {
 	var expected store.SessionDetail
 	expected.Session.Key.Agent = "codex"
 	expected.Session.Key.NativeID = "session-old"
-	if _, err = s.Get(context.Background(), expected.Session.Key); err != nil {
+	if _, err = s.GetSession(context.Background(), expected.Session.Key); err != nil {
 		t.Fatal(err)
 	}
 }

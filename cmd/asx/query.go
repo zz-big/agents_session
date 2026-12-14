@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -38,15 +37,8 @@ func machineColumn(v *string) string {
 func list(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
 	q := store.SessionQuery{Filter: o.filter, Limit: o.limit, Cursor: o.cursor}
 	var page service.MergedPage[store.SessionSummary]
-	err := gather(cfg, o, d, func(machines []service.Machine) (err error) {
-		page, err = service.ListEverywhere(ctx, machines, q)
-		return err
-	}, func(s *service.Sessions) error {
-		one, err := s.List(ctx, q)
-		page.Next = one.Next
-		for _, v := range one.Sessions {
-			page.Items = append(page.Items, service.Placed[store.SessionSummary]{Value: v})
-		}
+	err := withMachines(cfg, o, d, func(m opened) (err error) {
+		page, err = service.ListEverywhere(ctx, m.machines, q)
 		return err
 	})
 	if err != nil {
@@ -96,15 +88,8 @@ type hitRow struct {
 func search(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
 	q := store.SearchQuery{Text: strings.Join(o.args, " "), Fields: o.fields, Filter: o.filter, Sort: o.sort, Limit: o.limit, Cursor: o.cursor}
 	var page service.MergedPage[store.SearchHit]
-	err := gather(cfg, o, d, func(machines []service.Machine) (err error) {
-		page, err = service.SearchEverywhere(ctx, machines, q)
-		return err
-	}, func(s *service.Sessions) error {
-		one, err := s.Search(ctx, q)
-		page.Next = one.Next
-		for _, v := range one.Hits {
-			page.Items = append(page.Items, service.Placed[store.SearchHit]{Value: v})
-		}
+	err := withMachines(cfg, o, d, func(m opened) (err error) {
+		page, err = service.SearchEverywhere(ctx, m.machines, q)
 		return err
 	})
 	if err != nil {
@@ -184,8 +169,12 @@ func statsView(v store.StatsRow) statsRow {
 		UnknownInput: v.UnknownInputTokens, UnknownOutput: v.UnknownOutputTokens}
 }
 
-func stats(ctx context.Context, w io.Writer, s *service.Sessions, o options, d dependencies) error {
-	values, err := s.Stats(ctx, store.StatsQuery{GroupBy: o.group, Filter: o.filter, Location: d.location})
+func stats(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
+	var values []store.StatsRow
+	err := withMachines(cfg, o, d, func(m opened) (err error) {
+		values, err = m.machines[0].Reader.Stats(ctx, store.StatsQuery{GroupBy: o.group, Filter: o.filter, Location: d.location})
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -203,19 +192,4 @@ func stats(ctx context.Context, w io.Writer, s *service.Sessions, o options, d d
 		fmt.Fprintf(w, "%s  sessions=%d turns=%d known_input=%s known_output=%s unknown_input_turns=%d unknown_output_turns=%d\n", display(v.Key), v.Sessions, v.Turns, display(v.KnownInput), display(v.KnownOutput), v.UnknownInput, v.UnknownOutput)
 	}
 	return nil
-}
-
-func gather(cfg config.Config, o options, d dependencies, everywhere func([]service.Machine) error, one func(*service.Sessions) error) error {
-	if o.all {
-		machines, closeFn, err := openEverywhere(cfg, o, d)
-		if err != nil {
-			return err
-		}
-		return errors.Join(everywhere(machines), closeFn())
-	}
-	s, closeFn, err := openSessions(cfg, o, d)
-	if err != nil {
-		return err
-	}
-	return errors.Join(one(s), closeFn())
 }

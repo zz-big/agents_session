@@ -7,6 +7,7 @@ import (
 	"io"
 	"sync"
 
+	"asx/internal/export"
 	"asx/internal/model"
 	"asx/internal/readview"
 	"asx/internal/store"
@@ -22,7 +23,7 @@ type MachineError struct {
 	Err     error
 }
 
-func (e MachineError) Error() string { return fmt.Sprintf("%s: %v", e.Machine, e.Err) }
+func (e MachineError) Error() string { return fmt.Sprintf("%s: %v", MachineLabel(e.Machine), e.Err) }
 func (e MachineError) Unwrap() error { return e.Err }
 
 type Placed[T any] struct {
@@ -118,10 +119,18 @@ func merge[T any](ctx context.Context, machines []Machine, q store.PagedQuery, c
 		return MergedPage[T]{}, err
 	}
 	var out MergedPage[T]
+	asked := 0
 	for i, p := range pages {
-		if p.err != nil && !errors.Is(p.err, errDone) {
+		if errors.Is(p.err, errDone) {
+			continue
+		}
+		asked++
+		if p.err != nil {
 			out.Failed = append(out.Failed, MachineError{Machine: machines[i].Name, Err: p.err})
 		}
+	}
+	if err := failedEverywhere(asked, out.Failed); err != nil {
+		return MergedPage[T]{}, err
 	}
 	used := make([]int, len(pages))
 	for len(out.Items) < limit {
@@ -165,6 +174,20 @@ func merge[T any](ctx context.Context, machines []Machine, q store.PagedQuery, c
 
 var errDone = errors.New("no more results")
 
+func failedEverywhere(asked int, failed []MachineError) error {
+	if asked == 0 || len(failed) < asked {
+		return nil
+	}
+	if len(failed) == 1 {
+		return failed[0].Err
+	}
+	errs := make([]error, len(failed))
+	for i, f := range failed {
+		errs[i] = f
+	}
+	return errors.Join(errs...)
+}
+
 func Locate(ctx context.Context, machines []Machine, key model.SessionKey) (string, []MachineError, error) {
 	errs := make([]error, len(machines))
 	var wg sync.WaitGroup
@@ -184,26 +207,29 @@ func Locate(ctx context.Context, machines []Machine, key model.SessionKey) (stri
 	if err := ctx.Err(); err != nil {
 		return "", nil, err
 	}
+	if err := failedEverywhere(len(machines), failed); err != nil {
+		return "", failed, err
+	}
 	return "", failed, readview.NotFound("session " + string(key.Agent) + "/" + key.NativeID)
 }
 
-func LatestEverywhere(ctx context.Context, machines []Machine, filter store.SessionFilter, n int) (Placed[model.SessionKey], []MachineError, error) {
-	page, err := ListEverywhere(ctx, machines, store.SessionQuery{Filter: filter, Limit: n + 1})
+func newestEverywhere(ctx context.Context, machines []Machine, filter store.SessionFilter, count int) ([]Placed[model.SessionKey], []MachineError, error) {
+	page, err := ListEverywhere(ctx, machines, store.SessionQuery{Filter: filter, Limit: count})
 	if err != nil {
-		return Placed[model.SessionKey]{}, nil, err
+		return nil, nil, err
 	}
-	for len(page.Items) <= n && page.Next != "" {
-		more, err := ListEverywhere(ctx, machines, store.SessionQuery{Filter: filter, Limit: n + 1 - len(page.Items), Cursor: page.Next})
+	for len(page.Items) < count && page.Next != "" {
+		more, err := ListEverywhere(ctx, machines, store.SessionQuery{Filter: filter, Limit: count - len(page.Items), Cursor: page.Next})
 		if err != nil {
-			return Placed[model.SessionKey]{}, nil, err
+			return nil, nil, err
 		}
 		page.Items, page.Next, page.Failed = append(page.Items, more.Items...), more.Next, append(page.Failed, more.Failed...)
 	}
-	if n >= len(page.Items) {
-		return Placed[model.SessionKey]{}, page.Failed, readview.NotFound(latestName(n))
+	out := make([]Placed[model.SessionKey], len(page.Items))
+	for i, at := range page.Items {
+		out[i] = Placed[model.SessionKey]{Machine: at.Machine, Value: at.Value.Session.Key}
 	}
-	at := page.Items[n]
-	return Placed[model.SessionKey]{Machine: at.Machine, Value: at.Value.Session.Key}, page.Failed, nil
+	return out, page.Failed, nil
 }
 
 func latestName(n int) string {
@@ -214,6 +240,22 @@ func latestName(n int) string {
 }
 
 func ReadEverywhere(ctx context.Context, w io.Writer, machines []Machine, keys []Placed[model.SessionKey], o readview.Options) error {
+	routes, plain, err := route(machines, keys)
+	if err != nil {
+		return err
+	}
+	return readview.Write(ctx, w, routes, plain, o)
+}
+
+func ExportEverywhere(ctx context.Context, w io.Writer, machines []Machine, key Placed[model.SessionKey], f export.Format) error {
+	routes, _, err := route(machines, []Placed[model.SessionKey]{key})
+	if err != nil {
+		return err
+	}
+	return export.Write(ctx, w, routes, key.Value, f)
+}
+
+func route(machines []Machine, keys []Placed[model.SessionKey]) (routed, []model.SessionKey, error) {
 	by := map[string]store.Reader{}
 	for _, m := range machines {
 		by[m.Name] = m.Reader
@@ -223,15 +265,15 @@ func ReadEverywhere(ctx context.Context, w io.Writer, machines []Machine, keys [
 	for _, k := range keys {
 		r, ok := by[k.Machine]
 		if !ok {
-			return fmt.Errorf("service: no machine named %q", k.Machine)
+			return nil, nil, fmt.Errorf("service: no machine named %q", k.Machine)
 		}
 		if other, seen := routes[k.Value]; seen && other != r {
-			return fmt.Errorf("service: %s/%s is on more than one machine; read them one at a time", k.Value.Agent, k.Value.NativeID)
+			return nil, nil, fmt.Errorf("service: %s/%s is on more than one machine; read them one at a time", k.Value.Agent, k.Value.NativeID)
 		}
 		routes[k.Value] = r
 		plain = append(plain, k.Value)
 	}
-	return readview.Write(ctx, w, routes, plain, o)
+	return routes, plain, nil
 }
 
 type routed map[model.SessionKey]store.Reader

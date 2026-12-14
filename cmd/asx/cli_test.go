@@ -23,7 +23,6 @@ import (
 	"asx/internal/export"
 	"asx/internal/model"
 	"asx/internal/readmodel"
-	"asx/internal/service"
 	"asx/internal/store"
 	"asx/internal/testkit"
 )
@@ -234,7 +233,7 @@ func TestCommandJSONContracts(t *testing.T) {
 	defer closeFn()
 	for _, format := range []export.Format{export.JSON, export.Markdown} {
 		var want bytes.Buffer
-		if err := sessions.Export(context.Background(), &want, model.SessionKey{Agent: "claudecode", NativeID: "session-main"}, format); err != nil {
+		if err := export.Write(context.Background(), &want, sessions, model.SessionKey{Agent: "claudecode", NativeID: "session-main"}, format); err != nil {
 			t.Fatal(err)
 		}
 		got := successful(t, d, "export", "claudecode/session-main", "--format", string(format))
@@ -431,8 +430,8 @@ func TestExportStreamsLargeSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := depsFor(config.Config{})
-	d.open = func(config.Config) (*service.Sessions, func() error, error) {
-		return service.NewSessions(s), func() error { return nil }, nil
+	d.open = func(config.Config) (store.Reader, func() error, error) {
+		return s, func() error { return nil }, nil
 	}
 	got := decode[struct {
 		Items []readmodel.Entry `json:"items"`
@@ -542,8 +541,8 @@ func TestExportWriteFailureStopsReadingPages(t *testing.T) {
 	for _, args := range [][]string{{"export", "example/large"}, {"export", "example/large", "--json"}, {"read", "example/large", "--turn", "0", "--full"}, {"read", "example/large", "--turn", "0", "--full", "--json"}} {
 		r := &countingReader{Reader: s}
 		d := depsFor(config.Config{})
-		d.open = func(config.Config) (*service.Sessions, func() error, error) {
-			return service.NewSessions(r), func() error { return nil }, nil
+		d.open = func(config.Config) (store.Reader, func() error, error) {
+			return r, func() error { return nil }, nil
 		}
 		var stderr bytes.Buffer
 		if code := run(context.Background(), args, failingWriter{}, &stderr, d); code != 1 || !strings.Contains(stderr.String(), "closed pipe") {
@@ -567,8 +566,8 @@ func TestSearchSnippetsAreRedactedUnlessRaw(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := depsFor(config.Config{})
-	d.open = func(config.Config) (*service.Sessions, func() error, error) {
-		return service.NewSessions(s), func() error { return nil }, nil
+	d.open = func(config.Config) (store.Reader, func() error, error) {
+		return s, func() error { return nil }, nil
 	}
 	for _, args := range [][]string{{"search", "deploy", "--json"}, {"search", "deploy"}} {
 		out := string(successful(t, d, args...))

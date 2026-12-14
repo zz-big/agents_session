@@ -16,11 +16,12 @@ import (
 	"asx/internal/redact"
 	"asx/internal/remote"
 	"asx/internal/service"
+	"asx/internal/store"
 )
 
 type dependencies struct {
 	config       func() (config.Config, error)
-	open         func(config.Config) (*service.Sessions, func() error, error)
+	open         func(config.Config) (store.Reader, func() error, error)
 	openProjects func(config.Config) (*service.Projects, func() error, error)
 	openCapture  func(config.Config) (*service.Capture, func() error, error)
 	detect       func(context.Context, config.Config) ([]app.AgentInfo, error)

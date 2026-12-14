@@ -12,7 +12,7 @@ import (
 	"asx/internal/config"
 	"asx/internal/readmodel"
 	"asx/internal/remote"
-	"asx/internal/service"
+	"asx/internal/store"
 )
 
 type sourceError struct {
@@ -158,7 +158,7 @@ func status(ctx context.Context, w io.Writer, cfg config.Config, o options, d de
 	}
 	return nil
 }
-func statusData(ctx context.Context, s *service.Sessions, cfg config.Config, o options, d dependencies, v *statusView) error {
+func statusData(ctx context.Context, s store.Reader, cfg config.Config, o options, d dependencies, v *statusView) error {
 	info, err := d.stat(cfg.DBPath)
 	if err != nil {
 		return err

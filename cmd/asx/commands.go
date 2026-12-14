@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -30,7 +29,7 @@ var commands = []command{
 	{"list", []usage{{"list [--all]", "list sessions, newest first"}}, bindList, checkList, list},
 	{"search", []usage{{"search <text> [--all]", "search messages"}}, bindSearch, checkSearch, search},
 	{"read", []usage{{"read <ref>... [--tools] [--turn N --full]", "read sessions"}}, bindRead, checkRead, read},
-	{"stats", []usage{{"stats [--by agent|model|repo|day]", "aggregate known usage"}}, bindStats, checkStats, withSessions(stats)},
+	{"stats", []usage{{"stats [--by agent|model|repo|day]", "aggregate known usage"}}, bindStats, checkStats, stats},
 	{"export", []usage{{"export <ref> [--format markdown|json]", "export one session"}}, bindExport, checkExport, exportCommand},
 	{"status", []usage{{"status", "agents, database, remote access, selected projects and capture errors"}}, bindStatus, checkNoArgs, status},
 	{"remote", []usage{
@@ -73,38 +72,12 @@ func helpText() string {
 	return b.String()
 }
 
-func withSessions(f func(ctx context.Context, w io.Writer, s *service.Sessions, o options, d dependencies) error) runFunc {
-	return func(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
-		s, closeFn, err := openSessions(cfg, o, d)
+func exportCommand(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
+	return withMachines(cfg, o, d, func(m opened) error {
+		placed, err := place(ctx, m, o, d)
 		if err != nil {
 			return err
 		}
-		return errors.Join(f(ctx, w, s, o, d), closeFn())
-	}
-}
-
-func openSessions(cfg config.Config, o options, d dependencies) (*service.Sessions, func() error, error) {
-	if o.machine == "" {
-		return d.open(cfg)
-	}
-	if o.here {
-		return nil, nil, fmt.Errorf("--here is a folder on this machine, not on %s; use --repo", o.machine)
-	}
-	r, err := d.dial(o.machine)
-	if err != nil {
-		return nil, nil, err
-	}
-	return service.NewSessions(r), func() error { return nil }, nil
-}
-
-func exportCommand(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
-	machines, placed, closeFn, err := placeRefs(ctx, cfg, o, d)
-	if err != nil {
-		return err
-	}
-	r, err := readerOf(machines, placed[0].Machine)
-	if err != nil {
-		return errors.Join(err, closeFn())
-	}
-	return errors.Join(service.NewSessions(r).Export(ctx, w, placed[0].Value, o.format), closeFn())
+		return service.ExportEverywhere(ctx, w, placed.Machines, placed.Sessions[0], o.format)
+	})
 }

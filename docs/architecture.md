@@ -70,14 +70,14 @@ app：组合根，唯一认识具体实现
 |---|---|---|
 | `app.New` | 桌面应用 | 要 |
 | `app.OpenCapture` | `asx capture`、`asx projects add/remove` | 要，与 App 互斥（`app.ErrInUse`） |
-| `app.OpenReadOnly` | 查询命令；表结构版本不符时提示重建 | 不要 |
+| `app.OpenReadOnly` | 查询命令拿本机 `store.Reader`；表结构版本不符时提示重建 | 不要 |
 | `app.OpenProjects`、`app.Detect` | `asx projects`、`asx status` | 不要，不打开库 |
 
 - `ASX_DATA_DIR`（默认 `~/.asx`）与 `ASX_AGENT_HOME` 重定位一切；Makefile 只把前者设为 `~/.asx-dev`。
 - CLI 不通知运行中的 App：需要进程间通道，与不开端口冲突。
 - 监听用 FSEvents，队列满时丢路径并标记溢出，由对账补回。
 - 除数据目录外，只写用户在系统对话框选定、不在 agent 数据目录内的附件另存路径（`service.SaveAttachment`）。
-- `service` 门面：`Sessions`、`Projects`、`Capture` 给 CLI，`Control` 给菜单栏，`Desktop` 给 WebView；`Machines`（本机与名单里的电脑的 Reader、名单、探测、添加、移除）由 CLI 与 `Desktop` 共用，CLI 只把问题类型翻成提示。
+- `service` 门面：`Projects`、`Capture` 与多机读取函数（[read.md](read.md#门面)）给 CLI，`Control` 给菜单栏，`Desktop` 给 WebView；`Machines`（本机与名单里的电脑的 Reader、名单、探测、添加、移除）由 CLI 与 `Desktop` 共用，CLI 只把问题类型翻成提示。
 
 ## 依赖
 
