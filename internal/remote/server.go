@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 
-	"asx/internal/model"
 	"asx/internal/store"
 )
 
@@ -41,12 +40,7 @@ func none[R any](call func(store.Reader, context.Context) (R, error)) method {
 }
 
 var methods = map[string]method{
-	"SourceState": route(func(r store.Reader, ctx context.Context, ref model.SourceRef) (sourceStateReply, error) {
-		st, ok, err := r.SourceState(ctx, ref)
-		return sourceStateReply{State: st, Found: ok}, err
-	}),
 	"Counts":        none(store.Reader.Counts),
-	"SourceErrors":  route(store.Reader.SourceErrors),
 	"ListSessions":  route(store.Reader.ListSessions),
 	"GetSession":    route(store.Reader.GetSession),
 	"ListItems":     route(store.Reader.ListItems),
@@ -59,7 +53,6 @@ var methods = map[string]method{
 		}
 		return r.Stats(ctx, sq)
 	}),
-	"Diagnostics": route(store.Reader.Diagnostics),
 	"Projects": func(ctx context.Context, src Source, _ []byte) (any, error) {
 		return src.Projects(), ctx.Err()
 	},

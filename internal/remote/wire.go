@@ -17,11 +17,6 @@ type reply struct {
 	Kind   string `json:"kind,omitempty"`
 }
 
-type sourceStateReply struct {
-	State store.SourceState
-	Found bool
-}
-
 var errorKinds = []struct {
 	kind string
 	err  error

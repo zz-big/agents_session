@@ -27,9 +27,14 @@ func PageSize(limit int) int {
 }
 
 type Store interface {
-	Reader
+	ReadOnly
 	Writer
 	Close() error
+}
+
+type ReadOnly interface {
+	Reader
+	Health
 }
 
 type SourceState struct {
@@ -41,6 +46,7 @@ type SourceState struct {
 }
 
 type Writer interface {
+	SourceState(ctx context.Context, ref model.SourceRef) (SourceState, bool, error)
 	Apply(ctx context.Context, state SourceState, batch model.Batch) error
 	Replace(ctx context.Context, state SourceState, batch model.Batch) error
 	ResetSource(ctx context.Context, ref model.SourceRef) error
@@ -48,16 +54,17 @@ type Writer interface {
 }
 
 type Reader interface {
-	SourceState(ctx context.Context, ref model.SourceRef) (SourceState, bool, error)
 	Counts(ctx context.Context) (Counts, error)
-	SourceErrors(ctx context.Context, limit int) ([]SourceError, error)
-
 	ListSessions(ctx context.Context, q SessionQuery) (SessionPage, error)
 	GetSession(ctx context.Context, key model.SessionKey) (SessionDetail, error)
 	ListItems(ctx context.Context, q ItemQuery) (ItemPage, error)
 	GetAttachment(ctx context.Context, key AttachmentKey) (model.Attachment, error)
 	Search(ctx context.Context, q SearchQuery) (SearchPage, error)
 	Stats(ctx context.Context, q StatsQuery) ([]StatsRow, error)
+}
+
+type Health interface {
+	SourceErrors(ctx context.Context, limit int) ([]SourceError, error)
 	Diagnostics(ctx context.Context, limit int) ([]model.Diagnostic, error)
 }
 

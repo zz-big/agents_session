@@ -70,7 +70,7 @@ app：组合根，唯一认识具体实现
 |---|---|---|
 | `app.New` | 桌面应用 | 要 |
 | `app.OpenCapture` | `asx capture`、`asx projects add/remove` | 要，与 App 互斥（`app.ErrInUse`） |
-| `app.OpenReadOnly` | 查询命令拿本机 `store.Reader`；表结构版本不符时提示重建 | 不要 |
+| `app.OpenReadOnly` | 查询命令拿本机 `store.ReadOnly`；表结构版本不符时提示重建 | 不要 |
 | `app.OpenProjects`、`app.Detect` | `asx projects`、`asx status` | 不要，不打开库 |
 
 - `ASX_DATA_DIR`（默认 `~/.asx`）与 `ASX_AGENT_HOME` 重定位一切；Makefile 只把前者设为 `~/.asx-dev`。

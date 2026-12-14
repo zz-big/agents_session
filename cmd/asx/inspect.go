@@ -175,7 +175,7 @@ func status(ctx context.Context, w io.Writer, cfg config.Config, c common, o sta
 	}
 	return nil
 }
-func statusData(ctx context.Context, s store.Reader, cfg config.Config, limit int, d dependencies, v *statusView) error {
+func statusData(ctx context.Context, s store.ReadOnly, cfg config.Config, limit int, d dependencies, v *statusView) error {
 	info, err := d.stat(cfg.DBPath)
 	if err != nil {
 		return err

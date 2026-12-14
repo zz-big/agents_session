@@ -344,7 +344,7 @@ func TestReadRelativeReferencesShareOneAnchor(t *testing.T) {
 				return s.Apply(ctx, store.SourceState{}, model.Batch{Sessions: []model.Session{{Key: model.SessionKey{Agent: "example", NativeID: id}, LastActiveAt: &at}}})
 			}
 			d := depsFor(config.Config{})
-			d.open = func(config.Config) (store.Reader, func() error, error) {
+			d.open = func(config.Config) (store.ReadOnly, func() error, error) {
 				return r, func() error { return nil }, nil
 			}
 			got := decode[struct {

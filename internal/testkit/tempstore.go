@@ -22,7 +22,7 @@ func TempStore(t testing.TB) store.Store {
 	return s
 }
 
-func ReadOnlyStore(t testing.TB, path string) store.Reader {
+func ReadOnlyStore(t testing.TB, path string) store.ReadOnly {
 	t.Helper()
 	s, err := sqlite.Open(path, sqlite.ReadOnly)
 	if err != nil {

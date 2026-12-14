@@ -18,6 +18,7 @@ import (
 type overTheWire struct {
 	*remote.Client
 	store.Writer
+	store.Health
 	close func() error
 }
 
@@ -34,7 +35,7 @@ func TestRemoteReaderPassesTheStoreContract(t *testing.T) {
 		db := testkit.TempStore(t)
 		srv := httptest.NewServer(remote.Handler(source(db), allowAll, replyOK(t)))
 		t.Cleanup(srv.Close)
-		return overTheWire{Client: remote.NewClient(srv.URL, srv.Client()), Writer: db, close: func() error { return nil }}
+		return overTheWire{Client: remote.NewClient(srv.URL, srv.Client()), Writer: db, Health: db, close: func() error { return nil }}
 	})
 }
 
@@ -142,6 +143,21 @@ func TestMalformedAndOversizedRequestsAreRejectedAsClientErrors(t *testing.T) {
 		resp.Body.Close()
 		if resp.StatusCode != c.want {
 			t.Fatalf("%s: status %d, want %d", c.name, resp.StatusCode, c.want)
+		}
+	}
+}
+
+func TestCaptureBookkeepingAndDiagnosticsAreNotServed(t *testing.T) {
+	srv := httptest.NewServer(remote.Handler(source(testkit.TempStore(t)), allowAll, replyOK(t)))
+	defer srv.Close()
+	for _, method := range []string{"SourceState", "SourceErrors", "Diagnostics"} {
+		resp, err := http.Post(srv.URL+"/v1/store/"+method, "application/json", strings.NewReader("0"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s: status %d, want %d", method, resp.StatusCode, http.StatusNotFound)
 		}
 	}
 }

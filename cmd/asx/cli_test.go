@@ -430,7 +430,7 @@ func TestExportStreamsLargeSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := depsFor(config.Config{})
-	d.open = func(config.Config) (store.Reader, func() error, error) {
+	d.open = func(config.Config) (store.ReadOnly, func() error, error) {
 		return s, func() error { return nil }, nil
 	}
 	got := decode[struct {
@@ -519,13 +519,13 @@ func TestStatsSubtotalsDistinguishUnknownFromZero(t *testing.T) {
 func ptrTo[T any](v T) *T { return &v }
 
 type countingReader struct {
-	store.Reader
+	store.ReadOnly
 	pages int
 }
 
 func (r *countingReader) ListItems(ctx context.Context, q store.ItemQuery) (store.ItemPage, error) {
 	r.pages++
-	return r.Reader.ListItems(ctx, q)
+	return r.ReadOnly.ListItems(ctx, q)
 }
 
 func TestExportWriteFailureStopsReadingPages(t *testing.T) {
@@ -541,9 +541,9 @@ func TestExportWriteFailureStopsReadingPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"export", "example/large"}, {"export", "example/large", "--json"}, {"read", "example/large", "--turn", "0", "--full"}, {"read", "example/large", "--turn", "0", "--full", "--json"}} {
-		r := &countingReader{Reader: s}
+		r := &countingReader{ReadOnly: s}
 		d := depsFor(config.Config{})
-		d.open = func(config.Config) (store.Reader, func() error, error) {
+		d.open = func(config.Config) (store.ReadOnly, func() error, error) {
 			return r, func() error { return nil }, nil
 		}
 		var stderr bytes.Buffer
@@ -568,7 +568,7 @@ func TestSearchSnippetsAreRedactedUnlessRaw(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := depsFor(config.Config{})
-	d.open = func(config.Config) (store.Reader, func() error, error) {
+	d.open = func(config.Config) (store.ReadOnly, func() error, error) {
 		return s, func() error { return nil }, nil
 	}
 	for _, args := range [][]string{{"search", "deploy", "--json"}, {"search", "deploy"}} {

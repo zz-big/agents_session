@@ -71,17 +71,8 @@ func call[R any](ctx context.Context, c *Client, method string, arg any) (R, err
 	return out, nil
 }
 
-func (c *Client) SourceState(ctx context.Context, ref model.SourceRef) (store.SourceState, bool, error) {
-	r, err := call[sourceStateReply](ctx, c, "SourceState", ref)
-	return r.State, r.Found, err
-}
-
 func (c *Client) Counts(ctx context.Context) (store.Counts, error) {
 	return call[store.Counts](ctx, c, "Counts", nil)
-}
-
-func (c *Client) SourceErrors(ctx context.Context, limit int) ([]store.SourceError, error) {
-	return call[[]store.SourceError](ctx, c, "SourceErrors", limit)
 }
 
 func (c *Client) ListSessions(ctx context.Context, q store.SessionQuery) (store.SessionPage, error) {
@@ -110,10 +101,6 @@ func (c *Client) Stats(ctx context.Context, q store.StatsQuery) ([]store.StatsRo
 		return nil, err
 	}
 	return call[[]store.StatsRow](ctx, c, "Stats", w)
-}
-
-func (c *Client) Diagnostics(ctx context.Context, limit int) ([]model.Diagnostic, error) {
-	return call[[]model.Diagnostic](ctx, c, "Diagnostics", limit)
 }
 
 func (c *Client) Projects(ctx context.Context) ([]string, error) {

@@ -69,7 +69,7 @@ func ListAll(ctx context.Context, r store.Reader, f store.SessionFilter) ([]stor
 	}
 }
 
-func Dump(t testing.TB, r store.Reader) Snapshot {
+func Dump(t testing.TB, r store.ReadOnly) Snapshot {
 	t.Helper()
 	ctx := context.Background()
 	list, err := ListAll(ctx, r, store.SessionFilter{})
