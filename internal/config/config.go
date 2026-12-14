@@ -18,6 +18,7 @@ type Config struct {
 
 	ReconcileInterval time.Duration
 	Debounce          time.Duration
+	ActiveWindow      time.Duration
 	MaxParallelParse  int
 	MaxBatchBytes     int64
 }
@@ -51,6 +52,7 @@ func Load(getenv func(string) string, userHome func() (string, error)) (Config, 
 		DBPath:            filepath.Join(dataDir, "asx.db"),
 		ReconcileInterval: time.Hour,
 		Debounce:          time.Second,
+		ActiveWindow:      30 * time.Minute,
 		MaxParallelParse:  2,
 		MaxBatchBytes:     4 << 20,
 	}, nil

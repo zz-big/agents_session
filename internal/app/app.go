@@ -104,6 +104,7 @@ func captureOptions(cfg config.Config) capture.Options {
 	return capture.Options{
 		ReconcileInterval: cfg.ReconcileInterval,
 		Debounce:          cfg.Debounce,
+		ActiveWindow:      cfg.ActiveWindow,
 		MaxParallelParse:  cfg.MaxParallelParse,
 		MaxBatchBytes:     cfg.MaxBatchBytes,
 	}

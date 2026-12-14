@@ -19,7 +19,10 @@ import (
 	"asx/internal/testkit"
 )
 
-const deadline = 3 * time.Second
+const (
+	deadline   = 3 * time.Second
+	activePoll = 10 * time.Millisecond
+)
 
 func wait(t *testing.T, condition func() bool) {
 	t.Helper()
@@ -71,7 +74,7 @@ func newRig(t *testing.T, files int) *rig {
 	}
 	s := testkit.NewStore(testkit.TempStore(t))
 	w := testkit.NewWatcher()
-	e := capture.New(capture.Options{ReconcileInterval: time.Hour, Debounce: 10 * time.Millisecond, MaxParallelParse: 2, MaxBatchBytes: 1}, []provider.Provider{p}, s, w)
+	e := capture.New(capture.Options{ReconcileInterval: time.Hour, Debounce: activePoll, ActiveWindow: time.Hour, MaxParallelParse: 2, MaxBatchBytes: 1}, []provider.Provider{p}, s, w)
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &rig{e: e, p: p, w: w, s: s, cancel: cancel, done: make(chan error, 1), ref: ref, ctx: ctx}
 	t.Cleanup(func() {
@@ -304,6 +307,37 @@ func TestAppendDuringParseIsReconciled(t *testing.T) {
 		return err == nil && len(d.Items) == 4
 	})
 	r.idle(t)
+}
+func TestAppendsToAHeldOpenSourceAreCapturedWithoutAFileEvent(t *testing.T) {
+	r := newRig(t, 1)
+	r.run()
+	r.idle(t)
+	write(t, r.ref.Path, "first\nsecond\nthird\n")
+	wait(t, func() bool {
+		d, err := storetest.ReadSession(context.Background(), r.s, model.SessionKey{Agent: testkit.Agent, NativeID: "a"})
+		return err == nil && len(d.Items) == 3
+	})
+}
+func TestSourcesQuietLongerThanTheActiveWindowWaitForAFileEvent(t *testing.T) {
+	r := newRig(t, 1)
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(r.ref.Path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	r.run()
+	r.idle(t)
+	if err := os.WriteFile(r.ref.Path, []byte("first\nsecond\nthird\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(r.ref.Path, old.Add(time.Second), old.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(20 * activePoll)
+	if n := r.p.Parses(r.ref); n != 2 {
+		t.Fatalf("quiet source polled: %d parses", n)
+	}
+	r.w.Send(fswatch.Event{Path: r.ref.Path})
+	wait(t, func() bool { return r.p.Parses(r.ref) == 3 })
 }
 func TestMostRecentSourceFirst(t *testing.T) {
 	r := newRig(t, 3)

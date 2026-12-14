@@ -22,6 +22,7 @@ type runState struct {
 	annotated     map[model.SourceRef]uint64
 	active        map[model.SourceRef]struct{}
 	recheck       map[model.SourceRef]provider.Provider
+	recent        map[model.SourceRef]recentSource
 	done          chan result
 	dirty         *sourceDebouncer
 	timer         *time.Timer
@@ -33,6 +34,12 @@ type runState struct {
 	initial       bool
 	fatal         error
 	failures      map[model.SourceRef]failure
+}
+
+type recentSource struct {
+	provider    provider.Provider
+	fingerprint model.Fingerprint
+	modified    time.Time
 }
 
 type failure struct {
@@ -51,7 +58,7 @@ func newRunState(e *Engine, ctx context.Context) *runState {
 	return &runState{
 		engine: e, ctx: ctx,
 		annotated: make(map[model.SourceRef]uint64), failures: make(map[model.SourceRef]failure), pending: make(map[model.SourceRef]job), active: make(map[model.SourceRef]struct{}),
-		recheck: make(map[model.SourceRef]provider.Provider), done: make(chan result, e.cfg.MaxParallelParse),
+		recheck: make(map[model.SourceRef]provider.Provider), recent: make(map[model.SourceRef]recentSource), done: make(chan result, e.cfg.MaxParallelParse),
 		dirty: newSourceDebouncer(e.cfg.Debounce), timer: timer, needReconcile: true, initial: true,
 	}
 }
@@ -59,6 +66,12 @@ func newRunState(e *Engine, ctx context.Context) *runState {
 func (s *runState) run(cancel context.CancelFunc) error {
 	ticker := time.NewTicker(s.engine.cfg.ReconcileInterval)
 	defer ticker.Stop()
+	var poll <-chan time.Time
+	if s.engine.cfg.ActiveWindow > 0 {
+		pollTicker := time.NewTicker(s.engine.cfg.Debounce)
+		defer pollTicker.Stop()
+		poll = pollTicker.C
+	}
 	for {
 		if s.ctx.Err() != nil || s.fatal != nil {
 			cancel()
@@ -93,6 +106,8 @@ func (s *runState) run(cancel context.CancelFunc) error {
 			s.handleEvent(ev, ok)
 		case <-s.debounce:
 			s.flushDirty()
+		case <-poll:
+			s.pollRecent()
 		}
 	}
 }
@@ -129,7 +144,12 @@ func (s *runState) isActive(ref model.SourceRef) bool { _, ok := s.active[ref]; 
 
 func (s *runState) enqueueRef(p provider.Provider, ref model.SourceRef) error {
 	u, err := p.Stat(s.ctx, ref)
+	return s.enqueueStat(p, ref, u, err)
+}
+
+func (s *runState) enqueueStat(p provider.Provider, ref model.SourceRef, u provider.Unit, err error) error {
 	if errors.Is(err, fs.ErrNotExist) {
+		delete(s.recent, ref)
 		s.forget(ref)
 		return nil
 	}
@@ -164,6 +184,7 @@ func (s *runState) enqueue(p provider.Provider, u provider.Unit) error {
 	err := s.engine.projects.Admit(s.ctx, p, u)
 	if errors.Is(err, projects.ErrExcluded) {
 		delete(s.pending, ref)
+		delete(s.recent, ref)
 		s.forget(ref)
 		return nil
 	}
@@ -172,6 +193,9 @@ func (s *runState) enqueue(p provider.Provider, u provider.Unit) error {
 			return s.ctx.Err()
 		}
 		return s.record(job{p: p, unit: u}, err)
+	}
+	if window := s.engine.cfg.ActiveWindow; window > 0 && time.Since(u.Modified) < window {
+		s.recent[ref] = recentSource{provider: p, fingerprint: u.Fingerprint, modified: u.Modified}
 	}
 	st, ok, err := s.engine.store.SourceState(s.ctx, ref)
 	if err != nil {
@@ -406,6 +430,32 @@ func (s *runState) flushDirty() {
 	}
 }
 
+func (s *runState) pollRecent() {
+	if s.engine.isPaused() {
+		return
+	}
+	for ref, r := range s.recent {
+		if time.Since(r.modified) >= s.engine.cfg.ActiveWindow {
+			delete(s.recent, ref)
+			continue
+		}
+		if s.isActive(ref) {
+			continue
+		}
+		u, err := r.provider.Stat(s.ctx, ref)
+		if err == nil && u.Fingerprint == r.fingerprint {
+			continue
+		}
+		if err != nil {
+			delete(s.recent, ref)
+		}
+		if err := s.enqueueStat(r.provider, ref, u, err); err != nil {
+			s.fatal = err
+			return
+		}
+	}
+}
+
 func (s *runState) forget(ref model.SourceRef) {
 	if _, ok := s.failures[ref]; !ok {
 		return
@@ -430,6 +480,11 @@ func (s *runState) forgetUndiscovered(agent model.Agent, units []provider.Unit) 
 	for ref := range s.annotated {
 		if ref.Agent == agent && !found[ref] {
 			delete(s.annotated, ref)
+		}
+	}
+	for ref := range s.recent {
+		if ref.Agent == agent && !found[ref] {
+			delete(s.recent, ref)
 		}
 	}
 }

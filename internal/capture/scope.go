@@ -24,6 +24,7 @@ var _ Scope = (*projects.Manager)(nil)
 type Options struct {
 	ReconcileInterval time.Duration
 	Debounce          time.Duration
+	ActiveWindow      time.Duration
 	MaxParallelParse  int
 	MaxBatchBytes     int64
 }
