@@ -31,16 +31,18 @@ func Parse[T any, S interface {
 	*T
 	State
 }](ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits, dec Decoder, m Machine[S]) (provider.ParseResult, error) {
-	s, err := m.Start(ref)
-	if err != nil {
-		return provider.ParseResult{}, err
-	}
+	var s S
 	if len(cur) > 0 {
-		resumed := S(new(T))
-		if !Decode(cur, resumed) || resumed.Base().Source != ref.Path || !resumed.Base().Valid() || !m.Resume(ref, resumed) {
+		s = S(new(T))
+		if !Decode(cur, s) || s.Base().Source != ref.Path || !s.Base().Valid() || !m.Resume(ref, s) {
 			return provider.ParseResult{Reset: true}, nil
 		}
-		s = resumed
+	} else {
+		started, err := m.Start(ref)
+		if err != nil {
+			return provider.ParseResult{}, err
+		}
+		s = started
 	}
 	var b model.Batch
 	res, err := Read(ctx, ref.Path, s.Base().Position, lim.MaxBytes, dec, func(offset int64, line []byte) {

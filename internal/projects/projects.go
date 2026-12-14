@@ -90,9 +90,22 @@ func (m *Manager) inspect(ctx context.Context, p provider.Provider, u provider.U
 	}
 	m.catalogMu.Lock()
 	m.sources[u.Ref] = out
-	m.resolved = nil
+	if !exists || !previous.sameOwnership(out) {
+		m.resolved = nil
+	}
 	m.catalogMu.Unlock()
 	return out, out.err
+}
+
+func (s source) sameOwnership(o source) bool {
+	return s.mode == o.mode && s.project == o.project && errorText(s.err) == errorText(o.err)
+}
+
+func errorText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }
 
 func (m *Manager) Observe(ctx context.Context, p provider.Provider, units []provider.Unit) error {

@@ -61,5 +61,6 @@
 ## 构建与生成产物
 
 - 命令与 Node 版本见 [dev.md](dev.md#desktop-前端工程)。构建顺序为前端 typecheck/test → 重建 `frontend/dist` → Go vet/race/build；`dist` 只由构建生成、不进版本控制，由 `frontend` Go 包内嵌。
+- `vite.config.ts` 只丢弃 `MODULE_LEVEL_DIRECTIVE` 警告：assistant-ui 每个模块带 `"use client"`，它只对服务端渲染有意义，纯客户端打包忽略它是正确行为；其余警告照常输出。单个 chunk 的提醒阈值设为 1500 kB，因为前端嵌入应用从本地加载，没有下载开销；超过它说明依赖明显变大，要先看是谁带来的。
 - `i18n/` 是 UI 文案的唯一来源。源码语言检查只豁免仓库根下精确的 `frontend/dist/`，由 `TestCJKGeneratedFrontendBoundary` 验证。
-- 前端依赖许可证只允许 MIT、Apache-2.0、ISC、BSD-3-Clause（因此不用 Vite 8 的 MPL-2.0 必需依赖与带 CC-BY 数据包的构建插件）；provider 图标为打包的官方 SVG。
+- 前端依赖许可证只允许 MIT、Apache-2.0、ISC、BSD-3-Clause、BSD-2-Clause、0BSD（BSD-2-Clause 只因测试用的 happy-dom 带入 `entities`，0BSD 是 `tslib`；名单外的不用，例如 Vite 8 的 MPL-2.0 必需依赖与带 CC-BY 数据包的构建插件）；provider 图标为打包的官方 SVG。

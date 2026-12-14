@@ -3,6 +3,8 @@ package codex
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -11,21 +13,23 @@ import (
 	"asx/internal/provider/linefile"
 )
 
-func dataURL(value string) (string, []byte, bool) {
+var errNotInline = fmt.Errorf("image is not an inline base64 data URL: %w", errors.ErrUnsupported)
+
+func dataURL(value string) (string, []byte, error) {
 	rest, ok := strings.CutPrefix(value, "data:")
 	if !ok {
-		return "", nil, false
+		return "", nil, errNotInline
 	}
 	header, payload, ok := strings.Cut(rest, ",")
 	media, encoding, _ := strings.Cut(header, ";")
 	if !ok || encoding != "base64" {
-		return "", nil, false
+		return "", nil, errNotInline
 	}
 	data, err := base64.StdEncoding.DecodeString(payload)
 	if err != nil {
-		return "", nil, false
+		return "", nil, errors.New("invalid base64 image data")
 	}
-	return media, data, true
+	return media, data, nil
 }
 
 func (c *checkpoint) inputImages(content json.RawMessage, offset int64, b *model.Batch) []model.Attachment {
@@ -38,9 +42,9 @@ func (c *checkpoint) inputImages(content json.RawMessage, offset int64, b *model
 		if str(part["type"]) != "input_image" {
 			continue
 		}
-		media, data, ok := dataURL(str(part["image_url"]))
-		if !ok {
-			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "image:" + strconv.FormatInt(offset, 10) + ":" + strconv.Itoa(position), Code: model.DiagnosticUnsupportedAttachment, Message: "image is not an inline base64 data URL"})
+		media, data, err := dataURL(str(part["image_url"]))
+		if err != nil {
+			b.Diagnostics = append(b.Diagnostics, assemble.AttachmentDiagnostic("image:"+strconv.FormatInt(offset, 10)+":"+strconv.Itoa(position), err))
 			continue
 		}
 		v := assemble.Attachment(model.AttachmentImage, media, data)

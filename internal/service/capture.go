@@ -73,7 +73,7 @@ func (c *Capture) UntilIdle(ctx context.Context) (capture.Status, error) {
 		s := c.control.Status()
 		switch {
 		case s.State == capture.StateError:
-			return s, errors.New("service: capture stopped with an error")
+			return s, fmt.Errorf("service: capture stopped: %w", s.Err)
 		case s.State == capture.StateIdle && s.PendingParses == 0 && s.LastReconcile != nil:
 			return s, nil
 		}
@@ -92,10 +92,6 @@ func selectProjects(ctx context.Context, scope *projects.Manager, control *Contr
 	if err != nil {
 		return projects.Snapshot{}, err
 	}
-	if len(snapshot.Selected) > 0 {
-		control.Resume()
-	} else {
-		control.ReconcileNow()
-	}
+	control.ReconcileNow()
 	return snapshot, nil
 }

@@ -72,7 +72,7 @@
 - 一批至少一行，行长度不限；回调不能保留行内容。
 - 压缩文件经 `Decoder`（如 `linefile.Zstd`）转成字节流，续读时重放到偏移，不解压到磁盘。
 - cursor 外壳带校验和与状态结构指纹（由状态 Go 类型反射得出），结构变化自动使旧 cursor 失效并重置，不靠手工版本号；只改字段含义属于语义变化，递增 `ParserVersion`。状态类型归 provider，内嵌 `linefile.Checkpoint`；`Checkpoint` 记下写它的来源路径，所以 provider 的状态不必再存会话身份或任何由路径决定的值，也不存当前行偏移这类临时值：它们作为参数传给处理函数。
-- `linefile.Parse` 驱动 `Machine`（`Start`、`Resume`、`Line`、`Identity`，可选 `Finisher`）。`Line` 收到 `linefile.Location`：来源、行偏移，以及用同一解码器读回本来源更早一行的 `LineAt`，所以 machine 不需要知道自己的解码器。cursor 的校验和、结构指纹、来源路径或位置不符，或 `Resume` 判定状态不自洽，即 `Reset`；`Resume` 只检查状态内部是否自洽；`Line` 报错时记以偏移为键的 `bad_record`；没有新行时原样返回 cursor。
+- `linefile.Parse` 驱动 `Machine`（`Start`、`Resume`、`Line`、`Identity`，可选 `Finisher`）。`Start` 只在没有 cursor 时调用，续读只用 cursor 里的状态，所以 `Start` 读到的旁路文件（如 Kimi 的 `state.json`）坏了不会连累已在续读的来源。`Line` 收到 `linefile.Location`：来源、行偏移，以及用同一解码器读回本来源更早一行的 `LineAt`，所以 machine 不需要知道自己的解码器。cursor 的校验和、结构指纹、来源路径或位置不符，或 `Resume` 判定状态不自洽，即 `Reset`；`Resume` 只检查状态内部是否自洽；`Line` 报错时记以偏移为键的 `bad_record`；没有新行时原样返回 cursor。
 - `linefile.Identify` 在有界前缀上（原始 `1 MiB + 1` 字节、解码后 64 条记录与 1 MiB）把行交给同一个 `Line`，`Identity` 确定即停；到上限仍未确定时用状态里已有的会话。决定归属的记录落在上限之外时探测与解析会不同，写入前的校验报为冲突。
 
 ### 文件布局（`provider/filesource`）

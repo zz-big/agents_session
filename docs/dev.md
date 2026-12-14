@@ -52,6 +52,6 @@
 - `make frontend`：锁文件安装 → 类型检查 → 领域与组件静态测试 → 重建 `frontend/dist`。依赖只在 `package.json` 或 `package-lock.json` 变化时重装。
 - `make all`：前端完成后运行 Go 检查、race 测试并构建。
 - `make build` / `make run` / `make dev`：重建 `frontend/dist`（不跑前端检查），再构建/运行。
-- `npm --prefix frontend test`：已安装依赖时单独验证前端行为。组件测试在 `frontend/build/component-tests` 生成临时 SSR 产物，不监听端口。
+- `npm --prefix frontend test`：已安装依赖时单独验证前端行为。组件测试在 `frontend/build/component-tests` 生成临时 SSR 产物，不监听端口；点击、加载这类交互在 `tests/components/interaction.test.mjs` 里用 happy-dom 挂载组件测试，产物在 `frontend/build/interaction-tests`。
 
 坑：应用内置的签名 Node 可能无法加载 Rollup 原生模块，改用普通 Node 发行版（调整 PATH），不修改签名或系统安全设置。

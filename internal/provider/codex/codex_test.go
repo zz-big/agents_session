@@ -436,6 +436,31 @@ func TestToolOutputImagesAttachToTheFinishedResultWithTheSameCallID(t *testing.T
 	}
 }
 
+func TestImagesThatAreNotInlineAreUnsupportedAndInvalidInlineDataIsBad(t *testing.T) {
+	for _, c := range []struct {
+		replacement string
+		want        model.DiagnosticCode
+	}{
+		{`"image_url":"https://example.com/a.png#`, model.DiagnosticUnsupportedAttachment},
+		{`"image_url":"data:image/png;base64,!!!`, model.DiagnosticBadAttachment},
+	} {
+		files := map[string]string{}
+		for rel, data := range cases(t)[0].Files {
+			files[rel] = strings.Replace(data, `"image_url":"data:image/png;base64,`, c.replacement, 1)
+		}
+		snap := providertest.Parse(t, factory, providertest.FileCase{Name: "image", Files: files})
+		var codes []model.DiagnosticCode
+		for _, d := range snap.Diagnostics {
+			if strings.HasPrefix(d.Key, "image:") {
+				codes = append(codes, d.Code)
+			}
+		}
+		if len(codes) != 1 || codes[0] != c.want {
+			t.Errorf("%s: image diagnostics %v, want [%s]", c.replacement, codes, c.want)
+		}
+	}
+}
+
 func TestImageDiagnosticsNameTheirSource(t *testing.T) {
 	c := externalImageCase(t)
 	home := t.TempDir()

@@ -232,6 +232,37 @@ func TestProjectComesFromSessionState(t *testing.T) {
 	}
 }
 
+func TestResumingAWireReadsOnlyTheWireSoATornStateFileDoesNotBreakIt(t *testing.T) {
+	home := t.TempDir()
+	lines := strings.SplitAfter(providertest.Fixture(t, "main"), "\n")
+	half := strings.Join(lines[:len(lines)/2], "")
+	for path, data := range session("conv-main", half, workDirState) {
+		full := filepath.Join(home, path)
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := kimi.New(home)
+	ref := model.SourceRef{Agent: kimi.Agent, Path: filepath.Join(home, root+"conv-main/agents/main/wire.jsonl")}
+	first, err := p.Parse(context.Background(), ref, nil, provider.Limits{MaxBytes: 1 << 20})
+	if err != nil || len(first.Next) == 0 {
+		t.Fatalf("first parse %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(home, root+"conv-main/state.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ref.Path, []byte(providertest.Fixture(t, "main")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	next, err := p.Parse(context.Background(), ref, first.Next, provider.Limits{MaxBytes: 1 << 20})
+	if err != nil || next.Reset || len(next.Batch.Items) == 0 {
+		t.Fatalf("resumed parse reset=%v items=%d err=%v", next.Reset, len(next.Batch.Items), err)
+	}
+}
+
 func TestTitleRunsNameTheirConversationAndAreNotSessions(t *testing.T) {
 	snap := providertest.Parse(t, factory, cases(t)[0])
 	if len(snap.Sessions) != 1 || snap.Sessions[0].Session.Key.NativeID != "conv-main" {

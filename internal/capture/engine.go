@@ -127,9 +127,9 @@ func (e *Engine) Run(ctx context.Context) (runErr error) {
 		e.mu.Lock()
 		e.running = false
 		if runErr != nil && !errors.Is(runErr, context.Canceled) {
-			e.status.State = StateError
+			e.status.State, e.status.Err = StateError, runErr
 		} else {
-			e.status.State = StateStopped
+			e.status.State, e.status.Err = StateStopped, nil
 		}
 		e.status.PendingParses = 0
 		e.notifyLocked()
@@ -161,6 +161,7 @@ type Status struct {
 	LastReconcile *time.Time
 	Commits       uint64
 	Failures      []SourceFailure
+	Err           error
 }
 
 type SourceFailure struct {

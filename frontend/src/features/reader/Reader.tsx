@@ -24,10 +24,11 @@ type ReaderProps = {
 };
 
 export function Reader({ summary, loadDetail, loadPage, loadOutline, attachments, target }: ReaderProps) {
-  const [info, setInfo] = useState(false), [process, setProcess] = useState(false);
-  const detail = useAsync(signal => loadDetail(summary.session, signal), [summary.session.agent, summary.session.nativeId, loadDetail]);
-  const outline = useAsync(signal => loadOutline(summary.session, signal), [summary.session.agent, summary.session.nativeId, loadOutline]);
+  const [info, setInfo] = useState(false), [process, setProcess] = useState(false), [reloads, setReloads] = useState(0);
+  const detail = useAsync(signal => loadDetail(summary.session, signal), [summary.session.agent, summary.session.nativeId, loadDetail, reloads]);
+  const outline = useAsync(signal => loadOutline(summary.session, signal), [summary.session.agent, summary.session.nativeId, loadOutline, reloads]);
   const { pane, timeline, history, activeTurn, jumpTo, onScroll, refresh } = useReadingPosition(summary.session, loadPage, target, process);
+  const reload = () => { setReloads(count => count + 1); refresh(); };
   const body = useRef<HTMLDivElement>(null);
   const outlineTurns: readonly OutlineTurn[] = outline.phase === 'ready' && outline.value.length > 0 ? outline.value : timeline.map(turn => ({
     seq: turn.seq, prompt: (turn.entries.find(entry => entry.item.kind === 'user_message')?.item.text ?? labels.untitledTurn).slice(0, 80),
@@ -37,7 +38,7 @@ export function Reader({ summary, loadDetail, loadPage, loadOutline, attachments
       <AgentIcon agent={summary.session.agent} />
       <h1 className="reader-title" title={summary.title ?? labels.untitled}>{summary.title ?? labels.untitled}</h1>
       <div className="reader-actions">
-        <button onClick={refresh} aria-label={labels.reload} title={labels.reload}><Icon name="refresh" /></button>
+        <button onClick={reload} aria-label={labels.reload} title={labels.reload}><Icon name="refresh" /></button>
         <button aria-label={labels.info} title={labels.info} aria-controls="session-info" aria-expanded={info} onClick={() => setInfo(!info)}><Icon name="info" /></button>
       </div>
     </header>

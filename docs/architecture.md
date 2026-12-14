@@ -56,7 +56,7 @@
 **组合根**
 - `app.New` 获取数据目录的写锁（flock，进程退出或崩溃时由系统释放）。同一目录上的第二个写入进程立即失败（`app.ErrInUse`），不交错写入。
 - `Stop` 等待在途写入，再关闭数据库。`Core` 只用一次，重启就是新的 `Core`。
-- 采集运行错误目前直接打印到 stderr，尚未接入日志与诊断。
+- 采集运行错误记在 `capture.Status.Err`（状态为 error 时），`asx capture` 原样返回；App 里只打印到 stderr，尚未接入日志与诊断页。
 
 **入口**
 
@@ -110,6 +110,7 @@ Go 版本以 `go.mod` 为准；前端精确版本与解析结果以 `frontend/pa
 | typescript | 严格类型检查，7.0.2，Apache-2.0 |
 | vite | 静态产物与测试组件构建，7.3.1，MIT；使用内置 TSX 转换，不需要 Babel/React 构建插件 |
 | @types/react / @types/react-dom | 对应 React 类型，19.3.3 / 19.3.0，MIT |
+| happy-dom | 交互组件测试的 DOM，21.0.4，MIT；只是开发依赖，不进产物；带入的 entities 为 BSD-2-Clause |
 
 ## 包内划分
 

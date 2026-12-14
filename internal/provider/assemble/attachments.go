@@ -75,6 +75,14 @@ func Unsupported(format string, args ...any) error {
 	return unsupported(fmt.Sprintf(format, args...))
 }
 
+func AttachmentDiagnostic(key string, err error) model.Diagnostic {
+	code := model.DiagnosticBadAttachment
+	if errors.Is(err, errors.ErrUnsupported) {
+		code = model.DiagnosticUnsupportedAttachment
+	}
+	return model.Diagnostic{Key: key, Code: code, Message: err.Error()}
+}
+
 type Attacher struct {
 	Source  model.SourceRef
 	Session model.SessionKey
@@ -86,11 +94,9 @@ type Attacher struct {
 
 func (a *Attacher) Add(key string, v model.Attachment, err error) {
 	if err != nil {
-		code := model.DiagnosticBadAttachment
-		if errors.Is(err, errors.ErrUnsupported) {
-			code = model.DiagnosticUnsupportedAttachment
-		}
-		a.Batch.Diagnostics = append(a.Batch.Diagnostics, model.Diagnostic{Source: a.Source, Key: key, Code: code, Message: err.Error()})
+		d := AttachmentDiagnostic(key, err)
+		d.Source = a.Source
+		a.Batch.Diagnostics = append(a.Batch.Diagnostics, d)
 		return
 	}
 	v.Session, v.TurnSeq, v.ItemSeq, v.Index = a.Session, a.TurnSeq, a.ItemSeq, a.next

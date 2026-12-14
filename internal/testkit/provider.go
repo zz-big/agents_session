@@ -193,3 +193,5 @@ func (p *Provider) exit(ref model.SourceRef) {
 	defer p.mu.Unlock()
 	p.inflight[ref]--
 }
+
+func Providers(ps ...provider.Provider) []provider.Provider { return ps }

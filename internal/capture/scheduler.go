@@ -369,6 +369,7 @@ func (s *runState) publishStatus() {
 		}
 	}()
 	e.status.PendingParses = len(s.pending) + len(s.active)
+	e.status.Err = s.fatal
 	switch {
 	case s.fatal != nil:
 		e.status.State = StateError
