@@ -148,7 +148,7 @@ func headingSlug(heading string) string {
 
 func markdownFiles(root string) ([]string, error) {
 	var out []string
-	for _, pattern := range []string{"*.md", "docs/*.md"} {
+	for _, pattern := range []string{"*.md", "docs/*.md", "docs/*/*.md"} {
 		matches, err := filepath.Glob(filepath.Join(root, pattern))
 		if err != nil {
 			return nil, err

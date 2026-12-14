@@ -44,40 +44,31 @@ func TestProvidersHaveDistinctAgentsDisplayNamesAndAPositiveParserVersion(t *tes
 	}
 }
 
-func agentSection(t *testing.T, name string) (string, bool) {
+func agentDoc(t *testing.T, agent model.Agent) (string, bool) {
 	t.Helper()
-	data, err := os.ReadFile("../../../docs/provider.md")
+	data, err := os.ReadFile(filepath.Join("../../../docs/agents", string(agent)+".md"))
 	if err != nil {
-		t.Fatal(err)
-	}
-	doc := string(data)
-	start := strings.Index(doc, "\n## "+name+"\n")
-	if start < 0 {
-		t.Errorf("docs/provider.md has no section %q", name)
+		t.Errorf("docs/agents/%s.md: %v", agent, err)
 		return "", false
 	}
-	section := doc[start+1:]
-	if end := strings.Index(section[3:], "\n## "); end >= 0 {
-		section = section[:end+3]
-	}
-	return section, true
+	return string(data), true
 }
 
-func TestCatalogIgnoredKindsAreExplainedInTheAgentSection(t *testing.T) {
+func TestCatalogIgnoredKindsAreExplainedInTheAgentDoc(t *testing.T) {
 	for _, p := range Providers(Deps{Home: "/Users/me"}) {
 		c, ok := p.(linefile.Cataloged)
 		if !ok {
 			continue
 		}
 		name := p.Info().DisplayName
-		section, ok := agentSection(t, name)
+		section, ok := agentDoc(t, p.Info().Agent)
 		if !ok {
 			continue
 		}
 		for _, catalog := range c.Catalogs() {
 			for kind, role := range catalog.Roles {
 				if role == linefile.Ignored && !strings.Contains(section, "`"+kind+"`") {
-					t.Errorf("%s ignores %q, but its docs/provider.md section does not name it", name, kind)
+					t.Errorf("%s ignores %q, but docs/agents/%s.md does not name it", name, kind, p.Info().Agent)
 				}
 			}
 		}
@@ -132,7 +123,7 @@ func TestCoverageMatrixFileMatchesDeclaredCoverage(t *testing.T) {
 func TestRegisteredCoverageDeclaresEveryFieldAndDocumentsUncapturedOnes(t *testing.T) {
 	for _, p := range Providers(Deps{Home: "/Users/me"}) {
 		info := p.Info()
-		section, ok := agentSection(t, info.DisplayName)
+		section, ok := agentDoc(t, info.Agent)
 		if !ok {
 			continue
 		}
@@ -142,7 +133,7 @@ func TestRegisteredCoverageDeclaresEveryFieldAndDocumentsUncapturedOnes(t *testi
 				t.Errorf("%s does not declare %s", info.Agent, f)
 			}
 			if (s == provider.Missing || s == provider.Absent) && !strings.Contains(section, "`"+string(f)+"`") {
-				t.Errorf("%s declares %s %s, but its docs/provider.md section does not explain it", info.Agent, f, supportName[s])
+				t.Errorf("%s declares %s %s, but docs/agents/%s.md does not explain it", info.Agent, f, supportName[s], info.Agent)
 			}
 		}
 	}

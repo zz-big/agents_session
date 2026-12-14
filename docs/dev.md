@@ -1,6 +1,6 @@
 # 本地开发
 
-开发命令使用开发库 `~/.asx-dev/`（取值在 Makefile），与生产库 `~/.asx/` 读同一份 agent 数据，只读；路径规则与单写入进程见 [architecture.md](architecture.md#进程与生命周期)。假数据只用于测试：单元测试用临时目录，`make stack-test` 用系统临时目录并在结束时删除。
+开发命令使用开发库 `~/.asx-dev/`（取值在 Makefile），与生产库 `~/.asx/` 读同一份 agent 数据，只读；路径规则与单写入进程见 [architecture.md](architecture.md#进程)。假数据只用于测试：单元测试用临时目录，`make stack-test` 用系统临时目录并在结束时删除。
 
 ## 命令
 
@@ -20,7 +20,7 @@
 核对命令（`dev-census` 与各 `*-audit`）只读 agent 数据，只输出类型名、计数或布尔事实，**不输出路径、ID 或正文**，不读设置与附件正文；每个模式统计什么以 Makefile 与 `cmd/asx-census`、`scripts/` 中的实现为准。
 
 - `make dev-census` 按记录目录统计全部来源（不限已选项目）的每种记录类型；`unknown` 里的类型就是要核实并登记的。
-- `make dev-claude-audit MODE=before` / `MODE=verify` 在采集前后比较 agent 文件未被改动，并独立重算用量、用户输入与归属与开发库比较；核对期间 agent 自己写入也会使比较失败。`MODE=duplicates` 用于[恢复会话同名文件](provider.md#claude-code)的判断，`MODE=reach` 用于决定 cursor 身份表的保留窗口。
+- `make dev-claude-audit MODE=before` / `MODE=verify` 在采集前后比较 agent 文件未被改动，并独立重算用量、用户输入与归属与开发库比较；核对期间 agent 自己写入也会使比较失败。`MODE=duplicates` 用于[恢复会话同名文件](agents/claudecode.md)的判断，`MODE=reach` 用于决定 cursor 身份表的保留窗口。
 - `make dev-opencode-audit` 只打开库的副本（结束时删除），名字像凭据的表只列名字、不读取。
 
 需要冷启动验证时，建一个只含所需 agent 目录只读别名的独立主目录，运行 `bin/asx` 时直接设置 `ASX_AGENT_HOME` 和 `ASX_DATA_DIR`，新库放在 `~/.asx-dev/` 的独立子目录；不要删除或改写已有数据库的内部表来强制重采集。

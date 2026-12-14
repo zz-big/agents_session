@@ -6,19 +6,19 @@
 
 | 阶段 | 已有 | 未做 |
 |---|---|---|
-| M0 采集 | Codex（含压缩会话）、Claude Code 增量采集；OpenCode 库快照整读（[provider.md](provider.md#opencode)）；Grok Build（原 Cursor）agent 对话记录增量采集（[provider.md](provider.md#grok-build)）；Kimi 桌面版内嵌 Kimi Code 的事件记录增量采集（[provider.md](provider.md#kimi)）；DeepSeek Harness 压缩会话日志增量采集（[provider.md](provider.md#deepseek-harness)）；FSEvents、去抖、对账、事务写入；先选项目再采集（[capture.md](capture.md#项目范围)） | OpenCode：引用型附件（`blob_ref`）、压缩、中断与工具耗时（[provider.md](provider.md#opencode) 的采集覆盖）；Grok Build：`meta.json` 的工作目录、旧版 IDE 库与 CLI 库（[provider.md](provider.md#grok-build)）；Kimi：子 agent、错误、压缩与独立 CLI（[provider.md](provider.md#kimi)）；DeepSeek Harness：子 agent、中断、压缩与 `DSH_HOME`（[provider.md](provider.md#deepseek-harness)） |
-| M1 个人 | 存储层搜索、统计、导出、诊断；CLI `projects/capture/list/search/read/stats/export/status`（[client.md](client.md#命令行行为)）；桌面：阅读、搜索与附件（各页状态见 [desktop-ui.md §1](desktop-ui.md#1-目标与范围)） | 附件：Codex 中没有完成事件的工具（`exec`、`view_image` 等）及其输出图片、Claude Code `@文件`（缺口见 [provider.md](provider.md#接口语义)）；桌面未实现的页面（[desktop-ui.md §1](desktop-ui.md#1-目标与范围)，接口缺口见 [§9](desktop-ui.md#9-依赖的后端接口)） |
+| M0 采集 | Codex（含压缩会话）、Claude Code 增量采集；OpenCode 库快照整读（[provider.md](agents/opencode.md)）；Grok Build（原 Cursor）agent 对话记录增量采集（[provider.md](agents/grokbuild.md)）；Kimi 桌面版内嵌 Kimi Code 的事件记录增量采集（[provider.md](agents/kimi.md)）；DeepSeek Harness 压缩会话日志增量采集（[provider.md](agents/deepseek.md)）；FSEvents、去抖、对账、事务写入；先选项目再采集（[capture.md](capture.md#项目范围)） | OpenCode：引用型附件（`blob_ref`）、压缩、中断与工具耗时（[provider.md](agents/opencode.md) 的采集覆盖）；Grok Build：`meta.json` 的工作目录、旧版 IDE 库与 CLI 库（[provider.md](agents/grokbuild.md)）；Kimi：子 agent、错误、压缩与独立 CLI（[provider.md](agents/kimi.md)）；DeepSeek Harness：子 agent、中断、压缩与 `DSH_HOME`（[provider.md](agents/deepseek.md)） |
+| M1 个人 | 存储层搜索、统计、导出、诊断；CLI `projects/capture/list/search/read/stats/export/status`（[client.md](client.md#命令行行为)）；桌面：阅读、搜索与附件（各页状态见 [desktop-ui.md §1](desktop-ui.md#1-目标与范围)） | 附件：Codex 中没有完成事件的工具（`exec`、`view_image` 等）及其输出图片、Claude Code `@文件`（缺口见 [provider.md](provider.md#接口)）；桌面未实现的页面（[desktop-ui.md §1](desktop-ui.md#1-目标与范围)，接口缺口见 [§9](desktop-ui.md#9-依赖的后端接口)） |
 | M2 跨 agent | `asx read`（[client.md](client.md)）、agent 用的 skill 与本机安装（`make install`，见 [client.md](client.md#命令与-mcp)）；在自己的其他设备上查询这台机器，由 App 或 `asx remote serve` 提供，来访设备有记录、可逐台拦下（[远程查询](client.md#远程查询)） | 远程查询的手机网页、Mac 睡眠时保持可查询、一条命令同时查本机与远程、Linux 上的采集（没有文件监听，见 [architecture.md](architecture.md)）、命令行退出 `asx remote serve` 节点的登录；打包发布（由安装包提供 `asx` 命令与 skill 的安装，取代 `make install`）、文件改动事实（`--files`）、`asx mcp`、恢复会话命令（见[待定](#待定)） |
 | M3–M6 | — | 全部 |
 
 ## 下一步
 
 1. 桌面采集状态：菜单栏与 Web 共用的状态投影（[desktop-ui.md §6](desktop-ui.md#6-菜单栏与采集状态)）。
-2. 按真实数据上的 `unknown_record` 诊断逐个核实 Codex、Claude Code 的未登记记录类型，登记为处理或忽略（[provider.md](provider.md#诊断分类)）；逐项补齐标为未采集的字段。
+2. 按真实数据上的 `unknown_record` 诊断逐个核实 Codex、Claude Code 的未登记记录类型，登记为处理或忽略（[provider.md](provider.md#质量保障)）；逐项补齐标为未采集的字段。
 
 ## 待定
 
-1. 费用计算的价格表：随版本内置 LiteLLM 价格表快照（不在运行时联网获取）；在此之前费用记为“未知”。
+1. 费用计算的价格表：随版本内置 LiteLLM 价格表快照（不在运行时联网获取），查询时按用量计算；库里不存费用，provider 不采集费用。
 2. MCP 依赖的选择（[client.md](client.md#待定)）。
 3. 删除与回收站：先定义持久化的删除事实，避免下次对账重新采集；不允许删除 agent 原文。
 4. 隐私模式、项目范围之外的采集设置与开机自启：需要独立的持久化与生命周期设计。
