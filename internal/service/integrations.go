@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 
+	"asx/internal/install"
 	"asx/internal/model"
 )
 
@@ -12,15 +13,15 @@ type Integrations struct {
 }
 
 type CommandIntegration struct {
-	State string `json:"state"`
-	Path  string `json:"path"`
+	State install.State `json:"state"`
+	Path  string        `json:"path"`
 }
 
 type SkillIntegration struct {
-	Agent       model.Agent `json:"agent"`
-	DisplayName string      `json:"displayName"`
-	State       string      `json:"state"`
-	Path        string      `json:"path"`
+	Agent       model.Agent   `json:"agent"`
+	DisplayName string        `json:"displayName"`
+	State       install.State `json:"state"`
+	Path        string        `json:"path"`
 }
 
 func (d *Desktop) Integrations(ctx context.Context) (Integrations, error) {
@@ -31,14 +32,14 @@ func (d *Desktop) Integrations(ctx context.Context) (Integrations, error) {
 	if err != nil {
 		return Integrations{}, err
 	}
-	out := Integrations{Command: CommandIntegration{State: string(command), Path: d.installer.CLIPath()}, Skills: make([]SkillIntegration, 0, len(d.agents))}
+	out := Integrations{Command: CommandIntegration{State: command, Path: d.installer.CLIPath()}, Skills: make([]SkillIntegration, 0, len(d.agents))}
 	for _, a := range d.agents {
 		state, err := d.installer.SkillState(a.Agent)
 		if err != nil {
 			return Integrations{}, err
 		}
 		path, _ := d.installer.SkillPath(a.Agent)
-		out.Skills = append(out.Skills, SkillIntegration{Agent: a.Agent, DisplayName: a.DisplayName, State: string(state), Path: path})
+		out.Skills = append(out.Skills, SkillIntegration{Agent: a.Agent, DisplayName: a.DisplayName, State: state, Path: path})
 	}
 	return out, nil
 }

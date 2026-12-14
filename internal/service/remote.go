@@ -20,20 +20,20 @@ type RemoteHost interface {
 }
 
 type RemoteAccess struct {
-	State    string         `json:"state"`
-	LoginURL string         `json:"loginUrl"`
-	Stalled  bool           `json:"stalled"`
-	Address  string         `json:"address"`
-	Error    string         `json:"error"`
-	Devices  []RemoteDevice `json:"devices"`
+	State    remote.HostState `json:"state"`
+	LoginURL string           `json:"loginUrl"`
+	Stalled  bool             `json:"stalled"`
+	Address  string           `json:"address"`
+	Error    string           `json:"error"`
+	Devices  []RemoteDevice   `json:"devices"`
 }
 
 type RemoteDevice struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	User     string `json:"user"`
-	LastSeen string `json:"lastSeen"`
-	Status   string `json:"status"`
+	ID       string              `json:"id"`
+	Name     string              `json:"name"`
+	User     string              `json:"user"`
+	LastSeen string              `json:"lastSeen"`
+	Status   remote.DeviceStatus `json:"status"`
 }
 
 func (d *Desktop) RemoteAccess(ctx context.Context) (RemoteAccess, error) {
@@ -44,7 +44,7 @@ func (d *Desktop) RemoteAccess(ctx context.Context) (RemoteAccess, error) {
 	if err != nil {
 		return RemoteAccess{}, err
 	}
-	out := RemoteAccess{State: string(st.State), LoginURL: st.LoginURL, Stalled: st.Stalled, Address: st.Address, Error: st.Error,
+	out := RemoteAccess{State: st.State, LoginURL: st.LoginURL, Stalled: st.Stalled, Address: st.Address, Error: st.Error,
 		Devices: devices(st.Devices)}
 	return out, nil
 }
@@ -78,7 +78,7 @@ func (d *Desktop) remoteChange(ctx context.Context, apply func() error) (RemoteA
 func devices(ds []remote.Device) []RemoteDevice {
 	out := make([]RemoteDevice, 0, len(ds))
 	for _, d := range ds {
-		out = append(out, RemoteDevice{ID: d.ID, Name: d.Name, User: d.User, LastSeen: d.LastSeen.UTC().Format(time.RFC3339), Status: string(d.Status)})
+		out = append(out, RemoteDevice{ID: d.ID, Name: d.Name, User: d.User, LastSeen: d.LastSeen.UTC().Format(time.RFC3339), Status: d.Status})
 	}
 	return out
 }

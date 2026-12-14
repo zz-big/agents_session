@@ -90,14 +90,14 @@ func serveOff(ctx context.Context, w io.Writer, cfg config.Config, d dependencie
 }
 
 func reportServing(w io.Writer, a service.RemoteAccess, shown map[string]bool) error {
-	if a.State == string(remote.HostFailed) {
+	if a.State == remote.HostFailed {
 		return fmt.Errorf("remote access failed: %s", a.Error)
 	}
 	var lines []string
 	switch {
-	case a.State == string(remote.HostLogin) && a.LoginURL != "":
+	case a.State == remote.HostLogin && a.LoginURL != "":
 		lines = append(lines, "sign in to Tailscale: "+a.LoginURL)
-	case a.State == string(remote.HostRunning):
+	case a.State == remote.HostRunning:
 		lines = append(lines, fmt.Sprintf("serving %s (read-only); Ctrl-C stops, asx remote serve off keeps it off", a.Address),
 			"on another computer: asx remote add "+a.Address)
 	default:
@@ -107,7 +107,7 @@ func reportServing(w io.Writer, a service.RemoteAccess, shown map[string]bool) e
 		lines = append(lines, "cannot reach Tailscale yet; check the network or proxy")
 	}
 	for _, d := range a.Devices {
-		if d.Status == string(remote.DeviceWaiting) {
+		if d.Status == remote.DeviceWaiting {
 			lines = append(lines, fmt.Sprintf("%s (%s) waits to be allowed: asx remote allow %s", d.Name, d.User, d.ID))
 		}
 	}
