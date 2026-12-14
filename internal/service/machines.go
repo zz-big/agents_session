@@ -149,36 +149,39 @@ type MachineList struct {
 }
 
 type MachineProbe struct {
-	Online   bool   `json:"online"`
-	Sessions int    `json:"sessions"`
-	Problem  string `json:"problem"`
-	Error    string `json:"error"`
+	Online   bool           `json:"online"`
+	Sessions int            `json:"sessions"`
+	Problem  MachineProblem `json:"problem"`
+	Error    string         `json:"error"`
 }
 
 type MachineAdd struct {
-	Machines []string `json:"machines"`
-	Problem  string   `json:"problem"`
+	Machines []string       `json:"machines"`
+	Problem  MachineProblem `json:"problem"`
 }
 
+type MachineProblem string
+
 const (
-	ProblemInvalidName = "invalidName"
-	ProblemNotFound    = "notFound"
-	ProblemNoAnswer    = "noAnswer"
-	ProblemNotServing  = "notServing"
-	ProblemForbidden   = "forbidden"
+	ProblemNone        MachineProblem = ""
+	ProblemInvalidName MachineProblem = "invalidName"
+	ProblemNotFound    MachineProblem = "notFound"
+	ProblemNoAnswer    MachineProblem = "noAnswer"
+	ProblemNotServing  MachineProblem = "notServing"
+	ProblemForbidden   MachineProblem = "forbidden"
 )
 
-func ProblemOf(err error) string {
+func ProblemOf(err error) MachineProblem {
 	var u remote.Unreachable
 	switch {
 	case errors.As(err, &u):
-		return map[remote.Reason]string{remote.NotFound: ProblemNotFound, remote.NoAnswer: ProblemNoAnswer, remote.NotServing: ProblemNotServing}[u.Reason]
+		return map[remote.Reason]MachineProblem{remote.NotFound: ProblemNotFound, remote.NoAnswer: ProblemNoAnswer, remote.NotServing: ProblemNotServing}[u.Reason]
 	case errors.Is(err, remote.ErrForbidden):
 		return ProblemForbidden
 	case errors.Is(err, remote.ErrInvalidHost):
 		return ProblemInvalidName
 	}
-	return ""
+	return ProblemNone
 }
 
 func (d *Desktop) Machines() (MachineList, error) {
@@ -192,7 +195,7 @@ func (d *Desktop) ProbeMachine(ctx context.Context, host string) (MachineProbe, 
 
 func (d *Desktop) AddMachine(ctx context.Context, host string) (MachineAdd, error) {
 	hosts, _, err := d.machines.Add(ctx, host)
-	if problem := ProblemOf(err); problem != "" {
+	if problem := ProblemOf(err); problem != ProblemNone {
 		return MachineAdd{Problem: problem}, nil
 	}
 	return MachineAdd{Machines: hosts}, err

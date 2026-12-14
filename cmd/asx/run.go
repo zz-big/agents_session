@@ -48,7 +48,7 @@ func listedMachines(cfg config.Config, d dependencies) *service.Machines {
 
 func unreachableHint(err error) string { return problemHint(service.ProblemOf(err)) }
 
-func problemHint(problem string) string {
+func problemHint(problem service.MachineProblem) string {
 	switch problem {
 	case service.ProblemNoAnswer:
 		return "is it awake, with remote access on in its asx app or asx remote serve running?\ntailscale status shows whether it is online\n"
