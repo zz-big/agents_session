@@ -18,13 +18,9 @@ func (l Location) LineAt(offset int64) ([]byte, error) { return lineAt(l.Ref.Pat
 
 type Machine[S State] interface {
 	Start(ref model.SourceRef) (S, error)
-	Resume(ref model.SourceRef, s S) bool
+	Resume(s S) bool
 	Line(at Location, s S, line []byte, b *model.Batch) error
 	Identity(s S) (session model.Session, final bool)
-}
-
-type Finisher[S State] interface {
-	Finish(ref model.SourceRef, s S, b *model.Batch)
 }
 
 func Parse[T any, S interface {
@@ -34,7 +30,7 @@ func Parse[T any, S interface {
 	var s S
 	if len(cur) > 0 {
 		s = S(new(T))
-		if !Decode(cur, s) || s.Base().Source != ref.Path || !s.Base().Valid() || !m.Resume(ref, s) {
+		if !Decode(cur, s) || s.Base().Source != ref.Path || !s.Base().Valid() || !m.Resume(s) {
 			return provider.ParseResult{Reset: true}, nil
 		}
 	} else {
@@ -55,9 +51,6 @@ func Parse[T any, S interface {
 	}
 	if res.Next == s.Base().Position {
 		return provider.ParseResult{Next: cur}, nil
-	}
-	if f, ok := m.(Finisher[S]); ok {
-		f.Finish(ref, s, &b)
 	}
 	for i := range b.Diagnostics {
 		b.Diagnostics[i].Source = ref

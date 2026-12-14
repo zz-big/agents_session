@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const schemaVersion = 5
+const schemaVersion = 1
 
 const schema = `
 CREATE TABLE sources(
@@ -52,7 +52,7 @@ CREATE INDEX usage_turn ON usage(agent, session, turn);
 CREATE INDEX usage_source ON usage(source_id);
 CREATE TABLE titles(
   id INTEGER PRIMARY KEY, agent TEXT NOT NULL, session TEXT NOT NULL, source_id INTEGER NOT NULL,
-  title TEXT NOT NULL, updated_at INTEGER,
+  title TEXT NOT NULL,
   UNIQUE(agent, session));
 CREATE INDEX titles_source ON titles(source_id);
 CREATE TABLE diagnostics(

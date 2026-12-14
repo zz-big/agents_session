@@ -16,6 +16,7 @@ type checkpoint struct {
 	OwnHeader        bool
 	PendingImagesAt  *int64
 	RecentResults    []toolResult
+	Seen             seenItems `json:",omitempty"`
 
 	pendingImages []model.Attachment
 }

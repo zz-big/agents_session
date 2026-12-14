@@ -16,11 +16,10 @@ import (
 const maxStateBytes = 1 << 20
 
 type sessionState struct {
-	Title         string          `json:"title"`
-	IsCustomTitle bool            `json:"isCustomTitle"`
-	UpdatedAt     json.RawMessage `json:"updatedAt"`
-	WorkDir       string          `json:"workDir"`
-	Cwd           string          `json:"cwd"`
+	Title         string `json:"title"`
+	IsCustomTitle bool   `json:"isCustomTitle"`
+	WorkDir       string `json:"workDir"`
+	Cwd           string `json:"cwd"`
 	Custom        struct {
 		SessionKind     string `json:"sessionKind"`
 		ConversationKey string `json:"conversationKey"`
@@ -79,7 +78,7 @@ func (p *Provider) parseState(ctx context.Context, ref model.SourceRef) (provide
 	}
 	key := model.SessionKey{Agent: Agent, NativeID: s.id}
 	if title, ok := state.customTitle(); ok {
-		b.Titles = append(b.Titles, model.SessionTitle{Session: key, Title: title, UpdatedAt: recordTime(state.UpdatedAt)})
+		b.Titles = append(b.Titles, model.SessionTitle{Session: key, Title: title})
 		return provider.ParseResult{Batch: b}, nil
 	}
 	if state.Custom.SessionKind != conversationKind || state.Custom.ConversationKey == "" {
@@ -89,9 +88,8 @@ func (p *Provider) parseState(ctx context.Context, ref model.SourceRef) (provide
 	if err != nil {
 		return provider.ParseResult{}, err
 	}
-	if title != nil {
-		title.Session = key
-		b.Titles = append(b.Titles, *title)
+	if title != "" {
+		b.Titles = append(b.Titles, model.SessionTitle{Session: key, Title: title})
 	}
 	return provider.ParseResult{Batch: b}, nil
 }

@@ -1,7 +1,6 @@
 package assemble
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -76,21 +75,6 @@ func TestAttachmentDefaultsMediaTypeAndDropsOversizedData(t *testing.T) {
 	big := Attachment(model.AttachmentFile, "text/plain", make([]byte, model.MaxAttachmentBytes+1))
 	if big.Data != nil || big.Bytes != model.MaxAttachmentBytes+1 {
 		t.Fatalf("oversized attachment kept data: %d", len(big.Data))
-	}
-}
-
-func TestSeenIDsAreRememberedAndOmittedWhenUnused(t *testing.T) {
-	var turn Turn
-	if turn.HasSeen("i1") {
-		t.Fatal("empty turn has seen an id")
-	}
-	turn.MarkSeen("i1")
-	if !turn.HasSeen("i1") {
-		t.Fatal("id not remembered")
-	}
-	data, err := json.Marshal(NewTurn(model.Turn{}))
-	if err != nil || strings.Contains(string(data), "Seen") {
-		t.Fatalf("unused Seen serialized: %s %v", data, err)
 	}
 }
 

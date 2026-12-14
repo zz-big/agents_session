@@ -208,13 +208,26 @@ func (l Layout) KindOf(ref model.SourceRef) (Kind, bool) {
 }
 
 func (l Layout) Rel(path string) (root, rel string, ok bool) {
-	path = filepath.Clean(path)
 	for _, root := range l.Roots {
-		rel, err := filepath.Rel(root, path)
-		if err != nil || filepath.IsAbs(rel) || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			continue
+		if rel, ok := Under(root, path); ok {
+			return root, rel, true
 		}
-		return root, rel, true
 	}
 	return "", "", false
+}
+
+func (l Layout) Locate(ref model.SourceRef) (kind Kind, rel string, ok bool) {
+	if kind, ok = l.KindOf(ref); !ok {
+		return "", "", false
+	}
+	_, rel, _ = l.Rel(ref.Path)
+	return kind, rel, true
+}
+
+func Under(root, path string) (string, bool) {
+	rel, err := filepath.Rel(root, filepath.Clean(path))
+	if err != nil || filepath.IsAbs(rel) || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return rel, true
 }

@@ -54,7 +54,7 @@ func (p *Provider) projectAsset(path string) (model.Attachment, error) {
 		if len(parts) != 3 || parts[0] == "" || parts[1] != "assets" || !filepath.IsLocal(rel) {
 			break
 		}
-		a, err := filesource.ReadAttachment(filepath.Join(root.dir, filepath.FromSlash(rel)), name, model.AttachmentImage, assemble.MediaType(name), "")
+		a, err := filesource.ReadAttachment(filepath.Join(root.dir, filepath.FromSlash(rel)), name, model.AttachmentImage, assemble.MediaType(name))
 		if errors.Is(err, fs.ErrNotExist) {
 			return model.Attachment{}, fmt.Errorf("image %s is missing", name)
 		}

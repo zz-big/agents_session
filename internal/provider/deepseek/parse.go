@@ -1,6 +1,8 @@
 package deepseek
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,7 +29,7 @@ func (t transcripts) Start(ref model.SourceRef) (*checkpoint, error) {
 	return &checkpoint{Timeline: assemble.NewTimeline(model.Session{Key: model.SessionKey{Agent: Agent, NativeID: id}}), Durations: map[string]int64{}}, nil
 }
 
-func (transcripts) Resume(_ model.SourceRef, c *checkpoint) bool { return c.consistent() }
+func (transcripts) Resume(c *checkpoint) bool { return c.consistent() }
 
 func (transcripts) Identity(c *checkpoint) (model.Session, bool) { return c.Session, c.Header }
 
@@ -104,7 +106,7 @@ func (c *checkpoint) settled(d jobData) {
 
 func (c *checkpoint) title(d titleData, at *time.Time, b *model.Batch) {
 	if title := strings.TrimSpace(d.Title); title != "" {
-		b.Titles = append(b.Titles, model.SessionTitle{Session: c.Session.Key, Title: title, UpdatedAt: at})
+		b.Titles = append(b.Titles, model.SessionTitle{Session: c.Session.Key, Title: title})
 	}
 }
 
@@ -155,17 +157,34 @@ func (p *Provider) image(part part) (model.Attachment, error) {
 		return model.Attachment{}, errors.New("image without an attachment")
 	}
 	digest, ok := strings.CutPrefix(ref.ID, "sha256:")
-	if !ok || !filesource.IsSHA256(digest) {
+	if !ok || !isSHA256(digest) {
 		return model.Attachment{}, assemble.Unsupported("attachment id %q is not a sha256 object", ref.ID)
 	}
-	a, err := filesource.ReadAttachment(filepath.Join(p.objects, digest[:2], digest), ref.Name, model.AttachmentImage, ref.MediaType, digest)
+	a, err := filesource.ReadAttachment(filepath.Join(p.objects, digest[:2], digest), ref.Name, model.AttachmentImage, ref.MediaType)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return model.Attachment{}, fmt.Errorf("attachment object %s is missing", ref.ID)
 	case err != nil:
 		return model.Attachment{}, fmt.Errorf("attachment object %s: %w", ref.ID, err)
 	}
+	if sum := sha256.Sum256(a.Data); a.Data != nil && hex.EncodeToString(sum[:]) != digest {
+		return model.Attachment{}, fmt.Errorf("attachment object %s: %w", ref.ID, errDigestMismatch)
+	}
 	return a, nil
+}
+
+var errDigestMismatch = errors.New("attachment content does not match its digest")
+
+func isSHA256(s string) bool {
+	if len(s) != sha256.Size*2 {
+		return false
+	}
+	for _, r := range s {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func (c *checkpoint) assistant(d assistantData, at *time.Time, b *model.Batch) {

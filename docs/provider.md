@@ -33,7 +33,7 @@
   - 返回错误表示暂时不可读，之后重试；来源本身不能解析时返回包装 `ErrBroken` 的错误，来源变化前不再重试。坏记录不是错误，记为诊断。
   - 对 `Incremental`：cursor 为 nil 从头读；`MaxBytes` 是每批软上限（至少一条记录，`<= 0` 不限）；`More` 表示还有完整记录，用 `Next` 继续，且要求 cursor 前进；`Reset` 表示 cursor 不再适用，单独出现。
   - 同一批次可以多次带同一主键的记录，最后一份必须是最终状态；不去重，由存储按顺序覆盖（[store.md](store.md)）。
-  - 诊断的 `Source` 是被解析的单元，由 `linefile.Parse` 与 `filesource.WholeFile` 统一填写，provider 不写；`Code` 取自[诊断分类](#诊断分类)。
+  - 诊断的 `Source` 是被解析的单元，文件型由 `linefile.Parse` 与 `filesource.WholeFile` 统一填写，OpenCode 在整读结束时一处填写，provider 的解析代码不写；`Code` 取自[诊断分类](#诊断分类)。
 - **保护层**：`provider/all` 给每个 provider 包一层保护，方法里的 panic 变成带 agent 与方法名的 `ErrBroken`。保护放在登记处而不是分散的调用点，免得漏掉一处。`Info` 与 `Route` 没有错误返回值，实现不能 panic。`Census` 按 agent 运行在同一保护下，记录目录与取类型函数里的 panic 也变成该 agent 的错误。
 
 ### 项目归属（`Identify`）
@@ -44,25 +44,21 @@
 
 ### 组装规则（`provider/assemble`）
 
-- **时间**：RFC 3339 转 UTC 截到毫秒（`assemble.Time`），解析失败为未知；毫秒整数用 `assemble.Millis`，不大于 0 为未知。
-- **正文**：工具调用与结果截断到 64 KiB（`ToolTextLimit`），其他完整保存；工具参数摘要截断到 512 字节（`ArgSummaryLimit`）。`Bytes` 是截断前长度加只计长度的隐藏内容（加密推理、`redacted_thinking`）。空正文只有用户消息留空串。
-- **工具配对**：调用登记在所在轮次的 `assemble.Turn`（`ToolCall` 同时加调用条目并登记），结果到达时写入 `ResultItemSeq`、`OK` 与可选耗时。
-- **轮次表**（`assemble.Turns`）：保留全部轮次，供晚到的记录回到旧轮次（Claude Code 的父链、Codex 的轮次 ID）。`Begin` 按顺序编号并设为当前；`Ensure` 按原生 ID 找到或新建；`Active`、`At`、`Find` 返回的指针在下一次 `Begin` 前有效；`Consistent` 检查编号、当前轮次与索引。
-- **时间线**（`assemble.Timeline`，内嵌在 cursor 状态里，只留当前轮次）：
-  - `Begin` 开新轮次并放宽会话开始时间；`Next` 在开始记录到来时先把未结束的轮次记为 `unknown`，再开新轮次（可带原生 ID）并放进批次；`Open` 在没有进行中的轮次时开一个起点未知的轮次。
-  - `End` 设置终态与结束时间，先到的为准；`Close` 在新输入到来时把未结束的轮次记为给定状态，结束时间保持未知。
-  - 每次推进最后活跃时间，并把会话最新状态放进批次。`Consistent` 检查轮次计数与当前轮次一致。
+- **时间**：库中统一存 UTC 毫秒；RFC 3339 与毫秒整数都经 `assemble` 转换，解析失败或不大于 0 为未知。
+- **正文**：工具调用与结果截断到 64 KiB，工具参数摘要截断到 512 字节，其他完整保存。`Bytes` 是截断前长度加只计长度的隐藏内容（加密推理、`redacted_thinking`）。空正文只有用户消息留空串。
+- **工具配对**：调用登记在所在轮次，结果到达时按原生调用 ID 写回 `ResultItemSeq`、成败与可选耗时；没有结果的调用保持未知。
+- **轮次**：按原生身份能回到旧轮次的格式（Claude Code 的父链、Codex 的轮次 ID）保留全部轮次（`assemble.Turns`）；按开始、结束记录顺序划分的格式只留当前轮次（`assemble.Timeline`）。新的开始记录把未结束的轮次记为 `unknown`，终态先到的为准。
 - 轮次如何划分、哪条记录成为哪种条目由各 provider 决定。
 
 ### 附件
 
 - 会话文件里内联的内容（base64 图片、文档）解码后写入 `model.Attachment`，挂在出现它的条目上（`TurnSeq`、`ItemSeq`、`Index`）。缺媒体类型记 `application/octet-stream`。
-- 会话只给出引用时，只读 agent 自己数据目录里保存的副本（内容寻址对象、会话媒体、项目 `assets`）：路径先映射到 provider 自己的数据目录再读（`filesource.ReadAttachment`，给了摘要时校验 sha256，给了名字时填入 `Name`），不越出这些目录；引用的副本不在时记 `bad_attachment`。
+- 会话只给出引用时，只读 agent 自己数据目录里保存的副本（内容寻址对象、会话媒体、项目 `assets`）：路径先映射到 provider 自己的数据目录再读（`filesource.ReadAttachment`），不越出这些目录；引用的副本不在、或与 agent 给的摘要不符时记 `bad_attachment`。
 - 指向其他位置的本机文件（用户自己的文档、下载目录等）不读内容，按 agent 给的绝对路径记为引用型附件（`assemble.Reference`：`Path` 为原路径，`Data` 为空，大小取 agent 给的值，没有时为 0），由桌面应用按路径在访达中显示或打开；这些文件不归 agent 管，内容可能已变或已删除。相对路径与 URL 记 `unsupported_attachment`。
-- 种类按媒体类型（`assemble.KindOf`）：`image/*` 为 `image`；PDF、Office、`text/*` 与 JSON 为 `document`；其余为 `file`。媒体类型缺失时按扩展名推断（`assemble.MediaType`）。
+- 种类按媒体类型：`image/*` 为 `image`；PDF、Office、`text/*` 与 JSON 为 `document`；其余为 `file`。媒体类型缺失时按扩展名推断（`assemble.MediaType`）。
 - 这些副本按名字引用、写入后不再改变，所以不进入来源单元的指纹与路由，是上文“读到的每个文件都要进入指纹”的例外。代价：引用先于副本写入、或副本在重建前被删除时，图片缺失，直到该来源下次重建；真实数据里副本都先于引用写入。
 - 单个超过 5 MiB（`model.MaxAttachmentBytes`）只记类型、名称和大小，不存内容，防止少量大文件撑大库。
-- 各 provider 用 `assemble.Attacher`（由所属轮次的 `Turn.Attacher` 按条目构造）挂附件：按出现顺序给成功的附件编 `Index`，失败的记诊断（错误满足 `errors.ErrUnsupported` 的记 `unsupported_attachment`，用 `assemble.Unsupported` 构造，其余记 `bad_attachment`；Codex 的输入图片要等所属条目出现才挂，不经 `Attacher`，诊断同样用 `assemble.AttachmentDiagnostic` 选代码）。不能解码的记一条诊断，不中断解析。附件不进入搜索；`asx read` 与导出只输出一行引用说明。
+- 同一条目上的附件按出现顺序编 `Index`；读不到的记诊断而不中断解析：错误满足 `errors.ErrUnsupported` 的记 `unsupported_attachment`，其余记 `bad_attachment`。附件不进入搜索；`asx read` 与导出只输出一行引用说明。
 
 ### 文件型续读（`provider/linefile`）
 
@@ -71,29 +67,28 @@
 - 位置是最后一个完整行之后的偏移，加文件前缀的 sha256，用来发现重写或截断（超出前缀的部分只能靠长度）。没有换行的末行留到下次读。
 - 一批至少一行，行长度不限；回调不能保留行内容。
 - 压缩文件经 `Decoder`（如 `linefile.Zstd`）转成字节流，续读时重放到偏移，不解压到磁盘。
-- cursor 外壳带校验和与状态结构指纹（由状态 Go 类型反射得出），结构变化自动使旧 cursor 失效并重置，不靠手工版本号；只改字段含义属于语义变化，递增 `ParserVersion`。状态类型归 provider，内嵌 `linefile.Checkpoint`；`Checkpoint` 记下写它的来源路径，所以 provider 的状态不必再存会话身份或任何由路径决定的值，也不存当前行偏移这类临时值：它们作为参数传给处理函数。
-- `linefile.Parse` 驱动 `Machine`（`Start`、`Resume`、`Line`、`Identity`，可选 `Finisher`）。`Start` 只在没有 cursor 时调用，续读只用 cursor 里的状态，所以 `Start` 读到的旁路文件（如 Kimi 的 `state.json`）坏了不会连累已在续读的来源。`Line` 收到 `linefile.Location`：来源、行偏移，以及用同一解码器读回本来源更早一行的 `LineAt`，所以 machine 不需要知道自己的解码器。cursor 的校验和、结构指纹、来源路径或位置不符，或 `Resume` 判定状态不自洽，即 `Reset`；`Resume` 只检查状态内部是否自洽；`Line` 报错时记以偏移为键的 `bad_record`；没有新行时原样返回 cursor。
-- `linefile.Identify` 在有界前缀上（原始 `1 MiB + 1` 字节、解码后 64 条记录与 1 MiB）把行交给同一个 `Line`，`Identity` 确定即停；到上限仍未确定时用状态里已有的会话。决定归属的记录落在上限之外时探测与解析会不同，写入前的校验报为冲突。
+- cursor 外壳带校验和与状态结构指纹（由状态 Go 类型反射得出），结构变化自动使旧 cursor 失效并重置，不靠手工版本号；只改字段含义属于语义变化，递增 `ParserVersion`。状态类型归 provider，内嵌 `linefile.Checkpoint`，它记下写它的来源路径，所以状态不存会话身份、由路径决定的值或当前行偏移这类临时值。
+- `Start` 只在没有 cursor 时调用，续读只用 cursor 里的状态，所以 `Start` 读到的旁路文件（如 Kimi 的 `state.json`）坏了不会连累已在续读的来源。`Resume` 只检查状态内部是否自洽；cursor 的校验和、结构指纹、来源路径或位置不符，或状态不自洽，即 `Reset`。`Line` 报错记以偏移为键的 `bad_record`；没有新行时原样返回 cursor。machine 需要回读本来源更早的行时用传入的位置读取，不需要知道自己的解码器。
+- `linefile.Identify` 在有界前缀上（原始 `1 MiB + 1` 字节、解码后 64 条记录与 1 MiB）把行交给同一个 `Line`，归属确定即停；到上限仍未确定时用状态里已有的会话。决定归属的记录落在上限之外时探测与解析会不同，写入前的校验报为冲突。
 
 ### 文件布局（`provider/filesource`）
 
-- `Layout` 提供 `Detect`、`Inventory`、`Route`、`Stat`，provider 嵌入它并只声明路径规则：`Watch`（存在即已安装，也是唯一的监听根）、`DataDir`、`Roots`、`Match`/`Files`（相对路径 → 来源种类）、`Sources`（种类 → 来源）。
-- `Layout` 内部的路径分类是路径到种类的唯一解释（对外经 `KindOf`），只认 `Sources` 里登记过的种类；`Inventory`、`Route`、`Stat` 共用它，三者因此一致。指纹由大小与修改时间编码；`Route` 从不报 `Rescan`。
-- `Sources` 是每种来源唯一的登记处，每项是 `filesource.Source{Mode, Parser}`：`Mode` 缺省为 `Incremental`；`Parser` 是一个 `linefile.Source`，行文件用 `linefile.NewSource(machine, linefile.Options{Decoder, Catalog})`，一种来源一个解码方式（压缩与不压缩的分成两种），整文件读取的 `Annotation` 来源用 `filesource.WholeFile`。`Layout` 据此统一实现 `Parse`（先查 ctx，不认得的 ref 报 `ErrBroken`）、`Identify`（`Annotation` 与不认得的 ref 报 `ErrProjectUnknown`，其余错误包装为 `project metadata`）、`CatalogFor` 与 `Catalogs`，provider 不再各写一遍。需要特殊处理的方法由 provider 覆盖（如 Kimi 的 `Identify`），用多个 `Layout` 的 provider 自己选出 ref 所属的那个再委托（如 Grok Build）。
-- `Layout` 依赖 `linefile.Source`，所以分层规则允许 `filesource` 导入 `linefile`。
+- 文件型 provider 嵌入 `filesource.Layout`，只声明路径规则（监听根、数据目录、根目录、相对路径 → 来源种类）与每种来源的登记（`Sources`：模式与解析器，一种来源一种解码方式）。`Layout` 据此实现 `Detect`、`Inventory`、`Route`、`Stat`、`Parse`、`Identify` 与记录目录。
+- 路径到来源种类只有一处解释，`Inventory`、`Route`、`Stat` 与解析共用它，所以三者一致；provider 需要相对路径时用 `Layout.Locate`，判断路径是否在某目录下用 `filesource.Under`，不自己拼 `filepath.Rel`。指纹由大小与修改时间编码；`Route` 从不报 `Rescan`。
+- 需要特殊处理的方法由 provider 覆盖（如 Kimi 的 `Identify`），用多个 `Layout` 的 provider 自己选出 ref 所属的那个再委托（如 Grok Build）。
 
 ### 记录目录
 
-- 行格式的 provider 实现可选接口 `linefile.Cataloged`（`Catalogs()`、`CatalogFor(ref)`），保护层透传它。它是唯一的可选接口，不再新增：保护层要为每种可选接口组合各写一种包装，新能力放进 `Info` 或 `Provider`。
+- 行格式的 provider 实现可选接口 `linefile.Cataloged`，保护层透传它。它是唯一的可选接口，不再新增：保护层要为每种可选接口组合各写一种包装，新能力放进 `Info` 或 `Provider`。
 - 目录声明每种记录类型处理或忽略（`<父>/*` 只覆盖直接下一级，只能用于忽略），`Kind` 复用解析器的取类型函数。
-- 目录外的类型记 `unknown_record`（键 `kind:<类型>`）；载荷内未登记的值（内容块类型、结束原因等）用 `linefile.Unknown` 记同样的诊断；行类型由 `Catalog.Check` 对照目录后同样交给它。两者文案相同，一批内每种只记一次。
+- 目录外的类型记 `unknown_record`（键 `kind:<类型>`）；载荷内未登记的值（内容块类型、结束原因等）记同样的诊断，一批内每种只记一次。
 
 ### 契约测试
 
-- **`providertest.Suite`** 是文件型 provider 唯一的测试入口：`Contract` 跑 `RunFile`，`Golden` 逐个比对 `testdata/<Name>.golden.json`，`Coverage`（缺省同 `Contract`）跑采集覆盖，`Catalog` 跑记录目录检查；provider 声明了记录目录却没给 `Catalog`（或反之）时直接失败。`Fixture` 读 `testdata/<名字>.jsonl`，`WriteHome` 建临时 home。`archtest` 要求嵌入 `filesource.Layout` 的 provider 跑 `Suite`。
+- **`providertest.Suite`** 是文件型 provider 唯一的测试入口：`Contract` 跑 `RunFile`，`Golden` 逐个比对 `testdata/<Name>.golden.json`，`Coverage`（缺省同 `Contract`）跑采集覆盖；provider 声明了记录目录时自动跑记录目录检查，每个样例文件的目录由 provider 自己的路由给出，`Unknown` 列出样例里故意未登记的类型。`archtest` 要求嵌入 `filesource.Layout` 的 provider 跑 `Suite`。
 - **`providertest.RunFile`** 检查上述 `Parse` 规则与诊断、`Inventory`/`Route`/`Stat` 一致、`Identify` 与完整解析一致、轮次 `End` 只按 `open` → `unknown` → 终态前进、压缩前后入库相同、只读冻结 home，以及快照不变量（不填 `RepoID`、时间有序、正文不长于字节数、工具关联指向同一轮的结果）。完整清单是 `internal/provider/providertest/runfile.go` 的 `fileChecks` 表，每项一个具名检查函数。损坏的 cursor 由确定性的变异集检查，不另设模糊测试：cursor 外壳带校验和，变异到不了 provider 的状态。
 - **编码样例**：样例的 `Files` 是明文；只有编码格式的来源设置 `FileCase.Encode`，截断、改写与消融都作用在明文上再编码。逐字节截断编码后文件的情况由 provider 自己测试。
-- **采集覆盖**：`provider.Fields` 的每个字段声明 `Captured`、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。`providertest.Coverage` 检查已采集的字段有样例产出、其余没有。样例分不出 `Absent` 与 `Missing`，这一区分来自真实数据的核实，写在各 agent 的“采集覆盖”里，`provider/all` 的测试要求每个都在那里点名；汇总见[采集覆盖矩阵](#采集覆盖矩阵)。
+- **采集覆盖**：`provider.Fields` 的每个字段声明 `Captured`、`Absent`（格式里没有）或 `Missing`（格式里有或可能有，尚未采集）。`providertest.Coverage` 检查已采集的字段有样例产出、其余没有。样例分不出 `Absent` 与 `Missing`，这一区分来自真实数据的核实，写在各 agent 的“采集覆盖”里，`provider/all` 的测试要求每个都在那里点名；全部 provider 的汇总表由测试生成在 [coverage.md](../internal/provider/all/testdata/coverage.md)。
 - **记录目录**：`providertest.Catalog` 检查样例里的类型都已登记、每个处理类型都有样例，并逐类型消融（换成等长空对象）：处理类型至少改变一个样例的结果，忽略类型从不改变。`provider/all` 的测试要求每个忽略类型在该 agent 一节点名并写明原因。
 
 ## 新增 agent
@@ -102,42 +97,10 @@
 |---|---|---|
 | 1. 包 | `internal/provider/<agent>/`，文件约定见 [architecture.md](architecture.md#包内划分) | `TestProviderPackagesRunTheSuiteAndPlaceDeclarations` |
 | 2. 测试 | 脱敏样例放 `testdata/`，跑 `providertest.Suite`，再写手写语义断言；`go test ./internal/provider/<agent> -update` 生成 golden | `TestProviderPackagesRunTheSuiteAndPlaceDeclarations`、`Suite` 自身 |
-| 3. 登记 | `provider/all` 的 `registered`，加进 `archtest` 的 `provider/all` 规则；需要外部依赖的加进 `all.Deps` | `TestLayering`、`TestProviderDocCoverageMatrixMatchesDeclaredCoverage` |
-| 4. 文档 | 本文加一节 `## <DisplayName>`：读哪些文件、身份规则、坑、记录目录（每个忽略类型写原因）、采集覆盖（每个 `Absent`、`Missing` 点名）；按测试输出更新覆盖矩阵 | `provider/all` 的文档测试 |
+| 3. 登记 | `provider/all` 的 `registered`，加进 `archtest` 的 `provider/all` 规则；需要外部依赖的加进 `all.Deps`；`go test ./internal/provider/all -update` 重新生成覆盖汇总 | `TestLayering`、`TestCoverageMatrixFileMatchesDeclaredCoverage` |
+| 4. 文档 | 本文加一节 `## <DisplayName>`：读哪些文件、身份规则、坑、记录目录（每个忽略类型写原因）、采集覆盖（每个 `Absent`、`Missing` 点名） | `provider/all` 的文档测试 |
 | 5. 界面 | 名称来自 `Info().DisplayName`，不改前端；有可核实的官方图标时加进 `AgentIcon` 并在 `THIRD_PARTY_NOTICES.md` 记录来源 | — |
 | 6. 核实 | 用 `make dev-census` 在真实数据上找 `unknown`，逐个登记 | 人工 |
-
-## 采集覆盖矩阵
-
-各 provider 对 `provider.Fields` 的声明一览：✓ 已采集，— 格式里没有（`Absent`），○ 格式里有或可能有、尚未采集（`Missing`，待补）。每格的理由与补齐所需的核实写在对应 agent 一节的“采集覆盖”里。表由 `TestProviderDocCoverageMatrixMatchesDeclaredCoverage` 按各 provider 的 `Coverage` 生成并比对，改了声明就按测试输出替换此表。
-
-| | Codex | Claude Code | OpenCode | Grok Build | Kimi | DeepSeek Harness |
-|---|---|---|---|---|---|---|
-| `session.cwd` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `session.branch` | ✓ | ✓ | ○ | ○ | — | — |
-| `session.repo` | ✓ | — | ○ | — | — | — |
-| `session.version` | ✓ | ✓ | ✓ | — | — | — |
-| `session.title` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `session.parent` | ✓ | ✓ | ✓ | ✓ | ○ | ○ |
-| `turn.native_id` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
-| `turn.model` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
-| `turn.ended_at` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
-| `turn.interrupted` | ✓ | ✓ | ○ | ✓ | ✓ | ○ |
-| `turn.error` | ✓ | — | ✓ | ✓ | ○ | ✓ |
-| `item.reasoning` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
-| `item.tool_call` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `item.compaction` | ✓ | ✓ | ○ | — | ○ | ○ |
-| `tool.args` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `tool.result` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
-| `tool.ok` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
-| `tool.duration` | ✓ | ○ | ○ | — | ○ | ✓ |
-| `usage.tokens` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
-| `usage.cache_read` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
-| `usage.cache_write` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
-| `usage.cost` | — | ○ | ○ | — | — | — |
-| `attachment.image` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `attachment.document` | — | ✓ | ✓ | — | ✓ | ○ |
-| `attachment.file` | ○ | ○ | ✓ | — | ✓ | ○ |
 
 ## 诊断分类
 

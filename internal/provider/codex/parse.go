@@ -17,7 +17,7 @@ func (rollouts) Start(model.SourceRef) (*checkpoint, error) {
 	return &checkpoint{Turns: assemble.NewTurns()}, nil
 }
 
-func (rollouts) Resume(_ model.SourceRef, c *checkpoint) bool { return c.Turns.Consistent() }
+func (rollouts) Resume(c *checkpoint) bool { return c.Turns.Consistent() }
 
 var errRollout = errors.New("invalid rollout record")
 

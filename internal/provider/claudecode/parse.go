@@ -24,7 +24,7 @@ func (t transcripts) Start(ref model.SourceRef) (*checkpoint, error) {
 	return newCheckpoint(source), nil
 }
 
-func (transcripts) Resume(_ model.SourceRef, c *checkpoint) bool { return c.consistent() }
+func (transcripts) Resume(c *checkpoint) bool { return c.consistent() }
 
 var errRecord = errors.New("invalid Claude transcript record")
 

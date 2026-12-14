@@ -76,11 +76,7 @@ func imageCase(t testing.TB) providertest.FileCase {
 func TestSuite(t *testing.T) {
 	cs := cases(t)
 	all := append(cases(t), imageCase(t))
-	providertest.Suite{New: factory, Contract: conversationsOnly(cs), Golden: all, Coverage: all, Catalog: &providertest.CatalogCheck{
-		Catalog: kimi.Catalog,
-		Applies: func(rel string) bool { return strings.HasSuffix(rel, "wire.jsonl") && !isTitleRun(rel) },
-		Unknown: []string{"future.thing", "context.append_loop_event/compaction.begin"},
-	}}.Run(t)
+	providertest.Suite{New: factory, Contract: conversationsOnly(cs), Golden: all, Coverage: all, Unknown: []string{"future.thing", "context.append_loop_event/compaction.begin"}}.Run(t)
 }
 
 func TestQueuedImagesAreCopiedOtherAttachmentsAreReferencedAndTagsLeaveThePrompt(t *testing.T) {

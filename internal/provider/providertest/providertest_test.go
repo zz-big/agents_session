@@ -145,17 +145,13 @@ func TestOwnershipCheckCatchesAnIdentityThatDisagreesWithTheParse(t *testing.T) 
 }
 
 func TestCatalogFlagsUnregisteredUnprovenAndUnreportedKinds(t *testing.T) {
-	check := CatalogCheck{
-		Catalog: linefile.Catalog{
-			Kind:  func(line []byte) (string, bool) { return string(line), len(line) > 0 },
-			Roles: map[string]linefile.Role{"a": linefile.Handled, "b": linefile.Handled, "x/*": linefile.Handled, "y/*": linefile.Ignored},
-		},
-		Applies: func(rel string) bool { return rel != "skip" },
-		Unknown: []string{"new", "silent"},
-	}
+	check := single(linefile.Catalog{
+		Kind:  func(line []byte) (string, bool) { return string(line), len(line) > 0 },
+		Roles: map[string]linefile.Role{"a": linefile.Handled, "b": linefile.Handled, "x/*": linefile.Handled, "y/*": linefile.Ignored},
+	}, func(rel string) bool { return rel != "skip" })
 	cases := []FileCase{{Name: "c", Files: map[string]string{"f": "a\ny/z\nstray\nnew\nsilent", "skip": "other"}}}
 	snaps := []storetest.Snapshot{{Diagnostics: []model.Diagnostic{{Key: linefile.UnknownKey("new"), Code: model.DiagnosticUnknownRecord}}}}
-	got := catalogProblems(cases, snaps, check)
+	got := catalogProblems(cases, snaps, check, []string{"new", "silent"})
 	want := []string{
 		`c: f line 3 has kind "stray", which is not in the catalog`,
 		`handled kind "b" appears in no fixture`,
@@ -200,24 +196,23 @@ func (c cataloged) CatalogFor(model.SourceRef) (linefile.Catalog, linefile.Decod
 	return linefile.Catalog{}, nil, false
 }
 
-func TestSuiteRequiresACatalogCheckExactlyWhenTheProviderDeclaresACatalog(t *testing.T) {
+func TestSuiteRejectsUnknownKindsForAProviderWithoutACatalog(t *testing.T) {
 	declared := func(string) provider.Provider { return cataloged{catalogs: []linefile.Catalog{{}}} }
 	bare := func(string) provider.Provider { return cataloged{} }
 	cases := []FileCase{{Name: "c"}}
-	check := &CatalogCheck{}
 	for name, s := range map[string]Suite{
-		"no factory":            {Contract: cases},
-		"no cases":              {New: bare},
-		"missing check":         {New: declared, Contract: cases},
-		"check without catalog": {New: bare, Contract: cases, Catalog: check},
+		"no factory":              {Contract: cases},
+		"no cases":                {New: bare},
+		"unknown without catalog": {New: bare, Contract: cases, Unknown: []string{"k"}},
 	} {
 		if len(s.problems(t.TempDir())) != 1 {
 			t.Errorf("%s: problems %v", name, s.problems(t.TempDir()))
 		}
 	}
 	for name, s := range map[string]Suite{
-		"declared and checked": {New: declared, Contract: cases, Catalog: check},
-		"neither":              {New: bare, Contract: cases},
+		"declared with unknown": {New: declared, Contract: cases, Unknown: []string{"k"}},
+		"declared":              {New: declared, Contract: cases},
+		"neither":               {New: bare, Contract: cases},
 	} {
 		if p := s.problems(t.TempDir()); len(p) != 0 {
 			t.Errorf("%s: problems %v", name, p)

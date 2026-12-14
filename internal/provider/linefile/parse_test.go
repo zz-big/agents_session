@@ -20,8 +20,8 @@ type counted struct {
 
 type counter struct{}
 
-func (counter) Start(model.SourceRef) (*counted, error)   { return &counted{}, nil }
-func (counter) Resume(_ model.SourceRef, s *counted) bool { return s.Lines >= 0 }
+func (counter) Start(model.SourceRef) (*counted, error) { return &counted{}, nil }
+func (counter) Resume(s *counted) bool                  { return s.Lines >= 0 }
 func (counter) Line(_ linefile.Location, s *counted, line []byte, _ *model.Batch) error {
 	text := strings.TrimSuffix(string(line), "\n")
 	if text == "bad" {
@@ -60,7 +60,7 @@ func TestIdentifyFallsBackToTheTentativeIdentityAtTheBound(t *testing.T) {
 	}
 }
 
-func TestParseRecordsLineErrorsAsBadRecordsWithoutAFinisher(t *testing.T) {
+func TestParseRecordsLineErrorsAsBadRecords(t *testing.T) {
 	ref := model.SourceRef{Agent: "fake", Path: file(t, "ok\nbad\nok\n")}
 	res, err := linefile.Parse(context.Background(), ref, nil, provider.Limits{MaxBytes: 1 << 20}, nil, counter{})
 	if err != nil {

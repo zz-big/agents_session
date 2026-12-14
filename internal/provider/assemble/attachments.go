@@ -39,7 +39,7 @@ var documentTypes = map[string]bool{
 	"application/msword": true, "application/vnd.ms-excel": true, "application/vnd.ms-powerpoint": true,
 }
 
-func KindOf(mediaType string) model.AttachmentKind {
+func kindOf(mediaType string) model.AttachmentKind {
 	switch {
 	case strings.HasPrefix(mediaType, "image/"):
 		return model.AttachmentImage
@@ -63,7 +63,7 @@ func Reference(name, path, mediaType string, bytes int64) (model.Attachment, err
 	if mediaType == "" {
 		mediaType = unknownMediaType
 	}
-	return model.Attachment{Kind: KindOf(mediaType), Name: &name, MediaType: mediaType, Bytes: max(bytes, 0), Path: &path}, nil
+	return model.Attachment{Kind: kindOf(mediaType), Name: &name, MediaType: mediaType, Bytes: max(bytes, 0), Path: &path}, nil
 }
 
 type unsupported string
@@ -84,7 +84,6 @@ func AttachmentDiagnostic(key string, err error) model.Diagnostic {
 }
 
 type Attacher struct {
-	Source  model.SourceRef
 	Session model.SessionKey
 	TurnSeq int
 	ItemSeq int
@@ -94,9 +93,7 @@ type Attacher struct {
 
 func (a *Attacher) Add(key string, v model.Attachment, err error) {
 	if err != nil {
-		d := AttachmentDiagnostic(key, err)
-		d.Source = a.Source
-		a.Batch.Diagnostics = append(a.Batch.Diagnostics, d)
+		a.Batch.Diagnostics = append(a.Batch.Diagnostics, AttachmentDiagnostic(key, err))
 		return
 	}
 	v.Session, v.TurnSeq, v.ItemSeq, v.Index = a.Session, a.TurnSeq, a.ItemSeq, a.next

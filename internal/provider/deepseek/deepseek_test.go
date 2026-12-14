@@ -64,11 +64,7 @@ func imageCase(t testing.TB) providertest.FileCase {
 func TestSuite(t *testing.T) {
 	cs := cases(t)
 	golden := append(cases(t), imageCase(t))
-	providertest.Suite{New: factory, Contract: cs, Golden: golden, Coverage: golden, Catalog: &providertest.CatalogCheck{
-		Catalog: deepseek.Catalog,
-		Applies: func(rel string) bool { return strings.HasSuffix(rel, ".jsonl.zstd") },
-		Unknown: []string{"future/thing"},
-	}}.Run(t)
+	providertest.Suite{New: factory, Contract: cs, Golden: golden, Coverage: golden, Unknown: []string{"future/thing"}}.Run(t)
 }
 
 func TestTurnsToolsAndUsageFollowTheSessionLog(t *testing.T) {

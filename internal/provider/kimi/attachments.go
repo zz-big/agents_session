@@ -72,7 +72,7 @@ func (p *Provider) queuedAttachment(raw string) (model.Attachment, error) {
 	if q.Type != "image" || !queuedCopy || !filepath.IsLocal(rel) {
 		return assemble.Reference(q.Name, q.Path, "", q.Size)
 	}
-	a, err := filesource.ReadAttachment(filepath.Join(p.queue, filepath.FromSlash(rel)), q.Name, model.AttachmentImage, assemble.MediaType(q.Name), "")
+	a, err := filesource.ReadAttachment(filepath.Join(p.queue, filepath.FromSlash(rel)), q.Name, model.AttachmentImage, assemble.MediaType(q.Name))
 	if errors.Is(err, fs.ErrNotExist) {
 		return model.Attachment{}, errors.New("queued attachment was retired")
 	}
@@ -121,7 +121,7 @@ func sessionMedia(dir, url string) (model.Attachment, error) {
 	}
 	for _, e := range entries {
 		if e.Type().IsRegular() && strings.HasPrefix(e.Name(), id+".") {
-			return filesource.ReadAttachment(filepath.Join(dir, e.Name()), meta.Name, model.AttachmentImage, meta.MediaType, "")
+			return filesource.ReadAttachment(filepath.Join(dir, e.Name()), meta.Name, model.AttachmentImage, meta.MediaType)
 		}
 	}
 	return model.Attachment{}, fmt.Errorf("media %s is missing", id)

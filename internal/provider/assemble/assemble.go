@@ -46,17 +46,7 @@ type Turn struct {
 	Turn     model.Turn
 	NextItem int
 	Pending  map[string]model.ToolCall
-	Seen     map[string]struct{} `json:",omitempty"`
 }
-
-func (t *Turn) MarkSeen(id string) {
-	if t.Seen == nil {
-		t.Seen = map[string]struct{}{}
-	}
-	t.Seen[id] = struct{}{}
-}
-
-func (t *Turn) HasSeen(id string) bool { _, ok := t.Seen[id]; return ok }
 
 func NewTurn(t model.Turn) Turn { return Turn{Turn: t, Pending: map[string]model.ToolCall{}} }
 
@@ -75,9 +65,6 @@ func (t *Turn) Call(id, name, args string, itemSeq int, b *model.Batch) model.To
 	}
 	if id != "" {
 		call.NativeID = &id
-		if t.Pending == nil {
-			t.Pending = map[string]model.ToolCall{}
-		}
 		t.Pending[id] = call
 	}
 	b.ToolCalls = append(b.ToolCalls, call)

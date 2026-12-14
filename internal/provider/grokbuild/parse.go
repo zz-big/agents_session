@@ -26,7 +26,7 @@ func (t transcripts) Start(ref model.SourceRef) (*checkpoint, error) {
 	return &checkpoint{Timeline: assemble.NewTimeline(model.Session{Key: model.SessionKey{Agent: Agent, NativeID: source.id}, ParentID: source.parent})}, nil
 }
 
-func (transcripts) Resume(_ model.SourceRef, c *checkpoint) bool { return c.Timeline.Consistent() }
+func (transcripts) Resume(c *checkpoint) bool { return c.Timeline.Consistent() }
 
 var errRecord = errors.New("invalid Grok Build transcript record")
 

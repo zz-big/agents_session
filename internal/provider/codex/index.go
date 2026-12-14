@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"asx/internal/model"
-	"asx/internal/provider/assemble"
 	"asx/internal/provider/linefile"
 )
 
@@ -15,7 +14,7 @@ type sessionIndex struct{}
 
 func (sessionIndex) Start(model.SourceRef) (*indexCheckpoint, error) { return &indexCheckpoint{}, nil }
 
-func (sessionIndex) Resume(model.SourceRef, *indexCheckpoint) bool { return true }
+func (sessionIndex) Resume(*indexCheckpoint) bool { return true }
 
 func (sessionIndex) Line(_ linefile.Location, _ *indexCheckpoint, line []byte, b *model.Batch) error {
 	if !indexEntry(line, b) {
@@ -28,13 +27,12 @@ func indexEntry(line []byte, b *model.Batch) bool {
 	var e struct {
 		ID         string `json:"id"`
 		ThreadName string `json:"thread_name"`
-		UpdatedAt  string `json:"updated_at"`
 	}
 	if json.Unmarshal(line, &e) != nil || e.ID == "" {
 		return false
 	}
 	if e.ThreadName != "" {
-		b.Titles = append(b.Titles, model.SessionTitle{Session: model.SessionKey{Agent: Agent, NativeID: e.ID}, Title: e.ThreadName, UpdatedAt: assemble.Time(e.UpdatedAt)})
+		b.Titles = append(b.Titles, model.SessionTitle{Session: model.SessionKey{Agent: Agent, NativeID: e.ID}, Title: e.ThreadName})
 	}
 	return true
 }

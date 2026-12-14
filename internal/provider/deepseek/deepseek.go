@@ -45,7 +45,7 @@ func New(home string) *Provider {
 }
 
 func (*Provider) Info() provider.Info {
-	return provider.Info{Agent: Agent, DisplayName: "DeepSeek Harness", ParserVersion: 2, Coverage: coverage, SkillDir: filepath.Join(".agents", "skills")}
+	return provider.Info{Agent: Agent, DisplayName: "DeepSeek Harness", ParserVersion: 1, Coverage: coverage, SkillDir: filepath.Join(".agents", "skills")}
 }
 
 func sessionFrom(rel string) (string, bool) {
@@ -57,11 +57,8 @@ func sessionFrom(rel string) (string, bool) {
 }
 
 func (p *Provider) sessionID(ref model.SourceRef) (string, bool) {
-	if _, ok := p.KindOf(ref); !ok {
-		return "", false
-	}
-	rel, err := filepath.Rel(p.sessions, ref.Path)
-	if err != nil {
+	_, rel, ok := p.Locate(ref)
+	if !ok {
 		return "", false
 	}
 	return sessionFrom(rel)

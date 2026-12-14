@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"asx/internal/provider"
-	"asx/internal/provider/linefile"
 )
 
 type Suite struct {
@@ -14,7 +13,7 @@ type Suite struct {
 	Contract []FileCase
 	Golden   []FileCase
 	Coverage []FileCase
-	Catalog  *CatalogCheck
+	Unknown  []string
 }
 
 func (s Suite) Run(t *testing.T) {
@@ -36,8 +35,8 @@ func (s Suite) Run(t *testing.T) {
 		})
 	}
 	t.Run("coverage", func(t *testing.T) { Coverage(t, s.New, coverage) })
-	if s.Catalog != nil {
-		t.Run("catalog", func(t *testing.T) { Catalog(t, s.New, coverage, *s.Catalog) })
+	if _, ok := catalogsOf(s.New(t.TempDir()), ""); ok {
+		t.Run("catalog", func(t *testing.T) { Catalog(t, s.New, coverage, s.Unknown) })
 	}
 }
 
@@ -45,13 +44,8 @@ func (s Suite) problems(home string) []string {
 	if s.New == nil || len(s.Contract) == 0 {
 		return []string{"suite needs a provider factory and contract cases"}
 	}
-	c, ok := s.New(home).(linefile.Cataloged)
-	declares := ok && len(c.Catalogs()) > 0
-	switch {
-	case declares && s.Catalog == nil:
-		return []string{"provider declares a record catalog but the suite has no catalog check"}
-	case !declares && s.Catalog != nil:
-		return []string{"suite checks a record catalog the provider does not declare"}
+	if _, ok := catalogsOf(s.New(home), home); !ok && len(s.Unknown) > 0 {
+		return []string{"suite lists unknown record kinds but the provider declares no record catalog"}
 	}
 	return nil
 }

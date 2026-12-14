@@ -87,7 +87,7 @@ func (c *checkpoint) event(at linefile.Location, r record, o object, t *time.Tim
 			turn = c.ensureTurn(turnID, t, b)
 		}
 		added, calls := len(b.Items), len(b.ToolCalls)
-		c.LastReasoning = item(turn, obj(o["item"]), timestamp(o, "completed_at_ms", time.Millisecond, t), b)
+		c.LastReasoning = item(turn, &c.Seen, obj(o["item"]), timestamp(o, "completed_at_ms", time.Millisecond, t), b)
 		c.rememberResults(b.ToolCalls[calls:])
 		if c.PendingImagesAt != nil && !c.attachPending(at, b.Items[added:], b) {
 			c.PendingImagesAt, c.pendingImages = nil, nil

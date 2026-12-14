@@ -73,7 +73,7 @@ func (lines) Start(ref model.SourceRef) (*state, error) {
 	return &state{Key: key(ref)}, nil
 }
 
-func (lines) Resume(ref model.SourceRef, s *state) bool { return s.Turns >= 0 && s.Key == key(ref) }
+func (lines) Resume(s *state) bool { return s.Turns >= 0 }
 
 func (lines) Identity(s *state) (model.Session, bool) {
 	cwd := toyCwd
@@ -88,14 +88,9 @@ func (lines) Line(at linefile.Location, s *state, line []byte, b *model.Batch) e
 	b.Turns = append(b.Turns, model.Turn{Session: key(at.Ref), Seq: s.Turns, End: model.TurnCompleted})
 	b.Items = append(b.Items, model.Item{Session: key(at.Ref), TurnSeq: s.Turns, Kind: model.ItemUserMessage, Text: &text, Bytes: int64(len(text))})
 	s.Turns++
+	cwd := toyCwd
+	b.Sessions = []model.Session{{Key: key(at.Ref), Cwd: &cwd}}
 	return nil
-}
-
-func (lines) Finish(ref model.SourceRef, _ *state, b *model.Batch) {
-	if len(b.Turns) > 0 {
-		cwd := toyCwd
-		b.Sessions = []model.Session{{Key: key(ref), Cwd: &cwd}}
-	}
 }
 
 type titleState struct{ linefile.Checkpoint }
@@ -103,7 +98,7 @@ type titleState struct{ linefile.Checkpoint }
 type titleLines struct{}
 
 func (titleLines) Start(model.SourceRef) (*titleState, error) { return &titleState{}, nil }
-func (titleLines) Resume(model.SourceRef, *titleState) bool   { return true }
+func (titleLines) Resume(*titleState) bool                    { return true }
 func (titleLines) Identity(*titleState) (model.Session, bool) { return model.Session{}, false }
 func (titleLines) Line(_ linefile.Location, _ *titleState, line []byte, b *model.Batch) error {
 	id, title, ok := strings.Cut(strings.TrimSuffix(string(line), "\n"), "=")
@@ -362,5 +357,16 @@ func TestWholeFileDiagnosticsNameTheParsedSource(t *testing.T) {
 	res, err := w.Parse(context.Background(), ref, nil, provider.Limits{})
 	if err != nil || len(res.Batch.Diagnostics) != 1 || res.Batch.Diagnostics[0].Source != ref {
 		t.Fatalf("diagnostics %+v %v", res.Batch.Diagnostics, err)
+	}
+}
+
+func TestUnderRejectsTheRootItselfAndPathsThatEscapeIt(t *testing.T) {
+	if rel, ok := filesource.Under("/root", "/root/a/../b"); !ok || rel != "b" {
+		t.Errorf("inside: %q %v", rel, ok)
+	}
+	for _, path := range []string{"/root", "/root/..", "/rooted/a", "/other/a", "relative"} {
+		if rel, ok := filesource.Under("/root", path); ok {
+			t.Errorf("Under(/root, %q) = %q", path, rel)
+		}
 	}
 }

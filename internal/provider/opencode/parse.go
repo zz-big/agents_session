@@ -13,7 +13,6 @@ import (
 )
 
 type builder struct {
-	ref   model.SourceRef
 	key   model.SessionKey
 	b     model.Batch
 	turns []*assemble.Turn
@@ -24,7 +23,7 @@ type builder struct {
 
 func build(ref model.SourceRef, r record) model.Batch {
 	key := model.SessionKey{Agent: Agent, NativeID: r.session.id}
-	x := &builder{ref: ref, key: key, known: map[string]bool{}}
+	x := &builder{key: key, known: map[string]bool{}}
 	x.session(r.session)
 	parts := map[string][]partRow{}
 	for _, p := range r.parts {
@@ -37,6 +36,9 @@ func build(ref model.SourceRef, r record) model.Batch {
 	for _, t := range x.turns {
 		x.b.Turns = append(x.b.Turns, t.Turn)
 	}
+	for i := range x.b.Diagnostics {
+		x.b.Diagnostics[i].Source = ref
+	}
 	return x.b
 }
 
@@ -47,7 +49,7 @@ func (x *builder) session(s sessionRow) {
 	}
 	x.b.Sessions = append(x.b.Sessions, row)
 	if s.title.Valid && s.title.String != "" {
-		x.b.Titles = append(x.b.Titles, model.SessionTitle{Session: x.key, Title: s.title.String, UpdatedAt: assemble.Millis(s.updated)})
+		x.b.Titles = append(x.b.Titles, model.SessionTitle{Session: x.key, Title: s.title.String})
 	}
 }
 
@@ -67,7 +69,6 @@ func (x *builder) message(m messageRow, parts []partRow) {
 		x.turns = append(x.turns, x.cur)
 		seq := x.cur.Add(model.ItemUserMessage, deref(data.Text), 0, at, &x.b)
 		attach := x.cur.Attacher(seq, &x.b)
-		attach.Source = x.ref
 		for position, f := range data.Files {
 			v, err := inlineFile(f)
 			attach.Add("file:"+m.id+"/"+strconv.Itoa(position), v, err)
@@ -229,7 +230,7 @@ func (x *builder) unknown(kind string) {
 }
 
 func (x *builder) diagnose(code model.DiagnosticCode, key, message string) {
-	x.b.Diagnostics = append(x.b.Diagnostics, model.Diagnostic{Source: x.ref, Key: key, Code: code, Message: message})
+	x.b.Diagnostics = append(x.b.Diagnostics, model.Diagnostic{Key: key, Code: code, Message: message})
 }
 
 func nonEmpty(s string) *string {

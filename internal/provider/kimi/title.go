@@ -17,6 +17,7 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/filesource"
 )
 
 const (
@@ -41,19 +42,20 @@ func titleRuns(project string) ([]string, error) {
 	return runs, nil
 }
 
-func generatedTitle(project, conversationKey string, b *model.Batch) (*model.SessionTitle, error) {
+func generatedTitle(project, conversationKey string, b *model.Batch) (string, error) {
 	runs, err := titleRuns(project)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	var best *model.SessionTitle
+	var best string
+	var bestAt *time.Time
 	for _, dir := range runs {
 		state, _, err := readState(dir)
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, provider.ErrBroken) {
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		if state.Custom.SessionKind != titleKind || state.Custom.RunID != conversationKey {
 			continue
@@ -66,10 +68,10 @@ func generatedTitle(project, conversationKey string, b *model.Batch) (*model.Ses
 			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "title_run:" + filepath.Base(dir), Code: model.DiagnosticBadRecord, Message: err.Error()})
 			continue
 		case err != nil:
-			return nil, err
+			return "", err
 		}
-		if text != "" && (best == nil || laterOrEqual(at, best.UpdatedAt)) {
-			best = &model.SessionTitle{Title: text, UpdatedAt: at}
+		if text != "" && (best == "" || laterOrEqual(at, bestAt)) {
+			best, bestAt = text, at
 		}
 	}
 	return best, nil
@@ -203,12 +205,12 @@ func (p *Provider) Route(path string) provider.Route {
 }
 
 func (p *Provider) titleRunProject(path string) (string, bool) {
-	rel, err := filepath.Rel(p.sessions, filepath.Clean(path))
-	if err != nil {
+	rel, ok := filesource.Under(p.sessions, path)
+	if !ok {
 		return "", false
 	}
 	parts := strings.SplitN(rel, string(filepath.Separator), 3)
-	if len(parts) != 3 || parts[0] == "" || parts[0] == ".." || !strings.HasPrefix(parts[1], titleRunPrefix) || !slices.Contains(titleRunFiles, parts[2]) {
+	if len(parts) != 3 || !strings.HasPrefix(parts[1], titleRunPrefix) || !slices.Contains(titleRunFiles, parts[2]) {
 		return "", false
 	}
 	return filepath.Join(p.sessions, parts[0]), true

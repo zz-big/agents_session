@@ -52,7 +52,7 @@ func New(home string) *Provider {
 }
 
 func (*Provider) Info() provider.Info {
-	return provider.Info{Agent: Agent, DisplayName: "Kimi", ParserVersion: 4, Coverage: coverage, SkillDir: filepath.Join(daimonDir, "skills")}
+	return provider.Info{Agent: Agent, DisplayName: "Kimi", ParserVersion: 1, Coverage: coverage, SkillDir: filepath.Join(daimonDir, "skills")}
 }
 
 func descend(rel string) bool {
@@ -94,11 +94,8 @@ func sourceFrom(rel string) (sessionPath, bool) {
 }
 
 func (p *Provider) source(ref model.SourceRef) (sessionPath, bool) {
-	if _, ok := p.KindOf(ref); !ok {
-		return sessionPath{}, false
-	}
-	rel, err := filepath.Rel(p.sessions, ref.Path)
-	if err != nil {
+	_, rel, ok := p.Locate(ref)
+	if !ok {
 		return sessionPath{}, false
 	}
 	s, ok := sourceFrom(rel)

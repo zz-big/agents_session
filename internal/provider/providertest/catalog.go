@@ -2,6 +2,7 @@ package providertest
 
 import (
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"sort"
@@ -15,23 +16,66 @@ import (
 	"asx/internal/store/storetest"
 )
 
-type CatalogCheck struct {
-	Catalog linefile.Catalog
-	Applies func(rel string) bool
-	Unknown []string
+type catalogs struct {
+	of  func(rel string) (linefile.Catalog, bool)
+	all []linefile.Catalog
 }
 
-func Catalog(t *testing.T, newProvider func(home string) provider.Provider, cases []FileCase, check CatalogCheck) {
+func catalogsOf(p provider.Provider, home string) (catalogs, bool) {
+	c, ok := p.(linefile.Cataloged)
+	if !ok || len(c.Catalogs()) == 0 {
+		return catalogs{}, false
+	}
+	return catalogs{all: c.Catalogs(), of: func(rel string) (linefile.Catalog, bool) {
+		catalog, _, ok := c.CatalogFor(model.SourceRef{Agent: p.Info().Agent, Path: filepath.Join(home, filepath.FromSlash(rel))})
+		return catalog, ok
+	}}, true
+}
+
+func (c catalogs) role(kind string) (linefile.Role, bool) {
+	for _, catalog := range c.all {
+		if role, ok := catalog.Role(kind); ok {
+			return role, true
+		}
+	}
+	return 0, false
+}
+
+func Catalog(t *testing.T, newProvider func(home string) provider.Provider, cases []FileCase, unknown []string) {
 	t.Helper()
+	home := t.TempDir()
+	cats, ok := catalogsOf(newProvider(home), home)
+	if !ok {
+		t.Fatal("provider declares no record catalog")
+	}
 	var snaps []storetest.Snapshot
 	for _, c := range cases {
 		snaps = append(snaps, Parse(t, newProvider, c))
 	}
-	for _, problem := range catalogProblems(cases, snaps, check) {
+	for _, problem := range catalogProblems(cases, snaps, cats, unknown) {
 		t.Error(problem)
 	}
-	for _, problem := range ablationProblems(cases, snaps, check, func(c FileCase) storetest.Snapshot { return Parse(t, newProvider, c) }) {
+	for _, problem := range ablationProblems(cases, snaps, cats, func(c FileCase) storetest.Snapshot { return Parse(t, newProvider, c) }) {
 		t.Error(problem)
+	}
+}
+
+func eachKind(c FileCase, cats catalogs, visit func(rel string, n int, kind string)) {
+	rels := make([]string, 0, len(c.Files))
+	for rel := range c.Files {
+		rels = append(rels, rel)
+	}
+	sort.Strings(rels)
+	for _, rel := range rels {
+		catalog, ok := cats.of(rel)
+		if !ok {
+			continue
+		}
+		for n, line := range strings.Split(c.Files[rel], "\n") {
+			if kind, ok := catalog.Kind([]byte(line)); ok {
+				visit(rel, n, kind)
+			}
+		}
 	}
 }
 
@@ -40,11 +84,12 @@ type blanked struct {
 	key  string
 }
 
-func blankKind(c FileCase, check CatalogCheck, kind string) (FileCase, map[blanked]bool) {
+func blankKind(c FileCase, cats catalogs, kind string) (FileCase, map[blanked]bool) {
 	out := FileCase{Name: c.Name, Files: map[string]string{}, Encode: c.Encode}
 	gone := map[blanked]bool{}
 	for rel, content := range c.Files {
-		if !check.Applies(rel) {
+		catalog, ok := cats.of(rel)
+		if !ok {
 			out.Files[rel] = content
 			continue
 		}
@@ -52,7 +97,7 @@ func blankKind(c FileCase, check CatalogCheck, kind string) (FileCase, map[blank
 		offset := 0
 		for _, line := range strings.SplitAfter(content, "\n") {
 			body := strings.TrimSuffix(line, "\n")
-			if k, ok := check.Catalog.Kind([]byte(body)); ok && k == kind && len(body) >= 2 {
+			if k, ok := catalog.Kind([]byte(body)); ok && k == kind && len(body) >= 2 {
 				gone[blanked{rel, strconv.Itoa(offset)}] = true
 				line = "{}" + strings.Repeat(" ", len(body)-2) + line[len(body):]
 			}
@@ -76,29 +121,24 @@ func withoutBlanked(s storetest.Snapshot, gone map[blanked]bool) storetest.Snaps
 	return s
 }
 
-func ablationProblems(cases []FileCase, snaps []storetest.Snapshot, check CatalogCheck, parse func(FileCase) storetest.Snapshot) []string {
+func ablationProblems(cases []FileCase, snaps []storetest.Snapshot, cats catalogs, parse func(FileCase) storetest.Snapshot) []string {
 	present := map[string][]int{}
 	for i, c := range cases {
-		for rel, content := range c.Files {
-			if !check.Applies(rel) {
-				continue
+		eachKind(c, cats, func(_ string, _ int, kind string) {
+			if !slices.Contains(present[kind], i) {
+				present[kind] = append(present[kind], i)
 			}
-			for _, line := range strings.Split(content, "\n") {
-				if kind, ok := check.Catalog.Kind([]byte(line)); ok && !slices.Contains(present[kind], i) {
-					present[kind] = append(present[kind], i)
-				}
-			}
-		}
+		})
 	}
 	var out []string
 	for kind, idx := range present {
-		role, known := check.Catalog.Role(kind)
+		role, known := cats.role(kind)
 		if !known {
 			continue
 		}
 		var changed []string
 		for _, i := range idx {
-			ablated, gone := blankKind(cases[i], check, kind)
+			ablated, gone := blankKind(cases[i], cats, kind)
 			if !reflect.DeepEqual(withoutBlanked(parse(ablated), gone), snaps[i]) {
 				changed = append(changed, cases[i].Name)
 			}
@@ -114,48 +154,36 @@ func ablationProblems(cases []FileCase, snaps []storetest.Snapshot, check Catalo
 	return out
 }
 
-func catalogProblems(cases []FileCase, snaps []storetest.Snapshot, check CatalogCheck) []string {
+func catalogProblems(cases []FileCase, snaps []storetest.Snapshot, cats catalogs, unknown []string) []string {
 	var out []string
 	seen := map[string]bool{}
 	reported := map[string]bool{}
 	for i, c := range cases {
-		rels := make([]string, 0, len(c.Files))
-		for rel := range c.Files {
-			rels = append(rels, rel)
-		}
-		sort.Strings(rels)
-		for _, rel := range rels {
-			if !check.Applies(rel) {
-				continue
+		eachKind(c, cats, func(rel string, n int, kind string) {
+			seen[kind] = true
+			if _, known := cats.role(kind); !known && !slices.Contains(unknown, kind) {
+				out = append(out, fmt.Sprintf("%s: %s line %d has kind %q, which is not in the catalog", c.Name, rel, n+1, kind))
 			}
-			for n, line := range strings.Split(c.Files[rel], "\n") {
-				kind, ok := check.Catalog.Kind([]byte(line))
-				if !ok {
-					continue
-				}
-				seen[kind] = true
-				if _, known := check.Catalog.Role(kind); !known && !slices.Contains(check.Unknown, kind) {
-					out = append(out, fmt.Sprintf("%s: %s line %d has kind %q, which is not in the catalog", c.Name, rel, n+1, kind))
-				}
-			}
-		}
+		})
 		for _, d := range snaps[i].Diagnostics {
 			if d.Code == model.DiagnosticUnknownRecord {
 				reported[d.Key] = true
 			}
 		}
 	}
-	for kind, role := range check.Catalog.Roles {
-		wildcard := strings.HasSuffix(kind, "/"+linefile.Wildcard)
-		switch {
-		case wildcard && role != linefile.Ignored:
-			out = append(out, fmt.Sprintf("wildcard %q must be ignored; list handled kinds one by one", kind))
-		case !wildcard && role == linefile.Handled && !seen[kind]:
-			out = append(out, fmt.Sprintf("handled kind %q appears in no fixture", kind))
+	for _, catalog := range cats.all {
+		for kind, role := range catalog.Roles {
+			wildcard := strings.HasSuffix(kind, "/"+linefile.Wildcard)
+			switch {
+			case wildcard && role != linefile.Ignored:
+				out = append(out, fmt.Sprintf("wildcard %q must be ignored; list handled kinds one by one", kind))
+			case !wildcard && role == linefile.Handled && !seen[kind]:
+				out = append(out, fmt.Sprintf("handled kind %q appears in no fixture", kind))
+			}
 		}
 	}
-	for _, kind := range check.Unknown {
-		if _, known := check.Catalog.Role(kind); known {
+	for _, kind := range unknown {
+		if _, known := cats.role(kind); known {
 			out = append(out, fmt.Sprintf("unknown kind %q is in the catalog", kind))
 		}
 		if !seen[kind] || !reported[linefile.UnknownKey(kind)] {
@@ -163,5 +191,5 @@ func catalogProblems(cases []FileCase, snaps []storetest.Snapshot, check Catalog
 		}
 	}
 	slices.Sort(out)
-	return out
+	return slices.Compact(out)
 }

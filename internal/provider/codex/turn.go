@@ -2,6 +2,7 @@ package codex
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,7 +34,7 @@ func text(v json.RawMessage) string {
 	}
 	return ""
 }
-func item(c *assemble.Turn, o object, t *time.Time, b *model.Batch) *model.Item {
+func item(c *assemble.Turn, seen *seenItems, o object, t *time.Time, b *model.Batch) *model.Item {
 	typ, id := str(o["type"]), str(o["id"])
 	if id == "" {
 		return nil
@@ -56,7 +57,7 @@ func item(c *assemble.Turn, o object, t *time.Time, b *model.Batch) *model.Item 
 		value = "Context compacted"
 	}
 	if kind != "" {
-		if c.HasSeen(id) {
+		if seen.has(c.Turn.Seq, id) {
 			return nil
 		}
 		var hidden int64
@@ -64,7 +65,7 @@ func item(c *assemble.Turn, o object, t *time.Time, b *model.Batch) *model.Item 
 			hidden = int64(len(str(o["encrypted_content"])))
 		}
 		c.Add(kind, value, hidden, t, b)
-		c.MarkSeen(id)
+		seen.mark(c.Turn.Seq, id)
 		if kind == model.ItemReasoning {
 			v := b.Items[len(b.Items)-1]
 			return &v
@@ -76,13 +77,13 @@ func item(c *assemble.Turn, o object, t *time.Time, b *model.Batch) *model.Item 
 	default:
 		return nil
 	}
-	tool(c, o, typ, id, t, b)
+	tool(c, seen, o, typ, id, t, b)
 	return nil
 }
 
-func tool(c *assemble.Turn, o object, typ, id string, t *time.Time, b *model.Batch) {
+func tool(c *assemble.Turn, seen *seenItems, o object, typ, id string, t *time.Time, b *model.Batch) {
 	if !c.Awaits(id) {
-		if c.HasSeen(id) {
+		if seen.has(c.Turn.Seq, id) {
 			return
 		}
 		args := assemble.CompactJSON(o["arguments"])
@@ -129,5 +130,18 @@ func tool(c *assemble.Turn, o object, typ, id string, t *time.Time, b *model.Bat
 		}
 		c.Result(id, seq, ok, duration, b)
 	}
-	c.MarkSeen(id)
+	seen.mark(c.Turn.Seq, id)
 }
+
+type seenItems map[string]struct{}
+
+func seenKey(turn int, id string) string { return strconv.Itoa(turn) + "/" + id }
+
+func (s *seenItems) mark(turn int, id string) {
+	if *s == nil {
+		*s = seenItems{}
+	}
+	(*s)[seenKey(turn, id)] = struct{}{}
+}
+
+func (s seenItems) has(turn int, id string) bool { _, ok := s[seenKey(turn, id)]; return ok }

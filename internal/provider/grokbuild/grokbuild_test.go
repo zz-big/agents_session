@@ -51,11 +51,7 @@ func imageCase(t testing.TB) providertest.FileCase {
 func TestSuite(t *testing.T) {
 	cs := cases(t)
 	all := append(cases(t), imageCase(t))
-	providertest.Suite{New: factory, Contract: cs, Golden: all, Coverage: all, Catalog: &providertest.CatalogCheck{
-		Catalog: grokbuild.Catalog,
-		Applies: func(string) bool { return true },
-		Unknown: []string{"future_marker"},
-	}}.Run(t)
+	providertest.Suite{New: factory, Contract: cs, Golden: all, Coverage: all, Unknown: []string{"future_marker"}}.Run(t)
 }
 
 func TestImageFilesAreCopiedFromProjectAssetsAndReferencedElsewhere(t *testing.T) {

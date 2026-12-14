@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"asx/internal/model"
-	"asx/internal/provider/codex"
 
 	"asx/internal/provider/providertest"
 )
@@ -40,10 +39,6 @@ func TestSuite(t *testing.T) {
 		New:      factory,
 		Contract: append(cases(t), indexCase(t), externalImageCase(t)),
 		Coverage: coverageCases(t),
-		Catalog: &providertest.CatalogCheck{
-			Catalog: codex.Catalog,
-			Applies: func(rel string) bool { return strings.HasPrefix(rel, ".codex/sessions/") },
-		},
 	}.Run(t)
 }
 

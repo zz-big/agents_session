@@ -6,31 +6,24 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"asx/internal/model"
 	"asx/internal/provider"
-	"asx/internal/provider/assemble"
 )
 
 const maxMetaBytes = 1 << 20
 
 type meta struct {
-	SessionID   string `json:"sessionId"`
-	Title       string `json:"title"`
-	UpdatedAtMs int64  `json:"updatedAtMs"`
+	SessionID string `json:"sessionId"`
+	Title     string `json:"title"`
 }
 
 func (p *Provider) metaRef(ref model.SourceRef) (string, bool) {
-	if kind, ok := p.native.KindOf(ref); !ok || kind != metaSource {
-		return "", false
+	if kind, rel, ok := p.native.Locate(ref); ok && kind == metaSource {
+		return metaFrom(rel)
 	}
-	rel, err := filepath.Rel(p.sessions, ref.Path)
-	if err != nil {
-		return "", false
-	}
-	return metaFrom(rel)
+	return "", false
 }
 
 func (p *Provider) parseMeta(_ context.Context, ref model.SourceRef) (provider.ParseResult, error) {
@@ -57,7 +50,7 @@ func (p *Provider) parseMeta(_ context.Context, ref model.SourceRef) (provider.P
 	case m.SessionID != id:
 		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "meta", Code: model.DiagnosticIdentityConflict, Message: "session metadata names another session"})
 	case strings.TrimSpace(m.Title) != "":
-		b.Titles = append(b.Titles, model.SessionTitle{Session: model.SessionKey{Agent: Agent, NativeID: id}, Title: strings.TrimSpace(m.Title), UpdatedAt: assemble.Millis(m.UpdatedAtMs)})
+		b.Titles = append(b.Titles, model.SessionTitle{Session: model.SessionKey{Agent: Agent, NativeID: id}, Title: strings.TrimSpace(m.Title)})
 	}
 	return provider.ParseResult{Batch: b}, nil
 }

@@ -31,7 +31,7 @@ func (t transcripts) Start(ref model.SourceRef) (*checkpoint, error) {
 	return &checkpoint{Timeline: assemble.NewTimeline(session)}, nil
 }
 
-func (transcripts) Resume(_ model.SourceRef, c *checkpoint) bool { return c.Timeline.Consistent() }
+func (transcripts) Resume(c *checkpoint) bool { return c.Timeline.Consistent() }
 
 func (transcripts) Identity(c *checkpoint) (model.Session, bool) { return c.Session, false }
 

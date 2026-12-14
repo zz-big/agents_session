@@ -11,16 +11,13 @@ import (
 )
 
 func TestAblationFlagsHandledKindsThatChangeNothingAndIgnoredKindsThatMatter(t *testing.T) {
-	check := CatalogCheck{
-		Catalog: linefile.Catalog{
-			Kind: func(line []byte) (string, bool) {
-				s := strings.TrimSpace(string(line))
-				return s, s != "" && s != "{}"
-			},
-			Roles: map[string]linefile.Role{"used": linefile.Handled, "dead": linefile.Handled, "noise": linefile.Ignored, "leaky": linefile.Ignored},
+	check := single(linefile.Catalog{
+		Kind: func(line []byte) (string, bool) {
+			s := strings.TrimSpace(string(line))
+			return s, s != "" && s != "{}"
 		},
-		Applies: func(string) bool { return true },
-	}
+		Roles: map[string]linefile.Role{"used": linefile.Handled, "dead": linefile.Handled, "noise": linefile.Ignored, "leaky": linefile.Ignored},
+	}, func(string) bool { return true })
 	parse := func(c FileCase) storetest.Snapshot {
 		var s storetest.Snapshot
 		for n, line := range strings.Split(c.Files["s.log"], "\n") {
@@ -49,4 +46,8 @@ func offsetOf(content string, line int) string {
 		offset += len(l)
 	}
 	return strconv.Itoa(offset)
+}
+
+func single(c linefile.Catalog, applies func(rel string) bool) catalogs {
+	return catalogs{all: []linefile.Catalog{c}, of: func(rel string) (linefile.Catalog, bool) { return c, applies(rel) }}
 }

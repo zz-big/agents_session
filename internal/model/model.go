@@ -144,9 +144,8 @@ type Diagnostic struct {
 }
 
 type SessionTitle struct {
-	Session   SessionKey
-	Title     string
-	UpdatedAt *time.Time
+	Session SessionKey
+	Title   string
 }
 
 type Batch struct {

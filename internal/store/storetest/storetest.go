@@ -43,8 +43,8 @@ func ReadSession(ctx context.Context, r store.Reader, key model.SessionKey) (Con
 			if err != nil {
 				return Content{}, err
 			}
-			if !sameRef(store.RefOf(v), ref) {
-				return Content{}, fmt.Errorf("storetest: attachment reference %+v does not describe stored %+v", ref, store.RefOf(v))
+			if !sameRef(refOf(v), ref) {
+				return Content{}, fmt.Errorf("storetest: attachment reference %+v does not describe stored %+v", ref, refOf(v))
 			}
 			c.Attachments = append(c.Attachments, v)
 		}
@@ -466,7 +466,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		b.Titles = nil
 		mustApply(t, st, stA, b)
 		key := b.Sessions[0].Key
-		mustApply(t, st, stB, model.Batch{Titles: []model.SessionTitle{{Session: key, Title: "From index", UpdatedAt: ptr(ts(5))}}})
+		mustApply(t, st, stB, model.Batch{Titles: []model.SessionTitle{{Session: key, Title: "From index"}}})
 		title := func() *string {
 			t.Helper()
 			d, err := st.GetSession(ctx, key)
@@ -537,7 +537,7 @@ func fullBatch(id string, src model.SourceRef) model.Batch {
 			Session: key, TurnSeq: 0, Key: "m1", InputTokens: ptr(int64(3)), OutputTokens: ptr(int64(4)),
 			CacheRead: ptr(int64(5)), CacheWrite: ptr(int64(6)), CostUSD: ptr(0.25),
 		}},
-		Titles: []model.SessionTitle{{Session: key, Title: "title", UpdatedAt: ptr(ts(2))}},
+		Titles: []model.SessionTitle{{Session: key, Title: "title"}},
 		Attachments: []model.Attachment{
 			{Session: key, TurnSeq: 0, ItemSeq: 0, Index: 0, Kind: model.AttachmentImage, MediaType: "image/png", Bytes: 4, Data: []byte{0x89, 'P', 'N', 'G'}},
 			{Session: key, TurnSeq: 0, ItemSeq: 0, Index: 1, Kind: model.AttachmentFile, Name: ptr("notes.txt"), MediaType: "text/plain", Bytes: 2, Data: []byte("hi")},
@@ -638,3 +638,8 @@ func equal(t *testing.T, got, want any) {
 func ts(sec int64) time.Time { return time.Unix(sec, 0).UTC() }
 
 func ptr[T any](v T) *T { return &v }
+
+func refOf(v model.Attachment) store.AttachmentRef {
+	key := store.AttachmentKey{Session: v.Session, TurnSeq: v.TurnSeq, ItemSeq: v.ItemSeq, Index: v.Index}
+	return store.AttachmentRef{Key: key, Kind: v.Kind, Name: v.Name, MediaType: v.MediaType, Bytes: v.Bytes, Stored: v.Data != nil, Path: v.Path}
+}

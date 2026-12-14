@@ -140,9 +140,9 @@ type lines struct {
 
 type logs struct{}
 
-func (logs) Start(model.SourceRef) (*lines, error)   { return &lines{}, nil }
-func (logs) Resume(_ model.SourceRef, s *lines) bool { return s.Turns >= 0 }
-func (logs) Identity(*lines) (model.Session, bool)   { return model.Session{}, false }
+func (logs) Start(model.SourceRef) (*lines, error) { return &lines{}, nil }
+func (logs) Resume(s *lines) bool                  { return s.Turns >= 0 }
+func (logs) Identity(*lines) (model.Session, bool) { return model.Session{}, false }
 func (logs) Line(at linefile.Location, s *lines, line []byte, b *model.Batch) error {
 	text := strings.TrimSuffix(string(line), "\n")
 	if strings.HasPrefix(text, "!") {

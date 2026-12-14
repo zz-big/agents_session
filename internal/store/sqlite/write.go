@@ -201,9 +201,9 @@ func (w *writeTx) usage(src int64, b model.Batch) error {
 func (w *writeTx) titles(src int64, b model.Batch) error {
 	for _, v := range b.Titles {
 		var id int64
-		if err := w.queryRow(`INSERT INTO titles(agent,session,source_id,title,updated_at) VALUES(?,?,?,?,?)
-			ON CONFLICT(agent,session) DO UPDATE SET source_id=excluded.source_id, title=excluded.title, updated_at=excluded.updated_at RETURNING id`,
-			[]any{v.Session.Agent, v.Session.NativeID, src, v.Title, ms(v.UpdatedAt)}, &id); err != nil {
+		if err := w.queryRow(`INSERT INTO titles(agent,session,source_id,title) VALUES(?,?,?,?)
+			ON CONFLICT(agent,session) DO UPDATE SET source_id=excluded.source_id, title=excluded.title RETURNING id`,
+			[]any{v.Session.Agent, v.Session.NativeID, src, v.Title}, &id); err != nil {
 			return err
 		}
 		if err := w.reindex("titles_fts", id, true, v.Title); err != nil {

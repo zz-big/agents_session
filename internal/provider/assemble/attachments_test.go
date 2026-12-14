@@ -13,8 +13,8 @@ func TestKindOfSeparatesImagesDocumentsAndOtherFiles(t *testing.T) {
 		"image/png": model.AttachmentImage, "application/pdf": model.AttachmentDocument, "text/markdown": model.AttachmentDocument,
 		MediaType("a.xlsx"): model.AttachmentDocument, "application/zip": model.AttachmentFile, "application/octet-stream": model.AttachmentFile,
 	} {
-		if got := KindOf(mediaType); got != want {
-			t.Errorf("KindOf(%q) = %s, want %s", mediaType, got, want)
+		if got := kindOf(mediaType); got != want {
+			t.Errorf("kindOf(%q) = %s, want %s", mediaType, got, want)
 		}
 	}
 }
@@ -42,8 +42,7 @@ func TestReferenceKeepsTheAbsolutePathWithoutContent(t *testing.T) {
 
 func TestAttacherNumbersAddedAttachmentsAndDiagnosesFailures(t *testing.T) {
 	var b model.Batch
-	source := model.SourceRef{Path: "/tmp/fake.db"}
-	attach := Attacher{Source: source, Session: key, TurnSeq: 2, ItemSeq: 3, Batch: &b}
+	attach := Attacher{Session: key, TurnSeq: 2, ItemSeq: 3, Batch: &b}
 	attach.Add("a:0", Attachment(model.AttachmentImage, "image/png", []byte("png")), nil)
 	attach.Add("a:1", model.Attachment{}, errors.New("missing"))
 	attach.Add("a:2", model.Attachment{}, Unsupported("unsupported source %q", "url"))
@@ -52,8 +51,8 @@ func TestAttacherNumbersAddedAttachmentsAndDiagnosesFailures(t *testing.T) {
 		t.Fatalf("attachments %+v", b.Attachments)
 	}
 	want := []model.Diagnostic{
-		{Source: source, Key: "a:1", Code: model.DiagnosticBadAttachment, Message: "missing"},
-		{Source: source, Key: "a:2", Code: model.DiagnosticUnsupportedAttachment, Message: `unsupported source "url"`},
+		{Key: "a:1", Code: model.DiagnosticBadAttachment, Message: "missing"},
+		{Key: "a:2", Code: model.DiagnosticUnsupportedAttachment, Message: `unsupported source "url"`},
 	}
 	if !reflect.DeepEqual(b.Diagnostics, want) {
 		t.Errorf("diagnostics %+v", b.Diagnostics)

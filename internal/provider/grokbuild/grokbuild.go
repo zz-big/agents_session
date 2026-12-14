@@ -76,7 +76,7 @@ func metaFrom(rel string) (string, bool) {
 }
 
 func (*Provider) Info() provider.Info {
-	return provider.Info{Agent: Agent, DisplayName: "Grok Build", ParserVersion: 2, Coverage: coverage, SkillDir: filepath.Join(".agents", "skills")}
+	return provider.Info{Agent: Agent, DisplayName: "Grok Build", ParserVersion: 1, Coverage: coverage, SkillDir: filepath.Join(".agents", "skills")}
 }
 
 func descendProjects(rel string) bool {
@@ -104,8 +104,8 @@ type transcriptPath struct {
 
 func (p *Provider) transcript(path string) (transcriptPath, bool) {
 	for _, root := range []string{p.projects, p.oldProjects} {
-		rel, err := filepath.Rel(root, filepath.Clean(path))
-		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		rel, ok := filesource.Under(root, path)
+		if !ok {
 			continue
 		}
 		source, ok := transcriptFrom(rel)

@@ -28,7 +28,7 @@ func (c *checkpoint) consume(r record, offset int64, b *model.Batch) {
 	c.metadata(r, at)
 	b.Sessions = []model.Session{c.Session}
 	if r.Type == "custom-title" {
-		b.Titles = append(b.Titles, model.SessionTitle{Session: c.Session.Key, Title: r.CustomTitle, UpdatedAt: at})
+		b.Titles = append(b.Titles, model.SessionTitle{Session: c.Session.Key, Title: r.CustomTitle})
 		return
 	}
 	switch r.Type {
