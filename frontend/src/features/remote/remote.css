@@ -1,16 +1,10 @@
 .remote-access{display:flex;flex-direction:column}
 .remote-access .settings-section{display:flex;flex-direction:column;gap:8px}
-.remote-alert{color:var(--danger)}
 .remote-subtitle{font-size:12px;font-weight:500;color:var(--sub);margin-top:10px}
 .remote-actions{display:flex;gap:6px;flex:none}
-.row-button-primary{background:var(--fg);color:var(--bg);border-color:var(--fg)}
-.row-button-primary:hover{background:var(--fg);opacity:.88}
 .remote-device-blocked .list-text>span{color:var(--sub)}
 .link-button{background:none;border:0;padding:0;font-size:12px;color:var(--sub);text-decoration:underline;text-underline-offset:2px}
 .link-button:hover{color:var(--danger)}
-.dot{width:8px;height:8px;border-radius:50%;flex:none;margin:0 2px;background:var(--line)}
-.dot-own,.dot-allowed{background:var(--ok)}
-.dot-waiting{background:var(--accent)}
 .switch{position:relative;flex:none;width:32px;height:18px;padding:0;border-radius:9px;border:0;background:var(--line);transition:background .15s}
 .switch::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:var(--panel);transition:transform .15s}
 .switch[aria-checked=true]{background:var(--ok)}

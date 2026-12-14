@@ -8,7 +8,6 @@ import type { SessionDetail, SessionIdentity, SessionPage, SessionSummary } from
 import { toError } from '../lib/errors.ts';
 
 export interface DesktopClient {
-  readonly machine: string;
   on(machine: string): DesktopClient;
   machines(signal: AbortSignal): Promise<readonly string[]>;
   probeMachine(host: string, signal: AbortSignal): Promise<MachineProbe>;
@@ -131,7 +130,6 @@ function attachmentRef(value: unknown) {
 function machineList(value: unknown): readonly string[] { return list(object(value).machines).map(text); }
 export function createDesktopClient(call: Invoke = invoke, machine = ''): DesktopClient {
   return {
-    machine,
     on(next) { return next === machine ? this : createDesktopClient(call, next); },
     async machines(signal) { return machineList(await call(method('Machines'), [], signal)); },
     async probeMachine(host, signal) { const probe = object(await call(method('ProbeMachine'), [host], signal)); return { online: flag(probe.online), sessions: count(probe.sessions), problem: machineProblem(probe.problem), error: text(probe.error) }; },

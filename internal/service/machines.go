@@ -112,6 +112,8 @@ func problemOf(err error) string {
 		return map[remote.Reason]string{remote.NotFound: ProblemNotFound, remote.NoAnswer: ProblemNoAnswer, remote.NotServing: ProblemNotServing}[u.Reason]
 	case errors.Is(err, remote.ErrForbidden):
 		return ProblemForbidden
+	case errors.Is(err, remote.ErrInvalidHost):
+		return ProblemInvalidName
 	}
 	return ""
 }
@@ -137,9 +139,6 @@ func (d *Desktop) ProbeMachine(ctx context.Context, host string) (MachineProbe, 
 }
 
 func (d *Desktop) AddMachine(ctx context.Context, host string) (MachineAdd, error) {
-	if remote.ValidHost(host) != nil {
-		return MachineAdd{Problem: ProblemInvalidName}, nil
-	}
 	hosts, err := d.machines.Add(ctx, host)
 	if problem := problemOf(err); problem != "" {
 		return MachineAdd{Problem: problem}, nil

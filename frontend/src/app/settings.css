@@ -18,9 +18,6 @@
 .segment:hover span{color:var(--fg)}
 .segment:has(input:checked) span{background:var(--panel);color:var(--fg);font-weight:500;box-shadow:0 1px 3px var(--shadow-color)}
 .segment:has(input:focus-visible) span{outline:2px solid var(--focus);outline-offset:1px}
-.settings-section{padding:20px 0;border-top:1px solid var(--line)}
-h1+.settings-section{border-top:0}
-.settings-section h2{font-size:13px;font-weight:600;margin-bottom:14px}
 .theme-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;max-width:480px}
 .theme-option{position:relative;display:flex;flex-direction:column;gap:8px;cursor:pointer;font-size:12.5px;color:var(--sub)}
 .theme-option input{position:absolute;opacity:0;pointer-events:none}

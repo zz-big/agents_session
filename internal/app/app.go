@@ -77,7 +77,7 @@ func New(cfg config.Config, newRemote NewRemoteHost) (*Core, error) {
 	core.Desktop = service.NewDesktop(core.store, core.scope, core.Control, agentNames(ps), func(ctx context.Context) ([]string, error) {
 		return dataDirs(ctx, ps)
 	}, install.New(cfg.Home, skills.ASX, command, skillRoots(ps)), core.remote, service.NewMachines(cfg.DataDir, func(host string) (service.MachineReader, error) {
-		return remote.DialVia(host, core.remote.DialContext)
+		return remote.DialVia(host, core.remote)
 	}))
 	return core, nil
 }

@@ -6,17 +6,51 @@ export type Phase<T> =
   | Readonly<{ phase: 'ready'; value: T }>
   | Readonly<{ phase: 'failed'; error: Error }>;
 
-export function useAsync<T>(load: (signal: AbortSignal) => Promise<T>, deps: DependencyList): Phase<T> {
+export function useAsync<T>(load: (signal: AbortSignal) => Promise<T>, deps: DependencyList, refreshMs: number | null = null): Phase<T> {
   const [state, setState] = useState<Phase<T>>({ phase: 'loading' });
   useEffect(() => {
     const controller = new AbortController();
-    setState({ phase: 'loading' });
-    load(controller.signal).then(
+    const run = () => load(controller.signal).then(
       value => { if (!controller.signal.aborted) setState({ phase: 'ready', value }); },
       cause => { if (!controller.signal.aborted) setState({ phase: 'failed', error: toError(cause) }); });
-    return () => controller.abort();
-  }, deps);
+    setState({ phase: 'loading' });
+    void run();
+    const timer = refreshMs === null ? undefined : setInterval(() => { void run(); }, refreshMs);
+    return () => { controller.abort(); clearInterval(timer); };
+  }, [...deps, refreshMs]);
   return state;
+}
+
+export type ActionState<T> =
+  | Readonly<{ phase: 'loading' }>
+  | Readonly<{ phase: 'ready'; value: T; busy: string | null; error: Error | null }>
+  | Readonly<{ phase: 'failed'; error: Error }>;
+
+export function useActionResource<T, A>(
+  load: (signal: AbortSignal) => Promise<T>,
+  run: (action: A, value: T, signal: AbortSignal) => Promise<T>,
+  key: (action: A) => string,
+  deps: DependencyList,
+) {
+  const [state, setState] = useState<ActionState<T>>({ phase: 'loading' });
+  async function reload(signal: AbortSignal) {
+    setState({ phase: 'loading' });
+    try {
+      const value = await load(signal);
+      if (!signal.aborted) setState({ phase: 'ready', value, busy: null, error: null });
+    } catch (cause) { if (!signal.aborted) setState({ phase: 'failed', error: toError(cause) }); }
+  }
+  const lifetime = useLifetimeSignal(signal => { void reload(signal); }, deps);
+  async function apply(action: A) {
+    if (state.phase !== 'ready' || state.busy) return;
+    const signal = lifetime(), before = state.value;
+    setState({ phase: 'ready', value: before, busy: key(action), error: null });
+    try {
+      const value = await run(action, before, signal);
+      if (!signal.aborted) setState({ phase: 'ready', value, busy: null, error: null });
+    } catch (cause) { if (!signal.aborted) setState({ phase: 'ready', value: before, busy: null, error: toError(cause) }); }
+  }
+  return { state, setState, lifetime, apply: (action: A) => { void apply(action); }, retry: () => { void reload(lifetime()); } };
 }
 
 export function useLatestSignal() {

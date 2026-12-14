@@ -17,6 +17,12 @@ kbd{font-family:inherit;font-size:11px;color:var(--sub);border:1px solid var(--l
 .load-more{display:flex;margin:16px auto;font-size:12px;color:var(--sub)}
 .primary-button{background:var(--fg);color:var(--bg);padding:8px 14px}
 .primary-button:hover{background:var(--fg);opacity:.88}
+.row-button.primary-button{padding:4px 10px;border-color:var(--fg)}
+.alert-text{color:var(--danger)}
+.status-dot{width:8px;height:8px;border-radius:50%;flex:none;margin:0 2px;background:var(--line)}
+.status-dot-on{background:var(--ok)}
+.status-dot-waiting{background:var(--accent)}
+.list-row>.agent-icon{width:16px;height:16px}
 .list-card{list-style:none;margin:0;padding:0;width:100%;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .list-row{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 10px 8px 14px}
 .list-row+.list-row{border-top:1px solid var(--line)}
@@ -26,6 +32,9 @@ kbd{font-family:inherit;font-size:11px;color:var(--sub);border:1px solid var(--l
 .list-text small{font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row-button{font-size:12px;padding:4px 10px;border:1px solid var(--line)}
 .row-button[aria-busy=true]{color:var(--sub)}
+.settings-section{padding:20px 0;border-top:1px solid var(--line)}
+h1+.settings-section{border-top:0}
+.settings-section h2{font-size:13px;font-weight:600;margin-bottom:14px}
 .resize-handle{position:absolute;top:0;bottom:0;width:9px;cursor:col-resize;touch-action:none;user-select:none;z-index:5;outline:none;--wails-draggable:no-drag}
 .resize-end{right:-5px}
 .resize-start{left:-5px}

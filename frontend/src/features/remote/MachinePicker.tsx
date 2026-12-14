@@ -2,7 +2,7 @@ import './machines.css';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../components/ui/Icon.tsx';
 import { labels } from '../../lib/i18n.ts';
-import type { Probe } from './machines.ts';
+import { isOnline, probeError, type Probe } from './machines.ts';
 import type { Machines } from './useMachines.ts';
 
 function probeLabel(probe: Probe | undefined): string {
@@ -30,17 +30,17 @@ export function MachinePicker({ machines, machine, onChoose }: { machines: Machi
     </button>
     {open && <div className="machine-menu" role="menu" aria-label={labels.switchMachine}>
       <button role="menuitemradio" aria-checked={machine === ''} onClick={() => choose('')}>
-        <span className="machine-dot machine-dot-on" aria-hidden="true" /><span className="machine-name">{labels.thisMachine}</span>
+        <span className="status-dot status-dot-on" aria-hidden="true" /><span className="machine-name">{labels.thisMachine}</span>
       </button>
       {hosts.map(host => {
-        const probe = machines.probes.get(host), online = probe !== undefined && probe !== 'checking' && probe.online;
+        const probe = machines.probes.get(host), online = isOnline(probe);
         return <button key={host} role="menuitemradio" aria-checked={machine === host} className={online ? undefined : 'machine-away'}
-          title={probe !== undefined && probe !== 'checking' ? probe.error || undefined : undefined} onClick={() => choose(host)}>
-          <span className={online ? 'machine-dot machine-dot-on' : 'machine-dot'} aria-hidden="true" />
+          title={probeError(probe)} onClick={() => choose(host)}>
+          <span className={online ? 'status-dot status-dot-on' : 'status-dot'} aria-hidden="true" />
           <span className="machine-name">{host}</span><small>{probeLabel(probe)}</small>
         </button>;
       })}
-      {machines.list.phase === 'failed' && <p className="machine-menu-note" role="alert">{machines.list.error.message}</p>}
+      {machines.list.phase === 'failed' && <p className="machine-menu-note alert-text" role="alert">{machines.list.error.message}</p>}
     </div>}
   </div>;
 }

@@ -337,6 +337,8 @@ func (h *Host) Machines(ctx context.Context) ([]string, error) {
 	return slices.Compact(out), nil
 }
 
+var systemDialer = &net.Dialer{Timeout: remote.ConnectTimeout}
+
 type peer struct {
 	name, hostname string
 	online, mine   bool
@@ -346,9 +348,8 @@ func (h *Host) DialContext(ctx context.Context, network, addr string) (net.Conn,
 	h.mu.Lock()
 	r := h.run
 	h.mu.Unlock()
-	system := &net.Dialer{Timeout: remote.ConnectTimeout}
 	if r == nil {
-		return system.DialContext(ctx, network, addr)
+		return systemDialer.DialContext(ctx, network, addr)
 	}
 	for {
 		state, authURL, _, err := r.node.backend(ctx)
@@ -360,7 +361,7 @@ func (h *Host) DialContext(ctx context.Context, network, addr string) (net.Conn,
 			defer cancel()
 			return r.node.dial(ctx, network, addr)
 		case state == "NeedsLogin" && authURL != "":
-			return system.DialContext(ctx, network, addr)
+			return systemDialer.DialContext(ctx, network, addr)
 		}
 		select {
 		case <-ctx.Done():

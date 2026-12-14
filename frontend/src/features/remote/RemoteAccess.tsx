@@ -1,12 +1,13 @@
 import './remote.css';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { DeviceStatus, RemoteAccess, RemoteDevice } from '../../domain/remote.ts';
-import { useLatestSignal, type Phase } from '../../lib/async.ts';
+import { useAsync, useLatestSignal, type Phase } from '../../lib/async.ts';
 import { useClock } from '../../lib/clock.ts';
 import { toError } from '../../lib/errors.ts';
 import { relativeTime } from '../../lib/format.ts';
 import { labels } from '../../lib/i18n.ts';
-import { addProblemText, isOnline, probeText, type Probe } from './machines.ts';
+import { AlertText, PhaseStatus, RowButton } from '../../components/ui/Status.tsx';
+import { addProblemText, isOnline, probeError, probeText, type Probe } from './machines.ts';
 import { actionKey, type RemoteAction, type RemoteGateway } from './remote.ts';
 import type { Machines } from './useMachines.ts';
 import { useRemoteAccess, type RemoteAccessState } from './useRemoteAccess.ts';
@@ -32,6 +33,7 @@ const statusLabels: Readonly<Record<DeviceStatus, string | null>> = {
 function deviceLine(d: RemoteDevice): string {
   return [d.status === 'own' ? null : d.user, statusLabels[d.status]].filter(part => part !== null).map(part => `${part} · `).join('');
 }
+const deviceDots: Readonly<Record<DeviceStatus, string>> = { own: 'status-dot-on', allowed: 'status-dot-on', waiting: 'status-dot-waiting', blocked: '' };
 const waitingFirst = (devices: readonly RemoteDevice[]) => [...devices].sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting'));
 
 function deviceActions(d: RemoteDevice, button: Button): ReactNode {
@@ -44,24 +46,23 @@ function deviceActions(d: RemoteDevice, button: Button): ReactNode {
 }
 
 export function RemoteAccessView({ state, now, onApply, onRetry }: { state: RemoteAccessState; now: number; onApply: (action: RemoteAction) => void; onRetry: () => void }) {
-  if (state.phase === 'loading') return <p className="muted" role="status">{labels.loading}</p>;
-  if (state.phase === 'failed') return <p role="alert">{state.error.message} <button onClick={onRetry}>{labels.retry}</button></p>;
+  if (state.phase !== 'ready') return <PhaseStatus state={state} onRetry={onRetry} />;
   const access = state.value, line = accessLine(access), on = access.state !== 'off';
   const button: Button = (action, label, primary = false) =>
-    <button key={actionKey(action)} className={primary ? 'row-button row-button-primary' : 'row-button'} disabled={state.busy !== null} aria-busy={state.busy === actionKey(action)} onClick={() => onApply(action)}>{label}</button>;
+    <RowButton key={actionKey(action)} busy={state.busy} busyKey={actionKey(action)} primary={primary} onClick={() => onApply(action)}>{label}</RowButton>;
   return <>
     <ul className="list-card">
       <li className="list-row">
         <span className="list-text">
           <span id="remote-allow">{labels.remoteAllowAccess}</span>
-          {line && <small className={line.alert ? 'remote-alert' : undefined} role={line.alert ? 'alert' : 'status'} title={access.error || undefined}>{line.text}</small>}
+          {line && <small className={line.alert ? 'alert-text' : undefined} role={line.alert ? 'alert' : 'status'} title={access.error || undefined}>{line.text}</small>}
         </span>
         {access.state === 'login' && access.loginUrl && !access.stalled && button({ kind: 'login' }, labels.remoteSignIn, true)}
         <button className="switch" role="switch" aria-checked={on} aria-labelledby="remote-allow" disabled={state.busy !== null}
           aria-busy={state.busy === 'enable' || state.busy === 'disable'} onClick={() => onApply({ kind: on ? 'disable' : 'enable' })} />
       </li>
       {waitingFirst(access.devices).map(d => <li key={d.id} className={`list-row remote-device remote-device-${d.status}`}>
-        <span className={`dot dot-${d.status}`} aria-hidden="true" />
+        <span className={`status-dot ${deviceDots[d.status]}`} aria-hidden="true" />
         <span className="list-text">
           <span>{d.name}</span>
           <small>{deviceLine(d)}<time dateTime={d.lastSeen}>{relativeTime(d.lastSeen, now)}</time></small>
@@ -69,7 +70,7 @@ export function RemoteAccessView({ state, now, onApply, onRetry }: { state: Remo
         <span className="remote-actions">{deviceActions(d, button)}</span>
       </li>)}
     </ul>
-    {state.error && <p className="remote-alert" role="alert">{state.error.message}</p>}
+    {state.error && <AlertText>{state.error.message}</AlertText>}
     {(access.state === 'running' || access.state === 'failed') && <p><button className="link-button" disabled={state.busy !== null} aria-busy={state.busy === 'forget'} onClick={() => onApply({ kind: 'forget' })}>{labels.remoteForget}</button></p>}
   </>;
 }
@@ -90,55 +91,39 @@ export type OutboundProps = {
 export function OutboundView({ hosts, probes, found, discovering, name, busy, problem, onName, onAdd, onRemove }: OutboundProps) {
   const submit = (event: FormEvent) => { event.preventDefault(); if (name.trim()) onAdd(name.trim()); };
   const row = (host: string, sub: ReactNode, online: boolean, action: ReactNode) => <li key={host} className="list-row">
-    <span className={online ? 'dot dot-own' : 'dot'} aria-hidden="true" />
+    <span className={online ? 'status-dot status-dot-on' : 'status-dot'} aria-hidden="true" />
     <span className="list-text"><span className={online ? undefined : 'muted'}>{host}</span>{sub}</span>
     {action}
   </li>;
   const button = (key: string, label: string, run: () => void, primary = false) =>
-    <button className={primary ? 'row-button row-button-primary' : 'row-button'} disabled={busy !== null} aria-busy={busy === key} onClick={run}>{label}</button>;
+    <RowButton busy={busy} busyKey={key} primary={primary} onClick={run}>{label}</RowButton>;
   return <>
-    {hosts.phase === 'loading' && <p className="muted" role="status">{labels.loading}</p>}
-    {hosts.phase === 'failed' && <p role="alert">{hosts.error.message}</p>}
+    <PhaseStatus state={hosts} />
     {hosts.phase === 'ready' && <ul className="list-card">
       {hosts.value.length === 0 && <li className="list-row"><span className="list-text muted">{labels.noMachines}</span></li>}
       {hosts.value.map(host => {
         const probe = probes.get(host);
-        return row(host, <small title={probe !== undefined && probe !== 'checking' ? probe.error || undefined : undefined}>{probeText(probe)}</small>, isOnline(probe),
+        return row(host, <small title={probeError(probe)}>{probeText(probe)}</small>, isOnline(probe),
           button(`remove:${host}`, labels.machineRemove, () => onRemove(host)));
       })}
     </ul>}
     <h3 className="remote-subtitle">{labels.machinesFound}</h3>
     <ul className="list-card">
       {!discovering && <li className="list-row"><span className="list-text muted">{labels.machinesFoundHint}</span></li>}
-      {found.phase === 'failed' && <li className="list-row"><span className="list-text remote-alert" role="alert">{found.error.message}</span></li>}
+      {found.phase === 'failed' && <li className="list-row"><span className="list-text alert-text" role="alert">{found.error.message}</span></li>}
       {found.phase === 'ready' && found.value.map(host => row(host, null, true, button(`add:${host}`, labels.machineAdd, () => onAdd(host), true)))}
       <li className="list-row">
         <form className="machine-add" onSubmit={submit}>
           <input value={name} onChange={event => onName(event.target.value)} placeholder={labels.machineNamePlaceholder} aria-label={labels.machineName} spellCheck={false} autoCapitalize="off" autoCorrect="off" />
-          <button type="submit" className="row-button" disabled={busy !== null || name.trim() === ''} aria-busy={busy === `add:${name.trim()}`}>{labels.machineAdd}</button>
+          <RowButton type="submit" busy={busy} busyKey={`add:${name.trim()}`} disabled={name.trim() === ''}>{labels.machineAdd}</RowButton>
         </form>
       </li>
     </ul>
-    {problem && <p className="remote-alert" role="alert">{problem}</p>}
+    {problem && <AlertText>{problem}</AlertText>}
   </>;
 }
 
 const discoveryIntervalMs = 10_000;
-
-function useDiscovery(discover: Machines['discover'], hosts: readonly string[] | null, discovering: boolean): Phase<readonly string[]> {
-  const [found, setFound] = useState<Phase<readonly string[]>>({ phase: 'ready', value: [] });
-  useEffect(() => {
-    if (!discovering) { setFound({ phase: 'ready', value: [] }); return; }
-    const controller = new AbortController();
-    const run = () => discover(controller.signal).then(
-      value => { if (!controller.signal.aborted) setFound({ phase: 'ready', value }); },
-      cause => { if (!controller.signal.aborted) setFound({ phase: 'failed', error: toError(cause) }); });
-    void run();
-    const timer = setInterval(() => { void run(); }, discoveryIntervalMs);
-    return () => { controller.abort(); clearInterval(timer); };
-  }, [discover, hosts, discovering]);
-  return found;
-}
 
 function Outbound({ machines, discovering }: { machines: Machines; discovering: boolean }) {
   const [name, setName] = useState('');
@@ -146,7 +131,7 @@ function Outbound({ machines, discovering }: { machines: Machines; discovering: 
   const latest = useLatestSignal();
   useEffect(() => { void machines.refresh(); }, []);
   const hosts = machines.list.phase === 'ready' ? machines.list.value : null;
-  const found = useDiscovery(machines.discover, hosts, discovering);
+  const found = useAsync(signal => discovering ? machines.discover(signal) : Promise.resolve([]), [machines.discover, hosts, discovering], discovering ? discoveryIntervalMs : null);
   async function act(key: string, action: (signal: AbortSignal) => Promise<string | null>) {
     const signal = latest.next();
     setBusy(key); setProblem(null);

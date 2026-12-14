@@ -134,7 +134,7 @@ export function Conversation({ turns, loadResults, target, attachments }: {
     toggle: turn => setExpanded(previous => { const next = new Set(previous); if (next.has(turn)) next.delete(turn); else next.add(turn); return next; }),
   }), [loadResults, target, expanded, attachments]);
   return <ReadingContext.Provider value={reading}>
-    <div className="conversation">{turns.map(turn => {
+    <div>{turns.map(turn => {
       const fold = folds.get(turn.seq);
       if (!fold) throw new Error('conversation: turn has no fold');
       return turn.entries.map(entry => <HistoryMessage key={`${turn.seq}:${entry.item.seq}`} entry={entry} fold={fold} />);

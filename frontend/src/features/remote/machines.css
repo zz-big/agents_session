@@ -9,6 +9,4 @@
 .machine-menu small{color:var(--sub);font-size:11px;flex:none}
 .machine-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .machine-away .machine-name{color:var(--sub)}
-.machine-menu-note{padding:4px 8px;font-size:12px;color:var(--danger)}
-.machine-dot{width:7px;height:7px;border-radius:50%;flex:none;margin:0 3px;background:var(--line)}
-.machine-dot-on{background:var(--ok)}
+.machine-menu-note{padding:4px 8px;font-size:12px}

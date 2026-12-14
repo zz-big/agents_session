@@ -2,6 +2,7 @@ import './integrations.css';
 import type { ReactNode } from 'react';
 import { AgentIcon } from '../../components/ui/AgentIcon.tsx';
 import { Icon } from '../../components/ui/Icon.tsx';
+import { AlertText, PhaseStatus, RowButton } from '../../components/ui/Status.tsx';
 import type { IntegrationState } from '../../domain/integration.ts';
 import { labels } from '../../lib/i18n.ts';
 import { actionKey, type IntegrationAction, type IntegrationGateway } from './integrations.ts';
@@ -20,13 +21,12 @@ function Row({ icon, name, detail, note, children }: { icon: ReactNode; name: st
 }
 
 export function IntegrationList({ state, onApply, onRetry }: { state: IntegrationsState; onApply: (action: IntegrationAction) => void; onRetry: () => void }) {
-  if (state.phase === 'loading') return <p className="muted" role="status">{labels.loading}</p>;
-  if (state.phase === 'failed') return <p role="alert">{state.error.message} <button onClick={onRetry}>{labels.retry}</button></p>;
+  if (state.phase !== 'ready') return <PhaseStatus state={state} onRetry={onRetry} />;
   const { command, skills } = state.value;
   const button = (action: IntegrationAction, label: string) =>
-    <button className="row-button" disabled={state.busy !== null} aria-busy={state.busy === actionKey(action)} onClick={() => onApply(action)}>{label}</button>;
+    <RowButton busy={state.busy} busyKey={actionKey(action)} onClick={() => onApply(action)}>{label}</RowButton>;
   return <div className="integrations">
-    {state.error && <p className="integration-error" role="alert">{state.error.message}</p>}
+    {state.error && <AlertText>{state.error.message}</AlertText>}
     <ul className="list-card">
       <Row icon={<Icon name="terminal" />} name={labels.command} detail={command.path} note={commandNotes[command.state]} />
     </ul>

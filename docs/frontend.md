@@ -25,7 +25,7 @@
 
 - 依赖方向：app → feature 的 `index.ts` → `lib`、`components/ui` → `domain`；`bridge` 只依赖 `domain` 与 `lib`。feature 之间不互相导入，跨 feature 数据只经 app 传递。由 `TestFrontendLayering` 检查。
 - 文案只经 `lib/i18n.ts`，占位符缺值即报错；各语言文件键与占位符一致（`TestEveryCatalogHasTheSameKeysAndPlaceholders`）。
-- 失败统一经 `toError`；一次性读取用 `useAsync`，被取代或卸载即中止且不写回。后端游标原样返回即报错，不循环请求。
+- 失败统一经 `toError`；一次性读取用 `useAsync`（可带刷新间隔，刷新不回到加载中），被取代或卸载即中止且不写回；带操作的资源（加载、操作时标忙、失败保留原值）用 `useActionResource`。加载与失败提示用 `PhaseStatus`，行内按钮用 `RowButton`，错误文字用 `AlertText`（`components/ui/Status.tsx`）。后端游标原样返回即报错，不循环请求。
 
 ## 样式
 

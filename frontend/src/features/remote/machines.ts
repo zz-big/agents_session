@@ -20,6 +20,10 @@ export function isOnline(probe: Probe | undefined): boolean {
   return probe !== undefined && probe !== 'checking' && probe.online;
 }
 
+export function probeError(probe: Probe | undefined): string | undefined {
+  return probe === undefined || probe === 'checking' ? undefined : probe.error || undefined;
+}
+
 export function probeText(probe: Probe | undefined): string {
   if (probe === undefined || probe === 'checking') return labels.machineChecking;
   if (probe.online) return format(labels.machineOnline, { sessions: probe.sessions.toLocaleString() });

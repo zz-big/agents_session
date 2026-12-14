@@ -194,7 +194,6 @@ test('a machine view sends its machine with every read and keeps machine managem
   });
   const signal = new AbortController().signal, studio = client.on('asx-studio');
   assert.equal(client.on(''), client);
-  assert.equal(studio.machine, 'asx-studio');
   assert.deepEqual(await studio.projects(signal), { selected: ['/elsewhere/app'] });
   assert.deepEqual(await studio.probeMachine('asx-studio', signal), { online: false, sessions: 0, problem: 'noAnswer', error: 'no answer' });
   assert.deepEqual(await studio.addMachine('asx-studio', signal), { machines: ['asx-studio'], problem: '' });
