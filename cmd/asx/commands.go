@@ -102,5 +102,9 @@ func exportCommand(ctx context.Context, w io.Writer, cfg config.Config, o option
 	if err != nil {
 		return err
 	}
-	return errors.Join(service.NewSessions(readerOf(machines, placed[0].Machine)).Export(ctx, w, placed[0].Value, o.format), closeFn())
+	r, err := readerOf(machines, placed[0].Machine)
+	if err != nil {
+		return errors.Join(err, closeFn())
+	}
+	return errors.Join(service.NewSessions(r).Export(ctx, w, placed[0].Value, o.format), closeFn())
 }

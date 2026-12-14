@@ -131,7 +131,7 @@ func (c *collector) finish() {
 	c.closeActive()
 }
 
-func collect(ctx context.Context, r store.Reader, key model.SessionKey, o Options) (selection, error) {
+func collect(ctx context.Context, r readmodel.Source, key model.SessionKey, o Options) (selection, error) {
 	d, err := r.GetSession(ctx, key)
 	if err != nil {
 		return selection{}, err

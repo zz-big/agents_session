@@ -23,7 +23,7 @@ const (
 	JSON     Format = "json"
 )
 
-func Write(ctx context.Context, w io.Writer, r store.Reader, key model.SessionKey, f Format) (err error) {
+func Write(ctx context.Context, w io.Writer, r readmodel.Source, key model.SessionKey, f Format) (err error) {
 	if f != Markdown && f != JSON {
 		return fmt.Errorf("export: format %q: %w", f, errors.ErrUnsupported)
 	}

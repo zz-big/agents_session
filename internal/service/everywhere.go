@@ -214,14 +214,11 @@ func latestName(n int) string {
 }
 
 func ReadEverywhere(ctx context.Context, w io.Writer, machines []Machine, keys []Placed[model.SessionKey], o readview.Options) error {
-	if len(machines) == 0 {
-		return errors.New("service: no machine to read from")
-	}
 	by := map[string]store.Reader{}
 	for _, m := range machines {
 		by[m.Name] = m.Reader
 	}
-	routes := map[model.SessionKey]store.Reader{}
+	routes := routed{}
 	plain := make([]model.SessionKey, 0, len(keys))
 	for _, k := range keys {
 		r, ok := by[k.Machine]
@@ -234,31 +231,33 @@ func ReadEverywhere(ctx context.Context, w io.Writer, machines []Machine, keys [
 		routes[k.Value] = r
 		plain = append(plain, k.Value)
 	}
-	return readview.Write(ctx, w, routed{Reader: machines[0].Reader, routes: routes}, plain, o)
+	return readview.Write(ctx, w, routes, plain, o)
 }
 
-type routed struct {
-	store.Reader
-	routes map[model.SessionKey]store.Reader
-}
+type routed map[model.SessionKey]store.Reader
 
-func (r routed) at(key model.SessionKey) store.Reader {
-	if to, ok := r.routes[key]; ok {
-		return to
+func (r routed) at(key model.SessionKey) (store.Reader, error) {
+	to, ok := r[key]
+	if !ok {
+		return nil, fmt.Errorf("service: no machine holds %s/%s", key.Agent, key.NativeID)
 	}
-	return r.Reader
+	return to, nil
 }
 
 func (r routed) GetSession(ctx context.Context, key model.SessionKey) (store.SessionDetail, error) {
-	return r.at(key).GetSession(ctx, key)
+	to, err := r.at(key)
+	if err != nil {
+		return store.SessionDetail{}, err
+	}
+	return to.GetSession(ctx, key)
 }
 
 func (r routed) ListItems(ctx context.Context, q store.ItemQuery) (store.ItemPage, error) {
-	return r.at(q.Session).ListItems(ctx, q)
-}
-
-func (r routed) GetAttachment(ctx context.Context, key store.AttachmentKey) (model.Attachment, error) {
-	return r.at(key.Session).GetAttachment(ctx, key)
+	to, err := r.at(q.Session)
+	if err != nil {
+		return store.ItemPage{}, err
+	}
+	return to.ListItems(ctx, q)
 }
 
 func MachineLabel(name string) string {

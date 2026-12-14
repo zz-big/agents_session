@@ -203,3 +203,13 @@ func TestUnreachableHostsGetTheHintForTheirCause(t *testing.T) {
 		t.Fatalf("no answer: exit=%d stderr=%s", code, stderr)
 	}
 }
+
+func TestReaderOfRefusesAMachineThatWasNotOpenedInsteadOfReadingAnother(t *testing.T) {
+	machines := []service.Machine{{Name: "", Reader: nil}}
+	if _, err := readerOf(machines, "asx-studio"); err == nil {
+		t.Fatal("an unopened machine resolved to another machine's reader")
+	}
+	if _, err := readerOf(machines, ""); err != nil {
+		t.Fatal(err)
+	}
+}

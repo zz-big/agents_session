@@ -38,7 +38,7 @@ app：组合根，唯一认识具体实现
 | `service` | App 与 CLI 的唯一数据入口（[read.md](read.md#门面)） | `desktop_test.go` |
 | `readview` | `asx read` 的选择、预算与展示（[client.md](client.md#asx-read)） | |
 | `redact` | 凭据脱敏 | [privacy.md](privacy.md) |
-| `readmodel` | 可移植的读取视图：会话、轮次、条目、附件与按页遍历（[read.md](read.md#输出格式)） | |
+| `readmodel` | 可移植的读取视图：会话、轮次、条目、附件与按页遍历；读取方只需 `readmodel.Source`（`GetSession`、`ListItems`）（[read.md](read.md#输出格式)） | |
 | `export` | 把读取视图写成 Markdown / JSON | |
 | `remote`、`remote/tailnet` | 远程只读查询、内嵌 Tailscale 节点（[remote.md](remote.md)） | `storetest.Run` |
 | `atomicfile` | asx 自己文件的原子替换：同目录临时文件、落盘、改名，失败不留临时文件 | |

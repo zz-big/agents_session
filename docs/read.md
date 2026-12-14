@@ -7,7 +7,7 @@
 | 门面 | 调用方 | 做什么 |
 |---|---|---|
 | `service.Sessions` | CLI | 转发 `store.Reader`；`Export` 交给 `export` |
-| `service.ListEverywhere` 等 | CLI `--all` 与 `read` 回退 | 合并多台电脑的 Reader：列表与搜索按最近活动归并，组合游标记各台位置；`ReadEverywhere` 按会话所在电脑分发读取（[client.md](client.md#查询别的机器)） |
+| `service.ListEverywhere` 等 | CLI `--all` 与 `read` 回退 | 合并多台电脑的 Reader：列表与搜索按最近活动归并，组合游标记各台位置；`ReadEverywhere` 按会话所在电脑分发读取，没有定位到电脑的会话报错，不回退到其他电脑（[client.md](client.md#查询别的机器)） |
 | `service.Desktop` | WebView | 换成 camelCase 传输类型；项目会话、轮次目录、附件 |
 | `remote.Handler` | 另一台机器的 `remote.Client` | 读方法原样暴露为 HTTP，无写入、采集、设置入口 |
 

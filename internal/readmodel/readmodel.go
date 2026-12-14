@@ -9,6 +9,11 @@ import (
 	"asx/internal/store"
 )
 
+type Source interface {
+	GetSession(ctx context.Context, key model.SessionKey) (store.SessionDetail, error)
+	ListItems(ctx context.Context, q store.ItemQuery) (store.ItemPage, error)
+}
+
 type Header struct {
 	Session Session `json:"session"`
 	Turns   []Turn  `json:"turns"`

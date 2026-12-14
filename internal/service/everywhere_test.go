@@ -163,3 +163,14 @@ func TestReadingEverywhereReadsEachSessionFromItsMachine(t *testing.T) {
 		t.Fatalf("read %q", out.String())
 	}
 }
+
+func TestRoutedReadsRefuseASessionWithoutAMachine(t *testing.T) {
+	routes := routed{}
+	key := model.SessionKey{Agent: "codex", NativeID: "unplaced"}
+	if _, err := routes.GetSession(context.Background(), key); err == nil {
+		t.Fatal("read a session that was placed on no machine")
+	}
+	if _, err := routes.ListItems(context.Background(), store.ItemQuery{Session: key}); err == nil {
+		t.Fatal("listed items of a session that was placed on no machine")
+	}
+}

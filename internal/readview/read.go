@@ -12,7 +12,7 @@ import (
 	"asx/internal/store"
 )
 
-func Write(ctx context.Context, w io.Writer, r store.Reader, keys []model.SessionKey, o Options) (err error) {
+func Write(ctx context.Context, w io.Writer, r readmodel.Source, keys []model.SessionKey, o Options) (err error) {
 	if o.Turn < -1 || o.Full && o.Turn < 0 || o.Turn >= 0 && o.Before != nil || o.ItemBytes < 0 || o.SessionBytes < 0 {
 		return errors.New("readview: invalid options")
 	}
@@ -89,7 +89,7 @@ func Write(ctx context.Context, w io.Writer, r store.Reader, keys []model.Sessio
 	}
 	return err
 }
-func stream(ctx context.Context, out *bufio.Writer, r store.Reader, key model.SessionKey, o Options, start func() error) error {
+func stream(ctx context.Context, out *bufio.Writer, r readmodel.Source, key model.SessionKey, o Options, start func() error) error {
 	before, err := r.GetSession(ctx, key)
 	if err != nil {
 		return err
@@ -144,7 +144,7 @@ func stream(ctx context.Context, out *bufio.Writer, r store.Reader, key model.Se
 	return v.end(changed, counts)
 }
 
-func changedSince(ctx context.Context, r store.Reader, key model.SessionKey, before store.SessionDetail) (bool, error) {
+func changedSince(ctx context.Context, r readmodel.Source, key model.SessionKey, before store.SessionDetail) (bool, error) {
 	after, err := r.GetSession(ctx, key)
 	if errors.Is(err, store.ErrNotFound) {
 		return true, nil

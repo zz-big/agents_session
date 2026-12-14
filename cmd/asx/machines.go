@@ -36,13 +36,13 @@ func warn(d dependencies, failed []service.MachineError) {
 	}
 }
 
-func readerOf(machines []service.Machine, name string) store.Reader {
+func readerOf(machines []service.Machine, name string) (store.Reader, error) {
 	for _, m := range machines {
 		if m.Name == name {
-			return m.Reader
+			return m.Reader, nil
 		}
 	}
-	return machines[0].Reader
+	return nil, fmt.Errorf("no machine named %s among those opened", service.MachineLabel(name))
 }
 
 func placeRefs(ctx context.Context, cfg config.Config, o options, d dependencies) ([]service.Machine, []service.Placed[model.SessionKey], func() error, error) {
@@ -129,7 +129,11 @@ func placeHere(ctx context.Context, cfg config.Config, s *service.Sessions, mach
 		fmt.Fprintf(d.stderr, "asx: %s/%s is on %s\n", key.Agent, key.NativeID, at)
 		placed[i].Machine = at
 		if !hasMachine(*machines, at) {
-			*machines = append(*machines, service.Machine{Name: at, Reader: readerOf(listed, at)})
+			r, err := readerOf(listed, at)
+			if err != nil {
+				return nil, err
+			}
+			*machines = append(*machines, service.Machine{Name: at, Reader: r})
 		}
 	}
 	return placed, nil
