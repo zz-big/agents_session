@@ -28,12 +28,3 @@ type Options struct {
 	MaxParallelParse  int
 	MaxBatchBytes     int64
 }
-
-type unscoped struct{}
-
-func (unscoped) Observe(context.Context, provider.Provider, []provider.Unit) error { return nil }
-func (unscoped) Admit(context.Context, provider.Provider, provider.Unit) error     { return nil }
-func (unscoped) Generation() uint64                                                { return 1 }
-func (unscoped) Commit(_ model.SourceRef, write func(projects.Grant) error) error {
-	return write(projects.Grant{Covers: func(model.SessionKey) bool { return true }})
-}

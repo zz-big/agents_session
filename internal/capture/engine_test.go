@@ -13,10 +13,20 @@ import (
 	"asx/internal/capture"
 	"asx/internal/fswatch"
 	"asx/internal/model"
+	"asx/internal/projects"
 	"asx/internal/provider"
 	"asx/internal/store/storetest"
 	"asx/internal/testkit"
 )
+
+type everything struct{}
+
+func (everything) Observe(context.Context, provider.Provider, []provider.Unit) error { return nil }
+func (everything) Admit(context.Context, provider.Provider, provider.Unit) error     { return nil }
+func (everything) Generation() uint64                                                { return 1 }
+func (everything) Commit(_ model.SourceRef, write func(projects.Grant) error) error {
+	return write(projects.Grant{Covers: func(model.SessionKey) bool { return true }})
+}
 
 const (
 	deadline   = 3 * time.Second
@@ -73,7 +83,7 @@ func newRig(t *testing.T, files int) *rig {
 	}
 	s := testkit.NewStore(testkit.TempStore(t))
 	w := testkit.NewWatcher()
-	e := capture.New(capture.Options{ReconcileInterval: time.Hour, Debounce: activePoll, ActiveWindow: time.Hour, MaxParallelParse: 2, MaxBatchBytes: 1}, []provider.Provider{p}, s, w)
+	e := capture.New(capture.Options{ReconcileInterval: time.Hour, Debounce: activePoll, ActiveWindow: time.Hour, MaxParallelParse: 2, MaxBatchBytes: 1}, []provider.Provider{p}, s, w, everything{})
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &rig{e: e, p: p, w: w, s: s, cancel: cancel, done: make(chan error, 1), ref: ref, ctx: ctx}
 	t.Cleanup(func() {
@@ -108,7 +118,7 @@ func (r *rig) idleAfter(t *testing.T, since time.Time) {
 }
 
 func (r *rig) use(p provider.Provider) {
-	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour, Debounce: 10 * time.Millisecond, MaxBatchBytes: 1}, []provider.Provider{p}, r.s, r.w)
+	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour, Debounce: 10 * time.Millisecond, MaxBatchBytes: 1}, []provider.Provider{p}, r.s, r.w, everything{})
 }
 func TestInitialCaptureAndUnchangedReconcile(t *testing.T) {
 	r := newRig(t, 1)
@@ -147,7 +157,7 @@ func TestStopCommitsParkedBatchAndRestart(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	e := capture.New(capture.Options{ReconcileInterval: time.Hour, MaxBatchBytes: 1}, []provider.Provider{r.p}, r.s, testkit.NewWatcher())
+	e := capture.New(capture.Options{ReconcileInterval: time.Hour, MaxBatchBytes: 1}, []provider.Provider{r.p}, r.s, testkit.NewWatcher(), everything{})
 	done := make(chan error, 1)
 	go func() { done <- e.Run(ctx) }()
 	wait(t, func() bool { return e.Status().State == capture.StateIdle && e.Status().LastReconcile != nil })

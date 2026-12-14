@@ -27,7 +27,10 @@ type Engine struct {
 	dirty     bool
 }
 
-func New(cfg Options, providers []provider.Provider, st store.Store, w fswatch.Watcher) *Engine {
+func New(cfg Options, providers []provider.Provider, st store.Store, w fswatch.Watcher, scope Scope) *Engine {
+	if scope == nil {
+		panic("capture: project scope is required")
+	}
 	if cfg.ReconcileInterval <= 0 {
 		cfg.ReconcileInterval = time.Hour
 	}
@@ -37,16 +40,7 @@ func New(cfg Options, providers []provider.Provider, st store.Store, w fswatch.W
 	if cfg.MaxParallelParse <= 0 {
 		cfg.MaxParallelParse = 1
 	}
-	return &Engine{cfg: cfg, providers: providers, store: st, projects: unscoped{}, watcher: w, wake: make(chan struct{}, 1), subs: map[chan struct{}]struct{}{}, status: Status{State: StateStopped}}
-}
-
-func NewScoped(cfg Options, ps []provider.Provider, st store.Store, w fswatch.Watcher, scope Scope) *Engine {
-	if scope == nil {
-		panic("capture: project scope is required")
-	}
-	e := New(cfg, ps, st, w)
-	e.projects = scope
-	return e
+	return &Engine{cfg: cfg, providers: providers, store: st, projects: scope, watcher: w, wake: make(chan struct{}, 1), subs: map[chan struct{}]struct{}{}, status: Status{State: StateStopped}}
 }
 
 func (e *Engine) Pause()  { e.mu.Lock(); e.paused = true; e.mu.Unlock(); e.ReconcileNow() }

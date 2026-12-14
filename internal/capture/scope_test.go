@@ -130,7 +130,7 @@ func newScopedRigWith(t *testing.T, scope *fakeScope, wrap func(*testkit.Provide
 		write(t, filepath.Join(r.p.Root(), f+".log"), "first\nsecond\n")
 	}
 	scope.cwd = r.p.Root()
-	r.e = capture.NewScoped(capture.Options{ReconcileInterval: time.Hour}, []provider.Provider{wrap(r.p)}, st, r.w, scope)
+	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour}, []provider.Provider{wrap(r.p)}, st, r.w, scope)
 	r.run()
 	return &scopedRig{rig: r, st: st, scope: scope}
 }

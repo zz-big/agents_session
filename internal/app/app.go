@@ -114,7 +114,7 @@ func openCore(cfg config.Config) (*Core, []provider.Provider, error) {
 	if err != nil {
 		return nil, nil, errors.Join(err, st.Close(), lock.Close())
 	}
-	eng := capture.NewScoped(captureOptions(cfg), ps, st, fswatch.New(), scope)
+	eng := capture.New(captureOptions(cfg), ps, st, fswatch.New(), scope)
 	return &Core{Control: service.NewControl(eng), store: st, snapshots: snaps, lock: lock, engine: eng, scope: scope}, ps, nil
 }
 
