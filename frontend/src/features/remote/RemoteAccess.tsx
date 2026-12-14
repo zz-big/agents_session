@@ -1,18 +1,14 @@
 import './remote.css';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import type { DeviceStatus, RemoteAccess, RemoteDevice } from '../../domain/remote.ts';
+import type { RemoteAccess } from '../../domain/remote.ts';
 import { useAsync, useLatestSignal, type Phase } from '../../lib/async.ts';
-import { useClock } from '../../lib/clock.ts';
 import { toError } from '../../lib/errors.ts';
-import { relativeTime } from '../../lib/format.ts';
 import { labels } from '../../lib/i18n.ts';
 import { AlertText, PhaseStatus, RowButton } from '../../components/ui/Status.tsx';
 import { addProblemText, isOnline, probeError, probeText, type Probe } from './machines.ts';
-import { actionKey, type RemoteAction, type RemoteGateway } from './remote.ts';
+import type { RemoteAction, RemoteGateway } from './remote.ts';
 import type { Machines } from './useMachines.ts';
 import { useRemoteAccess, type RemoteAccessState } from './useRemoteAccess.ts';
-
-type Button = (action: RemoteAction, label: string, primary?: boolean) => ReactNode;
 
 type Line = Readonly<{ text: string; alert: boolean }>;
 
@@ -26,30 +22,9 @@ function accessLine(access: RemoteAccess): Line | null {
   }
 }
 
-const statusLabels: Readonly<Record<DeviceStatus, string | null>> = {
-  own: null, allowed: null, waiting: labels.remoteStatusWaiting, blocked: labels.remoteStatusBlocked,
-};
-
-function deviceLine(d: RemoteDevice): string {
-  return [d.status === 'own' ? null : d.user, statusLabels[d.status]].filter(part => part !== null).map(part => `${part} · `).join('');
-}
-const deviceDots: Readonly<Record<DeviceStatus, string>> = { own: 'status-dot-on', allowed: 'status-dot-on', waiting: 'status-dot-waiting', blocked: '' };
-const waitingFirst = (devices: readonly RemoteDevice[]) => [...devices].sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting'));
-
-function deviceActions(d: RemoteDevice, button: Button): ReactNode {
-  const allow = { kind: 'allow', id: d.id } as const, block = { kind: 'block', id: d.id } as const;
-  switch (d.status) {
-    case 'waiting': return <>{button(allow, labels.remoteAllow, true)}{button(block, labels.remoteBlock)}</>;
-    case 'blocked': return button(allow, labels.remoteAllow);
-    default: return button(block, labels.remoteBlock);
-  }
-}
-
-function RemoteAccessView({ state, now, onApply, onRetry }: { state: RemoteAccessState; now: number; onApply: (action: RemoteAction) => void; onRetry: () => void }) {
+function RemoteAccessView({ state, onApply, onRetry }: { state: RemoteAccessState; onApply: (action: RemoteAction) => void; onRetry: () => void }) {
   if (state.phase !== 'ready') return <PhaseStatus state={state} onRetry={onRetry} />;
   const access = state.value, line = accessLine(access), on = access.state !== 'off';
-  const button: Button = (action, label, primary = false) =>
-    <RowButton key={actionKey(action)} busy={state.busy} busyKey={actionKey(action)} primary={primary} onClick={() => onApply(action)}>{label}</RowButton>;
   return <>
     <ul className="list-card">
       <li className="list-row">
@@ -57,18 +32,11 @@ function RemoteAccessView({ state, now, onApply, onRetry }: { state: RemoteAcces
           <span id="remote-allow">{labels.remoteAllowAccess}</span>
           {line && <small className={line.alert ? 'alert-text' : undefined} role={line.alert ? 'alert' : 'status'} title={access.error || undefined}>{line.text}</small>}
         </span>
-        {access.state === 'login' && access.loginUrl && !access.stalled && button({ kind: 'login' }, labels.remoteSignIn, true)}
+        {access.state === 'login' && access.loginUrl && !access.stalled &&
+          <RowButton busy={state.busy} busyKey="login" primary onClick={() => onApply({ kind: 'login' })}>{labels.remoteSignIn}</RowButton>}
         <button className="switch" role="switch" aria-checked={on} aria-labelledby="remote-allow" disabled={state.busy !== null}
           aria-busy={state.busy === 'enable' || state.busy === 'disable'} onClick={() => onApply({ kind: on ? 'disable' : 'enable' })} />
       </li>
-      {waitingFirst(access.devices).map(d => <li key={d.id} className={`list-row remote-device remote-device-${d.status}`}>
-        <span className={`status-dot ${deviceDots[d.status]}`} aria-hidden="true" />
-        <span className="list-text">
-          <span>{d.name}</span>
-          <small>{deviceLine(d)}<time dateTime={d.lastSeen}>{relativeTime(d.lastSeen, now)}</time></small>
-        </span>
-        <span className="remote-actions">{deviceActions(d, button)}</span>
-      </li>)}
     </ul>
     {state.error && <AlertText>{state.error.message}</AlertText>}
     {(access.state === 'running' || access.state === 'failed') && <p><button className="link-button" disabled={state.busy !== null} aria-busy={state.busy === 'forget'} onClick={() => onApply({ kind: 'forget' })}>{labels.remoteForget}</button></p>}
@@ -151,12 +119,11 @@ function Outbound({ machines, discovering }: { machines: Machines; discovering: 
 
 export function RemoteSettings({ gateway, machines }: { gateway: RemoteGateway; machines: Machines }) {
   const { state, apply, retry } = useRemoteAccess(gateway);
-  const now = useClock(60_000);
   const running = state.phase === 'ready' && state.value.state === 'running';
   return <div className="remote-access">
     <section className="settings-section" aria-labelledby="remote-inbound">
       <h2 id="remote-inbound">{labels.remoteInbound}</h2>
-      <RemoteAccessView state={state} now={now} onApply={apply} onRetry={retry} />
+      <RemoteAccessView state={state} onApply={apply} onRetry={retry} />
     </section>
     <section className="settings-section" aria-labelledby="remote-outbound">
       <h2 id="remote-outbound">{labels.remoteOutbound}</h2>

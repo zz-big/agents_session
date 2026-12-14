@@ -120,10 +120,6 @@
   "remoteNeedsLogin": "Sign in to Tailscale first",
   "remoteSignIn": "Sign in",
   "remoteCannotConnect": "Can't connect. Check the network or proxy.",
-  "remoteStatusWaiting": "Waiting",
-  "remoteStatusBlocked": "Blocked",
-  "remoteAllow": "Allow",
-  "remoteBlock": "Block",
   "remoteForget": "Sign out of Tailscale",
   "remoteOutbound": "Access other computers",
   "thisMachine": "This Mac",
@@ -133,7 +129,7 @@
   "machineChecking": "Checking…",
   "machineOffline": "Offline",
   "machineNotServing": "Access not allowed there",
-  "machineForbidden": "Waiting for them to allow",
+  "machineForbidden": "Another Tailscale account",
   "machinesFound": "Can add",
   "machinesFoundHint": "Turn on Allow access to find them",
   "machineName": "Computer name",
@@ -144,5 +140,5 @@
   "addNotFound": "No computer with this name",
   "addNoAnswer": "Can't connect: no answer",
   "addNotServing": "Can't connect: access isn't allowed there",
-  "addForbidden": "Can't connect: they haven't allowed this Mac"
+  "addForbidden": "Can't connect: it is on another Tailscale account"
 }

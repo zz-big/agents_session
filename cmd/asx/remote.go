@@ -50,23 +50,12 @@ var remoteSubs = []remoteSub{
 	{[]string{"serve", "off"}, 0, false, func(ctx context.Context, w io.Writer, cfg config.Config, _ common, _ []string, d dependencies) error {
 		return serveOff(ctx, w, cfg, d)
 	}},
-	{[]string{"devices"}, 0, true, func(_ context.Context, w io.Writer, cfg config.Config, c common, _ []string, d dependencies) error {
-		return remoteDevices(w, cfg, c.json, d.location)
-	}},
-	{[]string{"allow"}, 1, false, func(_ context.Context, w io.Writer, cfg config.Config, _ common, params []string, _ dependencies) error {
-		return changeDevice(w, cfg, params[0], (*remote.Access).Allow, "allowed")
-	}},
-	{[]string{"block"}, 1, false, func(_ context.Context, w io.Writer, cfg config.Config, _ common, params []string, _ dependencies) error {
-		return changeDevice(w, cfg, params[0], (*remote.Access).Block, "blocked")
-	}},
 }
 
 func remoteUsage() []usage {
 	return []usage{
 		{"remote [add|remove <host>]", "list, add or remove your other machines and whether they answer"},
 		{"remote serve [off]", "let your other devices query this machine over Tailscale, or stop that"},
-		{"remote devices", "list devices that connected to this machine"},
-		{"remote allow|block <id>", "let a device in or keep it out"},
 	}
 }
 
@@ -85,7 +74,7 @@ func bindRemote(_ *flag.FlagSet, _ *remoteOptions, c *common, _ *time.Location) 
 	return func() error {
 		sub, ok := remoteSubOf(c.args)
 		if !ok {
-			return errors.New("usage: asx remote [add <host> | remove <host> | serve [off] | devices | allow <id> | block <id>]")
+			return errors.New("usage: asx remote [add <host> | remove <host> | serve [off]]")
 		}
 		if c.json && !sub.json {
 			return fmt.Errorf("remote %s has no --json", c.args[0])

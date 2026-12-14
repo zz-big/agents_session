@@ -11,42 +11,10 @@
       "displayName": "example"
     }
   ],
-  "AllowDevice": {
-    "state": "running",
-    "loginUrl": "example",
-    "stalled": true,
-    "address": "example",
-    "error": "example",
-    "devices": [
-      {
-        "id": "example",
-        "name": "example",
-        "user": "example",
-        "lastSeen": "example",
-        "status": "waiting"
-      }
-    ]
-  },
   "Attachment": {
     "fileName": "example",
     "mediaType": "example",
     "data": "cG5n"
-  },
-  "BlockDevice": {
-    "state": "running",
-    "loginUrl": "example",
-    "stalled": true,
-    "address": "example",
-    "error": "example",
-    "devices": [
-      {
-        "id": "example",
-        "name": "example",
-        "user": "example",
-        "lastSeen": "example",
-        "status": "waiting"
-      }
-    ]
   },
   "ChooseFolder": "example",
   "DiscoverMachines": [
@@ -57,16 +25,7 @@
     "loginUrl": "example",
     "stalled": true,
     "address": "example",
-    "error": "example",
-    "devices": [
-      {
-        "id": "example",
-        "name": "example",
-        "user": "example",
-        "lastSeen": "example",
-        "status": "waiting"
-      }
-    ]
+    "error": "example"
   },
   "InstallSkill": {
     "command": {
@@ -164,16 +123,7 @@
     "loginUrl": "example",
     "stalled": true,
     "address": "example",
-    "error": "example",
-    "devices": [
-      {
-        "id": "example",
-        "name": "example",
-        "user": "example",
-        "lastSeen": "example",
-        "status": "waiting"
-      }
-    ]
+    "error": "example"
   },
   "RemoveMachine": {
     "machines": [
@@ -262,15 +212,6 @@
     "loginUrl": "example",
     "stalled": true,
     "address": "example",
-    "error": "example",
-    "devices": [
-      {
-        "id": "example",
-        "name": "example",
-        "user": "example",
-        "lastSeen": "example",
-        "status": "waiting"
-      }
-    ]
+    "error": "example"
   }
 }

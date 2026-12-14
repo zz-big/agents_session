@@ -65,7 +65,7 @@ func New(cfg config.Config, newRemote NewRemoteHost, shell service.Shell) (*Core
 	if err != nil {
 		return nil, errors.Join(err, core.Stop())
 	}
-	access, err := remote.OpenAccess(remote.AccessFile(cfg.DataDir), nil)
+	access, err := remote.OpenAccess(remote.AccessFile(cfg.DataDir))
 	if err != nil {
 		return nil, errors.Join(err, core.Stop())
 	}

@@ -65,10 +65,7 @@ func (n *tailnetNode) whois(ctx context.Context, addr string) (remote.Peer, erro
 	if who.Node == nil || who.UserProfile == nil {
 		return remote.Peer{}, errors.New("no node or user for caller")
 	}
-	return remote.Peer{
-		ID: string(who.Node.StableID), Name: who.Node.ComputedName, User: who.UserProfile.LoginName,
-		UserID: strconv.FormatInt(int64(who.Node.User), 10), Tagged: who.Node.IsTagged(),
-	}, nil
+	return remote.Peer{Name: who.Node.ComputedName, UserID: strconv.FormatInt(int64(who.Node.User), 10), Tagged: who.Node.IsTagged()}, nil
 }
 
 func (n *tailnetNode) peers(ctx context.Context) ([]peer, error) {

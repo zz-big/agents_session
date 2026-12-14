@@ -120,10 +120,6 @@
   "remoteNeedsLogin": "先登录 Tailscale",
   "remoteSignIn": "登录",
   "remoteCannotConnect": "连不上，检查网络或代理",
-  "remoteStatusWaiting": "待允许",
-  "remoteStatusBlocked": "已阻止",
-  "remoteAllow": "允许",
-  "remoteBlock": "阻止",
   "remoteForget": "退出 Tailscale 登录",
   "remoteOutbound": "访问其他电脑",
   "thisMachine": "本机",
@@ -133,7 +129,7 @@
   "machineChecking": "检查中…",
   "machineOffline": "离线",
   "machineNotServing": "没开“允许访问”",
-  "machineForbidden": "等对方允许",
+  "machineForbidden": "不是同一个 Tailscale 账号",
   "machinesFound": "可添加",
   "machinesFoundHint": "打开“允许访问”后自动发现",
   "machineName": "电脑名称",
@@ -144,5 +140,5 @@
   "addNotFound": "找不到这台电脑",
   "addNoAnswer": "连不上：对方没有回应",
   "addNotServing": "连不上：对方没开“允许访问”",
-  "addForbidden": "连不上：对方还没允许这台 Mac"
+  "addForbidden": "连不上：对方不是同一个 Tailscale 账号"
 }

@@ -37,8 +37,6 @@ test('the client decodes every Desktop reply the Go side sends and reads every f
     remoteAccess: () => client.remoteAccess(signal),
     setRemoteAccess: () => client.setRemoteAccess(true, signal),
     forgetRemoteAccess: () => client.forgetRemoteAccess(signal),
-    allowDevice: () => client.allowDevice('example', signal),
-    blockDevice: () => client.blockDevice('example', signal),
     openRemoteLogin: () => client.openRemoteLogin(signal),
     projects: () => client.projects(signal),
     selectProjects: () => client.selectProjects(['/work/example'], signal),

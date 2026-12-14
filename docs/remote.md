@@ -9,12 +9,12 @@
 | App 设置“远程访问” | 关闭即停止 |
 | `asx remote serve` | 无 App 的机器用；前台运行，同时按已选项目采集，所以要写锁，App 或 `capture --watch` 运行时拒绝 |
 
-- 两者共用 DataDir 的节点状态与名单；进程运行、机器未睡眠时可查。
+- 两者共用 DataDir 的节点状态与开关；进程运行、机器未睡眠时可查。
 - 只提供读方法；连接走进程内用户态网络栈，不占系统端口。
 
 **节点**
 - 内嵌 tsnet 节点 `asx-<本机名>`。首次登录：App 显示按钮，`serve` 打印链接；可设 `TS_AUTHKEY` 免交互。
-- 用带 tag 的密钥登录时本机属于 tag，没有“我的设备”，每台来访设备都要允许。
+- 用带 tag 的密钥登录时本机属于 tag，没有所属用户，所有来访都被拒绝。
 - 关闭 tsnet 日志上传；协调与中继服务器仍可见元数据。
 
 **文件**（DataDir）
@@ -22,7 +22,7 @@
 | 文件 | 内容 | 写入方 |
 |---|---|---|
 | `tailscale/` | 节点状态 | 节点；退出登录时删除 |
-| `remote-host.json` | 开关与设备名单 | 开关、允许、阻止、来访 |
+| `remote-serve.json` | 开关 | 开关、退出登录 |
 | `machines.json` | 查询方的电脑名单 | App 设置“其他电脑”、`asx remote add/remove` |
 
 - `serve` 记开关为开，之后 App 启动也自动开启；`serve off` 记为关，App 或 `serve` 运行时拒绝（它们持锁，只改文件会与节点不一致）。
@@ -30,35 +30,25 @@
 - 上次开关或退出登录未完成时拒绝新操作；出错后再开启会重启节点。
 - 退出登录注销节点并删除 `tailscale/`；节点未运行时临时启动来注销，失败则保留并提示到 Tailscale 后台删除，否则节点继续有效。
 
-## 授权与设备名单
+## 授权
 
-按 Tailscale 给出的调用方身份授权；来过的设备都记入名单（名字、账号、最近访问）。
+只放行与本机同一 Tailscale 用户 ID、且不带 tag 的设备，其余回 403（`remote.ErrForbidden`）。asx 定位是一个人在自己的几台电脑之间查询，所以没有给其他账号开放的设备名单；要支持别人的设备，需要加回按设备允许与阻止。
 
-| 状态 | 条件 | 放行 |
-|---|---|---|
-| 我的设备 | 与本机同一 Tailscale 用户 ID | 是 |
-| 已允许 | 用户允许过 | 是 |
-| 待允许 | 其他账号首次来访 | 否 |
-| 已阻止 | 用户阻止过，优先 | 否 |
-
-- 每次请求实时查本机账号，换账号后旧设备立即失效；带 tag 的设备不算“我的设备”；查不到账号时拒绝且不记名单。
-- 操作只有允许与阻止：`asx remote devices`、`allow <id>`、`block <id>`，App 同名；只能操作来过的设备（来访后才知道 ID）。
-- 名单在 `remote-host.json.lock` 下读改写，跨进程立即生效；文件损坏报错，不当空名单。
-- 最近访问每设备一分钟最多写一次，首次立即写；不记次数（一条命令多个请求）。
+- 每次请求实时查本机账号，换账号后旧设备立即失效；查不到账号或本机仍在连接时拒绝。
 
 ## App 设置
 
 “远程访问”按方向分两块：访问这台 Mac（别的电脑查本机），访问其他电脑（本机查别的电脑）。页面不写说明段落，问题只显示在所在那一行。
 
 **访问这台 Mac**
-- 一个“允许访问”开关；开关下一行按状态显示正在连接、先登录 Tailscale（带登录按钮）、连不上或本机地址。来访设备列在同一张卡片里，待允许的排前；每台显示名称与上次来访时间，别人的设备加账号，待允许和已阻止再加状态。
-- 入口：`Desktop.RemoteAccess`、`SetRemoteAccess`、`AllowDevice`、`BlockDevice`、`ForgetRemoteAccess`；关闭时名单仍可管理。
+- 一个“允许访问”开关；开关下一行按状态显示正在连接、先登录 Tailscale（带登录按钮）、连不上或本机地址。
+- 入口：`Desktop.RemoteAccess`、`SetRemoteAccess`、`ForgetRemoteAccess`。
 - `Desktop.OpenRemoteLogin` 只用系统浏览器打开节点正在等待的 https 登录链接，前端不能传网址。
 - 设置页开着时每 3 秒刷新；开启 20 秒仍未连上也无登录链接时 `stalled` 为真。
 
 **访问其他电脑**
-- 入口：`Desktop.Machines`、`AddMachine`、`RemoveMachine`、`ProbeMachine`、`DiscoverMachines`；名单在 `machines.json`。打开设置页时逐台探测，显示在线与会话数，或离线、对方没开、等对方允许。
-- 添加前先查询一次，连不上不加，按原因（名称不对、找不到、无回应、对方没开、对方没允许）给一句话；这些原因以 `MachineProbe.Problem` / `MachineAdd.Problem` 传给前端。
+- 入口：`Desktop.Machines`、`AddMachine`、`RemoveMachine`、`ProbeMachine`、`DiscoverMachines`；名单在 `machines.json`。打开设置页时逐台探测，显示在线与会话数，或离线、对方没开、不是同一账号。
+- 添加前先查询一次，连不上不加，按原因（名称不对、找不到、无回应、对方没开、不是同一账号）给一句话；这些原因以 `MachineProbe.Problem` / `MachineAdd.Problem` 传给前端。
 - “可添加”只在本机节点运行时有内容，页面开着时每 10 秒重查：同一 tailnet 里在线、与本机同一 Tailscale 用户、主机名为 `asx` 或 `asx-*`、不与本机节点同名（同一台 Mac 上另一份 App 的节点）、还没加过的设备，用 Tailscale 分配的 DNS 名首段（同名设备会带 `-1` 等后缀）。节点未运行时提示打开“允许访问”，或手填名称。
 - 切换与只读行为见 [desktop-ui.md](desktop-ui.md#21-布局)。
 

@@ -24,7 +24,6 @@ var sharedEnums = []sharedEnum{
 	{"internal/model", "AttachmentKind", "domain/history.ts", "attachmentKinds"},
 	{"internal/store", "DefaultSearchFields", "domain/search.ts", "searchFields"},
 	{"internal/remote", "HostState", "domain/remote.ts", "remoteStates"},
-	{"internal/remote", "DeviceStatus", "domain/remote.ts", "deviceStatuses"},
 	{"internal/service", "MachineProblem", "domain/remote.ts", "machineProblems"},
 	{"internal/install", "State", "domain/integration.ts", "integrationStates"},
 }

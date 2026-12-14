@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"text/tabwriter"
 	"time"
 
 	"asx/internal/app"
@@ -106,11 +105,6 @@ func reportServing(w io.Writer, a service.RemoteAccess, shown map[string]bool) e
 	if a.Stalled {
 		lines = append(lines, "cannot reach Tailscale yet; check the network or proxy")
 	}
-	for _, d := range a.Devices {
-		if d.Status == remote.DeviceWaiting {
-			lines = append(lines, fmt.Sprintf("%s (%s) waits to be allowed: asx remote allow %s", d.Name, d.User, d.ID))
-		}
-	}
 	for _, line := range lines {
 		if shown[line] {
 			continue
@@ -121,60 +115,4 @@ func reportServing(w io.Writer, a service.RemoteAccess, shown map[string]bool) e
 		}
 	}
 	return flushOf(w)()
-}
-
-type deviceRow struct {
-	ID       string    `json:"id"`
-	Name     string    `json:"name"`
-	User     string    `json:"user"`
-	Status   string    `json:"status"`
-	LastSeen time.Time `json:"last_seen"`
-}
-
-func remoteDevices(w io.Writer, cfg config.Config, json bool, loc *time.Location) error {
-	a, err := remote.OpenAccess(remote.AccessFile(cfg.DataDir), nil)
-	if err != nil {
-		return err
-	}
-	devices, err := a.Devices()
-	if err != nil {
-		return err
-	}
-	rows := make([]deviceRow, 0, len(devices))
-	for _, d := range devices {
-		rows = append(rows, deviceRow{ID: d.ID, Name: d.Name, User: d.User, Status: string(d.Status), LastSeen: d.LastSeen.UTC()})
-	}
-	if json {
-		return writeJSON(w, struct {
-			Devices []deviceRow `json:"devices"`
-		}{rows})
-	}
-	if len(rows) == 0 {
-		_, err := fmt.Fprintln(w, "no device has connected yet")
-		return err
-	}
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "STATUS\tDEVICE\tACCOUNT\tLAST SEEN\tID")
-	for _, r := range rows {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.Status, r.Name, r.User, r.LastSeen.In(loc).Format("2006-01-02 15:04"), r.ID)
-	}
-	if err := tw.Flush(); err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(w, "asx remote allow <id> lets a device in; asx remote block <id> keeps it out")
-	return err
-}
-
-func changeDevice(w io.Writer, cfg config.Config, id string, change func(*remote.Access, string) error, done string) error {
-	a, err := remote.OpenAccess(remote.AccessFile(cfg.DataDir), nil)
-	if err != nil {
-		return err
-	}
-	if err := change(a, id); errors.Is(err, remote.ErrUnknownDevice) {
-		return fmt.Errorf("%w; asx remote devices lists them", err)
-	} else if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(w, "%s %s\n", done, id)
-	return err
 }

@@ -28,7 +28,6 @@ var sampleOf = map[reflect.Type]any{
 	reflect.TypeFor[store.SearchField]():      store.FieldAssistant,
 	reflect.TypeFor[install.State]():          install.Outdated,
 	reflect.TypeFor[remote.HostState]():       remote.HostRunning,
-	reflect.TypeFor[remote.DeviceStatus]():    remote.DeviceWaiting,
 	reflect.TypeFor[service.MachineProblem](): service.ProblemNoAnswer,
 	reflect.TypeFor[time.Time]():              time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 }

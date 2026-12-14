@@ -31,8 +31,6 @@ var errorKinds = []struct {
 
 var ErrForbidden = errors.New("not allowed")
 
-var ErrUnknownDevice = errors.New("no such device")
-
 var ErrUnreachable = errors.New("host unreachable")
 
 func kindOf(err error) string {

@@ -167,17 +167,12 @@ test('search hits with fields the desktop does not offer are rejected', async ()
 });
 
 test('remote access replies are validated and unknown states rejected', async () => {
-  const reply = { state: 'running', loginUrl: '', stalled: false, address: 'asx-mac.example.ts.net', error: '', devices: [{ id: 'n2', name: 'guest', user: 'friend@example.com', lastSeen: '2026-01-02T03:04:05Z', status: 'waiting' }] };
+  const reply = { state: 'running', loginUrl: '', stalled: false, address: 'asx-mac.example.ts.net', error: '' };
   const calls = [];
   const client = createDesktopClient(async (method, args) => { calls.push({ method, args }); return reply; });
-  const got = await client.allowDevice('n2', new AbortController().signal);
-  assert.deepEqual(calls, [{ method: 'asx/internal/service.Desktop.AllowDevice', args: ['n2'] }]);
-  assert.equal(got.devices[0].name, 'guest');
-  assert.equal(got.devices[0].status, 'waiting');
-  const none = createDesktopClient(async () => ({ ...reply, devices: null }));
-  assert.deepEqual((await none.remoteAccess(new AbortController().signal)).devices, []);
-  const strange = createDesktopClient(async () => ({ ...reply, devices: [{ ...reply.devices[0], status: 'maybe' }] }));
-  await assert.rejects(strange.remoteAccess(new AbortController().signal), /unknown device status/);
+  const got = await client.setRemoteAccess(true, new AbortController().signal);
+  assert.deepEqual(calls, [{ method: 'asx/internal/service.Desktop.SetRemoteAccess', args: [true] }]);
+  assert.equal(got.address, 'asx-mac.example.ts.net');
   const odd = createDesktopClient(async () => ({ ...reply, state: 'half' }));
   await assert.rejects(odd.remoteAccess(new AbortController().signal), /unknown remote access state/);
   const unflagged = createDesktopClient(async () => ({ ...reply, stalled: undefined }));

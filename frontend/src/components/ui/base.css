@@ -21,7 +21,6 @@ kbd{font-family:inherit;font-size:11px;color:var(--sub);border:1px solid var(--l
 .alert-text{color:var(--danger)}
 .status-dot{width:8px;height:8px;border-radius:50%;flex:none;margin:0 2px;background:var(--line)}
 .status-dot-on{background:var(--ok)}
-.status-dot-waiting{background:var(--accent)}
 .list-row>.agent-icon{width:16px;height:16px}
 .list-card{list-style:none;margin:0;padding:0;width:100%;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .list-row{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 10px 8px 14px}

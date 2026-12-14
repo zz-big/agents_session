@@ -107,7 +107,7 @@ func (f *fakeTailnet) last() *fakeNode {
 func fakeHost(t *testing.T) (*Host, *fakeTailnet) {
 	t.Helper()
 	data := t.TempDir()
-	access, err := remote.OpenAccess(remote.AccessFile(data), nil)
+	access, err := remote.OpenAccess(remote.AccessFile(data))
 	if err != nil {
 		t.Fatal(err)
 	}

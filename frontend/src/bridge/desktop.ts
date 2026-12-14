@@ -2,7 +2,7 @@ import type { AgentName } from '../domain/agent.ts';
 import { attachmentKinds, historyLocation, itemKinds, type AttachmentContent, type AttachmentKey, type HistoryPage, type OutlineTurn, type PageRequest } from '../domain/history.ts';
 import { integrationStates, type Integrations } from '../domain/integration.ts';
 import type { ProjectSelection } from '../domain/project.ts';
-import { deviceStatuses, machineProblems, remoteStates, type MachineAdd, type MachineProbe, type RemoteAccess, type RemoteDevice } from '../domain/remote.ts';
+import { machineProblems, remoteStates, type MachineAdd, type MachineProbe, type RemoteAccess } from '../domain/remote.ts';
 import { searchFields, type SearchPage } from '../domain/search.ts';
 import type { SessionDetail, SessionIdentity, SessionPage, SessionSummary } from '../domain/session.ts';
 import { toError } from '../lib/errors.ts';
@@ -33,8 +33,6 @@ export interface DesktopClient {
   remoteAccess(signal: AbortSignal): Promise<RemoteAccess>;
   setRemoteAccess(on: boolean, signal: AbortSignal): Promise<RemoteAccess>;
   forgetRemoteAccess(signal: AbortSignal): Promise<RemoteAccess>;
-  allowDevice(id: string, signal: AbortSignal): Promise<RemoteAccess>;
-  blockDevice(id: string, signal: AbortSignal): Promise<RemoteAccess>;
   openRemoteLogin(signal: AbortSignal): Promise<void>;
 }
 type Invoke = (method: string, args: readonly unknown[], signal: AbortSignal) => Promise<unknown>;
@@ -71,7 +69,6 @@ function oneOf<T extends string>(values: readonly T[], what: string) {
 }
 const state = oneOf(integrationStates, 'integration state'), searchField = oneOf(searchFields, 'search field');
 const remoteState = oneOf(remoteStates, 'remote access state');
-const deviceStatus = oneOf(deviceStatuses, 'device status');
 const machineProblem = oneOf(machineProblems, 'machine problem');
 const itemKind = oneOf(itemKinds, 'item kind'), attachmentKind = oneOf(attachmentKinds, 'attachment kind');
 function list(value: unknown): readonly unknown[] { if (value === null) return []; if (!Array.isArray(value)) throw new Error('desktop: expected array'); return value; }
@@ -93,16 +90,9 @@ function integrationsOf(value: unknown): Integrations {
     skills: list(data.skills).map(entry => { const skill = object(entry); return { agent: text(skill.agent), displayName: text(skill.displayName), state: state(skill.state), path: text(skill.path) }; }),
   };
 }
-function deviceOf(value: unknown): RemoteDevice {
-  const d = object(value);
-  return { id: text(d.id), name: text(d.name), user: text(d.user), lastSeen: text(d.lastSeen), status: deviceStatus(d.status) };
-}
 function remoteAccessOf(value: unknown): RemoteAccess {
   const r = object(value);
-  return {
-    state: remoteState(r.state), loginUrl: text(r.loginUrl), stalled: flag(r.stalled), address: text(r.address), error: text(r.error),
-    devices: list(r.devices).map(deviceOf),
-  };
+  return { state: remoteState(r.state), loginUrl: text(r.loginUrl), stalled: flag(r.stalled), address: text(r.address), error: text(r.error) };
 }
 const keyArgument = (key: SessionIdentity) => ({ agent: key.agent, nativeId: key.nativeId });
 const attachmentArgument = (key: AttachmentKey) => ({ session: keyArgument(key.session), turnSeq: key.turnSeq, itemSeq: key.itemSeq, index: key.index });
@@ -145,8 +135,6 @@ export function createDesktopClient(call: Invoke = invoke, machine = ''): Deskto
     async remoteAccess(signal) { return remoteAccessOf(await call(method('RemoteAccess'), [], signal)); },
     async setRemoteAccess(on, signal) { return remoteAccessOf(await call(method('SetRemoteAccess'), [on], signal)); },
     async forgetRemoteAccess(signal) { return remoteAccessOf(await call(method('ForgetRemoteAccess'), [], signal)); },
-    async allowDevice(id, signal) { return remoteAccessOf(await call(method('AllowDevice'), [id], signal)); },
-    async blockDevice(id, signal) { return remoteAccessOf(await call(method('BlockDevice'), [id], signal)); },
     async openRemoteLogin(signal) { await call(method('OpenRemoteLogin'), [], signal); },
     async projects(signal) { return projectSelection(await call(method('Projects'), [machine], signal)); },
     async selectProjects(paths, signal) { return projectSelection(await call(method('SelectProjects'), [[...paths]], signal)); },

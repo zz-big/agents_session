@@ -11,20 +11,15 @@ import (
 
 var errNoRemote = fmt.Errorf("remote access is not part of this test: %w", errors.ErrUnsupported)
 
-type noRemote struct{ access *remote.Access }
+type noRemote struct{}
 
-func WithoutRemote(_, _ string, _ remote.Source, access *remote.Access) RemoteHost {
-	return noRemote{access: access}
-}
+func WithoutRemote(_, _ string, _ remote.Source, _ *remote.Access) RemoteHost { return noRemote{} }
 
-func (n noRemote) Status(context.Context) (remote.HostStatus, error) {
-	d, err := n.access.Devices()
-	return remote.HostStatus{State: remote.HostOff, Devices: d}, err
+func (noRemote) Status(context.Context) (remote.HostStatus, error) {
+	return remote.HostStatus{State: remote.HostOff}, nil
 }
 func (noRemote) SetEnabled(context.Context, bool) error     { return errNoRemote }
 func (noRemote) Forget(context.Context) error               { return errNoRemote }
-func (noRemote) Allow(string) error                         { return errNoRemote }
-func (noRemote) Block(string) error                         { return errNoRemote }
 func (noRemote) Machines(context.Context) ([]string, error) { return []string{}, nil }
 func (noRemote) DialContext(context.Context, string, string) (net.Conn, error) {
 	return nil, errNoRemote

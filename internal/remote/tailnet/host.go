@@ -255,11 +255,7 @@ func wrapLogout(err error) error {
 }
 
 func (h *Host) Status(ctx context.Context) (remote.HostStatus, error) {
-	devices, err := h.access.Devices()
-	if err != nil {
-		return remote.HostStatus{}, err
-	}
-	out := remote.HostStatus{State: remote.HostOff, Devices: devices}
+	out := remote.HostStatus{State: remote.HostOff}
 	h.mu.Lock()
 	r, failure := h.run, h.failure
 	h.mu.Unlock()
@@ -370,7 +366,3 @@ func (h *Host) DialContext(ctx context.Context, network, addr string) (net.Conn,
 		}
 	}
 }
-
-func (h *Host) Allow(id string) error { return h.access.Allow(id) }
-
-func (h *Host) Block(id string) error { return h.access.Block(id) }

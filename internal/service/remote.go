@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"asx/internal/remote"
 )
@@ -14,8 +13,6 @@ type RemoteHost interface {
 	Status(ctx context.Context) (remote.HostStatus, error)
 	SetEnabled(ctx context.Context, on bool) error
 	Forget(ctx context.Context) error
-	Allow(id string) error
-	Block(id string) error
 	Machines(ctx context.Context) ([]string, error)
 }
 
@@ -25,15 +22,6 @@ type RemoteAccess struct {
 	Stalled  bool             `json:"stalled"`
 	Address  string           `json:"address"`
 	Error    string           `json:"error"`
-	Devices  []RemoteDevice   `json:"devices"`
-}
-
-type RemoteDevice struct {
-	ID       string              `json:"id"`
-	Name     string              `json:"name"`
-	User     string              `json:"user"`
-	LastSeen string              `json:"lastSeen"`
-	Status   remote.DeviceStatus `json:"status"`
 }
 
 func (d *Desktop) RemoteAccess(ctx context.Context) (RemoteAccess, error) {
@@ -44,9 +32,7 @@ func (d *Desktop) RemoteAccess(ctx context.Context) (RemoteAccess, error) {
 	if err != nil {
 		return RemoteAccess{}, err
 	}
-	out := RemoteAccess{State: st.State, LoginURL: st.LoginURL, Stalled: st.Stalled, Address: st.Address, Error: st.Error,
-		Devices: devices(st.Devices)}
-	return out, nil
+	return RemoteAccess{State: st.State, LoginURL: st.LoginURL, Stalled: st.Stalled, Address: st.Address, Error: st.Error}, nil
 }
 
 func (d *Desktop) SetRemoteAccess(ctx context.Context, on bool) (RemoteAccess, error) {
@@ -57,14 +43,6 @@ func (d *Desktop) ForgetRemoteAccess(ctx context.Context) (RemoteAccess, error) 
 	return d.remoteChange(ctx, func() error { return d.remote.Forget(ctx) })
 }
 
-func (d *Desktop) AllowDevice(ctx context.Context, id string) (RemoteAccess, error) {
-	return d.remoteChange(ctx, func() error { return d.remote.Allow(id) })
-}
-
-func (d *Desktop) BlockDevice(ctx context.Context, id string) (RemoteAccess, error) {
-	return d.remoteChange(ctx, func() error { return d.remote.Block(id) })
-}
-
 func (d *Desktop) remoteChange(ctx context.Context, apply func() error) (RemoteAccess, error) {
 	if err := ctx.Err(); err != nil {
 		return RemoteAccess{}, err
@@ -73,14 +51,6 @@ func (d *Desktop) remoteChange(ctx context.Context, apply func() error) (RemoteA
 		return RemoteAccess{}, err
 	}
 	return d.RemoteAccess(ctx)
-}
-
-func devices(ds []remote.Device) []RemoteDevice {
-	out := make([]RemoteDevice, 0, len(ds))
-	for _, d := range ds {
-		out = append(out, RemoteDevice{ID: d.ID, Name: d.Name, User: d.User, LastSeen: d.LastSeen.UTC().Format(time.RFC3339), Status: d.Status})
-	}
-	return out
 }
 
 func (d *Desktop) OpenRemoteLogin(ctx context.Context) error {
