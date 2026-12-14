@@ -6,7 +6,7 @@
 
 | 命令 | 作用 |
 |---|---|
-| `make dev` | 用开发库启动桌面应用；首次用“添加项目文件夹”选择目录 |
+| `make dev` | 用开发库启动桌面应用；首次用“添加项目”选择目录 |
 | `make dev-shell` | 先编译，再进入子 shell：`asx` 即 `bin/asx`，使用开发库；`exit` 返回 |
 | `make dev-asx ARGS="..." [RUNNER="/usr/bin/time -l"]` | 先编译，再对开发库运行一条 `asx` 命令；计时器只计 CLI 进程 |
 | `make install` / `make uninstall` | 安装或移除 `~/.local/bin/asx` 与 asx skill，见 [client.md](client.md#命令与-mcp) |

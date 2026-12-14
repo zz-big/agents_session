@@ -9,7 +9,7 @@ asx collects coding-agent sessions (Codex, Claude Code, OpenCode, Grok Build, Ki
 
 ## Never
 
-- Write, create, delete, rename, or change permissions or times of agent files or configuration; run an agent's program; use the network. Agent data is the user's. The one exception is `make install`/`make uninstall`, which the user runs: they add or remove only `skills/asx` in the user's skill directories, never other agent files; asx itself never writes them.
+- Write, create, delete, rename, or change permissions or times of agent files or configuration; run an agent's program; use the network. Agent data is the user's. The one exception is installing asx itself: `make install`/`make uninstall`, and the desktop app's agent integrations (only `internal/install`, only on the user's click, plus linking the bundled `asx` command at startup), add or remove only the `asx` entry in a skill folder a provider declares and the `asx` command link, and never touch an entry asx did not write; see `docs/client.md`.
 - Point a test at real agent data, or a dev command at anything but the dev database (`ASX_DATA_DIR=~/.asx-dev`, set only by the Makefile); dev commands read agent data and never write it.
 - Put personal data in code, fixtures or docs: real names, account names, host aliases, home paths, emails, real session IDs. Use placeholders (`/Users/me`, `example.com`, `team/project`). Fixtures are short excerpts with fake paths, prompts, contents and IDs, and no secrets.
 
@@ -22,7 +22,7 @@ asx collects coding-agent sessions (Codex, Claude Code, OpenCode, Grok Build, Ki
 - No CJK text in code, `AGENTS.md` or `CLAUDE.md`. UI text goes in `i18n/`.
 - A rule a machine can check belongs in `internal/archtest`, not only in prose.
 
-Enforced by tests, so read the failure rather than this list: layering and package registration (`TestLayering`; register every new package in `rules`), agent data read-only (`TestAgentDataIsReadOnly`, and `providertest.RunFile` on a frozen home), provider contract checks (`TestProviderPackagesRunTheSuiteAndPlaceDeclarations`), unwrapping error checks (`TestErrorChecksUnwrap`), no comments (`TestNoCommentsInCode`), no CJK (`TestNoCJKInCode`), frontend layering and colors only from tokens (`TestFrontendLayering`, `TestFrontendColorsComeFromTokens`), personal data (`TestNoPersonalDataInCode`, plus your untracked `.git/info/asx-private-terms`), doc links, anchors, test names and paths named in docs (`TestDocLinks`).
+Enforced by tests, so read the failure rather than this list: layering and package registration (`TestLayering`; register every new package in `rules`), agent data read-only (`TestAgentDataIsReadOnly`, and `providertest.RunFile` on a frozen home), provider contract checks (`TestProviderPackagesRunTheSuiteAndPlaceDeclarations`), unwrapping error checks (`TestErrorChecksUnwrap`), no comments (`TestNoCommentsInCode`), no CJK (`TestNoCJKInCode`), frontend layering and colors only from tokens (`TestFrontendLayering`, `TestFrontendColorsComeFromTokens`), personal data (`TestNoPersonalDataInCode`, plus your untracked `.git/info/asx-private-terms`), doc links, anchors, test names and paths named in docs (`TestDocLinks`), skill and command folders named only by providers and `internal/install` (`TestOnlyProvidersDeclareSkillFoldersAndOnlyTheInstallPackageNamesThemOtherwise`), UI catalogs with the same keys and placeholders (`TestEveryCatalogHasTheSameKeysAndPlaceholders`).
 
 ## Ask first
 

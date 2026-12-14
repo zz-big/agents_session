@@ -68,7 +68,7 @@ function HistoryTool() {
     onOpen={result.status === 'not-loaded' ? loadResults : undefined}>
     {args && <pre className="tool-arguments">{args}</pre>}
     {result.status === 'loaded' ? <pre data-position={positionValue({ turnSeq: result.item.turnSeq, itemSeq: result.item.seq })}>{result.item.text ?? labels.unknownText}</pre> :
-      <p className="muted">{result.status === 'not-loaded' ? <button onClick={loadResults}>{labels.resultUnloaded} · {labels.loadMore}</button> :
+      <p className="muted">{result.status === 'not-loaded' ? <button onClick={loadResults}>{labels.resultUnloaded}</button> :
         result.status === 'missing' ? labels.resultMissing : labels.resultUnknown}</p>}
     <Attachments attachments={entry.attachments} access={attachments} />
   </Disclosure>;
@@ -90,7 +90,7 @@ function processSummary(fold: TurnFold): string {
   if (fold.tools) parts.push(format(labels.foldTools, { n: fold.tools }));
   if (fold.notes) parts.push(format(labels.foldNotes, { n: fold.notes }));
   if (fold.reasoning) parts.push(format(labels.foldReasoning, { n: fold.reasoning }));
-  if (fold.compactions) parts.push(labels.foldCompaction);
+  if (fold.compactions) parts.push(labels.compaction);
   return parts.join(' · ') || labels.foldOther;
 }
 const parts = { Text: MessageContent, Reasoning, tools: { Fallback: HistoryTool } };

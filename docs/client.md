@@ -28,7 +28,7 @@
 
 ## 命令与 MCP
 
-- **skill**：`skills/asx/SKILL.md` 告诉 agent 何时、如何调用 `asx`，格式为 Codex 与 Claude Code 共用；CLI 行为变化时同步修改。`make install` 把 CLI 装到 `~/.local/bin/asx`，skill 装到 `~/.agents/skills/asx`，并从 `~/.claude/skills/asx` 建软链接（Claude Code 不读 `~/.agents`）；`make uninstall` 移除这三处。装好的 `asx` 用正式库 `~/.asx/`。
+- **skill**：`skills/asx/SKILL.md` 告诉 agent 何时、如何调用 `asx`，各 agent 共用同一格式；CLI 行为变化时同步修改。安装见[安装](#安装)。
 - **`asx mcp`**（之后）：同一能力的薄包装，stdio、由 agent 启动、不开端口、只读；工具 `list_sessions`、`search_sessions`、`read_sessions`，结果有上限并可分页，入参与输出有 golden。
 
 ## 脱敏
@@ -56,3 +56,14 @@
 
 1. MCP 依赖的选择。
 2. 单条 4 KiB、单会话 32 KiB 两个默认上限是否需要按真实使用再调整。
+
+## 安装
+
+asx 只在两处写 agent 能看到的位置：各 agent 技能目录下的 `asx` 一项，和 `~/.local/bin/asx` 命令。写这两处的只有 `internal/install`（桌面应用）和 `make install`/`make uninstall`（用户自己运行），由 `TestOnlyProvidersDeclareSkillFoldersAndOnlyTheInstallPackageNamesThemOtherwise` 约束；其他 agent 文件仍然只读。
+
+- **技能目录由 provider 声明**：`provider.Info.SkillDir`（相对 agent home，空表示不支持）。目前 Claude Code 为 `.claude/skills`，OpenCode 为 `.config/opencode/skills`，Kimi 为桌面版 daimon 的 `Library/Application Support/kimi-desktop/daimon-share/daimon/skills`（桌面版启动内核时显式传入这个目录，内核因此不再读 `~/.agents/skills`），Codex、Grok Build、DeepSeek Harness 共用 `.agents/skills`。Grok Build 与 DeepSeek Harness 是否读取 `.agents/skills` 尚未在它们的程序里核实，核实前装上可能不生效；核实的办法是在这些 agent 里装好后确认能触发 asx skill。已经开着的 agent 会话可能要新开一个会话才看到新装的 skill。
+- **状态**：某 agent 的 `asx` 项不存在为未安装；只含与内嵌 skill 相同的 `SKILL.md` 为已安装；`SKILL.md` 以 `name: asx` 开头但内容不同为有新版本；`make install` 建的、指向另一个已声明技能目录下 `asx` 的软链接按目标内容判断；其余（别的文件、多余文件、指向别处的链接）都不是 asx 写的，安装与移除都报错，不改动。
+- **共用目录**：声明同一目录的 agent 共享一份安装，给其中一个安装或移除就同时作用于其他几个；设置页每行显示安装路径，路径相同即共用。
+- **命令**：桌面应用启动时，若 `~/.local/bin/asx` 不存在，就链接到与应用同目录的 `asx`（没有附带命令行的构建报 `ErrUnsupported` 并记日志）。已存在且不是这条链接时（例如 `make install` 复制的文件）不动它。安装 skill 前也先确保命令存在，因为 skill 依赖它；设置页因此不单独提供安装或移除命令，卸载用 `make uninstall`。
+- **`make install`**：把 CLI 复制到 `~/.local/bin/asx`，skill 写到 `~/.agents/skills/asx`，并从 `~/.claude/skills/asx` 建软链接；`make uninstall` 移除这三处。装好的 `asx` 用正式库 `~/.asx/`。
+

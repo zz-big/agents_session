@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { toError } from '../src/lib/errors.ts';
 import { formatBytes, formatTokens } from '../src/lib/format.ts';
-import { format } from '../src/lib/i18n.ts';
+import { format, resolveLocale } from '../src/lib/i18n.ts';
 import { checkNextCursor, mergeRows } from '../src/lib/pager.ts';
 
 test('label formatting fills every placeholder and rejects a missing value', () => {
@@ -35,4 +35,11 @@ test('byte and token counts use compact units', () => {
   assert.equal(formatTokens(999), '999');
   assert.equal(formatTokens(1500), '1.5k');
   assert.equal(formatTokens(2_500_000), '2.5M');
+});
+
+test('the system language picks Chinese only when the first preferred language is Chinese', () => {
+  assert.equal(resolveLocale('system', ['zh-Hans-CN', 'en']), 'zh-CN');
+  assert.equal(resolveLocale('system', ['en-US', 'zh-CN']), 'en');
+  assert.equal(resolveLocale('system', []), 'en');
+  assert.equal(resolveLocale('zh-CN', ['en-US']), 'zh-CN');
 });

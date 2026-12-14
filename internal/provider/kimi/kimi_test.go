@@ -264,3 +264,11 @@ func TestInjectedMetaLineIsRemovedOnlyFromThePromptStart(t *testing.T) {
 		t.Errorf("prompts %q", prompts)
 	}
 }
+
+func TestSkillFolderIsTheDaimonSkillsRootBesideTheRuntime(t *testing.T) {
+	home := "/Users/me"
+	daimon := filepath.Dir(filepath.Dir(filepath.Dir(kimi.New(home).DataDir)))
+	if got, want := filepath.Join(home, kimi.New(home).Info().SkillDir), filepath.Join(daimon, "skills"); got != want {
+		t.Fatalf("skill folder = %q, want %q", got, want)
+	}
+}

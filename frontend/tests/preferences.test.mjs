@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyTheme, readTheme } from '../src/app/preferences.ts';
+import { applyTheme, changeLanguage, readLanguage, readTheme, takeReopenSettings } from '../src/app/preferences.ts';
 
 function storage(initial) {
   const values = new Map(Object.entries(initial));
@@ -24,4 +24,31 @@ test('the chosen theme sets the root color scheme and a system theme follows bot
   assert.deepEqual([root.style.colorScheme, root.dataset.theme], ['dark', 'dark']);
   applyTheme(root, 'system');
   assert.deepEqual([root.style.colorScheme, root.dataset.theme], ['light dark', 'system']);
+});
+
+test('changing the language saves it and reloads, and choosing the current one does nothing', () => {
+  const store = storage({});
+  let reloads = 0;
+  assert.equal(readLanguage(store), 'system');
+  changeLanguage(store, 'system', () => reloads++);
+  assert.equal(reloads, 0);
+  changeLanguage(store, 'en', () => reloads++);
+  assert.equal(store.values.get('asx.language'), 'en');
+  assert.equal(reloads, 1);
+});
+
+test('an unknown saved language is discarded and the system language is used', () => {
+  const store = storage({ 'asx.language': 'fr' });
+  assert.equal(readLanguage(store), 'system');
+  assert.equal(store.values.has('asx.language'), false);
+});
+
+test('changing the language reopens settings once after the reload, and a plain start does not', () => {
+  const store = storage({});
+  assert.equal(takeReopenSettings(store), false);
+  changeLanguage(store, 'en', () => {});
+  assert.equal(takeReopenSettings(store), true);
+  assert.equal(takeReopenSettings(store), false);
+  changeLanguage(store, 'en', () => {});
+  assert.equal(takeReopenSettings(store), false);
 });

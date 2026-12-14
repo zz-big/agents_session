@@ -54,6 +54,7 @@ type Info struct {
 	DisplayName   string
 	ParserVersion int
 	Coverage      Coverage
+	SkillDir      string
 }
 
 type Limits struct {

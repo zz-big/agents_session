@@ -1,11 +1,13 @@
 import { useLayoutEffect, useState } from 'react';
+import { isLanguage, languageKey, type Language } from '../lib/i18n.ts';
 
 export const themes = ['system', 'light', 'dark'] as const;
 export type Theme = typeof themes[number];
 export type PreferenceStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const themeKey = 'asx.theme';
+const reopenSettingsKey = 'asx.reopenSettings';
 
-export function isTheme(value: unknown): value is Theme {
+function isTheme(value: unknown): value is Theme {
   return themes.includes(value as Theme);
 }
 export function readTheme(storage: PreferenceStorage): Theme {
@@ -23,4 +25,22 @@ export function useTheme(storage: PreferenceStorage): [Theme, (theme: Theme) => 
   const [theme, setTheme] = useState(() => readTheme(storage));
   useLayoutEffect(() => applyTheme(document.documentElement, theme), [theme]);
   return [theme, next => { storage.setItem(themeKey, next); setTheme(next); }];
+}
+export function readLanguage(storage: PreferenceStorage): Language {
+  const stored = storage.getItem(languageKey);
+  if (stored === null) return 'system';
+  if (isLanguage(stored)) return stored;
+  storage.removeItem(languageKey);
+  return 'system';
+}
+export function changeLanguage(storage: PreferenceStorage, language: Language, reload: () => void): void {
+  if (readLanguage(storage) === language) return;
+  storage.setItem(languageKey, language);
+  storage.setItem(reopenSettingsKey, 'general');
+  reload();
+}
+export function takeReopenSettings(storage: PreferenceStorage): boolean {
+  const reopen = storage.getItem(reopenSettingsKey) !== null;
+  storage.removeItem(reopenSettingsKey);
+  return reopen;
 }

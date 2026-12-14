@@ -21,6 +21,7 @@ var rules = map[string][]string{
 	"internal/fswatch":             {},
 	"internal/provider":            {"internal/model"},
 	"internal/repoid":              {},
+	"internal/install":             {"internal/model"},
 	"internal/textindex":           {},
 	"internal/provider/*":          {"internal/model", "internal/provider", "internal/provider/linefile", "internal/provider/filesource", "internal/provider/assemble"},
 	"internal/provider/assemble":   {"internal/model"},
@@ -40,16 +41,17 @@ var rules = map[string][]string{
 	"internal/redact":          {},
 	"internal/readview":        {"internal/model", "internal/store", "internal/export", "internal/redact"},
 	"internal/export":          {"internal/model", "internal/store"},
-	"internal/service":         {"internal/model", "internal/store", "internal/capture", "internal/export", "internal/projects"},
+	"internal/service":         {"internal/model", "internal/store", "internal/capture", "internal/export", "internal/projects", "internal/install"},
 	"internal/app": {
 		"internal/capture", "internal/config", "internal/fswatch", "internal/provider", "internal/provider/all", "internal/provider/linefile",
-		"internal/service", "internal/store", "internal/store/sqlite", "internal/projects", "internal/model", "internal/snapshot",
+		"internal/service", "internal/store", "internal/store/sqlite", "internal/projects", "internal/model", "internal/snapshot", "internal/install", "skills",
 	},
 	"internal/archtest": {},
 	"cmd/asx":           {"internal/app", "internal/config", "internal/service", "internal/store", "internal/model", "internal/export", "internal/readview", "internal/redact"},
 	"cmd/asx-census":    {"internal/app", "internal/config"},
 	"cmd/asx-app":       {"internal/app", "internal/config", "internal/service", "frontend"},
 	"frontend":          {},
+	"skills":            {},
 }
 
 var harness = []string{

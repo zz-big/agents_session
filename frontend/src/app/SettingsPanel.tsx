@@ -1,16 +1,29 @@
 import './settings.css';
-import { useEffect, useRef } from 'react';
-import { Icon } from '../components/ui/Icon.tsx';
-import { labels } from '../lib/i18n.ts';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Icon, type IconName } from '../components/ui/Icon.tsx';
+import { labels, languages, type Language } from '../lib/i18n.ts';
 import { themes, type Theme } from './preferences.ts';
 
-const themeLabels: Readonly<Record<Theme, string>> = { system: labels.systemTheme, light: labels.lightTheme, dark: labels.darkTheme };
+const themeLabels: Readonly<Record<Theme, string>> = { system: labels.system, light: labels.lightTheme, dark: labels.darkTheme };
 
 function Swatch({ scheme }: { scheme: 'light' | 'dark' }) {
   return <span className="theme-swatch" data-scheme={scheme}><i className="swatch-side" /><i className="swatch-main"><b /><b /></i></span>;
 }
 
-export function SettingsPanel({ theme, onTheme, onClose }: { theme: Theme; onTheme: (theme: Theme) => void; onClose: () => void }) {
+const settingsSections = ['general', 'projects', 'integrations', 'about'] as const;
+type SettingsSection = typeof settingsSections[number];
+const sectionLabels: Readonly<Record<SettingsSection, string>> = { general: labels.general, projects: labels.projects, integrations: labels.integrations, about: labels.about };
+const sectionIcons: Readonly<Record<SettingsSection, IconName>> = { general: 'settings', projects: 'folder', integrations: 'terminal', about: 'info' };
+const languageLabels: Readonly<Record<Language, string>> = { system: labels.system, ...labels.languageNames };
+
+type SettingsContent = {
+  theme: Theme; onTheme: (theme: Theme) => void;
+  language: Language; onLanguage: (language: Language) => void;
+  projects: ReactNode; integrations: ReactNode;
+};
+
+export function SettingsPanel({ onClose, ...content }: SettingsContent & { onClose: () => void }) {
+  const [section, setSection] = useState<SettingsSection>('general');
   const back = useRef<HTMLButtonElement>(null);
   const close = useRef(onClose); close.current = onClose;
   useEffect(() => {
@@ -19,28 +32,49 @@ export function SettingsPanel({ theme, onTheme, onClose }: { theme: Theme; onThe
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
   }, []);
-  return <section className="settings-page" aria-labelledby="settings-title">
-    <header className="settings-header">
+  return <section className="settings-page" aria-label={labels.settings}>
+    <nav className="settings-nav" aria-label={labels.settings}>
       <button ref={back} className="settings-back" onClick={onClose}><Icon name="back" /><span>{labels.back}</span></button>
-    </header>
+      <ul>
+        {settingsSections.map(id => <li key={id}>
+          <button className="settings-nav-item" aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}>
+            <Icon name={sectionIcons[id]} /><span>{sectionLabels[id]}</span>
+          </button>
+        </li>)}
+      </ul>
+    </nav>
     <div className="settings-scroll">
-      <div className="settings-content">
-        <h1 id="settings-title">{labels.settings}</h1>
-        <section className="settings-section" aria-labelledby="settings-appearance">
-          <h2 id="settings-appearance">{labels.appearance}</h2>
-          <div className="theme-options" role="radiogroup" aria-labelledby="settings-appearance">
-            {themes.map(option => <label key={option} className="theme-option">
-              <input type="radio" name="theme" value={option} checked={theme === option} onChange={() => onTheme(option)} />
-              <span className="theme-preview">{option === 'system' ? <><Swatch scheme="light" /><Swatch scheme="dark" /></> : <Swatch scheme={option} />}</span>
-              <span>{themeLabels[option]}</span>
-            </label>)}
-          </div>
-        </section>
-        <section className="settings-section" aria-labelledby="settings-about">
-          <h2 id="settings-about">{labels.about}</h2>
-          <p className="muted">{labels.localOnly}</p>
-        </section>
-      </div>
+      <SettingsSectionBody section={section} {...content} />
     </div>
   </section>;
+}
+
+export function SettingsSectionBody({ section, theme, onTheme, language, onLanguage, projects, integrations }: SettingsContent & { section: SettingsSection }) {
+  return <div className="settings-content">
+    <h1>{sectionLabels[section]}</h1>
+    {section === 'general' && <>
+      <section className="settings-section" aria-labelledby="settings-language">
+        <h2 id="settings-language">{labels.language}</h2>
+        <div className="segmented" role="radiogroup" aria-labelledby="settings-language">
+          {languages.map(option => <label key={option} className="segment">
+            <input type="radio" name="language" value={option} checked={language === option} onChange={() => onLanguage(option)} />
+            <span>{languageLabels[option]}</span>
+          </label>)}
+        </div>
+      </section>
+      <section className="settings-section" aria-labelledby="settings-appearance">
+        <h2 id="settings-appearance">{labels.appearance}</h2>
+        <div className="theme-options" role="radiogroup" aria-labelledby="settings-appearance">
+          {themes.map(option => <label key={option} className="theme-option">
+            <input type="radio" name="theme" value={option} checked={theme === option} onChange={() => onTheme(option)} />
+            <span className="theme-preview">{option === 'system' ? <><Swatch scheme="light" /><Swatch scheme="dark" /></> : <Swatch scheme={option} />}</span>
+            <span>{themeLabels[option]}</span>
+          </label>)}
+        </div>
+      </section>
+    </>}
+    {section === 'projects' && projects}
+    {section === 'integrations' && integrations}
+    {section === 'about' && <p className="muted">{labels.localOnly}</p>}
+  </div>;
 }

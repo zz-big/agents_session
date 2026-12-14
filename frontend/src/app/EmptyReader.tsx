@@ -6,7 +6,7 @@ export function EmptyReader({ ready, hasProjects, agentText, onSearch, onAddProj
 }) {
   if (!ready) return <section className="reader empty-reader" />;
   return <section className="reader empty-reader">
-    <h1>{hasProjects ? labels.pickSession : labels.welcome}</h1>
+    {hasProjects && <h1>{labels.pickSession}</h1>}
     <p className="muted">{hasProjects ? labels.pickSessionNotice : format(labels.welcomeNotice, { agents: agentText })}</p>
     {hasProjects ? <button className="primary-button" onClick={onSearch}><Icon name="search" />{labels.search}</button> :
       <button className="primary-button" onClick={onAddProject}><Icon name="folderPlus" />{labels.addProject}</button>}

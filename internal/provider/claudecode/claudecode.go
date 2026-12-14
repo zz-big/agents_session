@@ -47,6 +47,7 @@ func (*Provider) Info() provider.Info {
 		DisplayName:   "Claude Code",
 		ParserVersion: 5,
 		Coverage:      coverage,
+		SkillDir:      filepath.Join(".claude", "skills"),
 	}
 }
 

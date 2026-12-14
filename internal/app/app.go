@@ -13,6 +13,8 @@ import (
 	"asx/internal/capture"
 	"asx/internal/config"
 	"asx/internal/fswatch"
+	"asx/internal/install"
+	"asx/internal/model"
 	"asx/internal/projects"
 	"asx/internal/provider"
 	"asx/internal/provider/all"
@@ -20,6 +22,7 @@ import (
 	"asx/internal/snapshot"
 	"asx/internal/store"
 	"asx/internal/store/sqlite"
+	"asx/skills"
 )
 
 type Core struct {
@@ -70,6 +73,10 @@ func New(cfg config.Config) (*Core, error) {
 	}
 	eng := capture.NewScoped(captureOptions(cfg), ps, st, fswatch.New(), scope)
 	control := service.NewControl(eng)
+	command, err := bundledCommand()
+	if err != nil {
+		return nil, errors.Join(err, snaps.Close(), st.Close(), lock.Close())
+	}
 	return &Core{
 		Control: control,
 		Desktop: service.NewDesktop(st, scope, control, agentNames(ps), func(ctx context.Context) ([]string, error) {
@@ -84,7 +91,7 @@ func New(cfg config.Config) (*Core, error) {
 				}
 			}
 			return roots, nil
-		}),
+		}, install.New(cfg.Home, skills.ASX, command, skillRoots(ps))),
 		store:     st,
 		snapshots: snaps,
 		lock:      lock,
@@ -174,6 +181,34 @@ func agentNames(ps []provider.Provider) []service.Agent {
 	for _, p := range ps {
 		info := p.Info()
 		out = append(out, service.Agent{Agent: info.Agent, DisplayName: info.DisplayName})
+	}
+	return out
+}
+
+func bundledCommand() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("app: locate executable: %w", err)
+	}
+	if exe, err = filepath.EvalSymlinks(exe); err != nil {
+		return "", fmt.Errorf("app: resolve executable: %w", err)
+	}
+	command := filepath.Join(filepath.Dir(exe), "asx")
+	info, err := os.Stat(command)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular() {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("app: inspect bundled command: %w", err)
+	}
+	return command, nil
+}
+
+func skillRoots(ps []provider.Provider) map[model.Agent]string {
+	out := make(map[model.Agent]string, len(ps))
+	for _, p := range ps {
+		info := p.Info()
+		out[info.Agent] = info.SkillDir
 	}
 	return out
 }

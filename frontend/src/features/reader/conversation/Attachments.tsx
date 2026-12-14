@@ -69,7 +69,7 @@ function Viewer({ attachment, access, cache, onClose }: { attachment: Attachment
   const state = useContent(attachment, access, cache, true), preview = previewOf(attachment);
   useEffect(() => { const element = dialog.current; if (element && !element.open) element.showModal(); }, []);
   let body;
-  if (state.phase === 'loading' || state.phase === 'idle') body = <p className="muted" role="status">{labels.attachmentLoading}</p>;
+  if (state.phase === 'loading' || state.phase === 'idle') body = <p className="muted" role="status">{labels.loading}</p>;
   else if (state.phase === 'failed') body = null;
   else if (preview === 'image') body = <img src={state.url} alt={attachmentTitle(attachment)} />;
   else if (preview === 'pdf') body = <iframe src={state.url} title={attachmentTitle(attachment)} />;
@@ -91,7 +91,7 @@ function Thumbnail({ attachment, access, cache, onOpen }: { attachment: Attachme
   const [element, visible] = useVisible<HTMLButtonElement>();
   const state = useContent(attachment, access, cache, visible);
   return <button ref={element} className="attachment-thumb" onClick={onOpen} title={attachmentTitle(attachment)} aria-label={`${labels.attachmentView} ${attachmentTitle(attachment)}`}>
-    {state.phase === 'ready' ? <img src={state.url} alt="" /> : <span className="muted">{state.phase === 'failed' ? labels.attachmentImage : '…'}</span>}
+    {state.phase === 'ready' ? <img src={state.url} alt="" /> : <span className="muted">{state.phase === 'failed' ? labels.image : '…'}</span>}
   </button>;
 }
 

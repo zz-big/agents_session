@@ -24,10 +24,12 @@
 | `internal/export` | Markdown / JSON 流式导出与可移植输出类型 | 不读 agent 文件、不拥有 writer | 包内测试 |
 | `internal/service` | App 与命令行的唯一数据入口，见下文“服务入口” | 不装配实现 | `desktop_test.go` 固定桌面传输字段 |
 | `internal/app` | 组合根：唯一认识具体实现的地方；数据目录写锁；快照目录的创建与关闭 | 不含业务逻辑 | 集成测试 |
+| `internal/install` | 安装与移除 asx 的 skill 和命令链接，判断每个技能目录的状态，见 [client.md](client.md#安装) | 不写声明目录下 `asx` 以外的任何位置，不改动不是 asx 写的项 | `install_test.go`（临时 home） |
+| `skills` | 内嵌 `skills/asx/SKILL.md`，供安装使用 | — | — |
 | `internal/config` | 路径与默认值 | — | — |
 | `internal/repoid` | 仓库地址 → 规范化标识 | 不解析 SSH 别名 | 包内测试 |
 | `internal/textindex` | 搜索唯一的分词与匹配语义 | 不依赖数据库 | 包内测试 + `storetest` 搜索用例 |
-| `cmd/asx-app` | 桌面应用入口（Wails）；系统对话框 `Folders`（选项目文件夹）、`Files`（附件另存为） | 不自己写文件 | — |
+| `cmd/asx-app` | 桌面应用入口（Wails）；系统对话框 `Folders`（选项目文件夹）、`Files`（附件另存为）；启动时确保 `asx` 命令链接；窗口大小 | 除窗口大小外不自己写文件 | `window_test.go` |
 | `cmd/asx` | 命令行：参数校验、调度、文本与 JSON 展示，见 [client.md](client.md) | 不调用具体 store / provider / capture | 命令 golden、集成测试、`make stack-test` |
 | `cmd/asx-census` | 开发命令：输出 `app.Census` 的 JSON，见 [dev.md](dev.md#命令) | 不打开数据库、不写文件 | `census_test.go`（`provider/all`） |
 | `frontend` | 桌面 WebView 前端与内嵌产物，见 [frontend.md](frontend.md) | — | — |

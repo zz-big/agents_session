@@ -1,5 +1,6 @@
 import type { AgentName } from '../domain/agent.ts';
 import { attachmentKinds, historyLocation, itemKinds, type AttachmentContent, type AttachmentKey, type AttachmentKind, type HistoryPage, type ItemKind, type OutlineTurn, type PageRequest } from '../domain/history.ts';
+import { isIntegrationState, type IntegrationState, type Integrations } from '../domain/integration.ts';
 import type { ProjectSelection } from '../domain/project.ts';
 import type { SearchPage } from '../domain/search.ts';
 import type { SessionDetail, SessionIdentity, SessionPage, SessionSummary } from '../domain/session.ts';
@@ -19,6 +20,9 @@ export interface DesktopClient {
   saveAttachment(key: AttachmentKey, signal: AbortSignal): Promise<boolean>;
   revealAttachment(key: AttachmentKey, signal: AbortSignal): Promise<void>;
   openAttachment(key: AttachmentKey, signal: AbortSignal): Promise<void>;
+  integrations(signal: AbortSignal): Promise<Integrations>;
+  installSkill(agent: string, signal: AbortSignal): Promise<Integrations>;
+  removeSkill(agent: string, signal: AbortSignal): Promise<Integrations>;
 }
 export type Invoke = (method: string, args: readonly unknown[], signal: AbortSignal) => Promise<unknown>;
 type NativeCall = Promise<unknown> & { cancelOn(signal: AbortSignal): NativeCall };
@@ -59,6 +63,17 @@ function summaryOf(value: unknown): SessionSummary {
 function projectSelection(value: unknown): ProjectSelection {
   return { selected: list(object(value).selected).map(text) };
 }
+function state(value: unknown): IntegrationState {
+  if (!isIntegrationState(value)) throw new Error('desktop: unknown integration state');
+  return value;
+}
+function integrationsOf(value: unknown): Integrations {
+  const data = object(value), command = object(data.command);
+  return {
+    command: { state: state(command.state), path: text(command.path) },
+    skills: list(data.skills).map(entry => { const skill = object(entry); return { agent: text(skill.agent), displayName: text(skill.displayName), state: state(skill.state), path: text(skill.path) }; }),
+  };
+}
 const keyArgument = (key: SessionIdentity) => ({ agent: key.agent, nativeId: key.nativeId });
 const attachmentArgument = (key: AttachmentKey) => ({ session: keyArgument(key.session), turnSeq: key.turnSeq, itemSeq: key.itemSeq, index: key.index });
 function bytesOf(value: unknown): Uint8Array {
@@ -79,6 +94,9 @@ export function createDesktopClient(call: Invoke = invoke): DesktopClient {
     async agents(signal) {
       return list(await call(method('Agents'), [], signal)).map(value => { const a = object(value); return { agent: text(a.agent), displayName: text(a.displayName) }; });
     },
+    async integrations(signal) { return integrationsOf(await call(method('Integrations'), [], signal)); },
+    async installSkill(agent, signal) { return integrationsOf(await call(method('InstallSkill'), [agent], signal)); },
+    async removeSkill(agent, signal) { return integrationsOf(await call(method('RemoveSkill'), [agent], signal)); },
     async projects(signal) { return projectSelection(await call(method('Projects'), [], signal)); },
     async selectProjects(paths, signal) { return projectSelection(await call(method('SelectProjects'), [[...paths]], signal)); },
     async chooseFolder(signal) { const path = text(await call('main.Folders.Choose', [], signal)); return path === '' ? null : path; },

@@ -28,7 +28,7 @@ export function isReference(ref: Pick<AttachmentRef, 'path' | 'stored'>): boolea
 
 export function attachmentTitle(ref: Pick<AttachmentRef, 'kind' | 'name'>): string {
   if (ref.name) return ref.name.split('/').pop() || ref.name;
-  return ref.kind === 'image' ? labels.attachmentImage : ref.kind === 'document' ? labels.attachmentDocument : labels.attachmentFile;
+  return ref.kind === 'image' ? labels.image : ref.kind === 'document' ? labels.attachmentDocument : labels.attachmentFile;
 }
 
 export type LoadedContent = Readonly<{ content: AttachmentContent; url: string }>;

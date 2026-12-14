@@ -1,4 +1,4 @@
-import { useEffect, useState, type DependencyList } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DependencyList } from 'react';
 import { toError } from './errors.ts';
 
 export type Phase<T> =
@@ -17,4 +17,29 @@ export function useAsync<T>(load: (signal: AbortSignal) => Promise<T>, deps: Dep
     return () => controller.abort();
   }, deps);
   return state;
+}
+
+export function useLatestSignal() {
+  const current = useRef<AbortController | null>(null);
+  useEffect(() => () => current.current?.abort(), []);
+  return useMemo(() => ({
+    next(): AbortSignal {
+      current.current?.abort();
+      const controller = new AbortController();
+      current.current = controller;
+      return controller.signal;
+    },
+    cancel() { current.current?.abort(); },
+  }), []);
+}
+
+export function useLifetimeSignal(start: (signal: AbortSignal) => void, deps: DependencyList): () => AbortSignal {
+  const current = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    current.current = controller;
+    start(controller.signal);
+    return () => controller.abort();
+  }, deps);
+  return useCallback(() => (current.current ??= new AbortController()).signal, []);
 }

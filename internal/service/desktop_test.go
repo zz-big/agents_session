@@ -67,7 +67,7 @@ func desktopFixtureWith(t *testing.T, roots []string, references []model.Attachm
 	if _, err := scope.Select(context.Background(), []string{"/work"}); err != nil {
 		t.Fatal(err)
 	}
-	return NewDesktop(st, scope, nil, []Agent{{Agent: "fake", DisplayName: "Fake Agent"}}, func(context.Context) ([]string, error) { return roots, nil })
+	return NewDesktop(st, scope, nil, []Agent{{Agent: "fake", DisplayName: "Fake Agent"}}, func(context.Context) ([]string, error) { return roots, nil }, nil)
 }
 
 func wire(t *testing.T, v any) string {
@@ -355,7 +355,7 @@ func TestDesktopOutlineGivesTheFirstPromptOfEachTurnCollapsedAndCut(t *testing.T
 	}); err != nil {
 		t.Fatal(err)
 	}
-	d := NewDesktop(st, nil, nil, nil, nil)
+	d := NewDesktop(st, nil, nil, nil, nil, nil)
 	got, err := d.Outline(context.Background(), SessionKey{Agent: "codex", NativeID: "session-o"})
 	if err != nil {
 		t.Fatal(err)

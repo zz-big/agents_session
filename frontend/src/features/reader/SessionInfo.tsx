@@ -37,6 +37,5 @@ export function SessionInfo({ summary, detail, process, onProcess, onClose }: {
     <div className="session-command"><code>{command}</code>
       <button onClick={() => { void copy(); }} aria-live="polite" title={labels.copyCommand}><Icon name={copied === 'copied' ? 'check' : 'copy'} /></button></div>
     {copied === 'failed' && <p className="muted">{labels.copyFailed}</p>}
-    <p className="muted">{labels.localOnly}</p>
   </aside>;
 }

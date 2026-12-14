@@ -5,7 +5,6 @@ import { AgentIcon } from '../../components/ui/AgentIcon.tsx';
 import type { HistoryLocation, OutlineTurn } from '../../domain/history.ts';
 import type { SessionDetail, SessionIdentity, SessionSummary } from '../../domain/session.ts';
 import { useAsync } from '../../lib/async.ts';
-import { folderName } from '../../lib/format.ts';
 import { labels } from '../../lib/i18n.ts';
 import type { AttachmentAccess } from './conversation/attachments.ts';
 import { Conversation } from './conversation/Conversation.tsx';
@@ -22,24 +21,21 @@ type ReaderProps = {
   loadOutline: OutlineLoader;
   attachments: AttachmentAccess;
   target: HistoryLocation | null;
-  onBack: () => void;
 };
 
-export function Reader({ summary, loadDetail, loadPage, loadOutline, attachments, target, onBack }: ReaderProps) {
+export function Reader({ summary, loadDetail, loadPage, loadOutline, attachments, target }: ReaderProps) {
   const [info, setInfo] = useState(false), [process, setProcess] = useState(false);
   const detail = useAsync(signal => loadDetail(summary.session, signal), [summary.session.agent, summary.session.nativeId, loadDetail]);
   const outline = useAsync(signal => loadOutline(summary.session, signal), [summary.session.agent, summary.session.nativeId, loadOutline]);
   const { pane, timeline, history, activeTurn, jumpTo, onScroll, refresh } = useReadingPosition(summary.session, loadPage, target, process);
   const body = useRef<HTMLDivElement>(null);
   const outlineTurns: readonly OutlineTurn[] = outline.phase === 'ready' && outline.value.length > 0 ? outline.value : timeline.map(turn => ({
-    seq: turn.seq, prompt: (turn.entries.find(entry => entry.item.kind === 'user_message')?.item.text ?? labels.turn).slice(0, 80),
+    seq: turn.seq, prompt: (turn.entries.find(entry => entry.item.kind === 'user_message')?.item.text ?? labels.untitledTurn).slice(0, 80),
   }));
-  const subtitle = [summary.project ? folderName(summary.project) : null, summary.branch].filter(Boolean).join(' · ');
   return <article className="reader" onKeyDown={event => { if (event.key === 'Escape') setInfo(false); }}>
     <header className="reader-header">
-      <button className="mobile-back" onClick={onBack} aria-label={labels.back}>‹</button>
       <AgentIcon agent={summary.session.agent} />
-      <div className="reader-title"><h1 title={summary.title ?? labels.untitled}>{summary.title ?? labels.untitled}</h1>{subtitle && <small>{subtitle}</small>}</div>
+      <h1 className="reader-title" title={summary.title ?? labels.untitled}>{summary.title ?? labels.untitled}</h1>
       <div className="reader-actions">
         <button onClick={refresh} aria-label={labels.reload} title={labels.reload}><Icon name="refresh" /></button>
         <button aria-label={labels.info} title={labels.info} aria-controls="session-info" aria-expanded={info} onClick={() => setInfo(!info)}><Icon name="info" /></button>
@@ -50,7 +46,7 @@ export function Reader({ summary, loadDetail, loadPage, loadOutline, attachments
         <div className="conversation">
           <Conversation turns={timeline} loadResults={history.loadResults} target={target?.position ?? null} attachments={attachments} />
           {history.errors.length > 0 && <div className="read-error" role="alert">
-            {labels.readFailure}<details><summary>{labels.message}</summary>{history.errors.map(({ kind, direction, error }) => <pre key={`${direction}:${kind}`}>{error.message}</pre>)}</details>
+            {labels.readFailure}<details><summary>{labels.errorDetails}</summary>{history.errors.map(({ kind, direction, error }) => <pre key={`${direction}:${kind}`}>{error.message}</pre>)}</details>
             <button onClick={history.retry}>{labels.retry}</button>
           </div>}
           {outline.phase === 'failed' && <p className="muted" role="alert">{labels.outlineFailure} {outline.error.message}</p>}

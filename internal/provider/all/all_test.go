@@ -2,6 +2,7 @@ package all
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -9,6 +10,18 @@ import (
 	"asx/internal/provider"
 	"asx/internal/provider/linefile"
 )
+
+func TestSkillFoldersAreCleanPathsInsideTheAgentHome(t *testing.T) {
+	for _, p := range Providers(Deps{Home: "/Users/me"}) {
+		dir := p.Info().SkillDir
+		if dir == "" {
+			continue
+		}
+		if !filepath.IsLocal(dir) || filepath.Clean(dir) != dir {
+			t.Errorf("agent %q declares skill folder %q, want a clean path inside the home", p.Info().Agent, dir)
+		}
+	}
+}
 
 func TestProvidersHaveDistinctAgentsDisplayNamesAndParserVersions(t *testing.T) {
 	seen := map[string]bool{}

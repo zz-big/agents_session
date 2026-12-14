@@ -13,9 +13,10 @@
 
 | 模块 | 拥有 | 边界 |
 |---|---|---|
-| `app` | 只做组合：布局、当前会话与定位意图（`useNavigation`）、外观偏好（`preferences.ts`）、快捷键、通知 | 协调 search → reader 导航，不处理 cursor 或工具关联 |
-| `features/projects` | 项目文件夹的发现、选择与移除（`useProjects`），每个项目的会话分页列表（`useSessionList`） | 范围语义归后端 |
+| `app` | 只做组合：布局、当前会话与定位意图（`useNavigation`）、外观与语言偏好（`preferences.ts`）、快捷键、通知 | 协调 search → reader 导航，不处理 cursor 或工具关联 |
+| `features/projects` | 项目文件夹的发现、选择与移除（`useProjects`），每个项目的会话分页列表（`SessionList` 管分页、重读与取消，`useSessionList` 只接到 React；`sessionRows` 决定收起时显示哪些行），设置页的文件夹列表（`ProjectFolders`） | 范围语义归后端 |
 | `features/reader` | 单个会话的阅读：历史读取与时间线（`model/`）、阅读位置、消息与附件渲染（`conversation/`） | 接受会话身份与可选原始条目定位；隐藏分页、加载顺序与重试 |
+| `features/integrations` | 设置页“Agent 集成”：读取 `asx` 命令与各 agent skill 的状态，按状态执行 skill 的安装、更新、移除，同一时间只跑一个操作；命令只读不改 | 状态与路径都以后端回执为准，不在前端推断目录 |
 | `features/search` | 查询、命中分页与返回位置 | 输出有类型的定位意图，不访问 reader 的缓存 |
 | `bridge` | Wails 调用、传输值校验与转换、可替换的假边界 | 只依赖 `domain`；不拥有 feature 缓存，不改原始 Seq 或归属 |
 | `domain` | 后端交来的数据类型（会话、历史条目、附件、搜索命中、项目、agent 名）及其身份与构造校验 | 只有类型与纯函数，不依赖任何其他模块 |
@@ -35,7 +36,7 @@
 - 颜色、阴影、遮罩与字体栈只在 `components/ui/tokens.css` 定义为 `:root` 变量，其余样式只引用变量，由 `TestFrontendColorsComeFromTokens` 检查。调整配色只改这一个文件。表面层级：`--bg` 阅读区，`--side` 侧边栏（半透明，透出窗口材质），`--surface` 代码块与信息面板等嵌入块，`--panel` 弹层；`--soft` 悬停、`--selected` 选中。
 - 变量值用 `light-dark()`，按使用处元素的 `color-scheme` 取值。外观偏好写在根元素 `<html>` 的 `color-scheme` 上，通知、崩溃页与弹层都随它。
 - 已知限制：系统半透明材质随系统外观，不随应用内选择的外观；系统为浅色而应用选深色（或反之）时，侧边栏靠 `--side` 的半透明底色保证可读，材质色调与正文不一致。修它要让后端在外观偏好变化时设置窗口外观（`MacWindow.Appearance` 目前只在创建时生效），等偏好改由后端保存时一起做。
-- 元素与通用类（按钮、`.muted`、`.empty`、`.primary-button`、`.load-more`）在 `components/ui/base.css`；其余样式跟随拥有它的组件：`app/shell.css`（两栏布局、侧边栏、阅读区栏位、空状态、通知）、`features/projects/projects.css`、`features/search/search.css`、`features/reader/reader.css` 与 `features/reader/conversation/conversation.css`。
+- 元素与通用类（按钮、`.muted`、`.empty`、`.primary-button`、`.load-more`，设置页列表共用的 `.list-card`、`.list-row`、`.list-text`、`.row-button`）在 `components/ui/base.css`；其余样式跟随拥有它的组件：`app/shell.css`（两栏布局、侧边栏、阅读区栏位、空状态、通知）、`features/projects/projects.css`、`features/search/search.css`、`features/reader/reader.css` 与 `features/reader/conversation/conversation.css`。
 - 响应式规则写在拥有该元素基础规则的文件里、基础规则之后，不靠跨文件的加载顺序覆盖。
 
 ## 数据所有权（reader）

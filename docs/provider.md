@@ -23,7 +23,7 @@
 ### `provider.Provider` 的方法
 
 - **只读**：不写 agent 数据，不调用 agent 程序。
-- **`Info`**：取值固定：agent 标识、展示名、解析器版本、采集覆盖。`asx status` 的四个能力布尔值由覆盖推导（`turn.model`、`usage.tokens`、`session.branch`、`session.parent`）。
+- **`Info`**：取值固定：agent 标识、展示名、解析器版本、采集覆盖、技能目录 `SkillDir`（相对 agent home 的干净路径，空表示不支持 skill，由 `provider/all` 的测试检查；安装语义见 [client.md](client.md#安装)）。`asx status` 的四个能力布尔值由覆盖推导（`turn.model`、`usage.tokens`、`session.branch`、`session.parent`）。
 - **`Detect`**：读取记录里的版本，不调用 agent；没装不是错误，空安装也算已安装。
 - **`Inventory`**：列出全部单元（按 ref 排序）与监听根，没装时为空。
 - **`Stat`**：单个单元的现状；已消失时返回满足 `fs.ErrNotExist` 的错误。

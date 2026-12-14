@@ -3,15 +3,16 @@ import { test, before } from 'node:test';
 import { build } from 'vite';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import labels from '../../../i18n/desktop.zh-CN.json' with { type: 'json' };
+import zhCatalog from '../../../i18n/desktop.zh-CN.json' with { type: 'json' };
+import enCatalog from '../../../i18n/desktop.en.json' with { type: 'json' };
 
-let ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList, SessionInfo, TurnNav, SettingsPanel;
+let labels, IntegrationList, ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList, SessionInfo, TurnNav, SettingsPanel, SettingsSectionBody, ProjectFolders, EmptyReader;
 before(async () => {
   await build({ configFile: false, logLevel: 'silent', build: {
     ssr: 'tests/render-entry.tsx', outDir: 'build/component-tests', emptyOutDir: true,
     rollupOptions: { output: { entryFileNames: 'render-entry.js' } },
   } });
-  ({ ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList, SessionInfo, TurnNav, SettingsPanel } = await import('../../build/component-tests/render-entry.js'));
+  ({ labels, IntegrationList, ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList, SessionInfo, TurnNav, SettingsPanel, SettingsSectionBody, ProjectFolders, EmptyReader } = await import('../../build/component-tests/render-entry.js'));
 });
 const session = { agent: 'example', nativeId: 'fixture' };
 const summary = { session, title: '<img src="https://example.com/track" onerror="alert(1)">', cwd: '/work/example', project: '/work/example', branch: null, startedAt: null, lastActiveAt: null, turns: 0 };
@@ -21,20 +22,27 @@ const memoryStorage = (initial = {}) => {
   return { getItem: key => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value); }, removeItem: key => { values.delete(key); } };
 };
 
-test('project sections render the folder name and untrusted titles as text', () => {
-  const markup = renderToStaticMarkup(createElement(ProjectSection, { project: '/work/example', load: async () => ({ sessions: [], next: '' }), selected: session, now: 0, onSelect() {}, onRemove() {} }));
+test('project sections render the folder name and untrusted titles as text, and leave removing folders to settings', () => {
+  const markup = renderToStaticMarkup(createElement(ProjectSection, { project: '/work/example', load: async () => ({ sessions: [], next: '' }), selected: session, now: 0, onSelect() {} }));
   assert(markup.includes('>example<'));
-  assert(markup.includes(`${labels.removeProject} example`));
+  assert(!markup.includes(labels.removeProject));
   assert(!markup.includes('<script'));
 });
 
 test('reader header escapes untrusted metadata before any message request', () => {
   let reads = 0;
-  const markup = renderToStaticMarkup(createElement(Reader, { summary, loadDetail: ssrOnly, loadPage: async () => { reads++; throw new Error('unexpected SSR I/O'); }, target: null, onBack() {} }));
+  const markup = renderToStaticMarkup(createElement(Reader, { summary, loadDetail: ssrOnly, loadPage: async () => { reads++; throw new Error('unexpected SSR I/O'); }, target: null }));
   assert.equal(reads, 0);
   assert(markup.includes('&lt;img'));
   assert(!markup.includes('<img src="https://'));
   assert(markup.includes('aria-expanded="false"'));
+});
+
+test('reader header shows only the session title, not its project or branch', () => {
+  const markup = renderToStaticMarkup(createElement(Reader, { summary: { ...summary, title: 'Plain title', branch: 'feature-x' }, loadDetail: ssrOnly, loadPage: ssrOnly, target: null }));
+  const header = markup.slice(markup.indexOf('<header'), markup.indexOf('</header>'));
+  assert(header.includes('>Plain title</h1>'));
+  assert(!header.includes('feature-x') && !header.includes('example'));
 });
 
 test('session info shows the read command and compact token counts once the detail is ready', () => {
@@ -78,14 +86,81 @@ test('application shell offers folder selection and search without a candidate l
   assert(!markup.includes('type="checkbox"'));
 });
 
-test('settings page offers a way back and the three themes as one radio group with the current one checked', () => {
-  const markup = renderToStaticMarkup(createElement(SettingsPanel, { theme: 'dark', onTheme() {}, onClose() {} }));
-  assert.equal(markup.match(/type="radio" name="theme"/g)?.length, 3);
-  assert(/<input(?=[^>]*value="dark")(?=[^>]*checked="")[^>]*>/.test(markup));
-  assert.equal(markup.match(/checked=""/g)?.length, 1);
-  for (const text of [labels.systemTheme, labels.lightTheme, labels.darkTheme, labels.about, labels.localOnly]) assert(markup.includes(text));
+const settingsProps = { theme: 'dark', onTheme() {}, language: 'en', onLanguage() {}, onClose() {}, projects: createElement('p', null, 'folder slot'), integrations: createElement('p', null, 'integration slot') };
+
+test('settings page lists its sections beside the content, with a way back and general selected first', () => {
+  const markup = renderToStaticMarkup(createElement(SettingsPanel, settingsProps));
   assert(markup.includes(`<span>${labels.back}</span></button>`) && markup.includes('class="settings-back"'));
-  assert(markup.includes(`>${labels.settings}</h1>`));
+  const nav = markup.slice(markup.indexOf('<nav'), markup.indexOf('</nav>'));
+  const order = [labels.general, labels.projects, labels.integrations, labels.about].map(text => nav.indexOf(`<span>${text}</span>`));
+  assert(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), `nav order ${order}`);
+  assert.equal(nav.match(/aria-current="page"/g)?.length, 1);
+  assert(/aria-current="page"><svg[^]*?<span>[^<]*<\/span>/.exec(nav)[0].includes(labels.general));
+  assert(markup.includes(`>${labels.general}</h1>`));
+  assert(!markup.includes('folder slot') && !markup.includes('integration slot'));
+});
+
+test('general settings offer the language and the theme each as one radio group, system first', () => {
+  const markup = renderToStaticMarkup(createElement(SettingsPanel, settingsProps));
+  assert.deepEqual([...markup.matchAll(/<input[^>]*name="language"[^>]*>/g)].map(m => /value="([^"]+)"/.exec(m[0])[1]), ['system', 'zh-CN', 'en']);
+  assert(/<input(?=[^>]*name="language")(?=[^>]*value="en")(?=[^>]*checked="")[^>]*>/.test(markup));
+  assert.equal(markup.match(/type="radio" name="theme"/g)?.length, 3);
+  assert(/<input(?=[^>]*name="theme")(?=[^>]*value="dark")(?=[^>]*checked="")[^>]*>/.test(markup));
+  assert.equal(markup.match(/checked=""/g)?.length, 2);
+});
+
+test('the other settings sections show their own content', () => {
+  const render = section => renderToStaticMarkup(createElement(SettingsSectionBody, { ...settingsProps, section }));
+  assert(render('projects').includes('folder slot'));
+  assert(render('integrations').includes('integration slot'));
+  assert(render('about').includes(labels.localOnly));
+  assert(render('about').includes(`>${labels.about}</h1>`));
+});
+
+test('agent integrations show each skill path, label only states that need attention, and never act on folders asx did not write', () => {
+  const skill = (agent, state) => ({ agent, displayName: agent.toUpperCase(), state, path: `/Users/me/.${agent}/skills/asx` });
+  const value = { command: { state: 'installed', path: '/Users/me/.local/bin/asx' }, skills: [
+    skill('alpha', 'absent'), skill('beta', 'installed'), skill('gamma', 'outdated'), skill('delta', 'foreign'), skill('epsilon', 'unsupported'),
+  ] };
+  const markup = renderToStaticMarkup(createElement(IntegrationList, { state: { phase: 'ready', value, busy: null, error: null }, onApply() {}, onRetry() {} }));
+  const row = name => markup.slice(markup.indexOf(`>${name}<`), markup.indexOf('</li>', markup.indexOf(`>${name}<`)));
+  const buttons = name => [...row(name).matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(m => m[1]);
+  assert.deepEqual(buttons(labels.command), []);
+  assert.deepEqual(buttons('ALPHA'), [labels.install]);
+  assert.deepEqual(buttons('BETA'), [labels.remove]);
+  assert.deepEqual(buttons('GAMMA'), [labels.update, labels.remove]);
+  assert.deepEqual(buttons('DELTA'), []);
+  assert.deepEqual(buttons('EPSILON'), []);
+  assert(row('BETA').includes('/Users/me/.beta/skills/asx') && !row('BETA').includes('integration-note') && !row(labels.command).includes('integration-note'));
+  assert(!row('ALPHA').includes('integration-note') && !row('GAMMA').includes('integration-note') && row('DELTA').includes(labels.foreignSkill) && row('EPSILON').includes(labels.skillUnsupported));
+  assert(row(labels.command).includes('/Users/me/.local/bin/asx'));
+});
+
+test('agent integrations disable every action while one runs, and the command row only shows where the command lives', () => {
+  const value = { command: { state: 'absent', path: '/Users/me/.local/bin/asx' }, skills: [{ agent: 'alpha', displayName: 'ALPHA', state: 'absent', path: '/Users/me/.alpha/skills/asx' }, { agent: 'beta', displayName: 'BETA', state: 'installed', path: '/Users/me/.beta/skills/asx' }] };
+  const busy = renderToStaticMarkup(createElement(IntegrationList, { state: { phase: 'ready', value, busy: 'installSkill:alpha', error: new Error('install failed') }, onApply() {}, onRetry() {} }));
+  assert.equal(busy.match(/disabled="" aria-busy="true"/g)?.length, 1);
+  assert.equal(busy.match(/disabled="" aria-busy="false"/g)?.length, 1);
+  assert(busy.includes('install failed'));
+  const command = busy.slice(busy.indexOf(`>${labels.command}<`), busy.indexOf('</li>', busy.indexOf(`>${labels.command}<`)));
+  assert(command.includes('/Users/me/.local/bin/asx') && !command.includes('<button'));
+});
+
+test('connected folders list each folder with its path and a remove control, plus an add control', () => {
+  const state = { phase: 'ready', selection: { selected: ['/work/team/alpha', '/work/beta'] }, agents: [] };
+  const markup = renderToStaticMarkup(createElement(ProjectFolders, { state, onAdd() {}, onRemove() {}, onRetry() {} }));
+  assert.equal(markup.match(/class="list-row"/g)?.length, 2);
+  assert(markup.includes('>alpha<') && markup.includes('/work/team/alpha'));
+  assert(markup.includes(`aria-label="${labels.removeProject} beta"`));
+  assert(/<button class="folder-add">/.test(markup));
+});
+
+test('connected folders explain an empty list, keep adding disabled until loaded, and offer retry on failure', () => {
+  const render = state => renderToStaticMarkup(createElement(ProjectFolders, { state, onAdd() {}, onRemove() {}, onRetry() {} }));
+  assert(render({ phase: 'ready', selection: { selected: [] }, agents: [] }).includes(labels.noProjects));
+  assert(/<button class="folder-add" disabled="">/.test(render({ phase: 'loading' })));
+  const failed = render({ phase: 'failed', error: new Error('projects unavailable') });
+  assert(failed.includes('projects unavailable') && failed.includes(labels.retry));
 });
 
 test('closing the sidebar keeps an expand control', () => {
@@ -192,7 +267,7 @@ test('attachments render as image thumbnails and file cards; uncaptured ones say
     ref(2, 'document', 'application/pdf', 'big.pdf', 6 * 1024 * 1024, false),
   ] }]);
   assert(markup.includes('class="attachment-thumb"'));
-  assert(markup.includes(`aria-label="${labels.attachmentView} ${labels.attachmentImage}"`));
+  assert(markup.includes(`aria-label="${labels.attachmentView} ${labels.image}"`));
   assert(markup.includes('notes.txt') && !markup.includes('docs/notes.txt'));
   assert(markup.includes('text/plain · 2.0 KB'));
   assert(markup.includes(`${labels.attachmentNotStored} · 6.0 MB`));
@@ -232,5 +307,14 @@ test('agent icons use the backend display name and render nothing for agents wit
 test('the agent list in copy comes from the backend and never names agents itself', () => {
   assert.equal(agentList([{ agent: 'a', displayName: 'Alpha' }, { agent: 'b', displayName: 'Beta' }]), 'Alpha' + labels.agentSeparator + 'Beta');
   assert.equal(agentList([]), labels.supportedAgents);
-  for (const key of ['noProjects', 'welcomeNotice']) assert(labels[key].includes('{agents}') && !/Codex|Claude/.test(labels[key]));
+  assert(labels.welcomeNotice.includes('{agents}'));
+  for (const catalog of [zhCatalog, enCatalog]) assert(!/Codex|Claude|OpenCode|Grok|Kimi|DeepSeek/.test(JSON.stringify(catalog)));
+});
+
+test('the empty reader names the add-folder action once when there are no projects, and titles the pick prompt otherwise', () => {
+  const render = hasProjects => renderToStaticMarkup(createElement(EmptyReader, { ready: true, hasProjects, agentText: 'Alpha', onSearch() {}, onAddProject() {} }));
+  const none = render(false);
+  assert.equal(none.split(labels.addProject).length - 1, 1);
+  assert(!none.includes('<h1'));
+  assert(render(true).includes(`<h1>${labels.pickSession}</h1>`));
 });

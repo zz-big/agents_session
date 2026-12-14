@@ -19,6 +19,11 @@ const (
 
 const titleRunPrefix = "ctitle-"
 
+var (
+	desktopDir = filepath.Join("Library", "Application Support", "kimi-desktop")
+	daimonDir  = filepath.Join(desktopDir, "daimon-share", "daimon")
+)
+
 var _ provider.Provider = (*Provider)(nil)
 
 type Provider struct {
@@ -28,8 +33,8 @@ type Provider struct {
 }
 
 func New(home string) *Provider {
-	desktop := filepath.Join(home, "Library", "Application Support", "kimi-desktop")
-	dataDir := filepath.Join(desktop, "daimon-share", "daimon", "runtime", "kimi-code", "home")
+	desktop := filepath.Join(home, desktopDir)
+	dataDir := filepath.Join(home, daimonDir, "runtime", "kimi-code", "home")
 	p := &Provider{sessions: filepath.Join(dataDir, "sessions"), queue: filepath.Join(desktop, queueAssets)}
 	p.Layout = filesource.Layout{
 		Agent:   Agent,
@@ -47,7 +52,7 @@ func New(home string) *Provider {
 }
 
 func (*Provider) Info() provider.Info {
-	return provider.Info{Agent: Agent, DisplayName: "Kimi", ParserVersion: 4, Coverage: coverage}
+	return provider.Info{Agent: Agent, DisplayName: "Kimi", ParserVersion: 4, Coverage: coverage, SkillDir: filepath.Join(daimonDir, "skills")}
 }
 
 func descend(rel string) bool {

@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode"
 
+	"asx/internal/install"
 	"asx/internal/model"
 	"asx/internal/projects"
 	"asx/internal/store"
@@ -23,6 +24,7 @@ type Desktop struct {
 	control    *Control
 	agentRoots func(context.Context) ([]string, error)
 	agents     []Agent
+	installer  *install.Installer
 }
 
 type Agent struct {
@@ -30,8 +32,8 @@ type Agent struct {
 	DisplayName string      `json:"displayName"`
 }
 
-func NewDesktop(r store.Reader, scope *projects.Manager, control *Control, agents []Agent, agentRoots func(context.Context) ([]string, error)) *Desktop {
-	return &Desktop{r: r, scope: scope, control: control, agents: append([]Agent(nil), agents...), agentRoots: agentRoots}
+func NewDesktop(r store.Reader, scope *projects.Manager, control *Control, agents []Agent, agentRoots func(context.Context) ([]string, error), installer *install.Installer) *Desktop {
+	return &Desktop{r: r, scope: scope, control: control, agents: append([]Agent(nil), agents...), agentRoots: agentRoots, installer: installer}
 }
 
 func (d *Desktop) Agents() []Agent { return append([]Agent(nil), d.agents...) }

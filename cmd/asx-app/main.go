@@ -4,6 +4,8 @@ import (
 	"context"
 	"io/fs"
 	"log"
+	"path/filepath"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -45,18 +47,43 @@ func main() {
 		},
 	})
 
+	win := newWindow(wapp, cfg.DataDir)
+	folders.window = win
+	files.window = win
+	newTray(wapp, win, core)
+
+	if err := wapp.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func newWindow(wapp *application.App, dataDir string) *application.WebviewWindow {
+	sizePath := filepath.Join(dataDir, windowFile)
+	size, err := readWindowSize(sizePath)
+	if err != nil {
+		log.Print(err)
+	}
 	win := wapp.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "asx",
-		Width:  1100,
-		Height: 720,
-		URL:    "/",
+		Title:     "asx",
+		Width:     size.Width,
+		Height:    size.Height,
+		MinWidth:  minWindowSize.Width,
+		MinHeight: minWindowSize.Height,
+		URL:       "/",
 		Mac: application.MacWindow{
 			TitleBar: application.MacTitleBarHidden,
 			Backdrop: application.MacBackdropTranslucent,
 		},
 	})
-	folders.window = win
-	files.window = win
+	sizes := &windowSizeSaver{path: sizePath, schedule: afterQuiet(500 * time.Millisecond), save: writeWindowSize, fail: func(err error) { log.Print(err) }}
+	win.OnWindowEvent(events.Common.WindowDidResize, func(*application.WindowEvent) {
+		if win.IsMaximised() || win.IsFullscreen() {
+			sizes.discard()
+			return
+		}
+		w, h := win.Size()
+		sizes.resized(windowSize{Width: w, Height: h})
+	})
 	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		win.Hide()
 		e.Cancel()
@@ -64,7 +91,10 @@ func main() {
 	wapp.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
 		win.Show()
 	})
+	return win
+}
 
+func newTray(wapp *application.App, win *application.WebviewWindow, core *app.Core) {
 	tray := wapp.SystemTray.New()
 	tray.SetTemplateIcon(icons.SystrayMacTemplate)
 	menu := wapp.NewMenu()
@@ -75,16 +105,15 @@ func main() {
 	menu.AddSeparator()
 	menu.Add("Quit").OnClick(func(*application.Context) { wapp.Quit() })
 	tray.SetMenu(menu)
-
-	if err := wapp.Run(); err != nil {
-		log.Fatal(err)
-	}
 }
 
 type lifecycle struct{ core *app.Core }
 
 func (l *lifecycle) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	l.core.Start()
+	if err := l.core.Desktop.EnsureCommand(ctx); err != nil {
+		log.Print(err)
+	}
 	return nil
 }
 

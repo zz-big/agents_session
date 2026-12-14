@@ -144,3 +144,14 @@ test('older pages ask the backend to read backward before the anchor, or from th
   assert.equal(itemRequest({ session: key, anchor: null, direction: 'older', kind: 'user_message', cursor: '' }).beforeTurn, null);
   assert.equal(itemRequest({ session: key, anchor: 4, direction: 'newer', kind: 'user_message', cursor: '' }).fromTurn, 4);
 });
+
+test('integration calls name the agent, and unknown states are rejected rather than shown', async () => {
+  const calls = [];
+  const reply = { command: { state: 'installed', path: '/Users/me/.local/bin/asx' }, skills: [{ agent: 'claudecode', displayName: 'Claude Code', state: 'outdated', path: '/Users/me/.claude/skills/asx' }] };
+  const client = createDesktopClient(async (method, args) => { calls.push({ method, args }); return reply; });
+  const got = await client.installSkill('claudecode', new AbortController().signal);
+  assert.deepEqual(calls, [{ method: 'asx/internal/service.Desktop.InstallSkill', args: ['claudecode'] }]);
+  assert.equal(got.skills[0].state, 'outdated');
+  const odd = createDesktopClient(async () => ({ command: { state: 'half', path: '' }, skills: [] }));
+  await assert.rejects(odd.integrations(new AbortController().signal), /unknown integration state/);
+});

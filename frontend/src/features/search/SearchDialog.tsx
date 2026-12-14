@@ -61,8 +61,8 @@ export function SearchDialog({ open, search, onOpen, onClose }: SearchDialogProp
       </button>)}
       {state.phase === 'loading' && <p role="status" className="empty">{labels.searching}</p>}
       {state.phase === 'failed' && <div role="alert" className="empty">{state.error.message}<button onClick={() => { void read(state.next, request.current.signal); }}>{labels.retry}</button></div>}
-      {state.phase !== 'loading' && state.phase !== 'failed' && state.hits.length === 0 && <p className="empty">{needle ? labels.empty : labels.searchPrompt}</p>}
-      {state.phase === 'ready' && state.next && <button className="load-more" onClick={() => { void read(state.next, request.current.signal); }}>{labels.loadMore}</button>}
+      {state.phase !== 'loading' && state.phase !== 'failed' && state.hits.length === 0 && <p className="empty">{needle ? labels.noMatches : labels.searchPrompt}</p>}
+      {state.phase === 'ready' && state.next && <button className="load-more" onClick={() => { void read(state.next, request.current.signal); }}>{labels.showMore}</button>}
     </div>
   </dialog>;
 }

@@ -23,4 +23,3 @@
 .notice span{flex:1}
 .app-crash{display:grid;place-content:center;gap:8px;height:100dvh;text-align:center;padding:24px}
 @media(max-width:760px){.desktop{grid-template-columns:230px minmax(0,1fr)}}
-@media(max-width:600px){.desktop{grid-template-columns:minmax(0,1fr)}.reader{display:none}.show-detail .reader,.list-closed .reader{display:flex}.show-detail>.sidebar{display:none}.show-detail>.sidebar-reopen{display:inline-flex}}
