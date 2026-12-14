@@ -2,10 +2,12 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -15,6 +17,27 @@ import (
 	"asx/internal/store"
 )
 
+type Shell interface {
+	ChooseFolder() (string, error)
+	ChooseSaveFile(name string) (string, error)
+	Reveal(path string) error
+	Open(path string) error
+	OpenURL(url string) error
+}
+
+var ErrNoShell = errors.New("desktop: no window to show dialogs or open files from")
+
+type DesktopDeps struct {
+	Scope      *projects.Manager
+	Control    *Control
+	Agents     []Agent
+	AgentRoots func(context.Context) ([]string, error)
+	Installer  *install.Installer
+	Remote     RemoteHost
+	Machines   *Machines
+	Shell      Shell
+}
+
 type Desktop struct {
 	scope      *projects.Manager
 	control    *Control
@@ -23,6 +46,10 @@ type Desktop struct {
 	installer  *install.Installer
 	remote     RemoteHost
 	machines   *Machines
+	shell      Shell
+
+	projectsMu sync.Mutex
+	projects   map[string][]string
 }
 
 type Agent struct {
@@ -30,8 +57,24 @@ type Agent struct {
 	DisplayName string      `json:"displayName"`
 }
 
-func NewDesktop(scope *projects.Manager, control *Control, agents []Agent, agentRoots func(context.Context) ([]string, error), installer *install.Installer, remote RemoteHost, machines *Machines) *Desktop {
-	return &Desktop{scope: scope, control: control, agents: append([]Agent(nil), agents...), agentRoots: agentRoots, installer: installer, remote: remote, machines: machines}
+func NewDesktop(deps DesktopDeps) *Desktop {
+	return &Desktop{scope: deps.Scope, control: deps.Control, agents: append([]Agent(nil), deps.Agents...), agentRoots: deps.AgentRoots,
+		installer: deps.Installer, remote: deps.Remote, machines: deps.Machines, shell: deps.Shell, projects: map[string][]string{}}
+}
+
+func (d *Desktop) withShell() (Shell, error) {
+	if d.shell == nil {
+		return nil, fmt.Errorf("%w: %w", ErrNoShell, errors.ErrUnsupported)
+	}
+	return d.shell, nil
+}
+
+func (d *Desktop) ChooseFolder() (string, error) {
+	shell, err := d.withShell()
+	if err != nil {
+		return "", err
+	}
+	return shell.ChooseFolder()
 }
 
 func (d *Desktop) Agents() []Agent { return append([]Agent(nil), d.agents...) }
@@ -164,7 +207,7 @@ type ProjectSelection struct {
 }
 
 func (d *Desktop) Projects(ctx context.Context, machine string) (ProjectSelection, error) {
-	selected, err := d.selected(ctx, machine)
+	selected, err := d.fetchSelected(ctx, machine)
 	if err != nil {
 		return ProjectSelection{}, err
 	}
@@ -176,6 +219,7 @@ func (d *Desktop) SelectProjects(ctx context.Context, paths []string) (ProjectSe
 	if err != nil {
 		return ProjectSelection{}, err
 	}
+	d.remember("", cleanSorted(snapshot.Selected))
 	return ProjectSelection{Selected: snapshot.Selected}, nil
 }
 

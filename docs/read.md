@@ -34,19 +34,21 @@
 
 前端只调 `service.Desktop`（`TestFrontendLayering`）。缺口不是已批准接口，改共享接口先提案。
 
-读方法（项目、会话、详情、正文、轮次目录、搜索、附件、另存）第一个参数是电脑，一律经 `service.Machines` 取 Reader 与已选项目，本机与别的电脑走同一条路径：空串是本机（`service.Local`，项目取本机已选目录）；否则须在[电脑名单](remote.md#app-设置)里，经 `remote.Client` 读对方的库，项目取对方的已选目录，名单外报 `remote.ErrUnknownMachine`。没有服务端“当前电脑”，迟到的回复不会串到别的电脑。别的电脑的附件 `Openable` 恒为假。
+弹框、在访达显示、打开文件与网址经 `service.Shell`，由 `cmd/asx-app` 用窗口实现；没有窗口（`asx remote serve`、测试）时这些方法报 `ErrNoShell`（包着 `errors.ErrUnsupported`）。
+
+读方法（项目、会话、详情、正文、轮次目录、搜索、附件、另存）第一个参数是电脑，一律经 `service.Machines` 取 Reader 与已选项目，本机与别的电脑走同一条路径：空串是本机（`service.Local`，项目取本机已选目录）；否则须在[电脑名单](remote.md#app-设置)里，经 `remote.Client` 读对方的库，项目取对方的已选目录，名单外报 `remote.ErrUnknownMachine`。没有服务端“当前电脑”，迟到的回复不会串到别的电脑。每台电脑的已选项目在 `Desktop.Projects` 时取回并记住，会话、详情、搜索用记住的那份（没有时才取）；本机选择经 `SelectProjects` 改变时立即更新，移除电脑时丢弃。别的电脑改了选择，要等下一次 `Desktop.Projects` 才看到。别的电脑的附件 `Openable` 恒为假。
 
 | 需求 | 入口 | 行为与缺口 |
 |---|---|---|
 | 项目与会话 | `Desktop.Projects`、`SelectProjects`、`Sessions` | 只返回已选目录；按一个项目分页，只含主会话；`SelectProjects` 返回不表示补采完成 |
-| 选文件夹 | `Folders.Choose`（`cmd/asx-app`） | 取消返回空串 |
+| 选文件夹 | `Desktop.ChooseFolder` | 取消返回空串 |
 | 详情 | `Desktop.Session` | 概要、轮次、模型、token |
 | 正文 | `Desktop.Items` | 按 Kinds、轮次范围、双向游标；工具调用与附件挂在所属条目上；无按条目直取 |
 | 轮次目录 | `Desktop.Outline` | 全部轮次及首条用户输入前 80 字符，正文不出服务 |
 | agent 名 | `Desktop.Agents` | provider `Info` |
 | 附件 | `Desktop.Attachment` | base64，一次读入（≤ 5 MiB） |
-| 另存附件 | `Files.SaveAttachment` → `service.SaveAttachment` | 路径由弹框取得，前端不能指定；落在 agent 数据目录内拒绝 |
-| 引用型附件 | `Files.RevealAttachment`、`OpenAttachment` | 路径不可信：解析链接后只打开 `Attachment.Openable` 白名单内的普通文件，其余只在访达显示 |
+| 另存附件 | `Desktop.SaveAttachment` | 路径由弹框取得，前端不能指定；落在 agent 数据目录内拒绝 |
+| 引用型附件 | `Desktop.RevealAttachment`、`OpenAttachment` | 路径不可信：解析链接后只打开 `Attachment.Openable` 白名单内的普通文件，其余只在访达显示 |
 | 搜索 | `Desktop.Search` | 文本与分页；无筛选、命中偏移、按会话筛选 |
 | 采集状态 | `Control.Status/Pause/Resume/ReconcileNow` | 只供菜单栏；`Control.Changes` 返回通道，不注册给 Wails |
 | 远程访问与其他电脑 | `Desktop.RemoteAccess`、`Desktop.Machines` 等 | 见 [remote.md](remote.md#app-设置) |

@@ -66,7 +66,13 @@ func desktopFixtureWith(t *testing.T, roots []string, references []model.Attachm
 	if _, err := scope.Select(context.Background(), []string{"/work"}); err != nil {
 		t.Fatal(err)
 	}
-	return NewDesktop(scope, nil, []Agent{{Agent: "fake", DisplayName: "Fake Agent"}}, func(context.Context) ([]string, error) { return roots, nil }, nil, nil, NewMachines(t.TempDir(), Local(st, scope.Selected), nil))
+	return NewDesktop(DesktopDeps{
+		Scope:      scope,
+		Agents:     []Agent{{Agent: "fake", DisplayName: "Fake Agent"}},
+		AgentRoots: func(context.Context) ([]string, error) { return roots, nil },
+		Machines:   NewMachines(t.TempDir(), Local(st, scope.Selected), nil),
+		Shell:      &fakeShell{},
+	})
 }
 
 func must[T any](v T, err error) T {
@@ -190,12 +196,13 @@ func TestDesktopSaveAttachmentRefusesAgentDataAndWritesElsewhere(t *testing.T) {
 	ctx := context.Background()
 	key := AttachmentKey{Session: SessionKey{Agent: "codex", NativeID: "session-a"}}
 	save := func(path string, chooseErr error) (bool, error) {
-		return SaveAttachment(ctx, d, "", key, func(fileName string) (string, error) {
+		d.shell = &fakeShell{choose: func(fileName string) (string, error) {
 			if fileName != "image-1-0-1.png" {
 				t.Fatalf("suggested %q", fileName)
 			}
 			return path, chooseErr
-		})
+		}}
+		return d.SaveAttachment(ctx, "", key)
 	}
 	for _, path := range []string{filepath.Join(agent, "sub", "copy.png"), filepath.Join(agent, "copy.png")} {
 		if saved, err := save(path, nil); saved || !errors.Is(err, ErrInsideAgentData) {
@@ -252,29 +259,29 @@ func TestDesktopRevealsAndOpensOnlyExistingReferencedFiles(t *testing.T) {
 	key := func(index int) AttachmentKey {
 		return AttachmentKey{Session: SessionKey{Agent: "codex", NativeID: "session-a"}, Index: index}
 	}
-	var got []string
-	record := func(path string) error { got = append(got, path); return nil }
-	if err := OpenAttachment(ctx, d, key(2), record); err != nil {
+	shell := &fakeShell{}
+	d.shell = shell
+	if err := d.OpenAttachment(ctx, key(2)); err != nil {
 		t.Fatal(err)
 	}
 	for _, i := range []int{3, 4} {
-		if err := OpenAttachment(ctx, d, key(i), record); !errors.Is(err, ErrAttachmentNotOpenable) {
+		if err := d.OpenAttachment(ctx, key(i)); !errors.Is(err, ErrAttachmentNotOpenable) {
 			t.Errorf("attachment %d opened: %v", i, err)
 		}
-		if err := RevealAttachment(ctx, d, key(i), record); err != nil {
+		if err := d.RevealAttachment(ctx, key(i)); err != nil {
 			t.Errorf("attachment %d not revealed: %v", i, err)
 		}
 	}
-	if err := RevealAttachment(ctx, d, key(5), record); !errors.Is(err, fs.ErrNotExist) {
+	if err := d.RevealAttachment(ctx, key(5)); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("missing file: %v", err)
 	}
 	for _, i := range []int{0, 6} {
-		if err := RevealAttachment(ctx, d, key(i), record); !errors.Is(err, ErrAttachmentWithoutPath) {
+		if err := d.RevealAttachment(ctx, key(i)); !errors.Is(err, ErrAttachmentWithoutPath) {
 			t.Errorf("attachment %d without an absolute path: %v", i, err)
 		}
 	}
-	if want := []string{doc, script, app}; !slices.Equal(got, want) {
-		t.Errorf("acted on %v, want %v", got, want)
+	if want := []string{doc, script, app}; !slices.Equal(shell.acted, want) {
+		t.Errorf("acted on %v, want %v", shell.acted, want)
 	}
 	page, err := d.Items(ctx, "", ItemRequest{Session: SessionKey{Agent: "codex", NativeID: "session-a"}})
 	if err != nil {
@@ -312,20 +319,20 @@ func TestDesktopOpensTheTargetOfALinkOnlyWhenTheTargetIsOpenable(t *testing.T) {
 	key := func(index int) AttachmentKey {
 		return AttachmentKey{Session: SessionKey{Agent: "codex", NativeID: "session-a"}, Index: index}
 	}
-	var got []string
-	record := func(path string) error { got = append(got, path); return nil }
-	if err := OpenAttachment(context.Background(), d, key(2), record); !errors.Is(err, ErrAttachmentNotOpenable) {
+	shell := &fakeShell{}
+	d.shell = shell
+	if err := d.OpenAttachment(context.Background(), key(2)); !errors.Is(err, ErrAttachmentNotOpenable) {
 		t.Errorf("a pdf link to a script was opened: %v", err)
 	}
-	if err := OpenAttachment(context.Background(), d, key(3), record); err != nil {
+	if err := d.OpenAttachment(context.Background(), key(3)); err != nil {
 		t.Fatal(err)
 	}
 	resolved, err := filepath.EvalSymlinks(real)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{resolved}; !slices.Equal(got, want) {
-		t.Errorf("opened %v, want %v", got, want)
+	if want := []string{resolved}; !slices.Equal(shell.acted, want) {
+		t.Errorf("opened %v, want %v", shell.acted, want)
 	}
 }
 
@@ -362,7 +369,7 @@ func TestDesktopOutlineGivesTheFirstPromptOfEachTurnCollapsedAndCut(t *testing.T
 	}); err != nil {
 		t.Fatal(err)
 	}
-	d := NewDesktop(nil, nil, nil, nil, nil, nil, NewMachines(t.TempDir(), Local(st, nil), nil))
+	d := NewDesktop(DesktopDeps{Machines: NewMachines(t.TempDir(), Local(st, nil), nil)})
 	got, err := d.Outline(context.Background(), "", SessionKey{Agent: "codex", NativeID: "session-o"})
 	if err != nil {
 		t.Fatal(err)
@@ -396,5 +403,31 @@ func TestDesktopItemsReadBackwardBeforeATurn(t *testing.T) {
 	}
 	if len(page.Items) != 1 || page.Items[0].Seq != 1 {
 		t.Fatalf("second backward page %+v", page)
+	}
+}
+
+type fakeShell struct {
+	choose func(name string) (string, error)
+	acted  []string
+}
+
+func (s *fakeShell) ChooseFolder() (string, error)              { return "", nil }
+func (s *fakeShell) ChooseSaveFile(name string) (string, error) { return s.choose(name) }
+func (s *fakeShell) Reveal(path string) error                   { s.acted = append(s.acted, path); return nil }
+func (s *fakeShell) Open(path string) error                     { s.acted = append(s.acted, path); return nil }
+func (s *fakeShell) OpenURL(url string) error                   { s.acted = append(s.acted, url); return nil }
+
+func TestDesktopRefusesDialogsAndOpeningWithoutAWindow(t *testing.T) {
+	d := desktopFixture(t)
+	d.shell = nil
+	key := AttachmentKey{Session: SessionKey{Agent: "codex", NativeID: "session-a"}}
+	if _, err := d.ChooseFolder(); !errors.Is(err, ErrNoShell) {
+		t.Fatalf("choose folder: %v", err)
+	}
+	if _, err := d.SaveAttachment(context.Background(), "", key); !errors.Is(err, ErrNoShell) || !errors.Is(err, errors.ErrUnsupported) {
+		t.Fatalf("save: %v", err)
+	}
+	if err := d.RevealAttachment(context.Background(), key); !errors.Is(err, ErrNoShell) {
+		t.Fatalf("reveal: %v", err)
 	}
 }

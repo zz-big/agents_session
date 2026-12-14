@@ -56,7 +56,7 @@ type RemoteHost interface {
 
 type NewRemoteHost func(dir, hostname string, source remote.Source, access *remote.Access) RemoteHost
 
-func New(cfg config.Config, newRemote NewRemoteHost) (*Core, error) {
+func New(cfg config.Config, newRemote NewRemoteHost, shell service.Shell) (*Core, error) {
 	core, ps, err := openCore(cfg)
 	if err != nil {
 		return nil, err
@@ -77,9 +77,16 @@ func New(cfg config.Config, newRemote NewRemoteHost) (*Core, error) {
 	machines := service.NewMachines(cfg.DataDir, service.Local(core.store, core.scope.Selected), func(host string) (service.MachineReader, error) {
 		return remote.DialVia(host, core.remote)
 	})
-	core.Desktop = service.NewDesktop(core.scope, core.Control, agentNames(ps), func(ctx context.Context) ([]string, error) {
-		return dataDirs(ctx, ps)
-	}, install.New(cfg.Home, skills.ASX, command, skillRoots(ps)), core.remote, machines)
+	core.Desktop = service.NewDesktop(service.DesktopDeps{
+		Scope:      core.scope,
+		Control:    core.Control,
+		Agents:     agentNames(ps),
+		AgentRoots: func(ctx context.Context) ([]string, error) { return dataDirs(ctx, ps) },
+		Installer:  install.New(cfg.Home, skills.ASX, command, skillRoots(ps)),
+		Remote:     core.remote,
+		Machines:   machines,
+		Shell:      shell,
+	})
 	return core, nil
 }
 

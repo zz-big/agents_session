@@ -35,7 +35,7 @@ test('the folder chooser maps a cancelled dialog to null', async () => {
   const methods = [];
   const chosen = createDesktopClient(async method => { methods.push(method); return '/work/example'; });
   assert.equal(await chosen.chooseFolder(signal), '/work/example');
-  assert.equal(methods[0], 'main.Folders.Choose');
+  assert.equal(methods[0], 'asx/internal/service.Desktop.ChooseFolder');
   const cancelled = createDesktopClient(async () => '');
   assert.equal(await cancelled.chooseFolder(signal), null);
 });
@@ -109,17 +109,17 @@ test('referenced attachments are revealed and opened through the native file ser
   await client.revealAttachment(ref, new AbortController().signal);
   await client.openAttachment(ref, new AbortController().signal);
   assert.deepEqual(calls, [
-    ['main.Files.RevealAttachment', [{ session: key, turnSeq: 0, itemSeq: 0, index: 2 }]],
-    ['main.Files.OpenAttachment', [{ session: key, turnSeq: 0, itemSeq: 0, index: 2 }]],
+    ['asx/internal/service.Desktop.RevealAttachment', [{ session: key, turnSeq: 0, itemSeq: 0, index: 2 }]],
+    ['asx/internal/service.Desktop.OpenAttachment', [{ session: key, turnSeq: 0, itemSeq: 0, index: 2 }]],
   ]);
 });
 
-test('attachment content is decoded from base64 and save goes through the native dialog service', async () => {
+test('attachment content is decoded from base64 and save asks Desktop to show the save dialog', async () => {
   const key = { agent: 'codex', nativeId: 'session-a' }, ref = { session: key, turnSeq: 1, itemSeq: 2, index: 0 };
   const calls = [];
   const client = createDesktopClient(async (method, args) => {
     calls.push([method, args]);
-    return method.endsWith('Attachment') && !method.includes('Files') ? { fileName: 'image-2-2-1.png', mediaType: 'image/png', data: 'cG5n' } : true;
+    return method.endsWith('.Desktop.Attachment') ? { fileName: 'image-2-2-1.png', mediaType: 'image/png', data: 'cG5n' } : true;
   });
   const content = await client.attachment(ref, new AbortController().signal);
   assert.equal(content.fileName, 'image-2-2-1.png');
@@ -127,7 +127,7 @@ test('attachment content is decoded from base64 and save goes through the native
   assert.equal(await client.saveAttachment(ref, new AbortController().signal), true);
   assert.deepEqual(calls, [
     ['asx/internal/service.Desktop.Attachment', ['', { session: key, turnSeq: 1, itemSeq: 2, index: 0 }]],
-    ['main.Files.SaveAttachment', ['', { session: key, turnSeq: 1, itemSeq: 2, index: 0 }]],
+    ['asx/internal/service.Desktop.SaveAttachment', ['', { session: key, turnSeq: 1, itemSeq: 2, index: 0 }]],
   ]);
   await assert.rejects(createDesktopClient(async () => ({ items: [{ session: key, turnSeq: ref.turnSeq, seq: ref.itemSeq, kind: 'user_message', text: '', call: null, attachments: [{ ...ref, kind: 'video', name: null, mediaType: 'video/mp4', bytes: 1, stored: true }] }], next: '' })).loadPage({ session: key, anchor: 0, direction: 'newer', kind: 'user_message', cursor: '' }, new AbortController().signal), /attachment kind/);
 });

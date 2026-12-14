@@ -115,7 +115,7 @@ func TestProjectsListingWritesNothing(t *testing.T) {
 
 func TestCaptureRefusedWhileAnotherWriterRuns(t *testing.T) {
 	cfg := seeded(t)
-	core, err := app.New(cfg, withoutRemote)
+	core, err := app.New(cfg, withoutRemote, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

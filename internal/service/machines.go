@@ -200,6 +200,7 @@ func (d *Desktop) AddMachine(ctx context.Context, host string) (MachineAdd, erro
 
 func (d *Desktop) RemoveMachine(host string) (MachineList, error) {
 	hosts, err := d.machines.Drop(host)
+	d.forget(host)
 	return MachineList{Machines: hosts}, err
 }
 
@@ -222,6 +223,16 @@ func (d *Desktop) DiscoverMachines(ctx context.Context) ([]string, error) {
 }
 
 func (d *Desktop) selected(ctx context.Context, machine string) ([]string, error) {
+	d.projectsMu.Lock()
+	cached, ok := d.projects[machine]
+	d.projectsMu.Unlock()
+	if ok {
+		return cached, nil
+	}
+	return d.fetchSelected(ctx, machine)
+}
+
+func (d *Desktop) fetchSelected(ctx context.Context, machine string) ([]string, error) {
 	r, err := d.machines.Reader(machine)
 	if err != nil {
 		return nil, err
@@ -230,12 +241,30 @@ func (d *Desktop) selected(ctx context.Context, machine string) ([]string, error
 	if err != nil {
 		return nil, err
 	}
+	selected := cleanSorted(paths)
+	d.remember(machine, selected)
+	return selected, nil
+}
+
+func (d *Desktop) remember(machine string, selected []string) {
+	d.projectsMu.Lock()
+	d.projects[machine] = selected
+	d.projectsMu.Unlock()
+}
+
+func (d *Desktop) forget(machine string) {
+	d.projectsMu.Lock()
+	delete(d.projects, machine)
+	d.projectsMu.Unlock()
+}
+
+func cleanSorted(paths []string) []string {
 	out := make([]string, 0, len(paths))
 	for _, p := range paths {
 		out = append(out, filepath.Clean(p))
 	}
 	slices.Sort(out)
-	return slices.Compact(out), nil
+	return slices.Compact(out)
 }
 
 func (d *Desktop) owner(ctx context.Context, machine string) (func(string) string, error) {

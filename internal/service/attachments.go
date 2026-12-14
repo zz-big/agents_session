@@ -64,15 +64,23 @@ func (d *Desktop) attachmentPath(ctx context.Context, q AttachmentKey) (string, 
 	return *v.Path, nil
 }
 
-func RevealAttachment(ctx context.Context, d *Desktop, q AttachmentKey, reveal func(path string) error) error {
+func (d *Desktop) RevealAttachment(ctx context.Context, q AttachmentKey) error {
+	shell, err := d.withShell()
+	if err != nil {
+		return err
+	}
 	path, err := d.attachmentPath(ctx, q)
 	if err != nil {
 		return err
 	}
-	return reveal(path)
+	return shell.Reveal(path)
 }
 
-func OpenAttachment(ctx context.Context, d *Desktop, q AttachmentKey, open func(path string) error) error {
+func (d *Desktop) OpenAttachment(ctx context.Context, q AttachmentKey) error {
+	shell, err := d.withShell()
+	if err != nil {
+		return err
+	}
 	path, err := d.attachmentPath(ctx, q)
 	if err != nil {
 		return err
@@ -88,15 +96,19 @@ func OpenAttachment(ctx context.Context, d *Desktop, q AttachmentKey, open func(
 	if !info.Mode().IsRegular() || !openable(&target) {
 		return fmt.Errorf("desktop: %w: %s", ErrAttachmentNotOpenable, filepath.Base(path))
 	}
-	return open(target)
+	return shell.Open(target)
 }
 
-func SaveAttachment(ctx context.Context, d *Desktop, machine string, q AttachmentKey, choose func(fileName string) (string, error)) (bool, error) {
+func (d *Desktop) SaveAttachment(ctx context.Context, machine string, q AttachmentKey) (bool, error) {
+	shell, err := d.withShell()
+	if err != nil {
+		return false, err
+	}
 	content, err := d.Attachment(ctx, machine, q)
 	if err != nil {
 		return false, err
 	}
-	path, err := choose(content.FileName)
+	path, err := shell.ChooseSaveFile(content.FileName)
 	if err != nil || path == "" {
 		return false, err
 	}

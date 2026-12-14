@@ -83,7 +83,11 @@ func devices(ds []remote.Device) []RemoteDevice {
 	return out
 }
 
-func OpenRemoteLogin(ctx context.Context, d *Desktop, open func(url string) error) error {
+func (d *Desktop) OpenRemoteLogin(ctx context.Context) error {
+	shell, err := d.withShell()
+	if err != nil {
+		return err
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -94,5 +98,5 @@ func OpenRemoteLogin(ctx context.Context, d *Desktop, open func(url string) erro
 	if st.State != remote.HostLogin || !strings.HasPrefix(st.LoginURL, "https://") {
 		return fmt.Errorf("remote access: no login is waiting: %w", errors.ErrUnsupported)
 	}
-	return open(st.LoginURL)
+	return shell.OpenURL(st.LoginURL)
 }

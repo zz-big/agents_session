@@ -53,7 +53,7 @@
 **访问这台 Mac**
 - 一个“允许访问”开关；开关下一行按状态显示正在连接、先登录 Tailscale（带登录按钮）、连不上或本机地址。来访设备列在同一张卡片里，待允许的排前；每台显示名称与上次来访时间，别人的设备加账号，待允许和已阻止再加状态。
 - 入口：`Desktop.RemoteAccess`、`SetRemoteAccess`、`AllowDevice`、`BlockDevice`、`ForgetRemoteAccess`；关闭时名单仍可管理。
-- `Links.OpenRemoteLogin` 只用系统浏览器打开节点正在等待的 https 登录链接，前端不能传网址。
+- `Desktop.OpenRemoteLogin` 只用系统浏览器打开节点正在等待的 https 登录链接，前端不能传网址。
 - 设置页开着时每 3 秒刷新；开启 20 秒仍未连上也无登录链接时 `stalled` 为真。
 
 **访问其他电脑**

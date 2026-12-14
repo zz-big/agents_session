@@ -150,3 +150,46 @@ func TestMachinesGiveThisMachineForTheEmptyNameAndRefuseItWhenItIsNotOpen(t *tes
 		t.Fatalf("got %v, want ErrNoLocalMachine", err)
 	}
 }
+
+type countingProjects struct {
+	MachineReader
+	calls int
+}
+
+func (c *countingProjects) Projects(ctx context.Context) ([]string, error) {
+	c.calls++
+	return c.MachineReader.Projects(ctx)
+}
+
+func TestDesktopAsksAnotherMachineForItsProjectsOnlyWhenTheyAreListed(t *testing.T) {
+	counted := &countingProjects{MachineReader: remoteMachine(t, []string{"/elsewhere/app"})}
+	d := machinesFixture(t, map[string]MachineReader{"asx-studio": counted}, nil)
+	ctx := context.Background()
+	if _, err := d.AddMachine(ctx, "asx-studio"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Projects(ctx, "asx-studio"); err != nil {
+		t.Fatal(err)
+	}
+	key := SessionKey{Agent: "codex", NativeID: "remote-a"}
+	for range 3 {
+		if _, err := d.Session(ctx, "asx-studio", key); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.Sessions(ctx, "asx-studio", SessionsRequest{Project: "/elsewhere/app"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if counted.calls != 1 {
+		t.Fatalf("asked for projects %d times, want once", counted.calls)
+	}
+	if _, err := d.Projects(ctx, "asx-studio"); err != nil || counted.calls != 2 {
+		t.Fatalf("listing projects again did not refresh them: calls=%d, %v", counted.calls, err)
+	}
+	if _, err := d.RemoveMachine("asx-studio"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Session(ctx, "asx-studio", key); !errors.Is(err, remote.ErrUnknownMachine) {
+		t.Fatalf("a removed machine still answered from the cache: %v", err)
+	}
+}

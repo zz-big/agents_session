@@ -77,7 +77,7 @@ func captured(t *testing.T) (config.Config, *app.Core) {
 	put(t, filepath.Join(cfg.Home, ".codex/sessions/2026/01/01/rollout-main.jsonl"), []byte(old))
 	put(t, filepath.Join(cfg.Home, ".claude/projects/example/session-main.jsonl"), fixture(t, "claudecode", "main"))
 	put(t, filepath.Join(cfg.Home, ".claude/projects/example/session-main/subagents/agent-worker.jsonl"), fixture(t, "claudecode", "child"))
-	core, err := app.New(cfg, withoutRemote)
+	core, err := app.New(cfg, withoutRemote, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

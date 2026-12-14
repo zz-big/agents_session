@@ -33,7 +33,7 @@ func (c coreServer) SetRemoteAccess(ctx context.Context, on bool) (service.Remot
 }
 
 func openTailnetServer(cfg config.Config) (remoteServer, error) {
-	core, err := app.New(cfg, tailnethost.New)
+	core, err := app.New(cfg, tailnethost.New, nil)
 	if err != nil {
 		return nil, err
 	}

@@ -23,7 +23,8 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	core, err := app.New(cfg, tailnethost.New)
+	shell := &windowShell{}
+	core, err := app.New(cfg, tailnethost.New, shell)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -32,17 +33,11 @@ func main() {
 		log.Fatal(err)
 	}
 
-	folders := &Folders{}
-	files := &Files{desktop: core.Desktop}
-	links := &Links{desktop: core.Desktop}
 	wapp := application.New(application.Options{
 		Name: "asx",
 		Services: []application.Service{
 			application.NewService(&lifecycle{core: core}),
 			application.NewService(core.Desktop),
-			application.NewService(folders),
-			application.NewService(files),
-			application.NewService(links),
 		},
 		Assets: application.AssetOptions{Handler: application.BundledAssetFileServer(dist)},
 		Mac: application.MacOptions{
@@ -51,8 +46,7 @@ func main() {
 	})
 
 	win := newWindow(wapp, cfg.DataDir)
-	folders.window = win
-	files.window = win
+	shell.window = win
 	newTray(wapp, win, core)
 
 	if err := wapp.Run(); err != nil {
@@ -122,48 +116,27 @@ func (l *lifecycle) ServiceStartup(ctx context.Context, _ application.ServiceOpt
 
 func (l *lifecycle) ServiceShutdown() error { return l.core.Stop() }
 
-type Folders struct{ window application.Window }
+type windowShell struct{ window application.Window }
 
-func (f *Folders) Choose() (string, error) {
+func (s *windowShell) ChooseFolder() (string, error) {
 	return application.Get().Dialog.OpenFile().
 		CanChooseDirectories(true).
 		CanChooseFiles(false).
 		CanCreateDirectories(false).
-		AttachToWindow(f.window).
+		AttachToWindow(s.window).
 		PromptForSingleSelection()
 }
 
-type Files struct {
-	window  application.Window
-	desktop *service.Desktop
+func (s *windowShell) ChooseSaveFile(name string) (string, error) {
+	return application.Get().Dialog.SaveFile().
+		SetFilename(name).
+		CanCreateDirectories(true).
+		AttachToWindow(s.window).
+		PromptForSingleSelection()
 }
 
-func (f *Files) RevealAttachment(ctx context.Context, key service.AttachmentKey) error {
-	return service.RevealAttachment(ctx, f.desktop, key, func(path string) error {
-		return application.Get().Env.OpenFileManager(path, true)
-	})
-}
+func (s *windowShell) Reveal(path string) error { return application.Get().Env.OpenFileManager(path, true) }
 
-func (f *Files) OpenAttachment(ctx context.Context, key service.AttachmentKey) error {
-	return service.OpenAttachment(ctx, f.desktop, key, func(path string) error {
-		return application.Get().Browser.OpenFile(path)
-	})
-}
+func (s *windowShell) Open(path string) error { return application.Get().Browser.OpenFile(path) }
 
-func (f *Files) SaveAttachment(ctx context.Context, machine string, key service.AttachmentKey) (bool, error) {
-	return service.SaveAttachment(ctx, f.desktop, machine, key, func(fileName string) (string, error) {
-		return application.Get().Dialog.SaveFile().
-			SetFilename(fileName).
-			CanCreateDirectories(true).
-			AttachToWindow(f.window).
-			PromptForSingleSelection()
-	})
-}
-
-type Links struct{ desktop *service.Desktop }
-
-func (l *Links) OpenRemoteLogin(ctx context.Context) error {
-	return service.OpenRemoteLogin(ctx, l.desktop, func(url string) error {
-		return application.Get().Browser.OpenURL(url)
-	})
-}
+func (s *windowShell) OpenURL(url string) error { return application.Get().Browser.OpenURL(url) }

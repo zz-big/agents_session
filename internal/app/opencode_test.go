@@ -35,7 +35,7 @@ func TestOpenCodeSessionsAreCapturedFromSnapshotsThatStopRemoves(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	c, err := New(cfg, WithoutRemote)
+	c, err := New(cfg, WithoutRemote, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

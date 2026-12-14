@@ -147,10 +147,10 @@ export function createDesktopClient(call: Invoke = invoke, machine = ''): Deskto
     async forgetRemoteAccess(signal) { return remoteAccessOf(await call(method('ForgetRemoteAccess'), [], signal)); },
     async allowDevice(id, signal) { return remoteAccessOf(await call(method('AllowDevice'), [id], signal)); },
     async blockDevice(id, signal) { return remoteAccessOf(await call(method('BlockDevice'), [id], signal)); },
-    async openRemoteLogin(signal) { await call('main.Links.OpenRemoteLogin', [], signal); },
+    async openRemoteLogin(signal) { await call(method('OpenRemoteLogin'), [], signal); },
     async projects(signal) { return projectSelection(await call(method('Projects'), [machine], signal)); },
     async selectProjects(paths, signal) { return projectSelection(await call(method('SelectProjects'), [[...paths]], signal)); },
-    async chooseFolder(signal) { const path = text(await call('main.Folders.Choose', [], signal)); return path === '' ? null : path; },
+    async chooseFolder(signal) { const path = text(await call(method('ChooseFolder'), [], signal)); return path === '' ? null : path; },
     async sessions(project, cursor, signal) {
       const data = object(await call(method('Sessions'), [machine, { project, cursor }], signal));
       return { sessions: list(data.sessions).map(summaryOf), next: text(data.next) };
@@ -192,8 +192,8 @@ export function createDesktopClient(call: Invoke = invoke, machine = ''): Deskto
       const data = object(await call(method('Attachment'), [machine, attachmentArgument(key)], signal));
       return { fileName: text(data.fileName), mediaType: text(data.mediaType), data: bytesOf(data.data) };
     },
-    async saveAttachment(key, signal) { return flag(await call('main.Files.SaveAttachment', [machine, attachmentArgument(key)], signal)); },
-    async revealAttachment(key, signal) { await call('main.Files.RevealAttachment', [attachmentArgument(key)], signal); },
-    async openAttachment(key, signal) { await call('main.Files.OpenAttachment', [attachmentArgument(key)], signal); },
+    async saveAttachment(key, signal) { return flag(await call(method('SaveAttachment'), [machine, attachmentArgument(key)], signal)); },
+    async revealAttachment(key, signal) { await call(method('RevealAttachment'), [attachmentArgument(key)], signal); },
+    async openAttachment(key, signal) { await call(method('OpenAttachment'), [attachmentArgument(key)], signal); },
   };
 }
