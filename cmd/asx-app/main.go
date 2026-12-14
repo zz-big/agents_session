@@ -52,6 +52,7 @@ func main() {
 		URL:    "/",
 		Mac: application.MacWindow{
 			TitleBar: application.MacTitleBarHidden,
+			Backdrop: application.MacBackdropTranslucent,
 		},
 	})
 	folders.window = win

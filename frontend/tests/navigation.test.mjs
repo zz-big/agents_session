@@ -1,23 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { sessionIdentity, sessionRef } from '../src/features/sessions/browser.ts';
-import { highlight, plainSnippet, searchTarget } from '../src/features/search/search.ts';
-import { relativeTime } from '../src/features/sessions/time.ts';
-import { toolDetail, toolLabel } from '../src/features/sessions/tools.ts';
-import { foldTurn } from '../src/features/sessions/timeline.ts';
-import { folderName } from '../src/features/projects/projects.ts';
+import { sessionKey, sessionRef } from '../src/domain/session.ts';
+import { historyLocation } from '../src/domain/history.ts';
+import { highlight, plainSnippet } from '../src/features/search/search.ts';
+import { folderName, relativeTime } from '../src/lib/format.ts';
+import { toolDetail, toolLabel } from '../src/features/reader/conversation/tools.ts';
+import { foldTurn } from '../src/features/reader/model/timeline.ts';
 
 test('session identity keeps providers with the same native id apart', () => {
-  assert.notEqual(sessionIdentity({ agent: 'codex', nativeId: 'same' }), sessionIdentity({ agent: 'claudecode', nativeId: 'same' }));
+  assert.notEqual(sessionKey({ agent: 'codex', nativeId: 'same' }), sessionKey({ agent: 'claudecode', nativeId: 'same' }));
   assert.equal(sessionRef({ agent: 'codex', nativeId: 'abc' }), 'codex/abc');
   assert.equal(folderName('/work/team/project/'), 'project');
 });
 
 test('title positions remain absent while original zero sequences remain valid', () => {
   const session = { agent: 'example', nativeId: 'session' };
-  assert.deepEqual(searchTarget(session, null, null).position, null);
-  assert.deepEqual(searchTarget(session, 0, 0).position, { turnSeq: 0, itemSeq: 0 });
-  assert.throws(() => searchTarget(session, null, 0), /incomplete/);
+  assert.deepEqual(historyLocation(session, null, null).position, null);
+  assert.deepEqual(historyLocation(session, 0, 0).position, { turnSeq: 0, itemSeq: 0 });
+  assert.throws(() => historyLocation(session, null, 0), /incomplete/);
 });
 
 test('search highlighting is literal and case-insensitive', () => {
@@ -73,7 +73,7 @@ test('a turn folds everything except user input and its last reply', () => {
 });
 
 test('following the bottom survives content that renders after the first scroll', async () => {
-  const { createFollow } = await import('../src/features/sessions/follow.ts');
+  const { createFollow } = await import('../src/features/reader/model/follow.ts');
   const box = { scrollTop: 0, scrollHeight: 1000, clientHeight: 400, offsetOfTurn: () => null, firstVisibleTurn: () => ({ seq: 3, offset: -10 }) };
   const follow = createFollow({ kind: 'bottom' });
   assert.equal(follow.apply(box), true);
@@ -86,7 +86,7 @@ test('following the bottom survives content that renders after the first scroll'
 });
 
 test('a user scroll follows the first visible turn and keeps it in place when content changes above it', async () => {
-  const { createFollow } = await import('../src/features/sessions/follow.ts');
+  const { createFollow } = await import('../src/features/reader/model/follow.ts');
   let turnAt = 3000;
   const box = { scrollTop: 4600, scrollHeight: 5000, clientHeight: 400, offsetOfTurn: seq => seq === 12 ? turnAt : null, firstVisibleTurn: () => ({ seq: 12, offset: 150 }) };
   const follow = createFollow({ kind: 'bottom' });
@@ -101,7 +101,7 @@ test('a user scroll follows the first visible turn and keeps it in place when co
 });
 
 test('a clamp at the bottom caused by shrinking content does not start following the bottom', async () => {
-  const { createFollow } = await import('../src/features/sessions/follow.ts');
+  const { createFollow } = await import('../src/features/reader/model/follow.ts');
   const box = { scrollTop: 3000, scrollHeight: 5000, clientHeight: 400, offsetOfTurn: () => null, firstVisibleTurn: () => ({ seq: 41, offset: -30 }) };
   const follow = createFollow(null);
   follow.observe(box);
@@ -111,7 +111,7 @@ test('a clamp at the bottom caused by shrinking content does not start following
 });
 
 test('scrolling back to the bottom resumes following new content', async () => {
-  const { createFollow } = await import('../src/features/sessions/follow.ts');
+  const { createFollow } = await import('../src/features/reader/model/follow.ts');
   const box = { scrollTop: 1000, scrollHeight: 5000, clientHeight: 400, offsetOfTurn: () => 0, firstVisibleTurn: () => ({ seq: 1, offset: 0 }) };
   const follow = createFollow(null);
   follow.observe(box);

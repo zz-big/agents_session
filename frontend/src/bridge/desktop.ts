@@ -1,19 +1,20 @@
-import type { ProjectGateway, ProjectSelection } from '../features/projects/projects.ts';
-import type { AttachmentKind, PageLoader, PageRequest, SessionIdentity, ItemKind } from '../features/sessions/history.ts';
-import type { AttachmentContent, AttachmentKey } from '../features/sessions/attachments.ts';
-import type { OutlineLoader } from '../features/sessions/outline.ts';
-import { attachmentKinds, itemKinds } from '../features/sessions/history.ts';
-import type { SessionDetail, SessionPage, SessionSummary } from '../features/sessions/browser.ts';
-import type { AgentName } from '../components/ui/AgentIcon.tsx';
-import { searchTarget, type SearchPage } from '../features/search/search.ts';
+import type { AgentName } from '../domain/agent.ts';
+import { attachmentKinds, historyLocation, itemKinds, type AttachmentContent, type AttachmentKey, type AttachmentKind, type HistoryPage, type ItemKind, type OutlineTurn, type PageRequest } from '../domain/history.ts';
+import type { ProjectSelection } from '../domain/project.ts';
+import type { SearchPage } from '../domain/search.ts';
+import type { SessionDetail, SessionIdentity, SessionPage, SessionSummary } from '../domain/session.ts';
+import { toError } from '../lib/errors.ts';
 
-export interface DesktopClient extends ProjectGateway {
+export interface DesktopClient {
+  projects(signal: AbortSignal): Promise<ProjectSelection>;
+  selectProjects(paths: readonly string[], signal: AbortSignal): Promise<ProjectSelection>;
+  chooseFolder(signal: AbortSignal): Promise<string | null>;
   agents(signal: AbortSignal): Promise<readonly AgentName[]>;
   sessions(project: string, cursor: string, signal: AbortSignal): Promise<SessionPage>;
   summary(key: SessionIdentity, signal: AbortSignal): Promise<SessionDetail>;
   search(text: string, cursor: string, signal: AbortSignal): Promise<SearchPage>;
-  loadPage: PageLoader;
-  outline: OutlineLoader;
+  loadPage(request: PageRequest, signal: AbortSignal): Promise<HistoryPage>;
+  outline(key: SessionIdentity, signal: AbortSignal): Promise<readonly OutlineTurn[]>;
   attachment(key: AttachmentKey, signal: AbortSignal): Promise<AttachmentContent>;
   saveAttachment(key: AttachmentKey, signal: AbortSignal): Promise<boolean>;
   revealAttachment(key: AttachmentKey, signal: AbortSignal): Promise<void>;
@@ -34,7 +35,7 @@ async function invoke(method: string, args: readonly unknown[], signal: AbortSig
   try { return await api.Call.ByName(method, ...args).cancelOn(signal); }
   catch (cause) {
     if (signal.aborted) throw signal.reason;
-    throw new Error(`desktop: ${method}: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+    throw new Error(`desktop: ${method}: ${toError(cause).message}`, { cause });
   }
 }
 function object(value: unknown): Record<string, unknown> {
@@ -97,7 +98,7 @@ export function createDesktopClient(call: Invoke = invoke): DesktopClient {
         const hit = object(value), field = text(hit.field);
         if (field !== 'title' && field !== 'user_input' && field !== 'assistant') throw new Error('desktop: unsupported search field');
         return {
-          target: searchTarget(identity(hit.session), hit.turnSeq === null ? null : sequence(hit.turnSeq), hit.itemSeq === null ? null : sequence(hit.itemSeq)),
+          target: historyLocation(identity(hit.session), hit.turnSeq === null ? null : sequence(hit.turnSeq), hit.itemSeq === null ? null : sequence(hit.itemSeq)),
           title: nullableText(hit.title), project: text(hit.project), at: nullableText(hit.at), text: text(hit.snippet), field,
         };
       }), next: text(data.next) };

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import labels from '../../../../i18n/desktop.zh-CN.json' with { type: 'json' };
-import { Icon } from '../../components/ui/Icon.tsx';
-import type { AttachmentRef } from './history.ts';
-import { attachmentId, attachmentTitle, createContentCache, formatBytes, isReference, previewOf, type AttachmentAccess, type ContentCache, type LoadedContent } from './attachments.ts';
+import { labels } from '../../../lib/i18n.ts';
+import { Icon } from '../../../components/ui/Icon.tsx';
+import type { AttachmentRef } from '../../../domain/history.ts';
+import { formatBytes } from '../../../lib/format.ts';
+import { attachmentId, attachmentTitle, createContentCache, isReference, previewOf, type AttachmentAccess, type ContentCache, type LoadedContent } from './attachments.ts';
 
 type Loaded = { phase: 'idle' } | { phase: 'loading' } | { phase: 'failed' } | ({ phase: 'ready' } & LoadedContent);
 

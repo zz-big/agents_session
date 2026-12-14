@@ -1,0 +1,27 @@
+:root{
+  --bg:light-dark(#ffffff,#1c1c1c);
+  --side:light-dark(#f4f4f380,#151515b8);
+  --surface:light-dark(#f6f6f5,#242423);
+  --panel:light-dark(#ffffff,#262626);
+  --bubble:light-dark(#f1f1f0,#2a2a29);
+  --fg:light-dark(#1d1d1b,#ececea);
+  --sub:light-dark(#6e6e6a,#9b9b97);
+  --line:light-dark(#00000014,#ffffff1a);
+  --soft:light-dark(#0000000a,#ffffff0d);
+  --selected:light-dark(#00000012,#ffffff17);
+  --accent:#d97757;
+  --accent-soft:light-dark(#f9e4dc,#4a2e24);
+  --focus:light-dark(#d97757,#e08a6d);
+  --shadow-color:light-dark(#0000001a,#00000080);
+  --shadow-strong-color:light-dark(#00000024,#00000099);
+  --backdrop:light-dark(#0000002e,#00000080);
+  --backdrop-strong:light-dark(#0000004d,#000000a6);
+  --danger:light-dark(#c4402f,#ef8a7a);
+  --code-keyword:light-dark(#cf222e,#ff7b72);
+  --code-string:light-dark(#0a3069,#a5d6ff);
+  --code-number:light-dark(#0550ae,#79c0ff);
+  --code-title:light-dark(#8250df,#d2a8ff);
+  --paper:#fff;
+  --font-sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+}

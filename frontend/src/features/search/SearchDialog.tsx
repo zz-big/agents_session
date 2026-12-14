@@ -1,16 +1,20 @@
+import './search.css';
 import { useEffect, useRef, useState } from 'react';
-import labels from '../../../../i18n/desktop.zh-CN.json' with { type: 'json' };
+import { labels } from '../../lib/i18n.ts';
 import { Icon } from '../../components/ui/Icon.tsx';
 import { AgentIcon } from '../../components/ui/AgentIcon.tsx';
-import { folderName } from '../projects/projects.ts';
-import { relativeTime } from '../sessions/time.ts';
-import { highlight, plainSnippet, type SearchPage, type SearchTarget } from './search.ts';
+import type { HistoryLocation } from '../../domain/history.ts';
+import type { SearchPage } from '../../domain/search.ts';
+import { toError } from '../../lib/errors.ts';
+import { folderName, relativeTime } from '../../lib/format.ts';
+import { checkNextCursor } from '../../lib/pager.ts';
+import { highlight, plainSnippet } from './search.ts';
 
 type SearchState = SearchPage & ({ phase: 'idle' | 'loading' | 'ready' } | { phase: 'failed'; error: Error });
 type SearchDialogProps = {
   open: boolean;
   search: (query: string, cursor: string, signal: AbortSignal) => Promise<SearchPage>;
-  onOpen: (target: SearchTarget) => void;
+  onOpen: (target: HistoryLocation) => void;
   onClose: () => void;
 };
 export function SearchDialog({ open, search, onOpen, onClose }: SearchDialogProps) {
@@ -30,10 +34,10 @@ export function SearchDialog({ open, search, onOpen, onClose }: SearchDialogProp
     try {
       const page = await search(query.trim(), cursor, signal);
       if (signal.aborted) return;
-      if (page.next && page.next === cursor) throw new Error('search: repeated cursor');
+      checkNextCursor('search', cursor, page.next);
       setState({ phase: 'ready', hits: cursor ? [...previous.hits, ...page.hits] : page.hits, next: page.next });
     } catch (cause) {
-      if (!signal.aborted) setState({ phase: 'failed', hits: cursor ? previous.hits : [], next: cursor, error: cause instanceof Error ? cause : new Error(String(cause)) });
+      if (!signal.aborted) setState({ phase: 'failed', hits: cursor ? previous.hits : [], next: cursor, error: toError(cause) });
     }
   }
   useEffect(() => {

@@ -1,5 +1,6 @@
 import { Component, useEffect, useSyncExternalStore, type ReactNode } from 'react';
-import labels from '../../../i18n/desktop.zh-CN.json' with { type: 'json' };
+import { labels } from '../lib/i18n.ts';
+import { toError } from '../lib/errors.ts';
 import { notices, type Notice } from './notices.ts';
 
 const noticeLifetime = 10000;
@@ -22,7 +23,7 @@ export function NoticeStack() {
 
 export class ErrorBoundary extends Component<{ fallback: (error: Error, reset: () => void) => ReactNode; children: ReactNode }, { error: Error | null }> {
   override state: { error: Error | null } = { error: null };
-  static getDerivedStateFromError(cause: unknown) { return { error: cause instanceof Error ? cause : new Error(String(cause)) }; }
+  static getDerivedStateFromError(cause: unknown) { return { error: toError(cause) }; }
   override componentDidCatch(cause: unknown) { notices.push(cause); }
   override render() {
     return this.state.error ? this.props.fallback(this.state.error, () => this.setState({ error: null })) : this.props.children;

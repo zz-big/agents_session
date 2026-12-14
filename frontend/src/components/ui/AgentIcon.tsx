@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { AgentName } from '../../domain/agent.ts';
 import codex from './assets/codex.png';
 import claude from './assets/claude.png';
 import opencode from './assets/opencode.png';
@@ -6,7 +7,6 @@ import grokbuild from './assets/grokbuild.png';
 import deepseek from './assets/deepseek.png';
 import kimi from './assets/kimi.png';
 
-export type AgentName = Readonly<{ agent: string; displayName: string }>;
 export const AgentNames = createContext<ReadonlyMap<string, string>>(new Map());
 const brandIcons: Readonly<Record<string, string>> = { codex, claudecode: claude, opencode, grokbuild, kimi, deepseek };
 

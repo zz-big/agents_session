@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assistantMessage } from '../src/features/sessions/assistant-message.ts';
+import { assistantMessage } from '../src/features/reader/conversation/assistant-message.ts';
 const session = { agent: 'example', nativeId: 'history' };
 const item = (turnSeq, seq, kind, text = 'text') => ({ session, turnSeq, seq, kind, text });
 

@@ -5,17 +5,21 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import labels from '../../../i18n/desktop.zh-CN.json' with { type: 'json' };
 
-let ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList;
+let ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList, SessionInfo, TurnNav, SettingsPanel;
 before(async () => {
   await build({ configFile: false, logLevel: 'silent', build: {
     ssr: 'tests/render-entry.tsx', outDir: 'build/component-tests', emptyOutDir: true,
     rollupOptions: { output: { entryFileNames: 'render-entry.js' } },
   } });
-  ({ ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList } = await import('../../build/component-tests/render-entry.js'));
+  ({ ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList, SessionInfo, TurnNav, SettingsPanel } = await import('../../build/component-tests/render-entry.js'));
 });
 const session = { agent: 'example', nativeId: 'fixture' };
 const summary = { session, title: '<img src="https://example.com/track" onerror="alert(1)">', cwd: '/work/example', project: '/work/example', branch: null, startedAt: null, lastActiveAt: null, turns: 0 };
 const ssrOnly = async () => { throw new Error('unexpected SSR I/O'); };
+const memoryStorage = (initial = {}) => {
+  const values = new Map(Object.entries(initial));
+  return { getItem: key => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value); }, removeItem: key => { values.delete(key); } };
+};
 
 test('project sections render the folder name and untrusted titles as text', () => {
   const markup = renderToStaticMarkup(createElement(ProjectSection, { project: '/work/example', load: async () => ({ sessions: [], next: '' }), selected: session, now: 0, onSelect() {}, onRemove() {} }));
@@ -33,24 +37,60 @@ test('reader header escapes untrusted metadata before any message request', () =
   assert(markup.includes('aria-expanded="false"'));
 });
 
+test('session info shows the read command and compact token counts once the detail is ready', () => {
+  const detail = { ...summary, agentVersion: '1.2.3', models: ['model-a'], inputTokens: 1500, outputTokens: 20, cacheRead: 2_500_000 };
+  const markup = renderToStaticMarkup(createElement(SessionInfo, { summary, detail: { phase: 'ready', value: detail }, process: false, onProcess() {}, onClose() {} }));
+  assert(markup.includes('asx read example/fixture'));
+  assert(markup.includes('1.5k / 20'));
+  assert(markup.includes('2.5M'));
+  assert(markup.includes('model-a'));
+});
+
+test('session info keeps summary rows and shows the detail failure', () => {
+  const markup = renderToStaticMarkup(createElement(SessionInfo, { summary, detail: { phase: 'failed', error: new Error('detail unavailable') }, process: false, onProcess() {}, onClose() {} }));
+  assert(markup.includes('/work/example'));
+  assert(markup.includes('detail unavailable'));
+  assert(!markup.includes(labels.models));
+});
+
+test('turn navigation marks only the active turn and is absent for a single turn', () => {
+  const frame = { current: null }, scroller = { current: null };
+  const turns = [{ seq: 0, prompt: 'first' }, { seq: 1, prompt: 'second' }];
+  const markup = renderToStaticMarkup(createElement(TurnNav, { turns, active: 1, frame, scroller, onJump() {} }));
+  assert.equal(markup.match(/aria-current="location"/g)?.length, 1);
+  assert(/aria-current="location" aria-label="2 second"/.test(markup));
+  assert.equal(renderToStaticMarkup(createElement(TurnNav, { turns: turns.slice(0, 1), active: 0, frame, scroller, onJump() {} })), '');
+});
+
 test('application shell offers folder selection and search without a candidate list', () => {
   const markup = renderToStaticMarkup(createElement(App, { client: {
     agents: ssrOnly, projects: ssrOnly, selectProjects: ssrOnly, chooseFolder: ssrOnly,
     sessions: async () => ({ sessions: [], next: '' }), summary: ssrOnly,
     search: async () => ({ hits: [], next: '' }), loadPage: ssrOnly,
-  } }));
+  }, storage: memoryStorage({ 'asx.theme': 'dark' }) }));
   const sidebar = markup.match(/<aside[^>]*id="app-sidebar"[^>]*>([\s\S]*?)<\/aside>/)?.[1];
   assert(sidebar);
   assert(sidebar.includes(labels.addProject));
   assert(sidebar.includes(labels.search));
-  assert(/<button\b[^>]*\bpopover[Tt]arget="app-settings"/.test(sidebar));
+  assert(/<button class="settings-trigger"[^>]*>/.test(sidebar));
+  assert(!markup.includes('settings-panel'));
   assert(markup.includes('class="search-dialog"'));
   assert(!markup.includes('type="checkbox"'));
 });
 
+test('settings page offers a way back and the three themes as one radio group with the current one checked', () => {
+  const markup = renderToStaticMarkup(createElement(SettingsPanel, { theme: 'dark', onTheme() {}, onClose() {} }));
+  assert.equal(markup.match(/type="radio" name="theme"/g)?.length, 3);
+  assert(/<input(?=[^>]*value="dark")(?=[^>]*checked="")[^>]*>/.test(markup));
+  assert.equal(markup.match(/checked=""/g)?.length, 1);
+  for (const text of [labels.systemTheme, labels.lightTheme, labels.darkTheme, labels.about, labels.localOnly]) assert(markup.includes(text));
+  assert(markup.includes(`<span>${labels.back}</span></button>`) && markup.includes('class="settings-back"'));
+  assert(markup.includes(`>${labels.settings}</h1>`));
+});
+
 test('closing the sidebar keeps an expand control', () => {
   const markup = renderToStaticMarkup(createElement(Sidebar, {
-    open: false, theme: 'system', onTheme() {}, onToggle() {}, onSearch() {}, onAddProject() {}, children: 'projects',
+    open: false, onSettings() {}, onToggle() {}, onSearch() {}, onAddProject() {}, children: 'projects',
   }));
   assert(/<aside[^>]*hidden=""/.test(markup));
   assert(markup.includes(`aria-label="${labels.expandSidebar}" aria-expanded="false"`));

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createHistory } from '../src/features/sessions/history.ts';
-import { buildTimeline } from '../src/features/sessions/timeline.ts';
+import { createHistory } from '../src/features/reader/model/history.ts';
+import { buildTimeline } from '../src/features/reader/model/timeline.ts';
 
 const session = { agent: 'example', nativeId: 'session-main' };
 const item = (seq, kind = 'assistant_message', text = 'body', turnSeq = 0) => ({ session, turnSeq, seq, kind, text });
@@ -239,7 +239,7 @@ test('superseded request completion cannot release a newer in-flight request', a
 });
 
 test('reading projection exposes individually requested result failures with full process hidden', async () => {
-  const { projectReading } = await import('../src/features/sessions/timeline.ts');
+  const { projectReading } = await import('../src/features/reader/model/timeline.ts');
   const source = queued(page(), page(), page(), page(), new Error('tool result unavailable'));
   const history = createHistory(session, source.load);
   for (const kind of ['user_message', 'assistant_message', 'tool_call', 'compaction']) await history.loadMore(kind);
@@ -251,7 +251,7 @@ test('reading projection exposes individually requested result failures with ful
 });
 
 test('hidden reasoning does not leave phantom turn anchors or hide the empty view', async () => {
-  const { projectReading } = await import('../src/features/sessions/timeline.ts');
+  const { projectReading } = await import('../src/features/reader/model/timeline.ts');
   const source = queued(page(), page(), page(), page(), page([item(0, 'reasoning', null)]));
   const history = createHistory(session, source.load);
   for (const kind of ['user_message', 'assistant_message', 'tool_call', 'compaction', 'reasoning']) await history.loadMore(kind);
@@ -262,7 +262,7 @@ test('hidden reasoning does not leave phantom turn anchors or hide the empty vie
 });
 
 test('turns appear only once every conversation stream has read past them', async () => {
-  const { projectReading } = await import('../src/features/sessions/timeline.ts');
+  const { projectReading } = await import('../src/features/reader/model/timeline.ts');
   const source = queued(
     page([item(0, 'user_message', 'a', 0), item(0, 'user_message', 'b', 1), item(0, 'user_message', 'c', 2)]),
     page([item(1, 'assistant_message', 'reply a', 0), item(1, 'assistant_message', 'reply b', 1)], 'assistant-next'),
@@ -279,7 +279,7 @@ test('turns appear only once every conversation stream has read past them', asyn
 });
 
 test('reading from the end loads older pages and shows turns only above the oldest partly read one', async () => {
-  const { projectReading } = await import('../src/features/sessions/timeline.ts');
+  const { projectReading } = await import('../src/features/reader/model/timeline.ts');
   const source = queued(
     page([item(0, 'user_message', 'b', 1), item(0, 'user_message', 'c', 2)], 'users-older'),
     page([item(1, 'assistant_message', 'reply c', 2)], 'replies-older'),
@@ -307,7 +307,7 @@ test('reading from the end loads older pages and shows turns only above the olde
 });
 
 test('an anchored reader shows the anchor turn onward and reads older turns before it', async () => {
-  const { projectReading } = await import('../src/features/sessions/timeline.ts');
+  const { projectReading } = await import('../src/features/reader/model/timeline.ts');
   const source = queued(
     page([item(0, 'user_message', 'd', 3)]), page([item(1, 'assistant_message', 'reply d', 3)]), page(), page(),
     page([item(0, 'user_message', 'c', 2)]), page([item(1, 'assistant_message', 'reply c', 2)], 'more'), page(), page());

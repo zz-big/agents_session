@@ -78,6 +78,7 @@
   "lightTheme": "浅色",
   "darkTheme": "深色",
   "localOnly": "仅本机 · 只读取 agent 会话文件，不做修改",
+  "about": "关于",
   "discoveringProjects": "正在读取项目…",
   "noProjects": "还没有项目。添加一个文件夹，其中及子文件夹里的 {agents} 会话会被采集。",
   "waitingSessions": "暂无会话",

@@ -3,7 +3,7 @@ import { memo, useState } from 'react';
 import { MarkdownTextPrimitive, memoizeMarkdownComponents, type CodeHeaderProps } from '@assistant-ui/react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
-import labels from '../../../../i18n/desktop.zh-CN.json' with { type: 'json' };
+import { labels } from '../../../lib/i18n.ts';
 
 function CodeHeader({ language, code }: CodeHeaderProps) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');

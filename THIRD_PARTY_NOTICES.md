@@ -10,7 +10,7 @@ Code ported from other projects. One entry per ported file, added in the same ch
 | `internal/provider/claudecode/record.go` | `github.com/wesm/agentsview/internal/parser/claude.go` | `b133a6fce3d2c1f12fcc3144df61efdff6d16e70` | Copyright (c) 2026 Kenn Software LLC, MIT |
 | `internal/provider/claudecode/blocks.go` | `github.com/wesm/agentsview/internal/parser/claude.go` | `b133a6fce3d2c1f12fcc3144df61efdff6d16e70` | Copyright (c) 2026 Kenn Software LLC, MIT |
 | `internal/provider/claudecode/input.go` | `github.com/wesm/agentsview/internal/parser/claude.go` | `b133a6fce3d2c1f12fcc3144df61efdff6d16e70` | Copyright (c) 2026 Kenn Software LLC, MIT |
-| `frontend/src/features/sessions/MessageContent.tsx` | `github.com/assistant-ui/assistant-ui/packages/ui/src/components/react/assistant-ui/elements/markdown-text.tsx` (Markdown composition and code header, adapted) | `38e653bf2c42793e04467171156b2610c11efc0e` | Copyright (c) 2026 AgentbaseAI Inc., MIT |
+| `frontend/src/features/reader/conversation/MessageContent.tsx` | `github.com/assistant-ui/assistant-ui/packages/ui/src/components/react/assistant-ui/elements/markdown-text.tsx` (Markdown composition and code header, adapted) | `38e653bf2c42793e04467171156b2610c11efc0e` | Copyright (c) 2026 AgentbaseAI Inc., MIT |
 
 ## agentsview
 

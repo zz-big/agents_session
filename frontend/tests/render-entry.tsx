@@ -1,7 +1,10 @@
-export { ProjectSection } from '../src/features/sessions/ProjectSection.tsx';
-export { Reader } from '../src/features/sessions/Reader.tsx';
+export { ProjectSection } from '../src/features/projects/ProjectSection.tsx';
+export { Reader } from '../src/features/reader/Reader.tsx';
 export { App, agentList } from '../src/app/App.tsx';
 export { Sidebar } from '../src/app/Sidebar.tsx';
-export { Conversation } from '../src/features/sessions/Conversation.tsx';
+export { Conversation } from '../src/features/reader/conversation/Conversation.tsx';
 export { SearchDialog } from '../src/features/search/SearchDialog.tsx';
 export { AgentIcon, AgentNames } from '../src/components/ui/AgentIcon.tsx';
+export { SessionInfo } from '../src/features/reader/SessionInfo.tsx';
+export { TurnNav } from '../src/features/reader/TurnNav.tsx';
+export { SettingsPanel } from '../src/app/SettingsPanel.tsx';

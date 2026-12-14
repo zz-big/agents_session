@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createContentCache } from '../src/features/sessions/attachments.ts';
+import { createContentCache } from '../src/features/reader/conversation/attachments.ts';
 
 const session = { agent: 'codex', nativeId: 'session-a' };
 const key = index => ({ session, turnSeq: 0, itemSeq: 0, index });

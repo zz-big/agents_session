@@ -1,12 +1,11 @@
+import './projects.css';
 import { useState } from 'react';
-import labels from '../../../../i18n/desktop.zh-CN.json' with { type: 'json' };
+import { labels } from '../../lib/i18n.ts';
 import { Icon } from '../../components/ui/Icon.tsx';
 import { AgentIcon } from '../../components/ui/AgentIcon.tsx';
-import { folderName } from '../projects/projects.ts';
-import { sessionIdentity, type SessionSummary } from './browser.ts';
-import type { SessionIdentity } from './history.ts';
-import { relativeTime } from './time.ts';
-import { useProjectSessions, type SessionLoader } from './useProjectSessions.ts';
+import { sessionKey, type SessionIdentity, type SessionSummary } from '../../domain/session.ts';
+import { folderName, relativeTime } from '../../lib/format.ts';
+import { useSessionList, type SessionLoader } from './useSessionList.ts';
 
 export function ProjectSection({ project, load, selected, now, onSelect, onRemove }: {
   project: string;
@@ -17,8 +16,8 @@ export function ProjectSection({ project, load, selected, now, onSelect, onRemov
   onRemove: () => void;
 }) {
   const [open, setOpen] = useState(true);
-  const { state, loadMore, retry } = useProjectSessions(load, project, 5000);
-  const chosen = selected ? sessionIdentity(selected) : null;
+  const { state, loadMore, retry } = useSessionList(load, project, 5000);
+  const chosen = selected ? sessionKey(selected) : null;
   return <section className="project-section">
     <div className="project-heading">
       <button className="project-toggle" aria-expanded={open} onClick={() => setOpen(!open)} title={project}>
@@ -27,8 +26,8 @@ export function ProjectSection({ project, load, selected, now, onSelect, onRemov
       <button className="project-remove" aria-label={`${labels.removeProject} ${folderName(project)}`} title={labels.removeProjectHint} onClick={onRemove}><Icon name="remove" /></button>
     </div>
     {open && <div className="project-sessions">
-      {state.sessions.map(summary => <button key={sessionIdentity(summary.session)} className="session-row"
-        aria-current={chosen === sessionIdentity(summary.session) ? 'page' : undefined}
+      {state.sessions.map(summary => <button key={sessionKey(summary.session)} className="session-row"
+        aria-current={chosen === sessionKey(summary.session) ? 'page' : undefined}
         title={summary.title ?? labels.untitled} onClick={() => onSelect(summary)}>
         <span className="session-title">{summary.title ?? labels.untitled}</span>
         <span className="session-meta"><AgentIcon agent={summary.session.agent} /><time dateTime={summary.lastActiveAt ?? undefined}>{relativeTime(summary.lastActiveAt, now)}</time></span>

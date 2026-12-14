@@ -1,5 +1,4 @@
-import type { SessionIdentity } from './history.ts';
-
+export type SessionIdentity = Readonly<{ agent: string; nativeId: string }>;
 export type SessionSummary = Readonly<{
   session: SessionIdentity;
   title: string | null;
@@ -18,7 +17,7 @@ export type SessionDetail = SessionSummary & Readonly<{
   cacheRead: number;
 }>;
 export type SessionPage = Readonly<{ sessions: readonly SessionSummary[]; next: string }>;
-export function sessionIdentity(session: SessionIdentity): string {
+export function sessionKey(session: SessionIdentity): string {
   return JSON.stringify([session.agent, session.nativeId]);
 }
 export function sessionRef(session: SessionIdentity): string {

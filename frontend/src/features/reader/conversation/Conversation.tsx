@@ -6,14 +6,15 @@ import {
 } from '@assistant-ui/react';
 import { useActionBarCopy } from '@assistant-ui/core/react';
 import { Collapsible } from 'radix-ui';
-import labels from '../../../../i18n/desktop.zh-CN.json' with { type: 'json' };
-import { Icon } from '../../components/ui/Icon.tsx';
-import type { HistoryLocation } from './history.ts';
-import { foldTurn, type TimelineEntry, type TimelineTurn, type TurnFold } from './timeline.ts';
+import { format, labels } from '../../../lib/i18n.ts';
+import { Icon } from '../../../components/ui/Icon.tsx';
+import type { HistoryLocation } from '../../../domain/history.ts';
+import { foldTurn, type TimelineEntry, type TimelineTurn, type TurnFold } from '../model/timeline.ts';
 import { assistantMessage } from './assistant-message.ts';
 import { MessageContent } from './MessageContent.tsx';
 import { toolDetail, toolLabel } from './tools.ts';
 import { Attachments } from './Attachments.tsx';
+import { positionValue, turnHeadClass } from '../dom.ts';
 import type { AttachmentAccess } from './attachments.ts';
 
 type Reading = {
@@ -66,7 +67,7 @@ function HistoryTool() {
     resultSeq={resultSeq(entry)}
     onOpen={result.status === 'not-loaded' ? loadResults : undefined}>
     {args && <pre className="tool-arguments">{args}</pre>}
-    {result.status === 'loaded' ? <pre data-position={`${result.item.turnSeq}:${result.item.seq}`}>{result.item.text ?? labels.unknownText}</pre> :
+    {result.status === 'loaded' ? <pre data-position={positionValue({ turnSeq: result.item.turnSeq, itemSeq: result.item.seq })}>{result.item.text ?? labels.unknownText}</pre> :
       <p className="muted">{result.status === 'not-loaded' ? <button onClick={loadResults}>{labels.resultUnloaded} · {labels.loadMore}</button> :
         result.status === 'missing' ? labels.resultMissing : labels.resultUnknown}</p>}
     <Attachments attachments={entry.attachments} access={attachments} />
@@ -86,9 +87,9 @@ function ReplyActions() {
 }
 function processSummary(fold: TurnFold): string {
   const parts: string[] = [];
-  if (fold.tools) parts.push(labels.foldTools.replace('{n}', String(fold.tools)));
-  if (fold.notes) parts.push(labels.foldNotes.replace('{n}', String(fold.notes)));
-  if (fold.reasoning) parts.push(labels.foldReasoning.replace('{n}', String(fold.reasoning)));
+  if (fold.tools) parts.push(format(labels.foldTools, { n: fold.tools }));
+  if (fold.notes) parts.push(format(labels.foldNotes, { n: fold.notes }));
+  if (fold.reasoning) parts.push(format(labels.foldReasoning, { n: fold.reasoning }));
   if (fold.compactions) parts.push(labels.foldCompaction);
   return parts.join(' · ') || labels.foldOther;
 }
@@ -115,8 +116,8 @@ function HistoryMessage() {
   const reply = item.seq === fold.reply;
   return <>
     {toggleRow}
-    <MessagePrimitive.Root data-turn={item.turnSeq} data-position={`${item.turnSeq}:${item.seq}`}
-      className={user ? 'user-message' : reply ? 'assistant-message' : 'process-message'}>
+    <MessagePrimitive.Root data-turn={item.turnSeq} data-position={positionValue({ turnSeq: item.turnSeq, itemSeq: item.seq })}
+      className={user ? turnHeadClass : reply ? 'assistant-message' : 'process-message'}>
       {content}
       {entry.type === 'item' && <Attachments attachments={entry.attachments} access={attachments} />}
       {reply && item.text !== null && <ReplyActions />}

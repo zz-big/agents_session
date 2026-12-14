@@ -1,8 +1,6 @@
-import labels from '../../../../i18n/desktop.zh-CN.json' with { type: 'json' };
-import type { AttachmentRef } from './history.ts';
+import type { AttachmentContent, AttachmentKey, AttachmentRef } from '../../../domain/history.ts';
+import { labels } from '../../../lib/i18n.ts';
 
-export type AttachmentKey = Pick<AttachmentRef, 'session' | 'turnSeq' | 'itemSeq' | 'index'>;
-export type AttachmentContent = Readonly<{ fileName: string; mediaType: string; data: Uint8Array }>;
 export type AttachmentAccess = Readonly<{
   load: (key: AttachmentKey, signal: AbortSignal) => Promise<AttachmentContent>;
   save: (key: AttachmentKey, signal: AbortSignal) => Promise<boolean>;
@@ -31,12 +29,6 @@ export function isReference(ref: Pick<AttachmentRef, 'path' | 'stored'>): boolea
 export function attachmentTitle(ref: Pick<AttachmentRef, 'kind' | 'name'>): string {
   if (ref.name) return ref.name.split('/').pop() || ref.name;
   return ref.kind === 'image' ? labels.attachmentImage : ref.kind === 'document' ? labels.attachmentDocument : labels.attachmentFile;
-}
-
-export function formatBytes(value: number): string {
-  if (value < 1024) return `${value} B`;
-  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
-  return `${(value / 1024 / 1024).toFixed(1)} MB`;
 }
 
 export type LoadedContent = Readonly<{ content: AttachmentContent; url: string }>;

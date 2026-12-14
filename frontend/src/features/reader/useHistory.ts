@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createHistory, directions, type Direction, type History, type HistorySnapshot, type ItemKind, type PageLoader, type SessionIdentity } from './history.ts';
+import { directions, type Direction, type ItemKind } from '../../domain/history.ts';
+import type { SessionIdentity } from '../../domain/session.ts';
+import { createHistory, type History, type HistorySnapshot, type PageLoader } from './model/history.ts';
 
-import { conversationKinds, processKinds, projectReading } from './timeline.ts';
+import { conversationKinds, processKinds, projectReading } from './model/timeline.ts';
 
 export function useHistory(session: SessionIdentity, loadPage: PageLoader, anchor: number | null, showProcess: boolean) {
   const current = useRef<History | null>(null);

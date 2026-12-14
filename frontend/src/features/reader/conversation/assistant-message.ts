@@ -1,6 +1,6 @@
 import type { ThreadMessageLike } from '@assistant-ui/react';
-import labels from '../../../../i18n/desktop.zh-CN.json' with { type: 'json' };
-import type { TimelineEntry } from './timeline.ts';
+import { labels } from '../../../lib/i18n.ts';
+import type { TimelineEntry } from '../model/timeline.ts';
 
 export function assistantMessage(entry: TimelineEntry): ThreadMessageLike {
   const { item } = entry;

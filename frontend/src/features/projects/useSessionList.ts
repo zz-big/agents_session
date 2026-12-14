@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { sessionIdentity, type SessionPage, type SessionSummary } from './browser.ts';
+import { sessionKey, type SessionPage, type SessionSummary } from '../../domain/session.ts';
+import { toError } from '../../lib/errors.ts';
+import { checkNextCursor, mergeRows } from '../../lib/pager.ts';
 
 export type SessionLoader = (project: string, cursor: string, signal: AbortSignal) => Promise<SessionPage>;
-export type ProjectSessionsState =
+export type SessionListState =
   | { phase: 'loading'; sessions: readonly SessionSummary[]; next: string }
   | { phase: 'ready'; sessions: readonly SessionSummary[]; next: string }
   | { phase: 'failed'; sessions: readonly SessionSummary[]; next: string; error: Error };
 
-export function useProjectSessions(load: SessionLoader, project: string, pollMs: number) {
-  const [state, setState] = useState<ProjectSessionsState>({ phase: 'loading', sessions: [], next: '' });
+export function useSessionList(load: SessionLoader, project: string, pollMs: number) {
+  const [state, setState] = useState<SessionListState>({ phase: 'loading', sessions: [], next: '' });
   const current = useRef(new AbortController()), generation = useRef(0), pending = useRef(false), extended = useRef(false);
   const latest = useRef(state); latest.current = state;
   const request = useCallback(async (more: boolean) => {
@@ -22,13 +24,12 @@ export function useProjectSessions(load: SessionLoader, project: string, pollMs:
     try {
       const page = await load(project, cursor, signal);
       if (signal.aborted || epoch !== generation.current) return;
-      if (page.next && page.next === cursor) throw new Error('sessions: repeated cursor');
-      const rows = new Map((more ? before.sessions : []).map(row => [sessionIdentity(row.session), row]));
-      for (const row of page.sessions) rows.set(sessionIdentity(row.session), row);
+      checkNextCursor('sessions', cursor, page.next);
+      const sessions = mergeRows(more ? before.sessions : [], page.sessions, row => sessionKey(row.session));
       extended.current = more;
-      setState({ phase: 'ready', sessions: [...rows.values()], next: page.next });
+      setState({ phase: 'ready', sessions, next: page.next });
     } catch (cause) {
-      if (!signal.aborted && epoch === generation.current) setState({ phase: 'failed', sessions: before.sessions, next: cursor, error: cause instanceof Error ? cause : new Error(String(cause)) });
+      if (!signal.aborted && epoch === generation.current) setState({ phase: 'failed', sessions: before.sessions, next: cursor, error: toError(cause) });
     } finally { if (epoch === generation.current) pending.current = false; }
   }, [load, project]);
   useEffect(() => {

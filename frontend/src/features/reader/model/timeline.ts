@@ -1,4 +1,5 @@
-import { directions, itemKinds, type ActiveHistory, type AttachmentRef, type Direction, type HistoryItem, type ItemKind, type StreamState, type ToolCall } from './history.ts';
+import { directions, itemKinds, type AttachmentRef, type Direction, type HistoryItem, type ItemKind, type ToolCall } from '../../../domain/history.ts';
+import type { ActiveHistory, StreamState } from './history.ts';
 
 export function exhausted(history: ActiveHistory, kind: ItemKind): boolean {
   return history.older[kind].status === 'complete' && history.newer[kind].status === 'complete';

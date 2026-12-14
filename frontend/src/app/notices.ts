@@ -1,3 +1,5 @@
+import { toError } from '../lib/errors.ts';
+
 export type Notice = Readonly<{ id: number; message: string }>;
 
 export function createNotices(limit = 4) {
@@ -8,7 +10,7 @@ export function createNotices(limit = 4) {
     snapshot: () => notices,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     push(cause: unknown): number {
-      const message = cause instanceof Error ? cause.message : String(cause);
+      const message = toError(cause).message;
       const id = next++;
       notices = Object.freeze([...notices.filter(notice => notice.message !== message), Object.freeze({ id, message })].slice(-limit));
       emit();
