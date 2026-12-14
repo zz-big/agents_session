@@ -53,14 +53,14 @@ func clipLine(s string, width int) string {
 	}
 	return b.String()
 }
-func nextCommand(w io.Writer, o options, next string) {
+func nextCommand(w io.Writer, c common, next string) {
 	if next == "" {
 		return
 	}
-	args := []string{o.command, "--cursor", next}
+	args := []string{c.command, "--cursor", next}
 	literal := false
-	for i := 0; i < len(o.rawArgs); i++ {
-		a := o.rawArgs[i]
+	for i := 0; i < len(c.rawArgs); i++ {
+		a := c.rawArgs[i]
 		if a == "--" {
 			literal = true
 		}

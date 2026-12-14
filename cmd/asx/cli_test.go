@@ -447,7 +447,8 @@ func TestExportStreamsLargeSession(t *testing.T) {
 }
 func TestFilterDateAndFlagOrder(t *testing.T) {
 	loc := time.FixedZone("TEST", 8*60*60)
-	o, _, err := parseOptions("search", []string{"needle", "--agent", "codex", "--agent", "claudecode", "--model", "a", "--model", "b", "--repo", "example.com/team/project", "--branch", "main", "--since", "2026-01-01", "--until", "2026-01-02T00:00:00Z", "--limit", "99999"}, loc)
+	p, _, err := parseOptions("search", []string{"needle", "--agent", "codex", "--agent", "claudecode", "--model", "a", "--model", "b", "--repo", "example.com/team/project", "--branch", "main", "--since", "2026-01-01", "--until", "2026-01-02T00:00:00Z", "--limit", "99999"}, loc)
+	o, _ := p.options.(searchOptions)
 	if err != nil || len(o.filter.Agents) != 2 || len(o.filter.Models) != 2 || o.limit != store.MaxPageSize || o.filter.Since == nil || o.filter.Since.UTC().Hour() != 16 || o.filter.Until.UTC().Hour() != 0 {
 		t.Fatalf("filters %+v %v", o, err)
 	}
@@ -458,7 +459,8 @@ func TestFilterDateAndFlagOrder(t *testing.T) {
 }
 
 func TestRepoFilterIsCanonicalizedLikeStoredRepoIDs(t *testing.T) {
-	o, _, err := parseOptions("list", []string{"--repo", "https://Example.com/Team/Project.git"}, time.UTC)
+	p, _, err := parseOptions("list", []string{"--repo", "https://Example.com/Team/Project.git"}, time.UTC)
+	o, _ := p.options.(listOptions)
 	if err != nil || o.filter.RepoID == nil || *o.filter.RepoID != "example.com/team/project" {
 		t.Fatalf("repo filter %+v %v", o.filter.RepoID, err)
 	}
@@ -590,12 +592,16 @@ func TestLimitMustBePositiveAndIsCappedAtTheLargestPage(t *testing.T) {
 	if _, _, err := parseOptions("status", []string{"--limit", "0"}, loc); err == nil {
 		t.Error("status accepted a zero limit")
 	}
-	o, _, err := parseOptions("list", []string{"--limit", "99999"}, loc)
-	if err != nil || o.limit != store.MaxPageSize {
-		t.Errorf("large limit: %d %v", o.limit, err)
+	limit := func(args []string) (int, error) {
+		p, _, err := parseOptions("list", args, loc)
+		o, _ := p.options.(listOptions)
+		return o.limit, err
 	}
-	if o, _, err := parseOptions("list", nil, loc); err != nil || o.limit != store.DefaultPageSize {
-		t.Errorf("default limit: %d %v", o.limit, err)
+	if n, err := limit([]string{"--limit", "99999"}); err != nil || n != store.MaxPageSize {
+		t.Errorf("large limit: %d %v", n, err)
+	}
+	if n, err := limit(nil); err != nil || n != store.DefaultPageSize {
+		t.Errorf("default limit: %d %v", n, err)
 	}
 }
 

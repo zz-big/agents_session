@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"asx/internal/config"
 	"asx/internal/readmodel"
@@ -19,8 +22,8 @@ type sessionRow struct {
 	TurnCount int `json:"turn_count"`
 }
 
-func machineField(o options, name string) *string {
-	if !o.all {
+func machineField(all bool, name string) *string {
+	if !all {
 		return nil
 	}
 	label := service.MachineLabel(name)
@@ -34,11 +37,29 @@ func machineColumn(v *string) string {
 	return *v + "  "
 }
 
-func list(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
-	q := store.SessionQuery{Filter: o.filter, Limit: o.limit, Cursor: o.cursor}
+type listOptions struct {
+	query
+	page
+}
+
+func bindList(fs *flag.FlagSet, o *listOptions, c *common, loc *time.Location) func() error {
+	o.query.bind(fs, "only sessions under the current working directory", "list this machine and every machine from asx remote, newest first")
+	o.page.bind(fs)
+	return func() error {
+		if err := noArgs(c); err != nil {
+			return err
+		}
+		if err := o.page.parse(fs); err != nil {
+			return err
+		}
+		return o.query.parse(loc, true)
+	}
+}
+
+func list(ctx context.Context, w io.Writer, cfg config.Config, c common, o listOptions, d dependencies) error {
 	var page service.MergedPage[store.SessionSummary]
-	err := withMachines(cfg, o, d, func(m opened) (err error) {
-		page, err = service.ListEverywhere(ctx, m.machines, q)
+	err := withMachines(cfg, o.query, d, func(m opened) (err error) {
+		page, err = service.ListEverywhere(ctx, m.machines, store.SessionQuery{Filter: m.filter, Limit: o.limit, Cursor: o.cursor})
 		return err
 	})
 	if err != nil {
@@ -48,9 +69,9 @@ func list(ctx context.Context, w io.Writer, cfg config.Config, o options, d depe
 	rows := make([]sessionRow, 0, len(page.Items))
 	for _, p := range page.Items {
 		v := p.Value
-		rows = append(rows, sessionRow{Machine: machineField(o, p.Machine), Session: readmodel.SessionOf(v.Session, v.Title), TurnCount: v.TurnCount})
+		rows = append(rows, sessionRow{Machine: machineField(o.all, p.Machine), Session: readmodel.SessionOf(v.Session, v.Title), TurnCount: v.TurnCount})
 	}
-	if o.json {
+	if c.json {
 		return writeJSON(w, struct {
 			Sessions []sessionRow `json:"sessions"`
 			Next     *string      `json:"next"`
@@ -71,7 +92,7 @@ func list(ctx context.Context, w io.Writer, cfg config.Config, o options, d depe
 		}
 		fmt.Fprintf(w, "%s%s/%s  %s  %s  repo=%s branch=%s%s\n", machineColumn(v.Machine), v.Agent, v.SessionID, localTime(v.LastActiveAt, d.location), clipLine(title, 80), clipLine(display(v.RepoID), 60), clipLine(display(v.Branch), 40), child)
 	}
-	nextCommand(w, o, page.Next)
+	nextCommand(w, c, page.Next)
 	return nil
 }
 
@@ -85,10 +106,52 @@ type hitRow struct {
 	Snippet   string  `json:"snippet"`
 }
 
-func search(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
-	q := store.SearchQuery{Text: strings.Join(o.args, " "), Fields: o.fields, Filter: o.filter, Sort: o.sort, Limit: o.limit, Cursor: o.cursor}
+type searchOptions struct {
+	query
+	page
+	raw    bool
+	fields []store.SearchField
+	sort   store.SearchSort
+}
+
+func bindSearch(fs *flag.FlagSet, o *searchOptions, c *common, loc *time.Location) func() error {
+	o.query.bind(fs, "only sessions under the current working directory", "search this machine and every machine from asx remote, newest first")
+	o.page.bind(fs)
+	fs.BoolVar(&o.raw, "raw", false, "disable snippet redaction")
+	fields := fs.String("fields", "", "comma-separated search fields")
+	sort := fs.String("sort", "time", "time or relevance")
+	return func() error {
+		if len(c.args) == 0 {
+			return errors.New("search requires text")
+		}
+		if err := o.page.parse(fs); err != nil {
+			return err
+		}
+		if err := o.query.parse(loc, false); err != nil {
+			return err
+		}
+		o.sort = store.SearchSort(*sort)
+		if o.sort != store.SortTime && o.sort != store.SortRelevance {
+			return errors.New("sort must be time or relevance")
+		}
+		if *fields == "" {
+			return nil
+		}
+		for _, name := range strings.Split(*fields, ",") {
+			f := store.SearchField(strings.TrimSpace(name))
+			if len(store.KindsOf(f)) == 0 && f != store.FieldTitle {
+				return fmt.Errorf("unknown search field %q", name)
+			}
+			o.fields = append(o.fields, f)
+		}
+		return nil
+	}
+}
+
+func search(ctx context.Context, w io.Writer, cfg config.Config, c common, o searchOptions, d dependencies) error {
 	var page service.MergedPage[store.SearchHit]
-	err := withMachines(cfg, o, d, func(m opened) (err error) {
+	err := withMachines(cfg, o.query, d, func(m opened) (err error) {
+		q := store.SearchQuery{Text: strings.Join(c.args, " "), Fields: o.fields, Filter: m.filter, Sort: o.sort, Limit: o.limit, Cursor: o.cursor}
 		page, err = service.SearchEverywhere(ctx, m.machines, q)
 		return err
 	})
@@ -103,9 +166,9 @@ func search(ctx context.Context, w io.Writer, cfg config.Config, o options, d de
 		if !o.raw {
 			snippet, _ = redact.Apply(snippet)
 		}
-		rows = append(rows, hitRow{Machine: machineField(o, p.Machine), Agent: string(v.Session.Key.Agent), SessionID: v.Session.Key.NativeID, Field: string(v.Field), TurnSeq: v.TurnSeq, ItemSeq: v.ItemSeq, Snippet: snippet})
+		rows = append(rows, hitRow{Machine: machineField(o.all, p.Machine), Agent: string(v.Session.Key.Agent), SessionID: v.Session.Key.NativeID, Field: string(v.Field), TurnSeq: v.TurnSeq, ItemSeq: v.ItemSeq, Snippet: snippet})
 	}
-	if o.json {
+	if c.json {
 		return writeJSON(w, struct {
 			Hits []hitRow `json:"hits"`
 			Next *string  `json:"next"`
@@ -142,7 +205,7 @@ func search(ctx context.Context, w io.Writer, cfg config.Config, o options, d de
 			fmt.Fprintf(w, "  [%s, %s] %s\n", h.Field, position, clipLine(h.Snippet, store.SnippetRunes))
 		}
 	}
-	nextCommand(w, o, page.Next)
+	nextCommand(w, c, page.Next)
 	return nil
 }
 
@@ -169,10 +232,34 @@ func statsView(v store.StatsRow) statsRow {
 		UnknownInput: v.UnknownInputTokens, UnknownOutput: v.UnknownOutputTokens}
 }
 
-func stats(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
+type statsOptions struct {
+	query
+	group store.StatsGroup
+}
+
+func bindStats(fs *flag.FlagSet, o *statsOptions, c *common, loc *time.Location) func() error {
+	o.query.bind(fs, "only sessions under the current working directory", "")
+	group := fs.String("by", "agent", "agent, model, repo or day")
+	return func() error {
+		if err := noArgs(c); err != nil {
+			return err
+		}
+		if err := o.query.parse(loc, false); err != nil {
+			return err
+		}
+		o.group = store.StatsGroup(*group)
+		switch o.group {
+		case store.GroupAgent, store.GroupModel, store.GroupRepo, store.GroupDay:
+			return nil
+		}
+		return errors.New("invalid stats group")
+	}
+}
+
+func stats(ctx context.Context, w io.Writer, cfg config.Config, c common, o statsOptions, d dependencies) error {
 	var values []store.StatsRow
-	err := withMachines(cfg, o, d, func(m opened) (err error) {
-		values, err = m.machines[0].Reader.Stats(ctx, store.StatsQuery{GroupBy: o.group, Filter: o.filter, Location: d.location})
+	err := withMachines(cfg, o.query, d, func(m opened) (err error) {
+		values, err = m.machines[0].Reader.Stats(ctx, store.StatsQuery{GroupBy: o.group, Filter: m.filter, Location: d.location})
 		return err
 	})
 	if err != nil {
@@ -182,7 +269,7 @@ func stats(ctx context.Context, w io.Writer, cfg config.Config, o options, d dep
 	for _, v := range values {
 		rows = append(rows, statsView(v))
 	}
-	if o.json {
+	if c.json {
 		return writeJSON(w, struct {
 			Groups []statsRow `json:"groups"`
 			Next   *string    `json:"next"`

@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"asx/internal/app"
 	"asx/internal/config"
@@ -30,9 +33,20 @@ func writableError(err error) error {
 	return err
 }
 
-func projectsCommand(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
+type projectsOptions struct{}
+
+func bindProjects(_ *flag.FlagSet, _ *projectsOptions, c *common, _ *time.Location) func() error {
+	return func() error {
+		if len(c.args) > 0 && (c.args[0] != "add" && c.args[0] != "remove" || len(c.args) == 1) {
+			return errors.New("expected projects, projects add <dir>... or projects remove <dir>...")
+		}
+		return nil
+	}
+}
+
+func projectsCommand(ctx context.Context, w io.Writer, cfg config.Config, c common, _ projectsOptions, d dependencies) error {
 	var snapshot service.ProjectSnapshot
-	if len(o.args) == 0 {
+	if len(c.args) == 0 {
 		p, closeFn, err := d.openProjects(cfg)
 		if err != nil {
 			return err
@@ -42,15 +56,19 @@ func projectsCommand(ctx context.Context, w io.Writer, cfg config.Config, o opti
 			return err
 		}
 	} else {
-		c, closeFn, err := d.openCapture(cfg)
+		capture, closeFn, err := d.openCapture(cfg)
 		if err != nil {
 			return writableError(err)
 		}
-		change := c.Include
-		if o.args[0] == "remove" {
-			change = c.Exclude
+		dirs, err := absoluteDirs(c.args[1:], d)
+		if err != nil {
+			return errors.Join(err, closeFn())
 		}
-		snapshot, err = change(ctx, o.args[1:])
+		change := capture.Include
+		if c.args[0] == "remove" {
+			change = capture.Exclude
+		}
+		snapshot, err = change(ctx, dirs)
 		if err = errors.Join(err, closeFn()); err != nil {
 			return err
 		}
@@ -67,7 +85,7 @@ func projectsCommand(ctx context.Context, w io.Writer, cfg config.Config, o opti
 	for _, v := range snapshot.Issues {
 		issues = append(issues, projectIssue{Agent: string(v.Agent), Path: v.Path, Message: v.Message})
 	}
-	if o.json {
+	if c.json {
 		return writeJSON(w, struct {
 			Projects []projectRow   `json:"projects"`
 			Issues   []projectIssue `json:"issues"`
@@ -93,19 +111,42 @@ func projectsCommand(ctx context.Context, w io.Writer, cfg config.Config, o opti
 	return nil
 }
 
+func absoluteDirs(dirs []string, d dependencies) ([]string, error) {
+	out := make([]string, len(dirs))
+	for i, dir := range dirs {
+		if filepath.IsAbs(dir) {
+			out[i] = dir
+			continue
+		}
+		cwd, err := workingDirectory(d)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = filepath.Join(cwd, dir)
+	}
+	return out, nil
+}
+
+type captureOptions struct{ watch bool }
+
+func bindCapture(fs *flag.FlagSet, o *captureOptions, c *common, _ *time.Location) func() error {
+	fs.BoolVar(&o.watch, "watch", false, "keep capturing after the first pass until interrupted")
+	return func() error { return noArgs(c) }
+}
+
 type agentProgress struct {
 	Agent   string `json:"agent"`
 	Sources int    `json:"sources"`
 	Errors  int    `json:"errors"`
 }
 
-func captureCommand(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
-	c, closeFn, err := d.openCapture(cfg)
+func captureCommand(ctx context.Context, w io.Writer, cfg config.Config, c common, o captureOptions, d dependencies) error {
+	capture, closeFn, err := d.openCapture(cfg)
 	if err != nil {
 		return writableError(err)
 	}
-	err = runCapture(ctx, w, c, o, d)
-	status := c.Status()
+	err = runCapture(ctx, w, capture, c.json, o.watch, d)
+	status := capture.Status()
 	if err = errors.Join(err, closeFn()); err != nil {
 		return err
 	}
@@ -113,7 +154,7 @@ func captureCommand(ctx context.Context, w io.Writer, cfg config.Config, o optio
 	for _, a := range status.Agents {
 		rows = append(rows, agentProgress{Agent: string(a.Agent), Sources: a.Sources, Errors: a.Errors})
 	}
-	if o.json {
+	if c.json {
 		return writeJSON(w, struct {
 			Agents []agentProgress `json:"agents"`
 		}{rows})
@@ -124,17 +165,17 @@ func captureCommand(ctx context.Context, w io.Writer, cfg config.Config, o optio
 	return nil
 }
 
-func runCapture(ctx context.Context, w io.Writer, c *service.Capture, o options, d dependencies) error {
+func runCapture(ctx context.Context, w io.Writer, c *service.Capture, json, watch bool, d dependencies) error {
 	if _, err := c.UntilIdle(ctx); err != nil {
 		if errors.Is(err, service.ErrNoProjects) {
 			return fmt.Errorf("%w; run asx projects add <dir> first", err)
 		}
 		return err
 	}
-	if !o.watch {
+	if !watch {
 		return nil
 	}
-	if !o.json {
+	if !json {
 		if _, err := io.WriteString(w, "captured; watching, press Ctrl-C to stop\n"); err != nil {
 			return err
 		}

@@ -2,10 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"asx/internal/config"
 	"asx/internal/remote"
@@ -29,36 +33,94 @@ func servingHere(cfg config.Config) (bool, error) {
 	return remote.Serving(remote.AccessFile(cfg.DataDir))
 }
 
-func remoteCommand(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
-	switch {
-	case len(o.args) == 1 && o.args[0] == "serve":
+type remoteSub struct {
+	words  []string
+	params int
+	json   bool
+	run    func(ctx context.Context, w io.Writer, cfg config.Config, c common, params []string, d dependencies) error
+}
+
+var remoteSubs = []remoteSub{
+	{nil, 0, true, remoteOverviewCommand},
+	{[]string{"add"}, 1, true, remoteAdd},
+	{[]string{"remove"}, 1, false, remoteRemove},
+	{[]string{"serve"}, 0, false, func(ctx context.Context, w io.Writer, cfg config.Config, _ common, _ []string, d dependencies) error {
 		return serveRemote(ctx, w, cfg, d)
-	case len(o.args) == 2 && o.args[0] == "serve":
+	}},
+	{[]string{"serve", "off"}, 0, false, func(ctx context.Context, w io.Writer, cfg config.Config, _ common, _ []string, d dependencies) error {
 		return serveOff(ctx, w, cfg, d)
-	case len(o.args) == 1 && o.args[0] == "devices":
-		return remoteDevices(w, cfg, o, d.location)
-	case len(o.args) == 2 && o.args[0] == "allow":
-		return changeDevice(w, cfg, o.args[1], (*remote.Access).Allow, "allowed")
-	case len(o.args) == 2 && o.args[0] == "block":
-		return changeDevice(w, cfg, o.args[1], (*remote.Access).Block, "blocked")
-	case len(o.args) == 2 && o.args[0] == "add":
-		host := o.args[1]
-		_, sessions, err := listedMachines(cfg, d).Add(ctx, host)
-		if err != nil {
-			return err
+	}},
+	{[]string{"devices"}, 0, true, func(_ context.Context, w io.Writer, cfg config.Config, c common, _ []string, d dependencies) error {
+		return remoteDevices(w, cfg, c.json, d.location)
+	}},
+	{[]string{"allow"}, 1, false, func(_ context.Context, w io.Writer, cfg config.Config, _ common, params []string, _ dependencies) error {
+		return changeDevice(w, cfg, params[0], (*remote.Access).Allow, "allowed")
+	}},
+	{[]string{"block"}, 1, false, func(_ context.Context, w io.Writer, cfg config.Config, _ common, params []string, _ dependencies) error {
+		return changeDevice(w, cfg, params[0], (*remote.Access).Block, "blocked")
+	}},
+}
+
+func remoteUsage() []usage {
+	return []usage{
+		{"remote [add|remove <host>]", "list, add or remove your other machines and whether they answer"},
+		{"remote serve [off]", "let your other devices query this machine over Tailscale, or stop that"},
+		{"remote devices", "list devices that connected to this machine"},
+		{"remote allow|block <id>", "let a device in or keep it out"},
+	}
+}
+
+func remoteSubOf(args []string) (remoteSub, bool) {
+	for _, sub := range remoteSubs {
+		if len(args) == len(sub.words)+sub.params && slices.Equal(args[:len(sub.words)], sub.words) {
+			return sub, true
 		}
-		if o.json {
-			return writeJSON(w, remoteReport{Host: host, Reachable: true, Sessions: sessions})
+	}
+	return remoteSub{}, false
+}
+
+type remoteOptions struct{}
+
+func bindRemote(_ *flag.FlagSet, _ *remoteOptions, c *common, _ *time.Location) func() error {
+	return func() error {
+		sub, ok := remoteSubOf(c.args)
+		if !ok {
+			return errors.New("usage: asx remote [add <host> | remove <host> | serve [off] | devices | allow <id> | block <id>]")
 		}
-		_, err = fmt.Fprintf(w, "added %s (%d sessions); asx list --all includes it\n", host, sessions)
-		return err
-	case len(o.args) == 2 && o.args[0] == "remove":
-		if _, err := listedMachines(cfg, d).Drop(o.args[1]); err != nil {
-			return err
+		if c.json && !sub.json {
+			return fmt.Errorf("remote %s has no --json", c.args[0])
 		}
-		_, err := fmt.Fprintf(w, "removed %s\n", o.args[1])
+		return nil
+	}
+}
+
+func remoteCommand(ctx context.Context, w io.Writer, cfg config.Config, c common, _ remoteOptions, d dependencies) error {
+	sub, _ := remoteSubOf(c.args)
+	return sub.run(ctx, w, cfg, c, c.args[len(sub.words):], d)
+}
+
+func remoteAdd(ctx context.Context, w io.Writer, cfg config.Config, c common, params []string, d dependencies) error {
+	host := params[0]
+	_, sessions, err := listedMachines(cfg, d).Add(ctx, host)
+	if err != nil {
 		return err
 	}
+	if c.json {
+		return writeJSON(w, remoteReport{Host: host, Reachable: true, Sessions: sessions})
+	}
+	_, err = fmt.Fprintf(w, "added %s (%d sessions); asx list --all includes it\n", host, sessions)
+	return err
+}
+
+func remoteRemove(_ context.Context, w io.Writer, cfg config.Config, _ common, params []string, d dependencies) error {
+	if _, err := listedMachines(cfg, d).Drop(params[0]); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintf(w, "removed %s\n", params[0])
+	return err
+}
+
+func remoteOverviewCommand(ctx context.Context, w io.Writer, cfg config.Config, c common, _ []string, d dependencies) error {
 	serving, err := servingHere(cfg)
 	if err != nil {
 		return err
@@ -77,7 +139,7 @@ func remoteCommand(ctx context.Context, w io.Writer, cfg config.Config, o option
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if o.json {
+	if c.json {
 		return writeJSON(w, overview)
 	}
 	return printRemote(w, overview)

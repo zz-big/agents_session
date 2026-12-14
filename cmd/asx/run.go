@@ -87,7 +87,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, deps depe
 		}
 		return 0
 	}
-	options, fs, err := parseOptions(args[0], args[1:], deps.location)
+	parsed, fs, err := parseOptions(args[0], args[1:], deps.location)
 	if errors.Is(err, flag.ErrHelp) {
 		help := bufio.NewWriter(stdout)
 		fs.SetOutput(help)
@@ -107,28 +107,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, deps depe
 		}
 		return fail(2, err)
 	}
-	redactErrors = options.command == "read" && !options.readOptions.Raw
+	redactErrors = parsed.redactErrors
 	if err := ctx.Err(); err != nil {
 		return fail(1, err)
-	}
-	if options.here {
-		cwd, err := workingDirectory(deps)
-		if err != nil {
-			return fail(1, err)
-		}
-		options.filter.CwdUnder = &cwd
-	}
-	if options.command == "projects" && len(options.args) > 0 {
-		for i, dir := range options.args[1:] {
-			if filepath.IsAbs(dir) {
-				continue
-			}
-			cwd, err := workingDirectory(deps)
-			if err != nil {
-				return fail(1, err)
-			}
-			options.args[i+1] = filepath.Join(cwd, dir)
-		}
 	}
 	cfg, err := deps.config()
 	if err != nil {
@@ -136,7 +117,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, deps depe
 	}
 	out := bufio.NewWriter(stdout)
 	deps.stderr = stderr
-	err = options.run(ctx, out, cfg, options, deps)
+	err = parsed.run(ctx, out, cfg, deps)
 	err = errors.Join(err, out.Flush())
 	err = errors.Join(err, ctx.Err())
 	if err != nil {

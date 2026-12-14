@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"strings"
@@ -82,7 +83,23 @@ func errorText(err error) *string {
 	return &msg
 }
 
-func status(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
+type statusOptions struct{ limit int }
+
+func bindStatus(fs *flag.FlagSet, o *statusOptions, c *common, _ *time.Location) func() error {
+	fs.IntVar(&o.limit, "limit", 20, "how many source errors and diagnostics to list")
+	return func() error {
+		if err := noArgs(c); err != nil {
+			return err
+		}
+		if given(fs, "limit") && o.limit < 1 {
+			return errors.New("limit must be positive")
+		}
+		o.limit = store.PageSize(o.limit)
+		return nil
+	}
+}
+
+func status(ctx context.Context, w io.Writer, cfg config.Config, c common, o statusOptions, d dependencies) error {
 	agents, err := d.detect(ctx, cfg)
 	if err != nil {
 		return err
@@ -101,7 +118,7 @@ func status(ctx context.Context, w io.Writer, cfg config.Config, o options, d de
 	if openErr != nil {
 		v.Database.Error = errorText(openErr)
 	} else {
-		readErr := statusData(ctx, s, cfg, o, d, &v)
+		readErr := statusData(ctx, s, cfg, o.limit, d, &v)
 		if closeErr := closeFn(); closeErr != nil {
 			return closeErr
 		}
@@ -115,7 +132,7 @@ func status(ctx context.Context, w io.Writer, cfg config.Config, o options, d de
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if o.json {
+	if c.json {
 		return writeJSON(w, v)
 	}
 	fmt.Fprintf(w, "data_dir=%s\nprojects=%s", v.DataDir, strings.Join(v.Projects.Selected, ","))
@@ -158,7 +175,7 @@ func status(ctx context.Context, w io.Writer, cfg config.Config, o options, d de
 	}
 	return nil
 }
-func statusData(ctx context.Context, s store.Reader, cfg config.Config, o options, d dependencies, v *statusView) error {
+func statusData(ctx context.Context, s store.Reader, cfg config.Config, limit int, d dependencies, v *statusView) error {
 	info, err := d.stat(cfg.DBPath)
 	if err != nil {
 		return err
@@ -170,14 +187,14 @@ func statusData(ctx context.Context, s store.Reader, cfg config.Config, o option
 		return err
 	}
 	v.Database.Counts = &counts{Sources: c.Sources, SourcesWithErrors: c.SourcesWithErrors, Sessions: c.Sessions, Diagnostics: c.Diagnostics}
-	errs, err := s.SourceErrors(ctx, o.limit)
+	errs, err := s.SourceErrors(ctx, limit)
 	if err != nil {
 		return err
 	}
 	for _, e := range errs {
 		v.SourceErrors = append(v.SourceErrors, sourceError{Agent: string(e.Ref.Agent), Path: e.Ref.Path, Error: e.Error})
 	}
-	diags, err := s.Diagnostics(ctx, o.limit)
+	diags, err := s.Diagnostics(ctx, limit)
 	if err != nil {
 		return err
 	}

@@ -135,7 +135,9 @@ func (s *windowShell) ChooseSaveFile(name string) (string, error) {
 		PromptForSingleSelection()
 }
 
-func (s *windowShell) Reveal(path string) error { return application.Get().Env.OpenFileManager(path, true) }
+func (s *windowShell) Reveal(path string) error {
+	return application.Get().Env.OpenFileManager(path, true)
+}
 
 func (s *windowShell) Open(path string) error { return application.Get().Browser.OpenFile(path) }
 

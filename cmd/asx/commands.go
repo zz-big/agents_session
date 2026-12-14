@@ -2,42 +2,36 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"asx/internal/config"
+	"asx/internal/export"
 	"asx/internal/service"
 )
-
-type runFunc func(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error
 
 type usage struct{ syntax, what string }
 
 type command struct {
 	name  string
 	usage []usage
-	flags func(fs *flag.FlagSet, o *options, v *flagValues)
-	check func(o *options, v *flagValues) error
-	run   runFunc
+	setup func(fs *flag.FlagSet, c *common, loc *time.Location) (check func() error, done func() parsed)
 }
 
 var commands = []command{
-	{"projects", []usage{{"projects [add|remove <dir>...]", "list selected projects or change what is captured"}}, bindNothing, checkProjects, projectsCommand},
-	{"capture", []usage{{"capture [--watch]", "capture selected projects until idle, or keep watching"}}, bindCapture, checkNoArgs, captureCommand},
-	{"list", []usage{{"list [--all]", "list sessions, newest first"}}, bindList, checkList, list},
-	{"search", []usage{{"search <text> [--all]", "search messages"}}, bindSearch, checkSearch, search},
-	{"read", []usage{{"read <ref>... [--tools] [--turn N --full]", "read sessions"}}, bindRead, checkRead, read},
-	{"stats", []usage{{"stats [--by agent|model|repo|day]", "aggregate known usage"}}, bindStats, checkStats, stats},
-	{"export", []usage{{"export <ref> [--format markdown|json]", "export one session"}}, bindExport, checkExport, exportCommand},
-	{"status", []usage{{"status", "agents, database, remote access, selected projects and capture errors"}}, bindStatus, checkNoArgs, status},
-	{"remote", []usage{
-		{"remote [add|remove <host>]", "list, add or remove your other machines and whether they answer"},
-		{"remote serve [off]", "let your other devices query this machine over Tailscale, or stop that"},
-		{"remote devices", "list devices that connected to this machine"},
-		{"remote allow|block <id>", "let a device in or keep it out"},
-	}, bindNothing, checkRemote, remoteCommand},
+	define("projects", []usage{{"projects [add|remove <dir>...]", "list selected projects or change what is captured"}}, bindProjects, projectsCommand),
+	define("capture", []usage{{"capture [--watch]", "capture selected projects until idle, or keep watching"}}, bindCapture, captureCommand),
+	define("list", []usage{{"list [--all]", "list sessions, newest first"}}, bindList, list),
+	define("search", []usage{{"search <text> [--all]", "search messages"}}, bindSearch, search),
+	define("read", []usage{{"read <ref>... [--tools] [--turn N --full]", "read sessions"}}, bindRead, read),
+	define("stats", []usage{{"stats [--by agent|model|repo|day]", "aggregate known usage"}}, bindStats, stats),
+	define("export", []usage{{"export <ref> [--format markdown|json]", "export one session"}}, bindExport, exportCommand),
+	define("status", []usage{{"status", "agents, database, remote access, selected projects and capture errors"}}, bindStatus, status),
+	define("remote", remoteUsage(), bindRemote, remoteCommand),
 }
 
 func writeUsage(b io.Writer, c command) {
@@ -72,9 +66,38 @@ func helpText() string {
 	return b.String()
 }
 
-func exportCommand(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
-	return withMachines(cfg, o, d, func(m opened) error {
-		placed, err := place(ctx, m, o, d)
+type exportOptions struct {
+	query
+	format export.Format
+}
+
+func bindExport(fs *flag.FlagSet, o *exportOptions, c *common, loc *time.Location) func() error {
+	o.query.bind(fs, "latest means the latest session under the current working directory", "latest counts across this machine and every machine from asx remote")
+	format := fs.String("format", "markdown", "markdown or json")
+	return func() error {
+		if err := checkReferences(c, len(c.args) == 1); err != nil {
+			return err
+		}
+		if err := o.query.parse(loc, true); err != nil {
+			return err
+		}
+		if c.json {
+			if given(fs, "format") && *format != "json" {
+				return errors.New("--json conflicts with --format")
+			}
+			*format = "json"
+		}
+		o.format = export.Format(*format)
+		if o.format != export.JSON && o.format != export.Markdown {
+			return errors.New("format must be markdown or json")
+		}
+		return nil
+	}
+}
+
+func exportCommand(ctx context.Context, w io.Writer, cfg config.Config, c common, o exportOptions, d dependencies) error {
+	return withMachines(cfg, o.query, d, func(m opened) error {
+		placed, err := place(ctx, m, c.args, d)
 		if err != nil {
 			return err
 		}

@@ -131,7 +131,7 @@ type deviceRow struct {
 	LastSeen time.Time `json:"last_seen"`
 }
 
-func remoteDevices(w io.Writer, cfg config.Config, o options, loc *time.Location) error {
+func remoteDevices(w io.Writer, cfg config.Config, json bool, loc *time.Location) error {
 	a, err := remote.OpenAccess(remote.AccessFile(cfg.DataDir), nil)
 	if err != nil {
 		return err
@@ -144,7 +144,7 @@ func remoteDevices(w io.Writer, cfg config.Config, o options, loc *time.Location
 	for _, d := range devices {
 		rows = append(rows, deviceRow{ID: d.ID, Name: d.Name, User: d.User, Status: string(d.Status), LastSeen: d.LastSeen.UTC()})
 	}
-	if o.json {
+	if json {
 		return writeJSON(w, struct {
 			Devices []deviceRow `json:"devices"`
 		}{rows})

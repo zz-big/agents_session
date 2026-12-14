@@ -7,14 +7,16 @@ import (
 
 	"asx/internal/config"
 	"asx/internal/service"
+	"asx/internal/store"
 )
 
 type opened struct {
+	filter   store.SessionFilter
 	machines []service.Machine
 	more     func() ([]service.Machine, []service.MachineError, error)
 }
 
-func openMachines(cfg config.Config, o options, d dependencies) (opened, func() error, error) {
+func openMachines(cfg config.Config, o query, d dependencies) (opened, func() error, error) {
 	noop := func() error { return nil }
 	switch {
 	case o.machine != "":
@@ -52,11 +54,16 @@ func openMachines(cfg config.Config, o options, d dependencies) (opened, func() 
 	return opened{machines: []service.Machine{{Reader: r}}, more: listedMachines(cfg, d).Listed}, closeFn, nil
 }
 
-func withMachines(cfg config.Config, o options, d dependencies, f func(opened) error) error {
+func withMachines(cfg config.Config, o query, d dependencies, f func(opened) error) error {
+	filter, err := o.sessionFilter(d)
+	if err != nil {
+		return err
+	}
 	m, closeFn, err := openMachines(cfg, o, d)
 	if err != nil {
 		return err
 	}
+	m.filter = filter
 	return errors.Join(f(m), closeFn())
 }
 
@@ -66,16 +73,16 @@ func warn(d dependencies, failed []service.MachineError) {
 	}
 }
 
-func place(ctx context.Context, m opened, o options, d dependencies) (service.Placement, error) {
-	refs := make([]service.Ref, len(o.args))
-	for i, arg := range o.args {
+func place(ctx context.Context, m opened, args []string, d dependencies) (service.Placement, error) {
+	refs := make([]service.Ref, len(args))
+	for i, arg := range args {
 		ref, err := parseRef(arg)
 		if err != nil {
 			return service.Placement{}, err
 		}
 		refs[i] = ref
 	}
-	placed, err := service.Place(ctx, m.machines, m.more, refs, o.filter)
+	placed, err := service.Place(ctx, m.machines, m.more, refs, m.filter)
 	warn(d, placed.Failed)
 	if err != nil {
 		return service.Placement{}, err
