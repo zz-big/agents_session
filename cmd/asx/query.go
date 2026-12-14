@@ -49,9 +49,6 @@ func bindList(fs *flag.FlagSet, o *listOptions, c *common, loc *time.Location) f
 		if err := noArgs(c); err != nil {
 			return err
 		}
-		if err := o.page.parse(fs); err != nil {
-			return err
-		}
 		return o.query.parse(loc, true)
 	}
 }
@@ -119,20 +116,13 @@ func bindSearch(fs *flag.FlagSet, o *searchOptions, c *common, loc *time.Locatio
 	o.page.bind(fs)
 	fs.BoolVar(&o.raw, "raw", false, "disable snippet redaction")
 	fields := fs.String("fields", "", "comma-separated search fields")
-	sort := fs.String("sort", "time", "time or relevance")
+	fs.Var(oneOf(&o.sort, store.SortTime, store.SortTime, store.SortRelevance), "sort", "time or relevance")
 	return func() error {
 		if len(c.args) == 0 {
 			return errors.New("search requires text")
 		}
-		if err := o.page.parse(fs); err != nil {
-			return err
-		}
 		if err := o.query.parse(loc, false); err != nil {
 			return err
-		}
-		o.sort = store.SearchSort(*sort)
-		if o.sort != store.SortTime && o.sort != store.SortRelevance {
-			return errors.New("sort must be time or relevance")
 		}
 		if *fields == "" {
 			return nil
@@ -239,20 +229,12 @@ type statsOptions struct {
 
 func bindStats(fs *flag.FlagSet, o *statsOptions, c *common, loc *time.Location) func() error {
 	o.query.bind(fs, "only sessions under the current working directory", "")
-	group := fs.String("by", "agent", "agent, model, repo or day")
+	fs.Var(oneOf(&o.group, store.GroupAgent, store.GroupAgent, store.GroupModel, store.GroupRepo, store.GroupDay), "by", "agent, model, repo or day")
 	return func() error {
 		if err := noArgs(c); err != nil {
 			return err
 		}
-		if err := o.query.parse(loc, false); err != nil {
-			return err
-		}
-		o.group = store.StatsGroup(*group)
-		switch o.group {
-		case store.GroupAgent, store.GroupModel, store.GroupRepo, store.GroupDay:
-			return nil
-		}
-		return errors.New("invalid stats group")
+		return o.query.parse(loc, false)
 	}
 }
 

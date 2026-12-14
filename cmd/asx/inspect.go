@@ -86,17 +86,8 @@ func errorText(err error) *string {
 type statusOptions struct{ limit int }
 
 func bindStatus(fs *flag.FlagSet, o *statusOptions, c *common, _ *time.Location) func() error {
-	fs.IntVar(&o.limit, "limit", 20, "how many source errors and diagnostics to list")
-	return func() error {
-		if err := noArgs(c); err != nil {
-			return err
-		}
-		if given(fs, "limit") && o.limit < 1 {
-			return errors.New("limit must be positive")
-		}
-		o.limit = store.PageSize(o.limit)
-		return nil
-	}
+	limitFlag(fs, &o.limit, 20, "how many source errors and diagnostics to list")
+	return func() error { return noArgs(c) }
 }
 
 func status(ctx context.Context, w io.Writer, cfg config.Config, c common, o statusOptions, d dependencies) error {

@@ -69,13 +69,6 @@ func obj(v json.RawMessage) object { var o object; _ = json.Unmarshal(v, &o); re
 
 func str(v json.RawMessage) string { var s string; _ = json.Unmarshal(v, &s); return s }
 
-func optional(v json.RawMessage) *string {
-	if s := str(v); s != "" {
-		return &s
-	}
-	return nil
-}
-
 func timestamp(o object, key string, unit time.Duration, fallback *time.Time) *time.Time {
 	var n int64
 	if json.Unmarshal(o[key], &n) == nil && n > 0 {

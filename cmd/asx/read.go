@@ -26,45 +26,29 @@ func bindRead(fs *flag.FlagSet, o *readOptions, c *common, loc *time.Location) f
 	o.query.bind(fs, "latest means the latest session under the current working directory", "latest counts across this machine and every machine from asx remote")
 	fs.BoolVar(&o.read.Raw, "raw", false, "disable redaction")
 	fs.BoolVar(&o.read.Tools, "tools", false, "include tool calls, never tool result bodies")
-	replies := fs.String("replies", "final", "final or all")
-	fs.IntVar(&o.read.ItemBytes, "item-bytes", readview.DefaultItemBytes, "body byte limit per item")
-	fs.IntVar(&o.read.SessionBytes, "session-bytes", readview.DefaultSessionBytes, fmt.Sprintf("body bytes plus %d per turn", readview.TurnCost))
+	replies, before := "", -1
+	fs.Var(oneOf(&replies, "final", "final", "all"), "replies", "final or all")
+	fs.Var(atLeast(&o.read.ItemBytes, readview.DefaultItemBytes, 1), "item-bytes", "body byte limit per item")
+	fs.Var(atLeast(&o.read.SessionBytes, readview.DefaultSessionBytes, 1), "session-bytes", fmt.Sprintf("body bytes plus %d per turn", readview.TurnCost))
 	fs.BoolVar(&o.read.Full, "full", false, "show stored reasoning and tool result bodies")
-	fs.IntVar(&o.read.Turn, "turn", -1, "one turn sequence")
-	before := fs.Int("before", -1, "only turns before this sequence; the window ends there")
+	fs.Var(atLeast(&o.read.Turn, -1, 0), "turn", "one turn sequence")
+	fs.Var(atLeast(&before, -1, 0), "before", "only turns before this sequence; the window ends there")
 	return func() error {
 		c.redactErrors = !o.read.Raw
 		if err := checkReferences(c, len(c.args) > 0); err != nil {
 			return err
 		}
-		turnSet, beforeSet := given(fs, "turn"), given(fs, "before")
-		if turnSet && o.read.Turn < 0 {
-			return errors.New("turn must be non-negative")
-		}
-		if beforeSet && *before < 0 {
-			return errors.New("before must be non-negative")
-		}
-		if turnSet && beforeSet {
+		switch {
+		case o.read.Turn >= 0 && before >= 0:
 			return errors.New("--turn and --before cannot be combined")
-		}
-		if err := o.query.parse(loc, true); err != nil {
-			return err
-		}
-		if *replies != "final" && *replies != "all" {
-			return errors.New("replies must be final or all")
-		}
-		if o.read.Full && !turnSet {
+		case o.read.Full && o.read.Turn < 0:
 			return errors.New("--full requires --turn")
-		}
-		if o.read.ItemBytes <= 0 || o.read.SessionBytes <= 0 {
-			return errors.New("byte limits must be positive")
-		}
-		if beforeSet {
-			o.read.Before = before
+		case before >= 0:
+			o.read.Before = &before
 		}
 		o.read.JSON = c.json
-		o.read.AllReplies = *replies == "all"
-		return nil
+		o.read.AllReplies = replies == "all"
+		return o.query.parse(loc, true)
 	}
 }
 

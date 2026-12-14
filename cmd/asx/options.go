@@ -6,6 +6,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,8 +38,7 @@ type runner func(ctx context.Context, w io.Writer, cfg config.Config, d dependen
 
 type parsed struct {
 	common
-	options any
-	run     runner
+	run runner
 }
 
 type binder[T any] func(fs *flag.FlagSet, o *T, c *common, loc *time.Location) func() error
@@ -45,13 +46,10 @@ type binder[T any] func(fs *flag.FlagSet, o *T, c *common, loc *time.Location) f
 type handler[T any] func(ctx context.Context, w io.Writer, cfg config.Config, c common, o T, d dependencies) error
 
 func define[T any](name string, usage []usage, bind binder[T], run handler[T]) command {
-	return command{name: name, usage: usage, setup: func(fs *flag.FlagSet, c *common, loc *time.Location) (func() error, func() parsed) {
+	return command{name: name, usage: usage, setup: func(fs *flag.FlagSet, c *common, loc *time.Location) (func() error, runner) {
 		o := new(T)
-		check := bind(fs, o, c, loc)
-		return check, func() parsed {
-			return parsed{common: *c, options: *o, run: func(ctx context.Context, w io.Writer, cfg config.Config, d dependencies) error {
-				return run(ctx, w, cfg, *c, *o, d)
-			}}
+		return bind(fs, o, c, loc), func(ctx context.Context, w io.Writer, cfg config.Config, d dependencies) error {
+			return run(ctx, w, cfg, *c, *o, d)
 		}
 	}}
 }
@@ -65,7 +63,7 @@ func parseOptions(name string, args []string, loc *time.Location) (parsed, *flag
 	}
 	c := &common{command: name, rawArgs: append([]string(nil), args...)}
 	fs.BoolVar(&c.json, "json", false, "print one JSON document")
-	check, done := cmd.setup(fs, c, loc)
+	check, run := cmd.setup(fs, c, loc)
 	ordered, err := orderFlags(fs, args)
 	if err != nil {
 		return parsed{}, fs, err
@@ -77,13 +75,71 @@ func parseOptions(name string, args []string, loc *time.Location) (parsed, *flag
 	if err := check(); err != nil {
 		return parsed{}, fs, err
 	}
-	return done(), fs, nil
+	return parsed{common: *c, run: run}, fs, nil
 }
 
 func given(fs *flag.FlagSet, name string) bool {
 	found := false
 	fs.Visit(func(f *flag.Flag) { found = found || f.Name == name })
 	return found
+}
+
+type choice[T ~string] struct {
+	p       *T
+	allowed []T
+}
+
+func oneOf[T ~string](p *T, def T, allowed ...T) choice[T] {
+	*p = def
+	return choice[T]{p, allowed}
+}
+
+func (c choice[T]) String() string {
+	if c.p == nil {
+		return ""
+	}
+	return string(*c.p)
+}
+
+func (c choice[T]) Set(v string) error {
+	if !slices.Contains(c.allowed, T(v)) {
+		names := make([]string, len(c.allowed))
+		for i, a := range c.allowed {
+			names[i] = string(a)
+		}
+		return fmt.Errorf("must be one of %s", strings.Join(names, ", "))
+	}
+	*c.p = T(v)
+	return nil
+}
+
+type count struct {
+	p   *int
+	min int
+}
+
+func atLeast(p *int, def, min int) count {
+	*p = def
+	return count{p, min}
+}
+
+func (c count) String() string {
+	if c.p == nil {
+		return ""
+	}
+	return strconv.Itoa(*c.p)
+}
+
+func (c count) Set(v string) error {
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return errors.New("must be a whole number")
+	}
+	if n < c.min {
+		return fmt.Errorf("must be at least %d", c.min)
+	}
+	*c.p = n
+	return nil
 }
 
 func noArgs(c *common) error {
@@ -144,19 +200,13 @@ type page struct {
 	cursor string
 }
 
-var pageUsage = fmt.Sprintf("page size, at most %d", store.MaxPageSize)
-
-func (p *page) bind(fs *flag.FlagSet) {
-	fs.IntVar(&p.limit, "limit", store.DefaultPageSize, pageUsage)
-	fs.StringVar(&p.cursor, "cursor", "", "cursor returned by the same query")
+func limitFlag(fs *flag.FlagSet, p *int, def int, usage string) {
+	fs.Var(atLeast(p, def, 1), "limit", usage)
 }
 
-func (p *page) parse(fs *flag.FlagSet) error {
-	if given(fs, "limit") && p.limit < 1 {
-		return errors.New("limit must be positive")
-	}
-	p.limit = store.PageSize(p.limit)
-	return nil
+func (p *page) bind(fs *flag.FlagSet) {
+	limitFlag(fs, &p.limit, store.DefaultPageSize, fmt.Sprintf("page size, at most %d", store.MaxPageSize))
+	fs.StringVar(&p.cursor, "cursor", "", "cursor returned by the same query")
 }
 
 func checkReferences(c *common, countOK bool) error {

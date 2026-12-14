@@ -19,7 +19,7 @@ type usage struct{ syntax, what string }
 type command struct {
 	name  string
 	usage []usage
-	setup func(fs *flag.FlagSet, c *common, loc *time.Location) (check func() error, done func() parsed)
+	setup func(fs *flag.FlagSet, c *common, loc *time.Location) (check func() error, run runner)
 }
 
 var commands = []command{
@@ -73,25 +73,18 @@ type exportOptions struct {
 
 func bindExport(fs *flag.FlagSet, o *exportOptions, c *common, loc *time.Location) func() error {
 	o.query.bind(fs, "latest means the latest session under the current working directory", "latest counts across this machine and every machine from asx remote")
-	format := fs.String("format", "markdown", "markdown or json")
+	fs.Var(oneOf(&o.format, export.Markdown, export.Markdown, export.JSON), "format", "markdown or json")
 	return func() error {
 		if err := checkReferences(c, len(c.args) == 1); err != nil {
 			return err
 		}
-		if err := o.query.parse(loc, true); err != nil {
-			return err
-		}
 		if c.json {
-			if given(fs, "format") && *format != "json" {
+			if given(fs, "format") && o.format != export.JSON {
 				return errors.New("--json conflicts with --format")
 			}
-			*format = "json"
+			o.format = export.JSON
 		}
-		o.format = export.Format(*format)
-		if o.format != export.JSON && o.format != export.Markdown {
-			return errors.New("format must be markdown or json")
-		}
-		return nil
+		return o.query.parse(loc, true)
 	}
 }
 

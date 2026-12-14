@@ -188,13 +188,6 @@ func inlineFile(f file) (model.Attachment, error) {
 	return v, nil
 }
 
-func nonEmpty(s string) *string {
-	if s == "" {
-		return nil
-	}
-	return &s
-}
-
 func deref(s *string) string {
 	if s == nil {
 		return ""
