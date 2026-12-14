@@ -80,13 +80,13 @@ uninstall:
 # the app can link it, ad-hoc signed. Not notarized, so it is for this Mac only.
 VERSION ?= 0.1.0
 BUNDLE_ID ?= local.asx.desktop
-APP := bin/asx.app
+APP := bin/app.noindex/asx.app
 INSTALLED_APP := $(HOME)/Applications/asx.app
 ARCHS := arm64 amd64
 APP_RUNNING = pgrep -qf '$(INSTALLED_APP)/Contents/MacOS/asx-app'
 .PHONY: app install-app uninstall-app
 app: frontend-dist
-	rm -rf bin/asx.app bin/arch
+	rm -rf bin/app.noindex bin/arch
 	for arch in $(ARCHS); do \
 		GOARCH=$$arch CGO_ENABLED=1 go build -o bin/arch/$$arch/asx-app ./cmd/asx-app || exit 1; \
 		GOARCH=$$arch go build -o bin/arch/$$arch/asx ./cmd/asx || exit 1; \

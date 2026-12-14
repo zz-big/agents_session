@@ -14,7 +14,7 @@
 | `make dev` | 用开发库启动桌面应用 |
 | `make dev-shell` | 进入子 shell，`asx` 即 `bin/asx`、用开发库 |
 | `make dev-asx ARGS="..." [RUNNER="/usr/bin/time -l"]` | 对开发库跑一条 `asx` 命令 |
-| `make app` | 组装 `bin/asx.app`：arm64 与 x86_64 合并，`asx` 放在 `Contents/MacOS` 供 App 链接，临时签名（ad-hoc），未公证，只供本机 |
+| `make app` | 组装 `bin/app.noindex/asx.app`（`.noindex` 让 Spotlight 不收录这份构建产物）：arm64 与 x86_64 合并，`asx` 放在 `Contents/MacOS` 供 App 链接，临时签名（ad-hoc），未公证，只供本机 |
 | `make install-app` / `make uninstall-app` | 把 `asx.app` 装到 `~/Applications` 或移除；App 运行时拒绝；移除时只删指向它的 `~/.local/bin/asx` 链接 |
 | `make install` / `make uninstall` | 见 [client.md](client.md#安装) |
 | `make dev-census` | 统计全部来源（不限项目）的记录类型；`unknown` 待核实登记 |
