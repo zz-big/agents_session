@@ -125,3 +125,23 @@ func TestLateInterruptionPreservesCompletedTurn(t *testing.T) {
 		}
 	}
 }
+
+func TestSlashCommandEnvelopesBecomeTheCommandTheUserTyped(t *testing.T) {
+	line := func(uuid, parent, text string) string {
+		return `{"type":"user","uuid":"` + uuid + `","parentUuid":` + parent + `,"timestamp":"2026-01-01T00:00:0` + uuid[1:] + `Z","cwd":"/Users/me/team/project","message":{"role":"user","content":` + text + `}}` + "\n"
+	}
+	c := providertest.FileCase{Name: "commands", Files: map[string]string{".claude/projects/example/session-commands.jsonl": line("u1", "null", `"<command-message>review</command-message>\n<command-name>/review</command-name>\n<command-args>the parser</command-args>"`) +
+		line("u2", `"u1"`, `[{"type":"text","text":"<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args></command-args>"}]`) +
+		line("u3", `"u2"`, `"<command-message>broken</command-message>"`)}}
+	providertest.RunFile(t, factory, []providertest.FileCase{c})
+	d := providertest.Parse(t, factory, c).Sessions[0]
+	var got []string
+	for _, it := range d.Items {
+		if it.Kind == model.ItemUserMessage {
+			got = append(got, *it.Text)
+		}
+	}
+	if strings.Join(got, "|") != "/review the parser|/compact" || len(d.Turns) != 2 {
+		t.Fatalf("user messages %q in %d turns", got, len(d.Turns))
+	}
+}

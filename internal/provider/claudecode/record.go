@@ -168,10 +168,40 @@ func classifyPromptText(value string) (text string, class promptClass) {
 	if text == "" {
 		return "", promptEmpty
 	}
+	if strings.HasPrefix(text, "<command-name>") || strings.HasPrefix(text, "<command-message>") {
+		command, ok := commandText(text)
+		if !ok {
+			return "", promptInjected
+		}
+		return command, promptAccepted
+	}
 	if !stripped {
 		return value, promptAccepted
 	}
 	return text, promptAccepted
+}
+
+func commandText(text string) (string, bool) {
+	name := strings.TrimSpace(tagged(text, "command-name"))
+	if name == "" {
+		return "", false
+	}
+	if args := strings.TrimSpace(tagged(text, "command-args")); args != "" {
+		return name + " " + args, true
+	}
+	return name, true
+}
+
+func tagged(text, tag string) string {
+	_, rest, ok := strings.Cut(text, "<"+tag+">")
+	if !ok {
+		return ""
+	}
+	value, _, ok := strings.Cut(rest, "</"+tag+">")
+	if !ok {
+		return ""
+	}
+	return value
 }
 
 func recordKind(line []byte) (string, bool) {

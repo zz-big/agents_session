@@ -125,7 +125,7 @@
 - 已知遗留：在另一目录恢复会话时，可能在新项目目录下写入同名文件，两者共用一个键而互相覆盖。未见过这种文件、无法核实副本内容，所以暂不处理；出现时先跑 `make dev-claude-audit MODE=duplicates`（[dev.md](dev.md#命令)）：新文件以旧文件全部记录开头且旧文件不再增长，就在发现阶段只留新文件，否则报归属冲突。
 
 **解析的坑**
-- 许多 `user` 记录不是用户输入（工具结果、`isMeta`、注入、系统提醒、命令输出、任务通知等），只有真实文本、图片或文档开轮次。
+- 许多 `user` 记录不是用户输入（工具结果、`isMeta`、注入、系统提醒、命令输出、任务通知等），只有真实文本、图片或文档开轮次。斜杠命令和 skill 调用以 `<command-name>`、`<command-message>`、`<command-args>` 包装写入，记为用户输入 `/名称 参数`；没有 `<command-name>` 的包装按注入处理。
 - 主文件排除 `isSidechain`，子文件接受自己的 sidechain 输入：全局排除会丢失子 agent 轮次。
 - 响应按 `message.id` 固定存储轮次，工具结果固定到调用轮次；`parentUuid` 只决定后续新响应的输入上下文，迟到的旧块不搬轮次。所有记录先解码公共头（type、uuid、parentUuid、isSidechain）再解释载荷，所以被忽略或未知的记录仍连接父链。
 - 排队投递（`attachment/queued_command`）与普通输入经 `source_uuid`、`delivery_id`、`promptId` 关联为同一逻辑输入，不按文本去重；身份矛盾记 `identity_conflict`。轮次序号按首次有效输入的文件顺序产生，不按排队时间回插，否则主键会随批次边界变化。
