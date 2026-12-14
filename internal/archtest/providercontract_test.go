@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-var sharedProviderPackages = map[string]bool{"linefile": true, "filesource": true, "assemble": true, "providertest": true, "all": true}
+func sharedProviderPackage(name string) bool { _, ok := rules["internal/provider/"+name]; return ok }
 
 type providerSources struct {
 	files map[string]string
@@ -73,7 +73,7 @@ func TestProviderPackagesRunTheSuiteAndPlaceDeclarations(t *testing.T) {
 	}
 	checked := 0
 	for _, e := range entries {
-		if !e.IsDir() || sharedProviderPackages[e.Name()] {
+		if !e.IsDir() || sharedProviderPackage(e.Name()) {
 			continue
 		}
 		files, err := filepath.Glob(filepath.Join(root, e.Name(), "*.go"))

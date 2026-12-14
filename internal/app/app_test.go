@@ -18,11 +18,13 @@ import (
 	"asx/internal/capture"
 	"asx/internal/config"
 	"asx/internal/fswatch"
+	"asx/internal/model"
 	"asx/internal/provider/all"
 	"asx/internal/store"
 	"asx/internal/store/sqlite"
 	"asx/internal/store/storetest"
 	"asx/internal/testkit"
+
 	"github.com/klauspost/compress/zstd"
 )
 
@@ -597,16 +599,8 @@ func TestQueuedInputAppendAndRestart(t *testing.T) {
 	half := len(lines[2]) / 2
 	appendData(t, path, lines[2][:half])
 	eventually(t, func() bool {
-		sources, err := c.store.ListSources(context.Background())
-		if err != nil {
-			return false
-		}
-		for _, s := range sources {
-			if s.Ref.Path == path && strings.HasPrefix(string(s.Fingerprint), fmt.Sprintf("%d:", len(initial)+half)) {
-				return true
-			}
-		}
-		return false
+		s, ok, err := c.store.SourceState(context.Background(), model.SourceRef{Agent: "claudecode", Path: path})
+		return err == nil && ok && strings.HasPrefix(string(s.Fingerprint), fmt.Sprintf("%d:", len(initial)+half))
 	})
 	partial, err := read()
 	if err != nil || len(partial.Turns) != 1 || len(partial.Items) != 2 {

@@ -122,12 +122,13 @@ func planSearch(q store.SearchQuery, match string, after *hitPos) (plan searchPl
 		where += " AND (" + keys + ") > (" + marks(len(pos)) + ")"
 		plan.args = append(plan.args, pos...)
 	}
-	cols := "h.rid, h.agent, h.session, h.turn, h.seq, h.kind, " + sessionKeyCols
+	cols := sessionCols + ", tt.title, h.rid, h.turn, h.seq, h.kind, " + sessionKeyCols
 	if plan.relevance {
 		cols += ", h.rank"
 	}
 	plan.query = "WITH h AS (" + strings.Join(parts, " UNION ALL ") + ") SELECT " + cols + `
 		FROM h JOIN sessions s ON s.agent=h.agent AND s.native_id=h.session
+		LEFT JOIN titles tt ON tt.agent=s.agent AND tt.session=s.native_id
 		WHERE ` + where + " ORDER BY " + keys + " LIMIT ?"
 	plan.args = append(plan.args, plan.limit+1)
 	return plan, true, nil
@@ -149,18 +150,18 @@ func (p searchPlan) run(ctx context.Context, tx *sql.Tx) (rows []hitRow, next *h
 		}
 		var x hitRow
 		var pos hitPos
-		var agent string
-		var kind sql.Null[string]
+		var title, kind sql.Null[string]
 		var rank float64
-		dest := []any{&x.rid, &agent, &x.hit.Session.NativeID, &pos.Turn, &pos.Seq, &kind, &pos.Session.Unknown, &pos.Session.At}
+		extra := []any{&title, &x.rid, &pos.Turn, &pos.Seq, &kind, &pos.Session.Unknown, &pos.Session.At}
 		if p.relevance {
-			dest, pos.Rank = append(dest, &rank), &rank
+			extra, pos.Rank = append(extra, &rank), &rank
 		}
-		if err := r.Scan(dest...); err != nil {
+		session, err := scanSession(r, extra...)
+		if err != nil {
 			return err
 		}
-		x.hit.Session.Agent = model.Agent(agent)
-		pos.Session.Agent, pos.Session.ID = agent, x.hit.Session.NativeID
+		x.hit.Session, x.hit.Title = session, fromNull(title)
+		pos.Session.Agent, pos.Session.ID = string(session.Key.Agent), session.Key.NativeID
 		if kind.Valid {
 			turn, seq := int(pos.Turn), int(pos.Seq)
 			x.hit.Field, x.hit.TurnSeq, x.hit.ItemSeq = store.FieldOf(model.ItemKind(kind.V)), &turn, &seq

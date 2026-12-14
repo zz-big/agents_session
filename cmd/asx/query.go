@@ -67,7 +67,7 @@ func search(ctx context.Context, w io.Writer, s *service.Sessions, o options, _ 
 		if !o.raw {
 			snippet, _ = redact.Apply(snippet)
 		}
-		rows = append(rows, hitRow{Agent: string(v.Session.Agent), SessionID: v.Session.NativeID, Field: string(v.Field), TurnSeq: v.TurnSeq, ItemSeq: v.ItemSeq, Snippet: snippet})
+		rows = append(rows, hitRow{Agent: string(v.Session.Key.Agent), SessionID: v.Session.Key.NativeID, Field: string(v.Field), TurnSeq: v.TurnSeq, ItemSeq: v.ItemSeq, Snippet: snippet})
 	}
 	if o.json {
 		return writeJSON(w, struct {

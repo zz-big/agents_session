@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"asx/internal/model"
-	"asx/internal/readview"
 	"asx/internal/service"
 	"asx/internal/store"
 )
@@ -18,7 +17,7 @@ func read(ctx context.Context, w io.Writer, s *service.Sessions, o options, _ de
 	if err != nil {
 		return err
 	}
-	return readview.Write(ctx, w, s, keys, o.readOptions)
+	return s.Read(ctx, w, keys, o.readOptions)
 }
 
 func resolve(ctx context.Context, s *service.Sessions, refs []string, filter store.SessionFilter) ([]model.SessionKey, error) {

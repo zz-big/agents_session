@@ -17,7 +17,7 @@ func merge(dst, src map[string]int) {
 		dst[kind] += n
 	}
 }
-func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'" }
+func Quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'" }
 
 func clean(s string, limit int, raw bool) (string, int, map[string]int) {
 	counts := map[string]int{}
@@ -68,7 +68,7 @@ func safeCommand(args []string, raw bool) *string {
 	}
 	parts := make([]string, len(args))
 	for i, a := range args {
-		parts[i] = quote(a)
+		parts[i] = Quote(a)
 	}
 	s := strings.Join(parts, " ")
 	return &s

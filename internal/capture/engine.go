@@ -110,7 +110,6 @@ type job struct {
 type result struct {
 	job          job
 	more         bool
-	committed    bool
 	err          error
 	storeFailure bool
 }
@@ -159,7 +158,6 @@ type Status struct {
 	Agents        []AgentStatus
 	PendingParses int
 	LastReconcile *time.Time
-	Commits       uint64
 	Failures      []SourceFailure
 	Err           error
 }

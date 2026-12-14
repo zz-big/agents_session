@@ -161,17 +161,7 @@ func markdownFiles(root string) ([]string, error) {
 
 func definedTests(root string) (map[string]bool, error) {
 	out := map[string]bool{}
-	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			switch d.Name() {
-			case ".git", ".idea", "node_modules", "build", "bin":
-				return filepath.SkipDir
-			}
-			return nil
-		}
+	err := walkRepo(root, nil, func(path, _ string) error {
 		if !strings.HasSuffix(path, "_test.go") {
 			return nil
 		}

@@ -34,27 +34,9 @@ var commentSyntaxByExt = map[string]commentSyntax{
 }
 
 func TestNoCommentsInCode(t *testing.T) {
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := repoRoot(t)
 	checked := 0
-	err = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(root, path)
-		rel = filepath.ToSlash(rel)
-		if d.IsDir() {
-			if rel == "frontend/dist" {
-				return filepath.SkipDir
-			}
-			switch d.Name() {
-			case ".git", ".idea", "node_modules", "build", "bin":
-				return filepath.SkipDir
-			}
-			return nil
-		}
+	err := walkRepo(root, func(rel string) bool { return rel == "frontend/dist" }, func(path, rel string) error {
 		ext := filepath.Ext(path)
 		_, other := commentSyntaxByExt[ext]
 		if ext != ".go" && !other {

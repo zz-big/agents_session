@@ -113,7 +113,7 @@ func SessionOf(s model.Session, title *string) Session {
 	return Session{Agent: string(s.Key.Agent), SessionID: s.Key.NativeID, Title: title, ParentID: s.ParentID, Cwd: s.Cwd, Repo: s.Repo, RepoID: s.RepoID, Branch: s.Branch, AgentVersion: s.AgentVersion, StartedAt: UTC(s.StartedAt), LastActiveAt: UTC(s.LastActiveAt)}
 }
 
-func Describe(d store.SessionDetail) Header {
+func describe(d store.SessionDetail) Header {
 	h := Header{Session: SessionOf(d.Session, d.Title), Turns: []Turn{}, Usage: []Usage{}}
 	for _, v := range d.Turns {
 		var end *string
@@ -128,7 +128,7 @@ func Describe(d store.SessionDetail) Header {
 	}
 	return h
 }
-func EntryOf(v model.Item, call *model.ToolCall) Entry {
+func entryOf(v model.Item, call *model.ToolCall) Entry {
 	out := Entry{TurnSeq: v.TurnSeq, Seq: v.Seq, Kind: string(v.Kind), Text: v.Text, Bytes: v.Bytes, At: UTC(v.At)}
 	if call != nil {
 		var duration *int64
@@ -156,7 +156,7 @@ func Entries(page store.ItemPage) []Entry {
 	out := make([]Entry, 0, len(page.Items))
 	for _, item := range page.Items {
 		p := position{item.TurnSeq, item.Seq}
-		e := EntryOf(item, calls[p])
+		e := entryOf(item, calls[p])
 		e.Attachments = attached[p]
 		out = append(out, e)
 	}

@@ -3,7 +3,6 @@ package archtest
 import (
 	"go/parser"
 	"go/token"
-	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -41,13 +40,13 @@ var rules = map[string][]string{
 	"internal/redact":          {},
 	"internal/readview":        {"internal/model", "internal/store", "internal/export", "internal/redact"},
 	"internal/export":          {"internal/model", "internal/store"},
-	"internal/service":         {"internal/model", "internal/store", "internal/capture", "internal/export", "internal/projects", "internal/install"},
+	"internal/service":         {"internal/model", "internal/store", "internal/capture", "internal/export", "internal/readview", "internal/projects", "internal/install"},
 	"internal/app": {
 		"internal/capture", "internal/config", "internal/fswatch", "internal/provider", "internal/provider/all", "internal/provider/linefile",
 		"internal/service", "internal/store", "internal/store/sqlite", "internal/projects", "internal/model", "internal/snapshot", "internal/install", "skills",
 	},
 	"internal/archtest": {},
-	"cmd/asx":           {"internal/app", "internal/config", "internal/service", "internal/store", "internal/model", "internal/export", "internal/readview", "internal/redact"},
+	"cmd/asx":           {"internal/app", "internal/config", "internal/service", "internal/store", "internal/model", "internal/export", "internal/readview", "internal/redact", "internal/repoid"},
 	"cmd/asx-census":    {"internal/app", "internal/config"},
 	"cmd/asx-app":       {"internal/app", "internal/config", "internal/service", "frontend"},
 	"frontend":          {},
@@ -130,23 +129,10 @@ func violations(prod, test importGraph) []string {
 
 func scan(t *testing.T) (prod, test importGraph) {
 	t.Helper()
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := repoRoot(t)
 	prod, test = importGraph{}, importGraph{}
 	fset := token.NewFileSet()
-	err = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			switch d.Name() {
-			case ".git", "node_modules", "build", "bin":
-				return filepath.SkipDir
-			}
-			return nil
-		}
+	err := walkRepo(root, nil, func(path, _ string) error {
 		if !strings.HasSuffix(path, ".go") {
 			return nil
 		}

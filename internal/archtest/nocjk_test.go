@@ -34,25 +34,8 @@ func TestNoCJKInCode(t *testing.T) {
 
 func cjkViolations(root string) ([]string, error) {
 	var violations []string
-	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if filepath.ToSlash(rel) == "frontend/dist" {
-				return filepath.SkipDir
-			}
-			switch d.Name() {
-			case ".git", ".idea", "node_modules", "build", "bin", "docs", "i18n":
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !codeExts[filepath.Ext(path)] && !codeNames[d.Name()] {
+	err := walkRepo(root, func(rel string) bool { return rel == "frontend/dist" || rel == "docs" || rel == "i18n" }, func(path, rel string) error {
+		if !codeExts[filepath.Ext(path)] && !codeNames[filepath.Base(path)] {
 			return nil
 		}
 		f, err := os.Open(path)

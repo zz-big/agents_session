@@ -49,7 +49,6 @@ type Writer interface {
 
 type Reader interface {
 	SourceState(ctx context.Context, ref model.SourceRef) (SourceState, bool, error)
-	ListSources(ctx context.Context) ([]SourceState, error)
 	Counts(ctx context.Context) (Counts, error)
 	SourceErrors(ctx context.Context, limit int) ([]SourceError, error)
 
@@ -143,14 +142,6 @@ type AttachmentRef struct {
 	Path      *string
 }
 
-func KeyOf(v model.Attachment) AttachmentKey {
-	return AttachmentKey{Session: v.Session, TurnSeq: v.TurnSeq, ItemSeq: v.ItemSeq, Index: v.Index}
-}
-
-func RefOf(v model.Attachment) AttachmentRef {
-	return AttachmentRef{Key: KeyOf(v), Kind: v.Kind, Name: v.Name, MediaType: v.MediaType, Bytes: v.Bytes, Stored: v.Data != nil, Path: v.Path}
-}
-
 type SearchField string
 
 const (
@@ -224,7 +215,8 @@ type SearchPage struct {
 }
 
 type SearchHit struct {
-	Session model.SessionKey
+	Session model.Session
+	Title   *string
 	Field   SearchField
 	TurnSeq *int
 	ItemSeq *int

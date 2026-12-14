@@ -44,7 +44,7 @@ func Write(ctx context.Context, w io.Writer, r store.Reader, key model.SessionKe
 	if f == Markdown {
 		doc = &markdownDocument{w: out}
 	}
-	if err = doc.begin(Describe(detail)); err != nil {
+	if err = doc.begin(describe(detail)); err != nil {
 		return err
 	}
 	if err = Walk(ctx, q, page, r.ListItems, out.Flush, doc.entry); err != nil {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"asx/internal/model"
+	"asx/internal/repoid"
 	"asx/internal/store"
 )
 
@@ -18,7 +19,7 @@ type filterOptions struct {
 func (f *filterOptions) bind(fs *flag.FlagSet) {
 	fs.Var(&f.agents, "agent", "agent filter (repeatable)")
 	fs.Var(&f.models, "model", "model filter (repeatable)")
-	fs.StringVar(&f.repo, "repo", "", "canonical repository ID")
+	fs.StringVar(&f.repo, "repo", "", "repository: remote URL or host/path, any case")
 	fs.StringVar(&f.branch, "branch", "", "branch")
 	fs.StringVar(&f.subagents, "subagents", "", "only, exclude or all (list and latest default to exclude, search and stats to all)")
 	fs.StringVar(&f.since, "since", "", "inclusive local date or RFC3339")
@@ -30,7 +31,8 @@ func (f filterOptions) query(loc *time.Location) (store.SessionFilter, error) {
 		q.Agents = append(q.Agents, model.Agent(a))
 	}
 	if f.repo != "" {
-		q.RepoID = &f.repo
+		id := repoid.Filter(f.repo)
+		q.RepoID = &id
 	}
 	if f.branch != "" {
 		q.Branch = &f.branch

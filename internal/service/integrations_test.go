@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -43,12 +42,16 @@ func TestIntegrationsListEveryAgentWithItsSkillPathAndInstallingASkillAlsoLinksT
 	}
 }
 
-func TestIntegrationsAreUnsupportedWithoutAnInstaller(t *testing.T) {
-	d := NewDesktop(nil, nil, nil, nil, nil, nil)
-	if _, err := d.Integrations(context.Background()); !errors.Is(err, errors.ErrUnsupported) {
-		t.Fatalf("got %v", err)
+func TestEnsureCommandLinksTheBundledCommand(t *testing.T) {
+	cli := filepath.Join(t.TempDir(), "asx")
+	if err := os.WriteFile(cli, []byte("fake"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if err := d.EnsureCommand(context.Background()); !errors.Is(err, errors.ErrUnsupported) {
-		t.Fatalf("got %v", err)
+	d := NewDesktop(nil, nil, nil, nil, nil, install.New(t.TempDir(), []byte("---\nname: asx\n---\n"), cli, nil))
+	if err := EnsureCommand(context.Background(), d); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := d.Integrations(context.Background()); err != nil || got.Command.State != "installed" {
+		t.Fatalf("command %+v %v", got.Command, err)
 	}
 }

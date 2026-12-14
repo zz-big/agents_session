@@ -2,7 +2,6 @@ package archtest
 
 import (
 	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -22,30 +21,24 @@ func errorCheckViolations(rel, src string) []string {
 }
 
 func TestErrorChecksUnwrap(t *testing.T) {
-	root, err := filepath.Abs("../..")
+	root := repoRoot(t)
+	checked := 0
+	err := walkRepo(root, nil, func(path, rel string) error {
+		if !strings.HasSuffix(path, ".go") || rel == "internal/archtest/errcheck_test.go" {
+			return nil
+		}
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		checked++
+		for _, v := range errorCheckViolations(rel, string(src)) {
+			t.Error(v)
+		}
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
-	}
-	checked := 0
-	for _, dir := range []string{"internal", "cmd"} {
-		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d os.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || filepath.Base(path) == "errcheck_test.go" {
-				return err
-			}
-			src, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			checked++
-			rel, _ := filepath.Rel(root, path)
-			for _, v := range errorCheckViolations(filepath.ToSlash(rel), string(src)) {
-				t.Error(v)
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
 	}
 	if checked == 0 {
 		t.Fatal("no files checked")

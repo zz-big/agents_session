@@ -460,6 +460,13 @@ func TestFilterDateAndFlagOrder(t *testing.T) {
 	}
 }
 
+func TestRepoFilterIsCanonicalizedLikeStoredRepoIDs(t *testing.T) {
+	o, _, err := parseOptions("list", []string{"--repo", "https://Example.com/Team/Project.git"}, time.UTC)
+	if err != nil || o.filter.RepoID == nil || *o.filter.RepoID != "example.com/team/project" {
+		t.Fatalf("repo filter %+v %v", o.filter.RepoID, err)
+	}
+}
+
 func TestReadsCommittedWALWithoutTakingWriteLock(t *testing.T) {
 	cfg, core := captured(t)
 	d := depsFor(cfg)

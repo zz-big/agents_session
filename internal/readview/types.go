@@ -1,20 +1,12 @@
 package readview
 
 import (
-	"context"
-
-	"asx/internal/model"
 	"asx/internal/store"
 )
 
 const DefaultItemBytes = 4096
 const DefaultSessionBytes = 32768
 const TurnCost = 64
-
-type Reader interface {
-	Get(context.Context, model.SessionKey) (store.SessionDetail, error)
-	Items(context.Context, store.ItemQuery) (store.ItemPage, error)
-}
 
 type Options struct {
 	Turn                               int

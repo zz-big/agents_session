@@ -114,7 +114,7 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 			return storeFailure(err)
 		}
 		j.state = state
-		out.job, out.more, out.committed = j, res.More, true
+		out.job, out.more = j, res.More
 		return out
 	}
 }

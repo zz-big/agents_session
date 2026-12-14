@@ -27,28 +27,14 @@ var placeholderUsers = map[string]bool{"me": true, "user": true, "example": true
 const privateTermsFile = ".git/info/asx-private-terms"
 
 func TestNoPersonalDataInCode(t *testing.T) {
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := repoRoot(t)
 	terms := readTerms(t, filepath.Join(root, privateTermsFile))
-	err = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			switch d.Name() {
-			case ".git", ".idea", "node_modules", "build", "bin":
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		code := privacyExts[filepath.Ext(path)] || codeNames[d.Name()]
+	err := walkRepo(root, nil, func(path, rel string) error {
+		code := privacyExts[filepath.Ext(path)] || codeNames[filepath.Base(path)]
 		doc := filepath.Ext(path) == ".md"
 		if !code && !doc {
 			return nil
 		}
-		rel, _ := filepath.Rel(root, path)
 		f, err := os.Open(path)
 		if err != nil {
 			return err

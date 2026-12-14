@@ -111,7 +111,7 @@ type lifecycle struct{ core *app.Core }
 
 func (l *lifecycle) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	l.core.Start()
-	if err := l.core.Desktop.EnsureCommand(ctx); err != nil {
+	if err := service.EnsureCommand(ctx, l.core.Desktop); err != nil {
 		log.Print(err)
 	}
 	return nil

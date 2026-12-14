@@ -31,3 +31,11 @@ func Canonical(raw string) (string, bool) {
 	}
 	return host + "/" + path, true
 }
+
+func Filter(input string) string {
+	if id, ok := Canonical(input); ok {
+		return id
+	}
+	id := strings.ToLower(strings.Trim(strings.TrimSpace(input), "/"))
+	return strings.Trim(strings.TrimSuffix(id, ".git"), "/")
+}

@@ -557,13 +557,13 @@ func TestChangesSignalCommittedBatches(t *testing.T) {
 	r.run()
 	r.idle(t)
 	testkit.Recv(t, changes, deadline)
-	commits := r.e.Status().Commits
+	commits := r.s.Applies()
 	if commits != 2 {
 		t.Fatalf("commits %d, want one per line", commits)
 	}
 	write(t, r.ref.Path, "first\nsecond\nthird\n")
 	r.e.ReconcileNow()
-	for r.e.Status().Commits == commits {
+	for r.s.Applies() == commits {
 		testkit.Recv(t, changes, deadline)
 	}
 }

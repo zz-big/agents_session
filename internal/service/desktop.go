@@ -239,17 +239,12 @@ func (d *Desktop) Search(ctx context.Context, q SearchRequest) (SearchPage, erro
 		return SearchPage{}, err
 	}
 	out := SearchPage{Hits: make([]SearchHit, 0, len(page.Hits)), Next: page.Next}
-	sessions := make(map[model.SessionKey]store.SessionDetail)
 	for _, h := range page.Hits {
-		detail, ok := sessions[h.Session]
-		if !ok {
-			if detail, err = d.r.GetSession(ctx, h.Session); err != nil {
-				return SearchPage{}, err
-			}
-			sessions[h.Session] = detail
+		hit := SearchHit{Session: keyOf(h.Session.Key), Title: h.Title, At: h.Session.LastActiveAt, Field: h.Field, TurnSeq: h.TurnSeq, ItemSeq: h.ItemSeq, Snippet: h.Snippet}
+		if h.Session.Cwd != nil {
+			hit.Project = d.scope.Owner(*h.Session.Cwd)
 		}
-		summary := d.summary(detail.Session, detail.Title, len(detail.Turns))
-		out.Hits = append(out.Hits, SearchHit{Session: keyOf(h.Session), Title: summary.Title, Project: summary.Project, At: summary.LastActiveAt, Field: h.Field, TurnSeq: h.TurnSeq, ItemSeq: h.ItemSeq, Snippet: h.Snippet})
+		out.Hits = append(out.Hits, hit)
 	}
 	return out, nil
 }

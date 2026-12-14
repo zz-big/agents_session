@@ -61,7 +61,7 @@ func runPaging(t *testing.T, open func(t *testing.T) store.Store) {
 		}
 		var got []string
 		for _, h := range append(first.Hits, rest.Hits...) {
-			got = append(got, h.Session.NativeID)
+			got = append(got, h.Session.Key.NativeID)
 		}
 		equal(t, got, []string{"s1", "s2", "s3"})
 	})

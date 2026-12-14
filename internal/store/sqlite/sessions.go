@@ -21,10 +21,6 @@ func (s *database) SourceState(ctx context.Context, ref model.SourceRef) (store.
 	return st, err == nil, err
 }
 
-func (s *database) ListSources(ctx context.Context) ([]store.SourceState, error) {
-	return collect(ctx, s.r, "SELECT "+sourceCols+" FROM sources ORDER BY path, unit, agent", nil, scanSource)
-}
-
 func (s *database) Counts(ctx context.Context) (store.Counts, error) {
 	var c store.Counts
 	err := s.r.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM sources), (SELECT count(*) FROM sources WHERE last_error IS NOT NULL),

@@ -311,9 +311,6 @@ func (s *runState) handleResult(r result) {
 			}
 		}
 	}
-	if r.committed {
-		s.engine.status.Commits++
-	}
 	if r.err != nil && !r.storeFailure {
 		s.failures[r.job.unit.Ref] = failure{
 			SourceFailure: SourceFailure{Ref: r.job.unit.Ref, Error: r.err.Error(), Broken: isBroken(r.err), At: time.Now().UTC()},

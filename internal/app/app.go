@@ -46,58 +46,70 @@ type Core struct {
 var ErrInUse = errors.New("app: data directory is in use by another asx process")
 
 func New(cfg config.Config) (*Core, error) {
-	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+	core, ps, err := openCore(cfg)
+	if err != nil {
 		return nil, err
+	}
+	command, err := bundledCommand()
+	if err != nil {
+		return nil, errors.Join(err, core.Stop())
+	}
+	core.Desktop = service.NewDesktop(core.store, core.scope, core.Control, agentNames(ps), func(ctx context.Context) ([]string, error) {
+		return dataDirs(ctx, ps)
+	}, install.New(cfg.Home, skills.ASX, command, skillRoots(ps)))
+	return core, nil
+}
+
+func openCore(cfg config.Config) (*Core, []provider.Provider, error) {
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		return nil, nil, err
 	}
 	lock, err := os.OpenFile(filepath.Join(cfg.DataDir, "asx.lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		lock.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, fmt.Errorf("%w: %s", ErrInUse, cfg.DataDir)
+			return nil, nil, fmt.Errorf("%w: %s", ErrInUse, cfg.DataDir)
 		}
-		return nil, err
+		return nil, nil, err
 	}
 	st, err := sqlite.Open(cfg.DBPath, sqlite.ReadWrite)
 	if err != nil {
 		lock.Close()
-		return nil, err
+		return nil, nil, err
 	}
-	snaps := snapshots(cfg)
+	snaps, ps, scope, err := openScope(cfg)
+	if err != nil {
+		return nil, nil, errors.Join(err, st.Close(), lock.Close())
+	}
+	eng := capture.NewScoped(captureOptions(cfg), ps, st, fswatch.New(), scope)
+	return &Core{Control: service.NewControl(eng), store: st, snapshots: snaps, lock: lock, engine: eng, scope: scope}, ps, nil
+}
+
+func openScope(cfg config.Config) (*snapshot.Store, []provider.Provider, *projects.Manager, error) {
+	snaps := snapshot.New(filepath.Join(cfg.DataDir, "snapshots"))
 	ps := all.Providers(all.Deps{Home: cfg.Home, Snapshots: snaps})
 	scope, err := projects.New(cfg.DataDir, ps)
 	if err != nil {
-		return nil, errors.Join(err, snaps.Close(), st.Close(), lock.Close())
+		return nil, nil, nil, errors.Join(err, snaps.Close())
 	}
-	eng := capture.NewScoped(captureOptions(cfg), ps, st, fswatch.New(), scope)
-	control := service.NewControl(eng)
-	command, err := bundledCommand()
-	if err != nil {
-		return nil, errors.Join(err, snaps.Close(), st.Close(), lock.Close())
+	return snaps, ps, scope, nil
+}
+
+func dataDirs(ctx context.Context, ps []provider.Provider) ([]string, error) {
+	var roots []string
+	for _, p := range ps {
+		d, err := p.Detect(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if d.DataDir != "" {
+			roots = append(roots, d.DataDir)
+		}
 	}
-	return &Core{
-		Control: control,
-		Desktop: service.NewDesktop(st, scope, control, agentNames(ps), func(ctx context.Context) ([]string, error) {
-			var roots []string
-			for _, p := range ps {
-				d, err := p.Detect(ctx)
-				if err != nil {
-					return nil, err
-				}
-				if d.DataDir != "" {
-					roots = append(roots, d.DataDir)
-				}
-			}
-			return roots, nil
-		}, install.New(cfg.Home, skills.ASX, command, skillRoots(ps))),
-		store:     st,
-		snapshots: snaps,
-		lock:      lock,
-		engine:    eng,
-		scope:     scope,
-	}, nil
+	return roots, nil
 }
 
 func captureOptions(cfg config.Config) capture.Options {
@@ -157,20 +169,15 @@ func OpenReadOnly(cfg config.Config) (*service.Sessions, func() error, error) {
 }
 
 func OpenProjects(cfg config.Config) (*service.Projects, func() error, error) {
-	snaps := snapshots(cfg)
-	scope, err := projects.New(cfg.DataDir, all.Providers(all.Deps{Home: cfg.Home, Snapshots: snaps}))
+	snaps, _, scope, err := openScope(cfg)
 	if err != nil {
-		return nil, nil, errors.Join(err, snaps.Close())
+		return nil, nil, err
 	}
 	return service.NewProjects(scope), snaps.Close, nil
 }
 
-func snapshots(cfg config.Config) *snapshot.Store {
-	return snapshot.New(filepath.Join(cfg.DataDir, "snapshots"))
-}
-
 func OpenCapture(cfg config.Config) (*service.Capture, func() error, error) {
-	core, err := New(cfg)
+	core, _, err := openCore(cfg)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -30,3 +30,11 @@ func TestCanonical(t *testing.T) {
 		}
 	}
 }
+
+func TestFilterAcceptsRemotesAndCanonicalIDsInAnyCase(t *testing.T) {
+	for _, input := range []string{"GitHub.com/Org/Repo", "github.com/org/repo.git", " github.com/org/repo/ ", "git@github.com:Org/Repo.git", "https://github.com/org/repo"} {
+		if got := Filter(input); got != "github.com/org/repo" {
+			t.Errorf("Filter(%q) = %q, want github.com/org/repo", input, got)
+		}
+	}
+}

@@ -62,7 +62,7 @@ func runSearch(t *testing.T, open func(t *testing.T) store.Store) {
 			if h.TurnSeq != nil {
 				pos = itoa(*h.TurnSeq) + "." + itoa(*h.ItemSeq)
 			}
-			out = append(out, string(h.Session.Agent)+"/"+string(h.Field)+"/"+pos)
+			out = append(out, string(h.Session.Key.Agent)+"/"+string(h.Field)+"/"+pos)
 		}
 		return out
 	}
@@ -133,6 +133,17 @@ func runSearch(t *testing.T, open func(t *testing.T) store.Store) {
 		sort.Strings(byTime)
 		sort.Strings(byRel)
 		equal(t, byRel, byTime)
+	})
+
+	t.Run("search: hits carry their session record and title", func(t *testing.T) {
+		st := seed(t)
+		hits := search(t, st, store.SearchQuery{Text: cnInterface}).Hits
+		equal(t, len(hits), 2)
+		equal(t, *hits[0].Session.RepoID, "example.com/team/one")
+		equal(t, *hits[0].Session.LastActiveAt, ts(30))
+		equal(t, *hits[0].Title, "Capture engine design")
+		equal(t, *hits[1].Session.ParentID, "s1")
+		equal(t, hits[1].Title == nil, true)
 	})
 
 	t.Run("search: snippets come from the original text", func(t *testing.T) {

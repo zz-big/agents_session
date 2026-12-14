@@ -28,11 +28,11 @@ type testReader struct {
 	tiny        bool
 }
 
-func (r *testReader) Get(ctx context.Context, k model.SessionKey) (store.SessionDetail, error) {
+func (r *testReader) GetSession(ctx context.Context, k model.SessionKey) (store.SessionDetail, error) {
 	r.gets++
-	return r.GetSession(ctx, k)
+	return r.Store.GetSession(ctx, k)
 }
-func (r *testReader) Items(ctx context.Context, q store.ItemQuery) (store.ItemPage, error) {
+func (r *testReader) ListItems(ctx context.Context, q store.ItemQuery) (store.ItemPage, error) {
 	r.pages++
 	if r.forbidResults && (len(q.Kinds) != 2 || q.Kinds[0] != model.ItemUserMessage || q.Kinds[1] != model.ItemAssistantMessage) {
 		return store.ItemPage{}, errors.New("default read requested non-default kinds")
@@ -46,7 +46,7 @@ func (r *testReader) Items(ctx context.Context, q store.ItemQuery) (store.ItemPa
 	if r.tiny {
 		q.Limit = 1
 	}
-	return r.ListItems(ctx, q)
+	return r.Store.ListItems(ctx, q)
 }
 
 var testKey = model.SessionKey{Agent: "example", NativeID: "history"}
@@ -82,7 +82,7 @@ type result struct {
 	Changed    bool           `json:"changed"`
 }
 
-func output(t *testing.T, r Reader, o Options) (result, string) {
+func output(t *testing.T, r store.Reader, o Options) (result, string) {
 	t.Helper()
 	var b bytes.Buffer
 	if err := Write(context.Background(), &b, r, []model.SessionKey{testKey}, o); err != nil {
@@ -344,8 +344,8 @@ type cancelAfterSelection struct {
 	cancel context.CancelFunc
 }
 
-func (r *cancelAfterSelection) Get(ctx context.Context, key model.SessionKey) (store.SessionDetail, error) {
-	detail, err := r.testReader.Get(ctx, key)
+func (r *cancelAfterSelection) GetSession(ctx context.Context, key model.SessionKey) (store.SessionDetail, error) {
+	detail, err := r.testReader.GetSession(ctx, key)
 	if r.gets == 2 {
 		r.cancel()
 	}

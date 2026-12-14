@@ -12,7 +12,7 @@ import (
 	"asx/internal/store"
 )
 
-func Write(ctx context.Context, w io.Writer, r Reader, keys []model.SessionKey, o Options) (err error) {
+func Write(ctx context.Context, w io.Writer, r store.Reader, keys []model.SessionKey, o Options) (err error) {
 	if o.Turn < -1 || o.Full && o.Turn < 0 || o.Turn >= 0 && o.Before != nil || o.ItemBytes < 0 || o.SessionBytes < 0 {
 		return errors.New("readview: invalid options")
 	}
@@ -89,8 +89,8 @@ func Write(ctx context.Context, w io.Writer, r Reader, keys []model.SessionKey, 
 	}
 	return err
 }
-func stream(ctx context.Context, out *bufio.Writer, r Reader, key model.SessionKey, o Options, start func() error) error {
-	before, err := r.Get(ctx, key)
+func stream(ctx context.Context, out *bufio.Writer, r store.Reader, key model.SessionKey, o Options, start func() error) error {
+	before, err := r.GetSession(ctx, key)
 	if err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ func stream(ctx context.Context, out *bufio.Writer, r Reader, key model.SessionK
 	}
 	q := query(key, o)
 	q.Backward = false
-	page, err := r.Items(ctx, q)
+	page, err := r.ListItems(ctx, q)
 	if err != nil {
 		return err
 	}
@@ -120,7 +120,7 @@ func stream(ctx context.Context, out *bufio.Writer, r Reader, key model.SessionK
 	if err = v.beginTurn(turn.Turn); err != nil {
 		return err
 	}
-	err = export.Walk(ctx, q, page, r.Items, out.Flush, func(e export.Entry) error {
+	err = export.Walk(ctx, q, page, r.ListItems, out.Flush, func(e export.Entry) error {
 		if e.Kind == string(model.ItemAssistantMessage) {
 			turn.NoReply = false
 		}
@@ -144,8 +144,8 @@ func stream(ctx context.Context, out *bufio.Writer, r Reader, key model.SessionK
 	return v.end(changed, counts)
 }
 
-func changedSince(ctx context.Context, r Reader, key model.SessionKey, before store.SessionDetail) (bool, error) {
-	after, err := r.Get(ctx, key)
+func changedSince(ctx context.Context, r store.Reader, key model.SessionKey, before store.SessionDetail) (bool, error) {
+	after, err := r.GetSession(ctx, key)
 	if errors.Is(err, store.ErrNotFound) {
 		return true, nil
 	}

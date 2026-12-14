@@ -1,6 +1,7 @@
 package main
 
 import (
+	"asx/internal/readview"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -52,7 +53,6 @@ func clipLine(s string, width int) string {
 	}
 	return b.String()
 }
-func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'" }
 func nextCommand(w io.Writer, o options, next string) {
 	if next == "" {
 		return
@@ -75,7 +75,7 @@ func nextCommand(w io.Writer, o options, next string) {
 	}
 	fmt.Fprint(w, "next: asx")
 	for _, a := range args {
-		fmt.Fprint(w, " ", quote(a))
+		fmt.Fprint(w, " ", readview.Quote(a))
 	}
 	fmt.Fprintln(w)
 }

@@ -2,8 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
-	"fmt"
 
 	"asx/internal/model"
 )
@@ -25,12 +23,7 @@ type SkillIntegration struct {
 	Path        string      `json:"path"`
 }
 
-var errNoInstaller = fmt.Errorf("service: integrations: %w", errors.ErrUnsupported)
-
 func (d *Desktop) Integrations(ctx context.Context) (Integrations, error) {
-	if d.installer == nil {
-		return Integrations{}, errNoInstaller
-	}
 	if err := ctx.Err(); err != nil {
 		return Integrations{}, err
 	}
@@ -63,10 +56,7 @@ func (d *Desktop) RemoveSkill(ctx context.Context, agent model.Agent) (Integrati
 	return d.change(ctx, func() error { return d.installer.RemoveSkill(agent) })
 }
 
-func (d *Desktop) EnsureCommand(ctx context.Context) error {
-	if d.installer == nil {
-		return errNoInstaller
-	}
+func EnsureCommand(ctx context.Context, d *Desktop) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -74,9 +64,6 @@ func (d *Desktop) EnsureCommand(ctx context.Context) error {
 }
 
 func (d *Desktop) change(ctx context.Context, apply func() error) (Integrations, error) {
-	if d.installer == nil {
-		return Integrations{}, errNoInstaller
-	}
 	if err := ctx.Err(); err != nil {
 		return Integrations{}, err
 	}

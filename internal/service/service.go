@@ -7,6 +7,7 @@ import (
 	"asx/internal/capture"
 	"asx/internal/export"
 	"asx/internal/model"
+	"asx/internal/readview"
 	"asx/internal/store"
 )
 
@@ -48,6 +49,10 @@ func (s *Sessions) Diagnostics(ctx context.Context, limit int) ([]model.Diagnost
 
 func (s *Sessions) Export(ctx context.Context, w io.Writer, key model.SessionKey, f export.Format) error {
 	return export.Write(ctx, w, s.r, key, f)
+}
+
+func (s *Sessions) Read(ctx context.Context, w io.Writer, keys []model.SessionKey, o readview.Options) error {
+	return readview.Write(ctx, w, s.r, keys, o)
 }
 
 type Control struct {

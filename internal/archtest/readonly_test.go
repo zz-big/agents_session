@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,7 +20,7 @@ var readOnlyExempt = []string{"internal/provider/providertest"}
 
 var allowedOS = map[string]bool{
 	"Open": true, "Stat": true, "Lstat": true, "ReadDir": true, "ReadFile": true, "Readlink": true,
-	"IsNotExist": true, "IsExist": true, "IsPermission": true, "ErrNotExist": true, "ErrPermission": true,
+	"ErrNotExist": true, "ErrPermission": true,
 	"File": true, "FileInfo": true, "FileMode": true, "DirEntry": true, "PathError": true,
 	"ModeDir": true, "ModeSymlink": true, "ModeType": true, "ModeIrregular": true,
 }
@@ -43,31 +44,16 @@ var forbiddenCalls = map[string]bool{
 }
 
 func TestAgentDataIsReadOnly(t *testing.T) {
-	root, err := filepath.Abs("../..")
+	root := repoRoot(t)
+	var files []string
+	err := walkRepo(root, func(rel string) bool { return slices.Contains(readOnlyExempt, rel) }, func(path, rel string) error {
+		if strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") && slices.ContainsFunc(readOnlyPackages, func(pkg string) bool { return strings.HasPrefix(rel, pkg+"/") }) {
+			files = append(files, path)
+		}
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
-	}
-	var files []string
-	for _, dir := range readOnlyPackages {
-		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d os.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			rel, _ := filepath.Rel(root, path)
-			rel = filepath.ToSlash(rel)
-			for _, ex := range readOnlyExempt {
-				if d.IsDir() && rel == ex {
-					return filepath.SkipDir
-				}
-			}
-			if !d.IsDir() && strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
-				files = append(files, path)
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
 	}
 	if len(files) == 0 {
 		t.Fatal("no files checked")

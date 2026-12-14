@@ -25,6 +25,7 @@
 - 引用为 `agent/ID`、`latest` 或 `latest~N`；`read` 可多个，`export` 一个。过滤参数只用于解析 `latest`；同一命令中的所有 `latest~N` 共用一次列表查询，解析期间新增会话不会让相对位置漂移。
 - `latest` 默认只计主会话。在 agent 内运行时 `latest` 通常就是当前会话（App 实时采集），上一个是 `latest~1`。
 - `--here` 按启动时的绝对路径匹配当前目录及其子目录，区分大小写；同一仓库的其他 worktree 不算，整个仓库用 `--repo`。
+- `--repo` 接受远程 URL（https、ssh、scp 写法）或 `host/path`，与入库的仓库 ID 同样规整：去掉协议、用户、`.git` 与首尾 `/`，不区分大小写。
 
 ## 命令与 MCP
 

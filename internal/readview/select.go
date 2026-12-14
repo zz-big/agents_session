@@ -131,8 +131,8 @@ func (c *collector) finish() {
 	c.closeActive()
 }
 
-func collect(ctx context.Context, r Reader, key model.SessionKey, o Options) (selection, error) {
-	d, err := r.Get(ctx, key)
+func collect(ctx context.Context, r store.Reader, key model.SessionKey, o Options) (selection, error) {
+	d, err := r.GetSession(ctx, key)
 	if err != nil {
 		return selection{}, err
 	}
@@ -143,7 +143,7 @@ func collect(ctx context.Context, r Reader, key model.SessionKey, o Options) (se
 	c := newCollector(key, turns, o)
 	q := query(key, o)
 	for !c.full() {
-		page, err := r.Items(ctx, q)
+		page, err := r.ListItems(ctx, q)
 		if err != nil {
 			return selection{}, err
 		}
