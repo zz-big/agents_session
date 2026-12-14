@@ -7,32 +7,15 @@ import (
 
 	"asx/internal/config"
 	"asx/internal/model"
-	"asx/internal/remote"
 	"asx/internal/service"
 	"asx/internal/store"
 )
-
-func openListed(cfg config.Config, d dependencies) ([]service.Machine, error) {
-	hosts, err := remote.LoadMachines(cfg.DataDir)
-	if err != nil {
-		return nil, err
-	}
-	machines := make([]service.Machine, 0, len(hosts))
-	for _, host := range hosts {
-		r, err := d.dial(host)
-		if err != nil {
-			return nil, err
-		}
-		machines = append(machines, service.Machine{Name: host, Reader: r})
-	}
-	return machines, nil
-}
 
 func openEverywhere(cfg config.Config, o options, d dependencies) ([]service.Machine, func() error, error) {
 	if o.here {
 		return nil, nil, errors.New("--here is a folder on this machine, not on the others; use --repo with --all")
 	}
-	listed, err := openListed(cfg, d)
+	listed, err := listedMachines(cfg, d).Open()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -134,7 +117,7 @@ func placeHere(ctx context.Context, cfg config.Config, s *service.Sessions, mach
 			continue
 		}
 		if listed == nil {
-			if listed, err = openListed(cfg, d); err != nil {
+			if listed, err = listedMachines(cfg, d).Open(); err != nil {
 				return nil, err
 			}
 		}

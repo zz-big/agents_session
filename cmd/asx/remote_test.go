@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"asx/internal/remote"
-	"asx/internal/store"
+	"asx/internal/service"
 	"asx/internal/testkit"
 )
 
@@ -22,8 +22,8 @@ func remoteHost(t *testing.T) string {
 	return srv.URL
 }
 
-func dialing(url string) func(string) (store.Reader, error) {
-	return func(host string) (store.Reader, error) {
+func dialing(url string) func(string) (service.MachineReader, error) {
+	return func(host string) (service.MachineReader, error) {
 		if host != "asx-mac.example.ts.net" {
 			return remote.Dial(host)
 		}
@@ -84,7 +84,7 @@ func TestListAllMergesEveryMachineMarksEachRowAndSkipsTheUnreachable(t *testing.
 		}
 	}
 	gone := d.dial
-	d.dial = func(host string) (store.Reader, error) {
+	d.dial = func(host string) (service.MachineReader, error) {
 		if host == "asx-gone.example.ts.net" {
 			return dialFailing(&net.OpError{Op: "dial", Net: "tcp", Err: os.ErrDeadlineExceeded})(host)
 		}
@@ -184,8 +184,8 @@ type failingTransport struct{ err error }
 
 func (f failingTransport) RoundTrip(*http.Request) (*http.Response, error) { return nil, f.err }
 
-func dialFailing(err error) func(string) (store.Reader, error) {
-	return func(host string) (store.Reader, error) {
+func dialFailing(err error) func(string) (service.MachineReader, error) {
+	return func(host string) (service.MachineReader, error) {
 		return remote.NewClient("http://"+host, &http.Client{Transport: failingTransport{err}}), nil
 	}
 }

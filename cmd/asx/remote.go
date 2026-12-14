@@ -9,7 +9,7 @@ import (
 
 	"asx/internal/config"
 	"asx/internal/remote"
-	"asx/internal/store"
+	"asx/internal/service"
 )
 
 type remoteReport struct {
@@ -42,20 +42,18 @@ func remoteCommand(ctx context.Context, w io.Writer, cfg config.Config, o option
 	case len(o.args) == 2 && o.args[0] == "block":
 		return changeDevice(w, cfg, o.args[1], (*remote.Access).Block, "blocked")
 	case len(o.args) == 2 && o.args[0] == "add":
-		report := probe(ctx, d, o.args[1])
-		if !report.Reachable {
-			return report.err
-		}
-		if _, err := remote.AddMachine(cfg.DataDir, o.args[1]); err != nil {
+		host := o.args[1]
+		_, sessions, err := listedMachines(cfg, d).Add(ctx, host)
+		if err != nil {
 			return err
 		}
 		if o.json {
-			return writeJSON(w, report.remoteReport)
+			return writeJSON(w, remoteReport{Host: host, Reachable: true, Sessions: sessions})
 		}
-		_, err := fmt.Fprintf(w, "added %s (%d sessions); asx list --all includes it\n", report.Host, report.Sessions)
+		_, err = fmt.Fprintf(w, "added %s (%d sessions); asx list --all includes it\n", host, sessions)
 		return err
 	case len(o.args) == 2 && o.args[0] == "remove":
-		if _, err := remote.RemoveMachine(cfg.DataDir, o.args[1]); err != nil {
+		if _, err := listedMachines(cfg, d).Drop(o.args[1]); err != nil {
 			return err
 		}
 		_, err := fmt.Fprintf(w, "removed %s\n", o.args[1])
@@ -65,14 +63,15 @@ func remoteCommand(ctx context.Context, w io.Writer, cfg config.Config, o option
 	if err != nil {
 		return err
 	}
-	hosts, err := remote.LoadMachines(cfg.DataDir)
+	listed := listedMachines(cfg, d)
+	hosts, err := listed.List()
 	if err != nil {
 		return err
 	}
 	overview := remoteOverview{Serving: serving, Machines: make([]remoteReport, len(hosts))}
 	var wg sync.WaitGroup
 	for i, host := range hosts {
-		wg.Go(func() { overview.Machines[i] = probe(ctx, d, host).remoteReport })
+		wg.Go(func() { overview.Machines[i] = report(ctx, listed, host) })
 	}
 	wg.Wait()
 	if err := ctx.Err(); err != nil {
@@ -84,23 +83,12 @@ func remoteCommand(ctx context.Context, w io.Writer, cfg config.Config, o option
 	return printRemote(w, overview)
 }
 
-type probed struct {
-	remoteReport
-	err error
-}
-
-func probe(ctx context.Context, d dependencies, host string) probed {
-	out := probed{remoteReport: remoteReport{Host: host}}
-	r, err := d.dial(host)
-	if err == nil {
-		var counts store.Counts
-		if counts, err = r.Counts(ctx); err == nil {
-			out.Reachable, out.Sessions = true, counts.Sessions
-			return out
-		}
+func report(ctx context.Context, listed *service.Machines, host string) remoteReport {
+	p, err := listed.Probe(ctx, host)
+	if err != nil {
+		return remoteReport{Host: host, Error: err.Error(), hint: unreachableHint(err)}
 	}
-	out.err, out.Error, out.hint = err, err.Error(), unreachableHint(err)
-	return out
+	return remoteReport{Host: host, Reachable: p.Online, Sessions: p.Sessions, Error: p.Error, hint: problemHint(p.Problem)}
 }
 
 func printRemote(w io.Writer, v remoteOverview) error {

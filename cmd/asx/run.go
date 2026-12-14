@@ -16,7 +16,6 @@ import (
 	"asx/internal/redact"
 	"asx/internal/remote"
 	"asx/internal/service"
-	"asx/internal/store"
 )
 
 type dependencies struct {
@@ -25,7 +24,7 @@ type dependencies struct {
 	openProjects func(config.Config) (*service.Projects, func() error, error)
 	openCapture  func(config.Config) (*service.Capture, func() error, error)
 	detect       func(context.Context, config.Config) ([]app.AgentInfo, error)
-	dial         func(host string) (store.Reader, error)
+	dial         func(host string) (service.MachineReader, error)
 	stderr       io.Writer
 	openServer   func(config.Config) (remoteServer, error)
 	tick         time.Duration
@@ -39,27 +38,33 @@ type dependencies struct {
 func defaults() dependencies {
 	return dependencies{config: config.Default, open: app.OpenReadOnly, openProjects: app.OpenProjects, openCapture: app.OpenCapture,
 		detect: app.Detect, stat: os.Stat, interrupt: context.WithCancel, location: time.Local,
-		dial: func(host string) (store.Reader, error) { return remote.Dial(host) }, openServer: openTailnetServer, tick: 2 * time.Second}
+		dial: func(host string) (service.MachineReader, error) { return remote.Dial(host) }, openServer: openTailnetServer, tick: 2 * time.Second}
 }
 
-func unreachableHint(err error) string {
-	var u remote.Unreachable
-	if !errors.As(err, &u) {
-		return ""
-	}
-	switch u.Reason {
-	case remote.NoAnswer:
+func listedMachines(cfg config.Config, d dependencies) *service.Machines {
+	return service.NewMachines(cfg.DataDir, d.dial)
+}
+
+func unreachableHint(err error) string { return problemHint(service.ProblemOf(err)) }
+
+func problemHint(problem string) string {
+	switch problem {
+	case service.ProblemNoAnswer:
 		return "is it awake, with remote access on in its asx app or asx remote serve running?\ntailscale status shows whether it is online\n"
-	case remote.NotServing:
+	case service.ProblemNotServing:
 		return "turn on remote access in its asx app settings, or run asx remote serve there\n"
+	case service.ProblemNotFound:
+		return notFoundHint
 	}
-	return `check the name: tailscale status lists the machines this one can reach,
+	return ""
+}
+
+const notFoundHint = `check the name: tailscale status lists the machines this one can reach,
 and the other machine shows its name in the asx app settings or asx remote serve
 if this machine is not on Tailscale yet:
   install   https://tailscale.com/download   (Linux: curl -fsSL https://tailscale.com/install.sh | sh)
   sign in   tailscale up
 `
-}
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, deps dependencies) int {
 	redactErrors := len(args) > 0 && args[0] == "read"

@@ -56,21 +56,54 @@ func (m *Machines) reader(host string) (MachineReader, error) {
 	return r, nil
 }
 
-func (m *Machines) Add(ctx context.Context, host string) ([]string, error) {
-	if err := remote.ValidHost(host); err != nil {
-		return nil, err
-	}
-	r, err := m.reader(host)
+func (m *Machines) Open() ([]Machine, error) {
+	hosts, err := m.List()
 	if err != nil {
 		return nil, err
 	}
-	if _, err := r.Counts(ctx); err != nil {
-		return nil, err
+	out := make([]Machine, 0, len(hosts))
+	for _, host := range hosts {
+		r, err := m.reader(host)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Machine{Name: host, Reader: r})
 	}
-	return remote.AddMachine(m.dataDir, host)
+	return out, nil
 }
 
-func (m *Machines) Remove(host string) ([]string, error) {
+func (m *Machines) Add(ctx context.Context, host string) (hosts []string, sessions int, err error) {
+	if err := remote.ValidHost(host); err != nil {
+		return nil, 0, err
+	}
+	r, err := m.reader(host)
+	if err != nil {
+		return nil, 0, err
+	}
+	counts, err := r.Counts(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	hosts, err = remote.AddMachine(m.dataDir, host)
+	return hosts, counts.Sessions, err
+}
+
+func (m *Machines) Probe(ctx context.Context, host string) (MachineProbe, error) {
+	r, err := m.Reader(host)
+	if err != nil {
+		return MachineProbe{}, err
+	}
+	counts, err := r.Counts(ctx)
+	if err != nil {
+		if ctx.Err() != nil {
+			return MachineProbe{}, ctx.Err()
+		}
+		return MachineProbe{Problem: ProblemOf(err), Error: err.Error()}, nil
+	}
+	return MachineProbe{Online: true, Sessions: counts.Sessions}, nil
+}
+
+func (m *Machines) Drop(host string) ([]string, error) {
 	hosts, err := remote.RemoveMachine(m.dataDir, host)
 	if err != nil {
 		return nil, err
@@ -105,7 +138,7 @@ const (
 	ProblemForbidden   = "forbidden"
 )
 
-func problemOf(err error) string {
+func ProblemOf(err error) string {
 	var u remote.Unreachable
 	switch {
 	case errors.As(err, &u):
@@ -124,30 +157,19 @@ func (d *Desktop) Machines() (MachineList, error) {
 }
 
 func (d *Desktop) ProbeMachine(ctx context.Context, host string) (MachineProbe, error) {
-	r, err := d.machines.Reader(host)
-	if err != nil {
-		return MachineProbe{}, err
-	}
-	counts, err := r.Counts(ctx)
-	if err != nil {
-		if ctx.Err() != nil {
-			return MachineProbe{}, ctx.Err()
-		}
-		return MachineProbe{Problem: problemOf(err), Error: err.Error()}, nil
-	}
-	return MachineProbe{Online: true, Sessions: counts.Sessions}, nil
+	return d.machines.Probe(ctx, host)
 }
 
 func (d *Desktop) AddMachine(ctx context.Context, host string) (MachineAdd, error) {
-	hosts, err := d.machines.Add(ctx, host)
-	if problem := problemOf(err); problem != "" {
+	hosts, _, err := d.machines.Add(ctx, host)
+	if problem := ProblemOf(err); problem != "" {
 		return MachineAdd{Problem: problem}, nil
 	}
 	return MachineAdd{Machines: hosts}, err
 }
 
 func (d *Desktop) RemoveMachine(host string) (MachineList, error) {
-	hosts, err := d.machines.Remove(host)
+	hosts, err := d.machines.Drop(host)
 	return MachineList{Machines: hosts}, err
 }
 
