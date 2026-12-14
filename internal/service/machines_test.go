@@ -119,3 +119,19 @@ func TestDesktopDiscoversOnlyMachinesNotYetAdded(t *testing.T) {
 		t.Fatalf("found %v, %v", found, err)
 	}
 }
+
+type silentMachine struct{ MachineReader }
+
+func (silentMachine) Counts(context.Context) (store.Counts, error) {
+	return store.Counts{}, remote.Unreachable{Host: "asx-imac", Reason: remote.NotServing}
+}
+
+func TestAddingAMachineThatDoesNotAnswerKeepsNoConnectionToIt(t *testing.T) {
+	d := machinesFixture(t, map[string]MachineReader{"asx-imac": silentMachine{}}, nil)
+	if got, err := d.AddMachine(context.Background(), "asx-imac"); err != nil || got.Problem != ProblemNotServing {
+		t.Fatalf("adding a machine that is not serving: %+v, %v", got, err)
+	}
+	if len(d.machines.open) != 0 {
+		t.Fatalf("kept connections to machines not on the list: %v", d.machines.open)
+	}
+}

@@ -15,12 +15,13 @@ const module = "asx"
 var rules = map[string][]string{
 	"internal/model":               {},
 	"internal/config":              {},
+	"internal/atomicfile":          {},
 	"internal/snapshot":            {},
-	"internal/projects":            {"internal/model", "internal/provider"},
+	"internal/projects":            {"internal/model", "internal/provider", "internal/atomicfile"},
 	"internal/fswatch":             {},
 	"internal/provider":            {"internal/model"},
 	"internal/repoid":              {},
-	"internal/install":             {"internal/model"},
+	"internal/install":             {"internal/model", "internal/atomicfile"},
 	"internal/textindex":           {},
 	"internal/provider/*":          {"internal/model", "internal/provider", "internal/provider/linefile", "internal/provider/filesource", "internal/provider/assemble"},
 	"internal/provider/assemble":   {"internal/model"},
@@ -41,7 +42,7 @@ var rules = map[string][]string{
 	"internal/readview":        {"internal/model", "internal/store", "internal/readmodel", "internal/redact"},
 	"internal/readmodel":       {"internal/model", "internal/store"},
 	"internal/export":          {"internal/model", "internal/store", "internal/readmodel"},
-	"internal/remote":          {"internal/model", "internal/store"},
+	"internal/remote":          {"internal/model", "internal/store", "internal/atomicfile"},
 	"internal/remote/tailnet":  {"internal/remote", "internal/store"},
 	"internal/service":         {"internal/model", "internal/store", "internal/capture", "internal/export", "internal/readview", "internal/projects", "internal/install", "internal/remote"},
 	"internal/app": {
@@ -53,7 +54,7 @@ var rules = map[string][]string{
 	"internal/archtest":        {},
 	"cmd/asx":                  {"internal/app", "internal/config", "internal/service", "internal/store", "internal/model", "internal/export", "internal/readmodel", "internal/readview", "internal/redact", "internal/repoid", "internal/remote", "internal/app/tailnethost"},
 	"cmd/asx-census":           {"internal/app", "internal/config"},
-	"cmd/asx-app":              {"internal/app", "internal/app/tailnethost", "internal/config", "internal/service", "frontend"},
+	"cmd/asx-app":              {"internal/app", "internal/app/tailnethost", "internal/atomicfile", "internal/config", "internal/service", "frontend"},
 	"frontend":                 {},
 	"skills":                   {},
 }

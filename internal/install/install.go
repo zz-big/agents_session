@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"asx/internal/atomicfile"
 	"asx/internal/model"
 )
 
@@ -230,31 +231,9 @@ func (i *Installer) InstallCLI() error {
 	return nil
 }
 
-func writeFile(path string, data []byte) (err error) {
-	f, err := os.CreateTemp(filepath.Dir(path), ".SKILL-*.tmp")
-	if err != nil {
-		return fmt.Errorf("install: create skill file: %w", err)
-	}
-	name := f.Name()
-	defer func() {
-		_ = f.Close()
-		if err != nil {
-			if removeErr := os.Remove(name); removeErr != nil && !errors.Is(removeErr, fs.ErrNotExist) {
-				err = fmt.Errorf("%w; temporary skill cleanup: %v", err, removeErr)
-			}
-		}
-	}()
-	if _, err = f.Write(data); err != nil {
+func writeFile(path string, data []byte) error {
+	if err := atomicfile.Write(path, data, 0o644); err != nil {
 		return fmt.Errorf("install: write skill file: %w", err)
-	}
-	if err = f.Chmod(0o644); err != nil {
-		return fmt.Errorf("install: set skill file mode: %w", err)
-	}
-	if err = f.Close(); err != nil {
-		return fmt.Errorf("install: close skill file: %w", err)
-	}
-	if err = os.Rename(name, path); err != nil {
-		return fmt.Errorf("install: replace skill file: %w", err)
 	}
 	return nil
 }

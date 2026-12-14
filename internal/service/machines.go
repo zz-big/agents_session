@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 
+	"asx/internal/projects"
 	"asx/internal/remote"
 	"asx/internal/store"
 )
@@ -76,7 +77,7 @@ func (m *Machines) Add(ctx context.Context, host string) (hosts []string, sessio
 	if err := remote.ValidHost(host); err != nil {
 		return nil, 0, err
 	}
-	r, err := m.reader(host)
+	r, err := m.dial(host)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -84,8 +85,15 @@ func (m *Machines) Add(ctx context.Context, host string) (hosts []string, sessio
 	if err != nil {
 		return nil, 0, err
 	}
-	hosts, err = remote.AddMachine(m.dataDir, host)
-	return hosts, counts.Sessions, err
+	if hosts, err = remote.AddMachine(m.dataDir, host); err != nil {
+		return nil, 0, err
+	}
+	m.mu.Lock()
+	if _, ok := m.open[host]; !ok {
+		m.open[host] = r
+	}
+	m.mu.Unlock()
+	return hosts, counts.Sessions, nil
 }
 
 func (m *Machines) Probe(ctx context.Context, host string) (MachineProbe, error) {
@@ -226,19 +234,6 @@ func (d *Desktop) owner(ctx context.Context, machine string) (func(string) strin
 	if err != nil {
 		return nil, err
 	}
-	return func(cwd string) string { return covering(selected, cwd) }, nil
-}
-
-func covering(selected []string, cwd string) string {
-	if cwd == "" {
-		return ""
-	}
-	for path := filepath.Clean(cwd); ; path = filepath.Dir(path) {
-		if slices.Contains(selected, path) {
-			return path
-		}
-		if filepath.Dir(path) == path {
-			return ""
-		}
-	}
+	isSelected := func(path string) bool { return slices.Contains(selected, path) }
+	return func(cwd string) string { return projects.Covering(isSelected, cwd) }, nil
 }

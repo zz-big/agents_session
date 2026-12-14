@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"asx/internal/atomicfile"
 )
 
 type windowSize struct {
@@ -41,7 +43,7 @@ func readWindowSize(path string) (windowSize, error) {
 	return size, nil
 }
 
-func writeWindowSize(path string, size windowSize) (err error) {
+func writeWindowSize(path string, size windowSize) error {
 	data, err := json.Marshal(size)
 	if err != nil {
 		return fmt.Errorf("window: encode size: %w", err)
@@ -49,27 +51,8 @@ func writeWindowSize(path string, size windowSize) (err error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("window: create data dir: %w", err)
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".window-*.tmp")
-	if err != nil {
-		return fmt.Errorf("window: create size: %w", err)
-	}
-	name := f.Name()
-	defer func() {
-		_ = f.Close()
-		if err != nil {
-			if removeErr := os.Remove(name); removeErr != nil && !errors.Is(removeErr, fs.ErrNotExist) {
-				err = fmt.Errorf("%w; temporary size cleanup: %v", err, removeErr)
-			}
-		}
-	}()
-	if _, err = f.Write(append(data, '\n')); err != nil {
-		return fmt.Errorf("window: write size: %w", err)
-	}
-	if err = f.Close(); err != nil {
-		return fmt.Errorf("window: close size: %w", err)
-	}
-	if err = os.Rename(name, path); err != nil {
-		return fmt.Errorf("window: replace size: %w", err)
+	if err := atomicfile.Write(path, append(data, '\n'), 0o600); err != nil {
+		return fmt.Errorf("window: save size: %w", err)
 	}
 	return nil
 }

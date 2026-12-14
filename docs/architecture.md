@@ -41,6 +41,7 @@ app：组合根，唯一认识具体实现
 | `readmodel` | 可移植的读取视图：会话、轮次、条目、附件与按页遍历（[read.md](read.md#输出格式)） | |
 | `export` | 把读取视图写成 Markdown / JSON | |
 | `remote`、`remote/tailnet` | 远程只读查询、内嵌 Tailscale 节点（[remote.md](remote.md)） | `storetest.Run` |
+| `atomicfile` | asx 自己文件的原子替换：同目录临时文件、落盘、改名，失败不留临时文件 | |
 | `install` | 安装 skill 与命令链接（[client.md](client.md#安装)） | |
 | `app` | 组合根、数据目录写锁、快照目录 | 集成测试 |
 | `config` | 路径与默认值 | — |

@@ -345,3 +345,19 @@ func TestCancelledIdentificationIsNotRemembered(t *testing.T) {
 		t.Fatalf("identified %d times, want a retry after cancellation", p.identifies)
 	}
 }
+
+func TestCoveringReturnsTheNearestSelectedAncestorOfACleanedPath(t *testing.T) {
+	selected := map[string]bool{"/Users/me/work": true, "/Users/me/work/app": true}
+	isSelected := func(path string) bool { return selected[path] }
+	for cwd, want := range map[string]string{
+		"/Users/me/work/app/src":    "/Users/me/work/app",
+		"/Users/me/work/app/../lib": "/Users/me/work",
+		"/Users/me/work/":           "/Users/me/work",
+		"/Users/me/other":           "",
+		"":                          "",
+	} {
+		if got := projects.Covering(isSelected, cwd); got != want {
+			t.Errorf("Covering(%q) = %q, want %q", cwd, got, want)
+		}
+	}
+}

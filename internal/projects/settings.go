@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+
+	"asx/internal/atomicfile"
 )
 
 const SettingsFile = "projects.json"
@@ -54,7 +56,7 @@ func loadSettings(path string) ([]string, error) {
 	}
 	return normalize(*value.Projects)
 }
-func saveSettings(ctx context.Context, path string, paths []string) (err error) {
+func saveSettings(ctx context.Context, path string, paths []string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -64,33 +66,8 @@ func saveSettings(ctx context.Context, path string, paths []string) (err error) 
 	if err != nil {
 		return fmt.Errorf("projects: encode settings: %w", err)
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".projects-*.tmp")
-	if err != nil {
-		return fmt.Errorf("projects: create settings: %w", err)
-	}
-	name := f.Name()
-	defer func() {
-		_ = f.Close()
-		if err != nil {
-			if removeErr := os.Remove(name); removeErr != nil && !errors.Is(removeErr, fs.ErrNotExist) {
-				err = fmt.Errorf("%w; temporary settings cleanup: %v", err, removeErr)
-			}
-		}
-	}()
-	if _, err = f.Write(append(data, '\n')); err != nil {
-		return fmt.Errorf("projects: write settings: %w", err)
-	}
-	if err = f.Sync(); err != nil {
-		return fmt.Errorf("projects: sync settings: %w", err)
-	}
-	if err = f.Close(); err != nil {
-		return fmt.Errorf("projects: close settings: %w", err)
-	}
-	if err = ctx.Err(); err != nil {
-		return err
-	}
-	if err = os.Rename(name, path); err != nil {
-		return fmt.Errorf("projects: replace settings: %w", err)
+	if err := atomicfile.Write(path, append(data, '\n'), 0o600); err != nil {
+		return fmt.Errorf("projects: save settings: %w", err)
 	}
 	return nil
 }

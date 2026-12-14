@@ -189,14 +189,18 @@ func (m *Manager) Snapshot() Snapshot {
 }
 
 func (m *Manager) coveringLocked(cwd string) string {
+	return Covering(func(path string) bool { return m.selected[path] }, cwd)
+}
+
+func Covering(selected func(path string) bool, cwd string) string {
 	if cwd == "" {
 		return ""
 	}
-	for path := cwd; ; path = filepath.Dir(path) {
-		if m.selected[path] {
+	for path := filepath.Clean(cwd); ; path = filepath.Dir(path) {
+		if selected(path) {
 			return path
 		}
-		if parent := filepath.Dir(path); parent == path {
+		if filepath.Dir(path) == path {
 			return ""
 		}
 	}
@@ -216,7 +220,7 @@ func (m *Manager) Selected() []string {
 func (m *Manager) Owner(cwd string) string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return m.coveringLocked(filepath.Clean(cwd))
+	return m.coveringLocked(cwd)
 }
 
 func (m *Manager) Select(ctx context.Context, paths []string) (Snapshot, error) {
