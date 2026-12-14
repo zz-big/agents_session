@@ -1,5 +1,5 @@
 # Use one minimum macOS version for cgo compile and link to avoid linker warnings.
-MACOS_MIN ?= 11.0
+MACOS_MIN ?= 12.0
 export CGO_CFLAGS += -mmacosx-version-min=$(MACOS_MIN)
 export CGO_LDFLAGS += -mmacosx-version-min=$(MACOS_MIN)
 
@@ -75,6 +75,42 @@ install: cli
 uninstall:
 	rm -f $(HOME)/.local/bin/asx $(CLAUDE_SKILL) $(SKILL_HOME)/SKILL.md
 	-rmdir $(SKILL_HOME)
+
+# A local asx.app: arm64 and x86_64 merged, the CLI next to the app binary so
+# the app can link it, ad-hoc signed. Not notarized, so it is for this Mac only.
+VERSION ?= 0.1.0
+BUNDLE_ID ?= local.asx.desktop
+APP := bin/asx.app
+INSTALLED_APP := $(HOME)/Applications/asx.app
+ARCHS := arm64 amd64
+APP_RUNNING = pgrep -qf '$(INSTALLED_APP)/Contents/MacOS/asx-app'
+.PHONY: app install-app uninstall-app
+app: frontend-dist
+	rm -rf bin/asx.app bin/arch
+	for arch in $(ARCHS); do \
+		GOARCH=$$arch CGO_ENABLED=1 go build -o bin/arch/$$arch/asx-app ./cmd/asx-app || exit 1; \
+		GOARCH=$$arch go build -o bin/arch/$$arch/asx ./cmd/asx || exit 1; \
+	done
+	install -d $(APP)/Contents/MacOS
+	lipo -create -output $(APP)/Contents/MacOS/asx-app $(foreach a,$(ARCHS),bin/arch/$(a)/asx-app)
+	lipo -create -output $(APP)/Contents/MacOS/asx $(foreach a,$(ARCHS),bin/arch/$(a)/asx)
+	sed -e 's/@BUNDLE_ID@/$(BUNDLE_ID)/' -e 's/@VERSION@/$(VERSION)/' -e "s/@BUILD@/$$(git rev-list --count HEAD)/" \
+		-e 's/@MACOS_MIN@/$(MACOS_MIN)/' scripts/Info.plist > $(APP)/Contents/Info.plist
+	codesign --force --sign - $(APP)/Contents/MacOS/asx
+	codesign --force --sign - --identifier $(BUNDLE_ID) $(APP)
+	rm -rf bin/arch
+
+install-app: app
+	@if $(APP_RUNNING); then echo "asx is running; quit it from the menu bar first"; exit 1; fi
+	install -d $(HOME)/Applications
+	rm -rf $(INSTALLED_APP)
+	ditto $(APP) $(INSTALLED_APP)
+	@echo "installed $(INSTALLED_APP)"
+
+uninstall-app:
+	@if $(APP_RUNNING); then echo "asx is running; quit it from the menu bar first"; exit 1; fi
+	rm -rf $(INSTALLED_APP)
+	@if [ "$$(readlink $(HOME)/.local/bin/asx)" = "$(INSTALLED_APP)/Contents/MacOS/asx" ]; then rm $(HOME)/.local/bin/asx; fi
 
 .PHONY: dev dev-shell dev-asx dev-census dev-claude-audit dev-codex-audit dev-opencode-audit stack-test
 

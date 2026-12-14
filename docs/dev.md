@@ -4,7 +4,8 @@
 
 - 开发命令只用开发库 `~/.asx-dev/`（Makefile 设置），与生产库读同一份 agent 数据，只读；进程与路径见 [architecture.md](architecture.md#进程)。
 - 假数据只在测试的临时目录里，`make stack-test` 结束时删除。
-- 构建需要 macOS、Go（见 `go.mod`）、Xcode 命令行工具（Wails 需 cgo）；最低 macOS 版本是 Makefile 的 `MACOS_MIN`。
+- 构建需要 macOS、Go（见 `go.mod`）、Xcode 命令行工具（Wails 需 cgo）；最低 macOS 版本是 Makefile 的 `MACOS_MIN`，取 12 是因为 Tailscale 依赖的 `certstore` 调用了 macOS 12 的 API。
+- 临时签名每次构建都变：选在“文稿”“桌面”等受保护目录下的项目，重装后系统可能再次询问访问权限。
 
 ## 命令
 
@@ -13,6 +14,8 @@
 | `make dev` | 用开发库启动桌面应用 |
 | `make dev-shell` | 进入子 shell，`asx` 即 `bin/asx`、用开发库 |
 | `make dev-asx ARGS="..." [RUNNER="/usr/bin/time -l"]` | 对开发库跑一条 `asx` 命令 |
+| `make app` | 组装 `bin/asx.app`：arm64 与 x86_64 合并，`asx` 放在 `Contents/MacOS` 供 App 链接，临时签名（ad-hoc），未公证，只供本机 |
+| `make install-app` / `make uninstall-app` | 把 `asx.app` 装到 `~/Applications` 或移除；App 运行时拒绝；移除时只删指向它的 `~/.local/bin/asx` 链接 |
 | `make install` / `make uninstall` | 见 [client.md](client.md#安装) |
 | `make dev-census` | 统计全部来源（不限项目）的记录类型；`unknown` 待核实登记 |
 | `make dev-claude-audit MODE=...` | `before`/`verify`：采集前后核对 agent 文件未变，独立重算用量与归属对比开发库；`duplicates`：[同名文件](agents/claudecode.md)；`reach`：cursor 身份表保留窗口 |

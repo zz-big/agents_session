@@ -24,14 +24,15 @@ The database holds derived data only, in `~/.asx`; deleting it loses nothing tha
 
 ## Install
 
-There are no prebuilt releases yet; build from source. You need macOS 11+, the Xcode command line tools, Go 1.26 and Node 22.18+.
+There are no prebuilt releases yet; build from source. You need macOS 12+, the Xcode command line tools, Go 1.26 and Node 22.18+.
 
 ```bash
-make build      # bin/asx-app (desktop app) and bin/asx (command line)
-make install    # asx in ~/.local/bin, and the asx skill for your agents
+make install-app   # builds asx.app and installs it in ~/Applications
 ```
 
-Start the app with `make run`, or `bin/asx-app`. `make uninstall` removes what `make install` added.
+Open asx from `~/Applications`. On first start it links the `asx` command into `~/.local/bin` (if nothing is there yet), and its settings install the asx skill for your agents. `make uninstall-app` removes it.
+
+The app is signed only for your own Mac and is not notarized, so build it on the Mac that runs it. For the command line alone, `make install` puts `asx` in `~/.local/bin` and installs the skill; `make uninstall` undoes it.
 
 ## Use
 

@@ -24,14 +24,15 @@ asx 把 Codex、Claude Code、OpenCode、Grok Build（原 Cursor）、Kimi、Dee
 
 ## 安装
 
-暂无预编译版本，需要从源码构建。需要 macOS 11+、Xcode 命令行工具、Go 1.26、Node 22.18+。
+暂无预编译版本，需要从源码构建。需要 macOS 12+、Xcode 命令行工具、Go 1.26、Node 22.18+。
 
 ```bash
-make build      # bin/asx-app（桌面应用）和 bin/asx（命令行）
-make install    # 把 asx 装到 ~/.local/bin，并给 agent 装上 asx skill
+make install-app   # 构建 asx.app 并装到 ~/Applications
 ```
 
-用 `make run` 或 `bin/asx-app` 启动应用。`make uninstall` 移除 `make install` 加的东西。
+从 `~/Applications` 打开 asx。首次启动时它会把 `asx` 命令链接到 `~/.local/bin`（那里还没有时），在设置里可以给 agent 装上 asx skill。`make uninstall-app` 卸载。
+
+这个应用只做了本机签名、没有公证，请在要运行它的那台 Mac 上构建。只要命令行的话，`make install` 把 `asx` 装到 `~/.local/bin` 并装上 skill，`make uninstall` 撤销。
 
 ## 使用
 
