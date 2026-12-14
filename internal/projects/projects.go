@@ -217,12 +217,6 @@ func (m *Manager) Selected() []string {
 	return out
 }
 
-func (m *Manager) Owner(cwd string) string {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return m.coveringLocked(cwd)
-}
-
 func (m *Manager) Select(ctx context.Context, paths []string) (Snapshot, error) {
 	normalized, err := normalize(paths)
 	if err != nil {

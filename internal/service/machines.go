@@ -18,21 +18,41 @@ type MachineReader interface {
 	Projects(ctx context.Context) ([]string, error)
 }
 
+type localMachine struct {
+	store.Reader
+	selected func() []string
+}
+
+func (l *localMachine) Projects(context.Context) ([]string, error) { return l.selected(), nil }
+
+func Local(r store.Reader, selected func() []string) MachineReader {
+	return &localMachine{Reader: r, selected: selected}
+}
+
+var ErrNoLocalMachine = errors.New("service: this machine's database is not open")
+
 type Machines struct {
 	dataDir string
+	local   MachineReader
 	dial    func(host string) (MachineReader, error)
 
 	mu   sync.Mutex
 	open map[string]MachineReader
 }
 
-func NewMachines(dataDir string, dial func(host string) (MachineReader, error)) *Machines {
-	return &Machines{dataDir: dataDir, dial: dial, open: map[string]MachineReader{}}
+func NewMachines(dataDir string, local MachineReader, dial func(host string) (MachineReader, error)) *Machines {
+	return &Machines{dataDir: dataDir, local: local, dial: dial, open: map[string]MachineReader{}}
 }
 
 func (m *Machines) List() ([]string, error) { return remote.LoadMachines(m.dataDir) }
 
 func (m *Machines) Reader(host string) (MachineReader, error) {
+	if host == "" {
+		if m.local == nil {
+			return nil, ErrNoLocalMachine
+		}
+		return m.local, nil
+	}
 	hosts, err := m.List()
 	if err != nil {
 		return nil, err
@@ -199,17 +219,7 @@ func (d *Desktop) DiscoverMachines(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
-func (d *Desktop) reader(machine string) (store.Reader, error) {
-	if machine == "" {
-		return d.r, nil
-	}
-	return d.machines.Reader(machine)
-}
-
 func (d *Desktop) selected(ctx context.Context, machine string) ([]string, error) {
-	if machine == "" {
-		return d.scope.Selected(), nil
-	}
 	r, err := d.machines.Reader(machine)
 	if err != nil {
 		return nil, err
@@ -227,13 +237,10 @@ func (d *Desktop) selected(ctx context.Context, machine string) ([]string, error
 }
 
 func (d *Desktop) owner(ctx context.Context, machine string) (func(string) string, error) {
-	if machine == "" {
-		return d.scope.Owner, nil
-	}
 	selected, err := d.selected(ctx, machine)
 	if err != nil {
 		return nil, err
 	}
-	isSelected := func(path string) bool { return slices.Contains(selected, path) }
+	isSelected := func(path string) bool { _, ok := slices.BinarySearch(selected, path); return ok }
 	return func(cwd string) string { return projects.Covering(isSelected, cwd) }, nil
 }

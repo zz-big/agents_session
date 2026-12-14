@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -114,7 +115,10 @@ func TestSelectionCoversSubdirectoriesPersistsAndClears(t *testing.T) {
 	if got := m.Snapshot().Projects; len(got) != 1 || got[0].Cwd != "/work/a" || !got[0].Available {
 		t.Fatalf("selected projects: %+v", got)
 	}
-	if m.Owner("/work/a/child/deep") != "/work/a" || m.Owner("/work/ab") != "" || m.Owner("/work") != "" {
+	owner := func(cwd string) string {
+		return projects.Covering(func(path string) bool { return slices.Contains(m.Selected(), path) }, cwd)
+	}
+	if owner("/work/a/child/deep") != "/work/a" || owner("/work/ab") != "" || owner("/work") != "" {
 		t.Fatal("owner is not the covering selected folder")
 	}
 	restarted, err := projects.New(dir, []provider.Provider{p})

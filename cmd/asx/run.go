@@ -42,7 +42,7 @@ func defaults() dependencies {
 }
 
 func listedMachines(cfg config.Config, d dependencies) *service.Machines {
-	return service.NewMachines(cfg.DataDir, d.dial)
+	return service.NewMachines(cfg.DataDir, nil, d.dial)
 }
 
 func unreachableHint(err error) string { return problemHint(service.ProblemOf(err)) }

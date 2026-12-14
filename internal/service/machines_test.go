@@ -42,7 +42,7 @@ func machinesFixture(t *testing.T, hosts map[string]MachineReader, found []strin
 		return nil, remote.Unreachable{Host: host, Reason: remote.NoAnswer}
 	}
 	d := desktopFixture(t)
-	d.machines = NewMachines(t.TempDir(), dial)
+	d.machines = NewMachines(t.TempDir(), d.machines.local, dial)
 	d.remote = &fakeHost{machines: found}
 	return d
 }
@@ -133,5 +133,20 @@ func TestAddingAMachineThatDoesNotAnswerKeepsNoConnectionToIt(t *testing.T) {
 	}
 	if len(d.machines.open) != 0 {
 		t.Fatalf("kept connections to machines not on the list: %v", d.machines.open)
+	}
+}
+
+func TestMachinesGiveThisMachineForTheEmptyNameAndRefuseItWhenItIsNotOpen(t *testing.T) {
+	st := testkit.TempStore(t)
+	local := Local(st, func() []string { return []string{"/work"} })
+	r, err := NewMachines(t.TempDir(), local, nil).Reader("")
+	if err != nil || r != local {
+		t.Fatalf("this machine resolved to %v, %v", r, err)
+	}
+	if projects, err := r.Projects(context.Background()); err != nil || !slices.Equal(projects, []string{"/work"}) {
+		t.Fatalf("projects %v, %v", projects, err)
+	}
+	if _, err := NewMachines(t.TempDir(), nil, nil).Reader(""); !errors.Is(err, ErrNoLocalMachine) {
+		t.Fatalf("got %v, want ErrNoLocalMachine", err)
 	}
 }

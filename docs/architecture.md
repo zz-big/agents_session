@@ -77,7 +77,7 @@ app：组合根，唯一认识具体实现
 - CLI 不通知运行中的 App：需要进程间通道，与不开端口冲突。
 - 监听用 FSEvents，队列满时丢路径并标记溢出，由对账补回。
 - 除数据目录外，只写用户在系统对话框选定、不在 agent 数据目录内的附件另存路径（`service.SaveAttachment`）。
-- `service` 门面：`Sessions`、`Projects`、`Capture` 给 CLI，`Control` 给菜单栏，`Desktop` 给 WebView；`Machines`（名单、探测、添加、移除）由 CLI 与 `Desktop` 共用，CLI 只把问题类型翻成提示。
+- `service` 门面：`Sessions`、`Projects`、`Capture` 给 CLI，`Control` 给菜单栏，`Desktop` 给 WebView；`Machines`（本机与名单里的电脑的 Reader、名单、探测、添加、移除）由 CLI 与 `Desktop` 共用，CLI 只把问题类型翻成提示。
 
 ## 依赖
 

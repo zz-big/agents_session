@@ -35,7 +35,7 @@
 
 前端只调 `service.Desktop`（`TestFrontendLayering`）。缺口不是已批准接口，改共享接口先提案。
 
-读方法（项目、会话、详情、正文、轮次目录、搜索、附件、另存）第一个参数是电脑：空串读本机库；否则须在[电脑名单](remote.md#app-设置)里，经 `remote.Client` 读对方的库，项目取对方的已选目录，名单外报 `remote.ErrUnknownMachine`。没有服务端“当前电脑”，迟到的回复不会串到别的电脑。别的电脑的附件 `Openable` 恒为假。
+读方法（项目、会话、详情、正文、轮次目录、搜索、附件、另存）第一个参数是电脑，一律经 `service.Machines` 取 Reader 与已选项目，本机与别的电脑走同一条路径：空串是本机（`service.Local`，项目取本机已选目录）；否则须在[电脑名单](remote.md#app-设置)里，经 `remote.Client` 读对方的库，项目取对方的已选目录，名单外报 `remote.ErrUnknownMachine`。没有服务端“当前电脑”，迟到的回复不会串到别的电脑。别的电脑的附件 `Openable` 恒为假。
 
 | 需求 | 入口 | 行为与缺口 |
 |---|---|---|
