@@ -34,6 +34,8 @@
 
 前端只调 `service.Desktop`（`TestFrontendLayering`）。缺口不是已批准接口，改共享接口先提案。
 
+读方法（项目、会话、详情、正文、轮次目录、搜索、附件、另存）第一个参数是电脑：空串读本机库；否则须在[电脑名单](remote.md#app-设置)里，经 `remote.Client` 读对方的库，项目取对方的已选目录，名单外报 `remote.ErrUnknownMachine`。没有服务端“当前电脑”，迟到的回复不会串到别的电脑。别的电脑的附件 `Openable` 恒为假。
+
 | 需求 | 入口 | 行为与缺口 |
 |---|---|---|
 | 项目与会话 | `Desktop.Projects`、`SelectProjects`、`Sessions` | 只返回已选目录；按一个项目分页，只含主会话；`SelectProjects` 返回不表示补采完成 |
@@ -47,11 +49,11 @@
 | 引用型附件 | `Files.RevealAttachment`、`OpenAttachment` | 路径不可信：解析链接后只打开 `Attachment.Openable` 白名单内的普通文件，其余只在访达显示 |
 | 搜索 | `Desktop.Search` | 文本与分页；无筛选、命中偏移、按会话筛选 |
 | 采集状态 | `Control.Status/Pause/Resume/ReconcileNow` | 只供菜单栏；`Control.Changes` 返回通道，不注册给 Wails |
-| 远程访问 | `Desktop.RemoteAccess` 等 | 见 [remote.md](remote.md#app-设置) |
+| 远程访问与其他电脑 | `Desktop.RemoteAccess`、`Desktop.Machines` 等 | 见 [remote.md](remote.md#app-设置) |
 
 ## 远程线上协议
 
-`store.Reader` 的读方法即线上契约，改它要考虑新旧版本互查。
+`store.Reader` 的读方法加 `Projects`（被查询方的已选项目目录）即线上契约，改它要考虑新旧版本互查。
 
 - 请求：`POST /v1/store/<方法名>`，体为参数 JSON；超 1 MiB 回 413，无法解析 400，未放行 403。
 - `Stats` 另带查询方时区名（`TZ`，否则 `/etc/localtime`，再否则 UTC），由被查询方分天。

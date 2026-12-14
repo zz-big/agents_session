@@ -16,6 +16,7 @@ type fakeHost struct {
 	enabled   []bool
 	fail      error
 	statusErr error
+	machines  []string
 }
 
 func (h *fakeHost) Status(context.Context) (remote.HostStatus, error) {
@@ -25,13 +26,14 @@ func (h *fakeHost) SetEnabled(_ context.Context, on bool) error {
 	h.enabled = append(h.enabled, on)
 	return h.fail
 }
-func (h *fakeHost) Forget(context.Context) error { return h.fail }
-func (h *fakeHost) Allow(string) error           { return h.fail }
-func (h *fakeHost) Block(string) error           { return h.fail }
+func (h *fakeHost) Forget(context.Context) error               { return h.fail }
+func (h *fakeHost) Allow(string) error                         { return h.fail }
+func (h *fakeHost) Block(string) error                         { return h.fail }
+func (h *fakeHost) Machines(context.Context) ([]string, error) { return h.machines, h.fail }
 
 func TestRemoteAccessOffersTheCommandOnlyOnceTheHostHasAnAddress(t *testing.T) {
 	h := &fakeHost{status: remote.HostStatus{State: remote.HostLogin, LoginURL: "https://login.example.com/a"}}
-	d := NewDesktop(nil, nil, nil, nil, nil, nil, h)
+	d := NewDesktop(nil, nil, nil, nil, nil, nil, h, nil)
 	got, err := d.RemoteAccess(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +59,7 @@ func TestRemoteAccessOffersTheCommandOnlyOnceTheHostHasAnAddress(t *testing.T) {
 
 func TestRemoteAccessChangesReportHostErrors(t *testing.T) {
 	h := &fakeHost{fail: errors.New("boom")}
-	d := NewDesktop(nil, nil, nil, nil, nil, nil, h)
+	d := NewDesktop(nil, nil, nil, nil, nil, nil, h, nil)
 	if _, err := d.SetRemoteAccess(context.Background(), true); err == nil {
 		t.Fatal("want the host error")
 	}
@@ -68,7 +70,7 @@ func TestRemoteAccessChangesReportHostErrors(t *testing.T) {
 
 func TestOpenRemoteLoginOpensOnlyTheWaitingHTTPSLink(t *testing.T) {
 	h := &fakeHost{status: remote.HostStatus{State: remote.HostRunning}}
-	d := NewDesktop(nil, nil, nil, nil, nil, nil, h)
+	d := NewDesktop(nil, nil, nil, nil, nil, nil, h, nil)
 	var opened []string
 	open := func(url string) error { opened = append(opened, url); return nil }
 	if err := OpenRemoteLogin(context.Background(), d, open); !errors.Is(err, errors.ErrUnsupported) {
@@ -89,7 +91,7 @@ func TestOpenRemoteLoginOpensOnlyTheWaitingHTTPSLink(t *testing.T) {
 
 func TestRemoteAccessReportsAHostThatCannotTellItsStatusAsAnError(t *testing.T) {
 	h := &fakeHost{statusErr: errors.New("remote: decode remote-host.json: boom")}
-	d := NewDesktop(nil, nil, nil, nil, nil, nil, h)
+	d := NewDesktop(nil, nil, nil, nil, nil, nil, h, nil)
 	if _, err := d.RemoteAccess(context.Background()); err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Fatalf("got %v, want the status error", err)
 	}

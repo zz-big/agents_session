@@ -76,7 +76,7 @@ test('application shell offers folder selection and search without a candidate l
   const markup = renderToStaticMarkup(createElement(App, { client: {
     agents: ssrOnly, projects: ssrOnly, selectProjects: ssrOnly, chooseFolder: ssrOnly,
     sessions: async () => ({ sessions: [], next: '' }), summary: ssrOnly,
-    search: async () => ({ hits: [], next: '' }), loadPage: ssrOnly,
+    search: async () => ({ hits: [], next: '' }), loadPage: ssrOnly, machines: ssrOnly, on() { return this; },
   }, storage: memoryStorage({ 'asx.theme': 'dark' }) }));
   const sidebar = markup.match(/<aside[^>]*id="app-sidebar"[^>]*>([\s\S]*?)<\/aside>/)?.[1];
   assert(sidebar);
@@ -92,10 +92,24 @@ test('application shell lays out the sidebar at its saved width with a handle to
   const markup = renderToStaticMarkup(createElement(App, { client: {
     agents: ssrOnly, projects: ssrOnly, selectProjects: ssrOnly, chooseFolder: ssrOnly,
     sessions: async () => ({ sessions: [], next: '' }), summary: ssrOnly,
-    search: async () => ({ hits: [], next: '' }), loadPage: ssrOnly,
+    search: async () => ({ hits: [], next: '' }), loadPage: ssrOnly, machines: ssrOnly, on() { return this; },
   }, storage: memoryStorage({ 'asx.sidebarWidth': '320' }) }));
   assert(/<main class="desktop"[^>]*style="--sidebar-width:320px"/.test(markup));
   assert(new RegExp(`role="separator"[^>]*aria-label="${labels.resizeSidebar}"[^>]*aria-valuenow="320"`).test(markup));
+});
+
+test('another machine is read-only: the footer names it and nothing offers to add a project there', () => {
+  const client = {
+    agents: ssrOnly, projects: ssrOnly, selectProjects: ssrOnly, chooseFolder: ssrOnly, sessions: ssrOnly, summary: ssrOnly,
+    search: async () => ({ hits: [], next: '' }), loadPage: ssrOnly, machines: ssrOnly, machine: '', on() { return this; },
+  };
+  const elsewhere = renderToStaticMarkup(createElement(App, { client, storage: memoryStorage({ 'asx.machine': 'asx-studio' }) }));
+  const footer = elsewhere.match(/<footer class="sidebar-footer">([\s\S]*?)<\/footer>/)?.[1];
+  assert(footer?.includes('<span>asx-studio</span>'));
+  assert(!elsewhere.includes(labels.addProject));
+  const here = renderToStaticMarkup(createElement(App, { client, storage: memoryStorage({}) }));
+  assert(here.match(/<footer class="sidebar-footer">([\s\S]*?)<\/footer>/)?.[1].includes(`<span>${labels.thisMachine}</span>`));
+  assert(here.includes(labels.addProject));
 });
 
 const settingsProps = { theme: 'dark', onTheme() {}, language: 'en', onLanguage() {}, onClose() {}, projects: createElement('p', null, 'folder slot'), integrations: createElement('p', null, 'integration slot'), remote: createElement('p', null, 'remote slot') };
@@ -191,13 +205,13 @@ test('search dialog starts closed with a prompt and no results', () => {
 
 const ssrAttachments = { load: ssrOnly, save: ssrOnly, reveal: ssrOnly, open: ssrOnly, report(cause) { throw cause; } };
 const messageItem = (seq, kind, text, turnSeq = 0) => ({ session, seq, kind, text, turnSeq });
-function conversation(entries, target = null) {
+function conversation(entries, target = null, attachments = ssrAttachments) {
   const turns = new Map();
   for (const entry of entries) {
     const group = turns.get(entry.item.turnSeq) ?? [];
     group.push({ attachments: [], ...entry }); turns.set(entry.item.turnSeq, group);
   }
-  return renderToStaticMarkup(createElement(Conversation, { turns: [...turns].map(([seq, entries]) => ({ seq, entries })), loadResults() { throw new Error('unexpected SSR I/O'); }, target, attachments: ssrAttachments }));
+  return renderToStaticMarkup(createElement(Conversation, { turns: [...turns].map(([seq, entries]) => ({ seq, entries })), loadResults() { throw new Error('unexpected SSR I/O'); }, target, attachments }));
 }
 
 test('history renders committed Markdown, GFM and syntax highlighting', () => {
@@ -298,6 +312,9 @@ test('referenced attachments show their local path with reveal, and open only wh
   assert.equal(markup.split(`>${labels.attachmentOpen}<`).length - 1, 1);
   assert(!markup.includes(labels.attachmentNotStored));
   assert(!markup.includes(`aria-label="${labels.attachmentSave}"`));
+  const elsewhere = conversation([{ type: 'item', item: messageItem(0, 'user_message', 'read these'), attachments: [ref(0, 'plan.docx', '/Users/me/Downloads/plan.docx', true)] }], null, { ...ssrAttachments, reveal: null, open: null });
+  assert(elsewhere.includes('/Users/me/Downloads/plan.docx'));
+  assert(!elsewhere.includes(`>${labels.attachmentReveal}<`) && !elsewhere.includes(`>${labels.attachmentOpen}<`));
 });
 
 test('an image-only prompt shows its attachment without an empty text line', () => {

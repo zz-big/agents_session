@@ -16,6 +16,7 @@ type RemoteHost interface {
 	Forget(ctx context.Context) error
 	Allow(id string) error
 	Block(id string) error
+	Machines(ctx context.Context) ([]string, error)
 }
 
 type RemoteAccess struct {

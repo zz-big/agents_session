@@ -90,7 +90,7 @@ func TestTurningOffAfterAFailedStartShowsOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := New(filepath.Join(t.TempDir(), "tailscale"), "box", nil, access)
+	h := New(filepath.Join(t.TempDir(), "tailscale"), "box", remote.Source{}, access)
 	h.failure = errors.New("remote: listen: boom")
 	ctx := context.Background()
 	if st := mustStatus(t, h); st.State != remote.HostFailed || st.Error == "" {
@@ -130,7 +130,7 @@ func TestAnUnreadableDeviceFileIsAnErrorNotAFailedNode(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h := New(filepath.Join(t.TempDir(), "tailscale"), "box", nil, access)
+	h := New(filepath.Join(t.TempDir(), "tailscale"), "box", remote.Source{}, access)
 	if st, err := h.Status(context.Background()); err == nil || st.State != "" {
 		t.Fatalf("got %+v, %v; want only an error", st, err)
 	}

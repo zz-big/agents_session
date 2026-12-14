@@ -51,16 +51,14 @@ function SaveButton({ attachment, access, compact = false }: { attachment: Attac
   </button>;
 }
 
-function LocalAction({ attachment, access, action }: { attachment: AttachmentRef; access: AttachmentAccess; action: 'open' | 'reveal' }) {
+function LocalAction({ attachment, access, action, label }: { attachment: AttachmentRef; access: AttachmentAccess; action: (key: AttachmentRef, signal: AbortSignal) => Promise<void>; label: string }) {
   const latest = useLatestSignal();
   async function run() {
     const signal = latest.next();
-    try { await access[action](attachment, signal); }
+    try { await action(attachment, signal); }
     catch (cause) { if (!signal.aborted) access.report(cause); }
   }
-  return <button className="attachment-action" onClick={() => { void run(); }}>
-    {action === 'open' ? labels.attachmentOpen : labels.attachmentReveal}
-  </button>;
+  return <button className="attachment-action" onClick={() => { void run(); }}>{label}</button>;
 }
 
 function Viewer({ attachment, access, cache, onClose }: { attachment: AttachmentRef; access: AttachmentAccess; cache: ContentCache; onClose: () => void }) {
@@ -105,8 +103,8 @@ function Card({ attachment, access, onOpen }: { attachment: AttachmentRef; acces
         <small className="muted">{attachment.stored ? `${attachment.mediaType} · ${formatBytes(attachment.bytes)}` : `${labels.attachmentNotStored} · ${formatBytes(attachment.bytes)}`}</small>}
     </div>
     {reference && <>
-      {attachment.openable && <LocalAction attachment={attachment} access={access} action="open" />}
-      <LocalAction attachment={attachment} access={access} action="reveal" />
+      {attachment.openable && access.open && <LocalAction attachment={attachment} access={access} action={access.open} label={labels.attachmentOpen} />}
+      {access.reveal && <LocalAction attachment={attachment} access={access} action={access.reveal} label={labels.attachmentReveal} />}
     </>}
     {attachment.stored && <>
       <button className="attachment-action" onClick={onOpen}>{labels.attachmentView}</button>

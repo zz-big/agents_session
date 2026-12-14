@@ -1,0 +1,118 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"testing"
+
+	"asx/internal/model"
+	"asx/internal/remote"
+	"asx/internal/store"
+	"asx/internal/testkit"
+)
+
+func remoteMachine(t *testing.T, projects []string) *remote.Client {
+	t.Helper()
+	st := testkit.TempStore(t)
+	key := model.SessionKey{Agent: "codex", NativeID: "remote-a"}
+	cwd, path, text := "/elsewhere/app/sub", "/elsewhere/app/notes.pdf", "remote prompt"
+	batch := model.Batch{
+		Sessions:    []model.Session{{Key: key, Cwd: &cwd}},
+		Turns:       []model.Turn{{Session: key, Seq: 0, End: model.TurnCompleted}},
+		Items:       []model.Item{{Session: key, TurnSeq: 0, Seq: 0, Kind: model.ItemUserMessage, Text: &text, Bytes: int64(len(text))}},
+		Attachments: []model.Attachment{{Session: key, TurnSeq: 0, ItemSeq: 0, Kind: model.AttachmentDocument, MediaType: "application/pdf", Path: &path}},
+	}
+	if err := st.Apply(context.Background(), store.SourceState{Ref: model.SourceRef{Agent: "codex", Path: "/fake/remote-a.jsonl"}}, batch); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(remote.Handler(remote.Source{Reader: st, Projects: func() []string { return projects }}, func(*http.Request) error { return nil }, func(err error) { t.Error(err) }))
+	t.Cleanup(srv.Close)
+	return remote.NewClient(srv.URL, srv.Client())
+}
+
+func machinesFixture(t *testing.T, hosts map[string]MachineReader, found []string) *Desktop {
+	t.Helper()
+	dial := func(host string) (MachineReader, error) {
+		if r, ok := hosts[host]; ok {
+			return r, nil
+		}
+		return nil, remote.Unreachable{Host: host, Reason: remote.NoAnswer}
+	}
+	d := desktopFixture(t)
+	d.machines = NewMachines(t.TempDir(), dial)
+	d.remote = &fakeHost{machines: found}
+	return d
+}
+
+func TestDesktopReadsAnotherMachineByItsOwnProjects(t *testing.T) {
+	d := machinesFixture(t, map[string]MachineReader{"asx-studio": remoteMachine(t, []string{"/elsewhere/app"})}, nil)
+	ctx := context.Background()
+	if _, err := d.AddMachine(ctx, "asx-studio"); err != nil {
+		t.Fatal(err)
+	}
+	projects, err := d.Projects(ctx, "asx-studio")
+	if err != nil || !slices.Equal(projects.Selected, []string{"/elsewhere/app"}) {
+		t.Fatalf("projects %v, %v", projects, err)
+	}
+	page, err := d.Sessions(ctx, "asx-studio", SessionsRequest{Project: "/elsewhere/app"})
+	if err != nil || len(page.Sessions) != 1 || page.Sessions[0].Session.NativeID != "remote-a" {
+		t.Fatalf("sessions %+v, %v", page, err)
+	}
+	if _, err := d.Sessions(ctx, "asx-studio", SessionsRequest{Project: "/work"}); err == nil {
+		t.Fatal("a project selected only here was listed on the other machine")
+	}
+	detail, err := d.Session(ctx, "asx-studio", SessionKey{Agent: "codex", NativeID: "remote-a"})
+	if err != nil || detail.Project != "/elsewhere/app" {
+		t.Fatalf("detail %+v, %v", detail, err)
+	}
+	items, err := d.Items(ctx, "asx-studio", ItemRequest{Session: SessionKey{Agent: "codex", NativeID: "remote-a"}})
+	if err != nil || len(items.Items) != 1 || len(items.Items[0].Attachments) != 1 || items.Items[0].Attachments[0].Openable {
+		t.Fatalf("a file on another machine must not open here: %+v, %v", items, err)
+	}
+	if _, err := d.Session(ctx, "", SessionKey{Agent: "codex", NativeID: "remote-a"}); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("the other machine's session leaked into this one: %v", err)
+	}
+}
+
+func TestDesktopRefusesMachinesThatAreNotListed(t *testing.T) {
+	d := machinesFixture(t, map[string]MachineReader{"asx-studio": remoteMachine(t, nil)}, nil)
+	if _, err := d.Sessions(context.Background(), "asx-studio", SessionsRequest{Project: "/work"}); !errors.Is(err, remote.ErrUnknownMachine) {
+		t.Fatalf("got %v, want ErrUnknownMachine", err)
+	}
+}
+
+func TestDesktopAddsOnlyReachableMachinesAndProbesTheRest(t *testing.T) {
+	d := machinesFixture(t, map[string]MachineReader{"asx-studio": remoteMachine(t, nil)}, nil)
+	ctx := context.Background()
+	if _, err := d.AddMachine(ctx, "asx-imac"); !errors.Is(err, remote.ErrUnreachable) {
+		t.Fatalf("adding an unreachable machine: %v", err)
+	}
+	list, err := d.AddMachine(ctx, "asx-studio")
+	if err != nil || !slices.Equal(list.Machines, []string{"asx-studio"}) {
+		t.Fatalf("list %v, %v", list, err)
+	}
+	if probe, err := d.ProbeMachine(ctx, "asx-studio"); err != nil || !probe.Online {
+		t.Fatalf("probe %+v, %v", probe, err)
+	}
+	if list, err := d.RemoveMachine("asx-studio"); err != nil || len(list.Machines) != 0 {
+		t.Fatalf("after removing %v, %v", list, err)
+	}
+	if _, err := d.ProbeMachine(ctx, "asx-studio"); !errors.Is(err, remote.ErrUnknownMachine) {
+		t.Fatalf("probing a removed machine: %v", err)
+	}
+}
+
+func TestDesktopDiscoversOnlyMachinesNotYetAdded(t *testing.T) {
+	d := machinesFixture(t, map[string]MachineReader{"asx-studio": remoteMachine(t, nil)}, []string{"asx-imac", "asx-studio"})
+	ctx := context.Background()
+	if _, err := d.AddMachine(ctx, "asx-studio"); err != nil {
+		t.Fatal(err)
+	}
+	found, err := d.DiscoverMachines(ctx)
+	if err != nil || !slices.Equal(found, []string{"asx-imac"}) {
+		t.Fatalf("found %v, %v", found, err)
+	}
+}

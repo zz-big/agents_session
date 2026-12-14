@@ -4,8 +4,8 @@ import { labels } from '../../../lib/i18n.ts';
 export type AttachmentAccess = Readonly<{
   load: (key: AttachmentKey, signal: AbortSignal) => Promise<AttachmentContent>;
   save: (key: AttachmentKey, signal: AbortSignal) => Promise<boolean>;
-  reveal: (key: AttachmentKey, signal: AbortSignal) => Promise<void>;
-  open: (key: AttachmentKey, signal: AbortSignal) => Promise<void>;
+  reveal: ((key: AttachmentKey, signal: AbortSignal) => Promise<void>) | null;
+  open: ((key: AttachmentKey, signal: AbortSignal) => Promise<void>) | null;
   report: (cause: unknown) => void;
 }>;
 export type Preview = 'image' | 'pdf' | 'text' | 'none';

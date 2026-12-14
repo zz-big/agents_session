@@ -126,7 +126,7 @@
   "remoteStateRunning": "On",
   "remoteStateFailed": "Something went wrong",
   "remoteConnect": "Connect another computer",
-  "remoteConnectHint": "Install Tailscale and asx there, sign in to Tailscale, then run this. Devices on other Tailscale accounts need you to allow them.",
+  "remoteConnectHint": "On that computer, add this Mac under asx Settings › Remote access › Other computers, or run this command there. Devices on other Tailscale accounts need you to allow them.",
   "remoteDevices": "Devices",
   "remoteNoDevices": "No device has connected yet.",
   "remoteStatusOwn": "My device",
@@ -134,5 +134,18 @@
   "remoteStatusBlocked": "Blocked",
   "remoteAllow": "Allow",
   "remoteBlock": "Block",
-  "remoteForget": "Sign out of Tailscale"
+  "remoteForget": "Sign out of Tailscale",
+  "thisMachine": "This Mac",
+  "switchMachine": "Switch computer",
+  "machineChecking": "Checking…",
+  "machineOffline": "Offline",
+  "manageMachines": "Manage computers…",
+  "shareThisMachine": "Let other computers read this Mac",
+  "otherMachines": "Other computers",
+  "noMachines": "No computers added yet.",
+  "machinesFound": "asx computers on your Tailscale",
+  "machineName": "Computer's Tailscale name",
+  "machineNamePlaceholder": "Tailscale name, e.g. asx-studio",
+  "machineAdd": "Add",
+  "machineRemove": "Remove"
 }

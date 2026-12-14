@@ -2,12 +2,19 @@ import type { AgentName } from '../domain/agent.ts';
 import { attachmentKinds, historyLocation, itemKinds, type AttachmentContent, type AttachmentKey, type HistoryPage, type OutlineTurn, type PageRequest } from '../domain/history.ts';
 import { integrationStates, type Integrations } from '../domain/integration.ts';
 import type { ProjectSelection } from '../domain/project.ts';
-import { deviceStatuses, remoteStates, type RemoteAccess, type RemoteDevice } from '../domain/remote.ts';
+import { deviceStatuses, remoteStates, type MachineProbe, type RemoteAccess, type RemoteDevice } from '../domain/remote.ts';
 import { searchFields, type SearchPage } from '../domain/search.ts';
 import type { SessionDetail, SessionIdentity, SessionPage, SessionSummary } from '../domain/session.ts';
 import { toError } from '../lib/errors.ts';
 
 export interface DesktopClient {
+  readonly machine: string;
+  on(machine: string): DesktopClient;
+  machines(signal: AbortSignal): Promise<readonly string[]>;
+  probeMachine(host: string, signal: AbortSignal): Promise<MachineProbe>;
+  addMachine(host: string, signal: AbortSignal): Promise<readonly string[]>;
+  removeMachine(host: string, signal: AbortSignal): Promise<readonly string[]>;
+  discoverMachines(signal: AbortSignal): Promise<readonly string[]>;
   projects(signal: AbortSignal): Promise<ProjectSelection>;
   selectProjects(paths: readonly string[], signal: AbortSignal): Promise<ProjectSelection>;
   chooseFolder(signal: AbortSignal): Promise<string | null>;
@@ -120,8 +127,16 @@ function attachmentRef(value: unknown) {
   const ref = object(value);
   return { session: identity(ref.session), turnSeq: sequence(ref.turnSeq), itemSeq: sequence(ref.itemSeq), index: sequence(ref.index), kind: attachmentKind(ref.kind), name: nullableText(ref.name), mediaType: text(ref.mediaType), bytes: count(ref.bytes), stored: flag(ref.stored), path: nullableText(ref.path), openable: flag(ref.openable) };
 }
-export function createDesktopClient(call: Invoke = invoke): DesktopClient {
+function machineList(value: unknown): readonly string[] { return list(object(value).machines).map(text); }
+export function createDesktopClient(call: Invoke = invoke, machine = ''): DesktopClient {
   return {
+    machine,
+    on(next) { return next === machine ? this : createDesktopClient(call, next); },
+    async machines(signal) { return machineList(await call(method('Machines'), [], signal)); },
+    async probeMachine(host, signal) { const probe = object(await call(method('ProbeMachine'), [host], signal)); return { online: flag(probe.online), error: text(probe.error) }; },
+    async addMachine(host, signal) { return machineList(await call(method('AddMachine'), [host], signal)); },
+    async removeMachine(host, signal) { return machineList(await call(method('RemoveMachine'), [host], signal)); },
+    async discoverMachines(signal) { return list(await call(method('DiscoverMachines'), [], signal)).map(text); },
     async agents(signal) {
       return list(await call(method('Agents'), [], signal)).map(value => { const a = object(value); return { agent: text(a.agent), displayName: text(a.displayName) }; });
     },
@@ -134,21 +149,21 @@ export function createDesktopClient(call: Invoke = invoke): DesktopClient {
     async allowDevice(id, signal) { return remoteAccessOf(await call(method('AllowDevice'), [id], signal)); },
     async blockDevice(id, signal) { return remoteAccessOf(await call(method('BlockDevice'), [id], signal)); },
     async openRemoteLogin(signal) { await call('main.Links.OpenRemoteLogin', [], signal); },
-    async projects(signal) { return projectSelection(await call(method('Projects'), [], signal)); },
+    async projects(signal) { return projectSelection(await call(method('Projects'), [machine], signal)); },
     async selectProjects(paths, signal) { return projectSelection(await call(method('SelectProjects'), [[...paths]], signal)); },
     async chooseFolder(signal) { const path = text(await call('main.Folders.Choose', [], signal)); return path === '' ? null : path; },
     async sessions(project, cursor, signal) {
-      const data = object(await call(method('Sessions'), [{ project, cursor }], signal));
+      const data = object(await call(method('Sessions'), [machine, { project, cursor }], signal));
       return { sessions: list(data.sessions).map(summaryOf), next: text(data.next) };
     },
     async summary(key, signal) {
-      const data = object(await call(method('Session'), [keyArgument(key)], signal));
+      const data = object(await call(method('Session'), [machine, keyArgument(key)], signal));
       const summary = summaryOf(data);
       if (summary.session.agent !== key.agent || summary.session.nativeId !== key.nativeId) throw new Error('desktop: summary belongs to another session');
       return { ...summary, agentVersion: nullableText(data.agentVersion), models: list(data.models).map(text), inputTokens: count(data.inputTokens), outputTokens: count(data.outputTokens), cacheRead: count(data.cacheRead) };
     },
     async search(query, cursor, signal) {
-      const data = object(await call(method('Search'), [{ text: query, cursor, limit: 50 }], signal));
+      const data = object(await call(method('Search'), [machine, { text: query, cursor, limit: 50 }], signal));
       return { hits: list(data.hits).map(value => {
         const hit = object(value), field = searchField(hit.field);
         return {
@@ -158,7 +173,7 @@ export function createDesktopClient(call: Invoke = invoke): DesktopClient {
       }), next: text(data.next) };
     },
     async loadPage(request, signal) {
-      const data = object(await call(method('Items'), [itemRequest(request)], signal));
+      const data = object(await call(method('Items'), [machine, itemRequest(request)], signal));
       return {
         items: list(data.items).map(value => {
           const item = object(value);
@@ -172,13 +187,13 @@ export function createDesktopClient(call: Invoke = invoke): DesktopClient {
       };
     },
     async outline(key, signal) {
-      return list(await call(method('Outline'), [keyArgument(key)], signal)).map(value => { const turn = object(value); return { seq: sequence(turn.turnSeq), prompt: text(turn.prompt) }; });
+      return list(await call(method('Outline'), [machine, keyArgument(key)], signal)).map(value => { const turn = object(value); return { seq: sequence(turn.turnSeq), prompt: text(turn.prompt) }; });
     },
     async attachment(key, signal) {
-      const data = object(await call(method('Attachment'), [attachmentArgument(key)], signal));
+      const data = object(await call(method('Attachment'), [machine, attachmentArgument(key)], signal));
       return { fileName: text(data.fileName), mediaType: text(data.mediaType), data: bytesOf(data.data) };
     },
-    async saveAttachment(key, signal) { return flag(await call('main.Files.SaveAttachment', [attachmentArgument(key)], signal)); },
+    async saveAttachment(key, signal) { return flag(await call('main.Files.SaveAttachment', [machine, attachmentArgument(key)], signal)); },
     async revealAttachment(key, signal) { await call('main.Files.RevealAttachment', [attachmentArgument(key)], signal); },
     async openAttachment(key, signal) { await call('main.Files.OpenAttachment', [attachmentArgument(key)], signal); },
   };

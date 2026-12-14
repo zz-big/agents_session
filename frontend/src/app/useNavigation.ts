@@ -25,6 +25,7 @@ export function useNavigation(loadSummary: (key: SessionIdentity, signal: AbortS
         if (!signal.aborted) { setSelection({ summary, position: target.position }); setSettingsOpen(false); }
       } catch (cause) { if (!signal.aborted) report(cause); }
     },
+    leaveMachine() { opening.cancel(); setSelection(null); setSearchOpen(false); },
     leaveProject(path: string) { if (selection?.summary.project === path) setSelection(null); },
     toggleSidebar(open: boolean) { setListOpen(open); },
   };

@@ -150,8 +150,8 @@ func (f *Files) OpenAttachment(ctx context.Context, key service.AttachmentKey) e
 	})
 }
 
-func (f *Files) SaveAttachment(ctx context.Context, key service.AttachmentKey) (bool, error) {
-	return service.SaveAttachment(ctx, f.desktop, key, func(fileName string) (string, error) {
+func (f *Files) SaveAttachment(ctx context.Context, machine string, key service.AttachmentKey) (bool, error) {
+	return service.SaveAttachment(ctx, f.desktop, machine, key, func(fileName string) (string, error) {
 		return application.Get().Dialog.SaveFile().
 			SetFilename(fileName).
 			CanCreateDirectories(true).

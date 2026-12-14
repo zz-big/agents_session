@@ -126,7 +126,7 @@
   "remoteStateRunning": "已开启",
   "remoteStateFailed": "出错了",
   "remoteConnect": "连接另一台电脑",
-  "remoteConnectHint": "那台电脑装好 Tailscale 和 asx 并登录后运行这条命令。其他 Tailscale 账号的设备需要你允许。",
+  "remoteConnectHint": "在那台电脑的 asx 设置 › 远程访问 › 其他电脑 里添加本机，或在那里运行这条命令。其他 Tailscale 账号的设备需要你允许。",
   "remoteDevices": "设备",
   "remoteNoDevices": "还没有设备连接过。",
   "remoteStatusOwn": "我的设备",
@@ -134,5 +134,18 @@
   "remoteStatusBlocked": "已阻止",
   "remoteAllow": "允许",
   "remoteBlock": "阻止",
-  "remoteForget": "退出 Tailscale 登录"
+  "remoteForget": "退出 Tailscale 登录",
+  "thisMachine": "本机",
+  "switchMachine": "切换电脑",
+  "machineChecking": "检查中…",
+  "machineOffline": "离线",
+  "manageMachines": "管理电脑…",
+  "shareThisMachine": "让别的电脑查看本机",
+  "otherMachines": "其他电脑",
+  "noMachines": "还没有添加电脑。",
+  "machinesFound": "同一 Tailscale 里的 asx 电脑",
+  "machineName": "电脑的 Tailscale 名称",
+  "machineNamePlaceholder": "Tailscale 名称，如 asx-studio",
+  "machineAdd": "添加",
+  "machineRemove": "移除"
 }

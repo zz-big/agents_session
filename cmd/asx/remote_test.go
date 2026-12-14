@@ -17,7 +17,7 @@ func remoteHost(t *testing.T) string {
 	t.Helper()
 	hostCfg, _ := captured(t)
 	db := testkit.ReadOnlyStore(t, hostCfg.DBPath)
-	srv := httptest.NewServer(remote.Handler(db, func(*http.Request) error { return nil }, func(err error) { t.Errorf("reply failed: %v", err) }))
+	srv := httptest.NewServer(remote.Handler(remote.Source{Reader: db, Projects: func() []string { return nil }}, func(*http.Request) error { return nil }, func(err error) { t.Errorf("reply failed: %v", err) }))
 	t.Cleanup(srv.Close)
 	return srv.URL
 }

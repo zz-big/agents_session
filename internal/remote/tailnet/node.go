@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"strconv"
+	"strings"
 
 	"tailscale.com/client/local"
 	"tailscale.com/tsnet"
@@ -67,6 +68,18 @@ func (n *tailnetNode) whois(ctx context.Context, addr string) (remote.Peer, erro
 		ID: string(who.Node.StableID), Name: who.Node.ComputedName, User: who.UserProfile.LoginName,
 		UserID: strconv.FormatInt(int64(who.Node.User), 10), Tagged: who.Node.IsTagged(),
 	}, nil
+}
+
+func (n *tailnetNode) peers(ctx context.Context) ([]string, error) {
+	st, err := n.lc.Status(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(st.Peer))
+	for _, p := range st.Peer {
+		out = append(out, strings.ToLower(p.HostName))
+	}
+	return out, nil
 }
 
 func (n *tailnetNode) logout(ctx context.Context) error { return n.lc.Logout(ctx) }

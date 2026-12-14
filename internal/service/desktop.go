@@ -26,6 +26,7 @@ type Desktop struct {
 	agents     []Agent
 	installer  *install.Installer
 	remote     RemoteHost
+	machines   *Machines
 }
 
 type Agent struct {
@@ -33,8 +34,8 @@ type Agent struct {
 	DisplayName string      `json:"displayName"`
 }
 
-func NewDesktop(r store.Reader, scope *projects.Manager, control *Control, agents []Agent, agentRoots func(context.Context) ([]string, error), installer *install.Installer, remote RemoteHost) *Desktop {
-	return &Desktop{r: r, scope: scope, control: control, agents: append([]Agent(nil), agents...), agentRoots: agentRoots, installer: installer, remote: remote}
+func NewDesktop(r store.Reader, scope *projects.Manager, control *Control, agents []Agent, agentRoots func(context.Context) ([]string, error), installer *install.Installer, remote RemoteHost, machines *Machines) *Desktop {
+	return &Desktop{r: r, scope: scope, control: control, agents: append([]Agent(nil), agents...), agentRoots: agentRoots, installer: installer, remote: remote, machines: machines}
 }
 
 func (d *Desktop) Agents() []Agent { return append([]Agent(nil), d.agents...) }
@@ -166,7 +167,13 @@ type ProjectSelection struct {
 	Selected []string `json:"selected"`
 }
 
-func (d *Desktop) Projects() ProjectSelection { return ProjectSelection{Selected: d.scope.Selected()} }
+func (d *Desktop) Projects(ctx context.Context, machine string) (ProjectSelection, error) {
+	selected, err := d.selected(ctx, machine)
+	if err != nil {
+		return ProjectSelection{}, err
+	}
+	return ProjectSelection{Selected: selected}, nil
+}
 
 func (d *Desktop) SelectProjects(ctx context.Context, paths []string) (ProjectSelection, error) {
 	snapshot, err := selectProjects(ctx, d.scope, d.control, paths)
@@ -176,39 +183,55 @@ func (d *Desktop) SelectProjects(ctx context.Context, paths []string) (ProjectSe
 	return ProjectSelection{Selected: snapshot.Selected}, nil
 }
 
-func (d *Desktop) Sessions(ctx context.Context, q SessionsRequest) (ProjectSessionPage, error) {
+func (d *Desktop) Sessions(ctx context.Context, machine string, q SessionsRequest) (ProjectSessionPage, error) {
+	r, err := d.reader(machine)
+	if err != nil {
+		return ProjectSessionPage{}, err
+	}
+	selected, err := d.selected(ctx, machine)
+	if err != nil {
+		return ProjectSessionPage{}, err
+	}
 	project := filepath.Clean(q.Project)
-	if !slices.Contains(d.scope.Selected(), project) {
+	if !slices.Contains(selected, project) {
 		return ProjectSessionPage{}, fmt.Errorf("desktop: project is not selected: %s", q.Project)
 	}
 	main := false
-	page, err := d.r.ListSessions(ctx, store.SessionQuery{Filter: store.SessionFilter{CwdUnder: &project, Subagent: &main}, Limit: 50, Cursor: q.Cursor})
+	page, err := r.ListSessions(ctx, store.SessionQuery{Filter: store.SessionFilter{CwdUnder: &project, Subagent: &main}, Limit: 50, Cursor: q.Cursor})
 	if err != nil {
 		return ProjectSessionPage{}, err
 	}
 	out := ProjectSessionPage{Sessions: make([]SessionSummary, 0, len(page.Sessions)), Next: page.Next}
 	for _, row := range page.Sessions {
-		summary := d.summary(row.Session, row.Title, row.TurnCount)
+		summary := summaryOf(row.Session, row.Title, row.TurnCount, nil)
 		summary.Project = project
 		out.Sessions = append(out.Sessions, summary)
 	}
 	return out, nil
 }
 
-func (d *Desktop) summary(s model.Session, title *string, turns int) SessionSummary {
+func summaryOf(s model.Session, title *string, turns int, owner func(string) string) SessionSummary {
 	out := SessionSummary{Session: keyOf(s.Key), Title: title, Cwd: s.Cwd, Branch: s.Branch, StartedAt: s.StartedAt, LastActiveAt: s.LastActiveAt, Turns: turns}
-	if s.Cwd != nil {
-		out.Project = d.scope.Owner(*s.Cwd)
+	if s.Cwd != nil && owner != nil {
+		out.Project = owner(*s.Cwd)
 	}
 	return out
 }
 
-func (d *Desktop) Session(ctx context.Context, key SessionKey) (SessionDetail, error) {
-	detail, err := d.r.GetSession(ctx, key.model())
+func (d *Desktop) Session(ctx context.Context, machine string, key SessionKey) (SessionDetail, error) {
+	r, err := d.reader(machine)
 	if err != nil {
 		return SessionDetail{}, err
 	}
-	out := SessionDetail{SessionSummary: d.summary(detail.Session, detail.Title, len(detail.Turns)), AgentVersion: detail.Session.AgentVersion, Models: []string{}}
+	owner, err := d.owner(ctx, machine)
+	if err != nil {
+		return SessionDetail{}, err
+	}
+	detail, err := r.GetSession(ctx, key.model())
+	if err != nil {
+		return SessionDetail{}, err
+	}
+	out := SessionDetail{SessionSummary: summaryOf(detail.Session, detail.Title, len(detail.Turns), owner), AgentVersion: detail.Session.AgentVersion, Models: []string{}}
 	for _, turn := range detail.Turns {
 		if turn.Model != nil {
 			out.Models = append(out.Models, *turn.Model)
@@ -231,8 +254,16 @@ func value(v *int64) int64 {
 	return *v
 }
 
-func (d *Desktop) Search(ctx context.Context, q SearchRequest) (SearchPage, error) {
-	page, err := d.r.Search(ctx, store.SearchQuery{Text: q.Text, Limit: q.Limit, Cursor: q.Cursor})
+func (d *Desktop) Search(ctx context.Context, machine string, q SearchRequest) (SearchPage, error) {
+	r, err := d.reader(machine)
+	if err != nil {
+		return SearchPage{}, err
+	}
+	owner, err := d.owner(ctx, machine)
+	if err != nil {
+		return SearchPage{}, err
+	}
+	page, err := r.Search(ctx, store.SearchQuery{Text: q.Text, Limit: q.Limit, Cursor: q.Cursor})
 	if err != nil {
 		return SearchPage{}, err
 	}
@@ -240,15 +271,19 @@ func (d *Desktop) Search(ctx context.Context, q SearchRequest) (SearchPage, erro
 	for _, h := range page.Hits {
 		hit := SearchHit{Session: keyOf(h.Session.Key), Title: h.Title, At: h.Session.LastActiveAt, Field: h.Field, TurnSeq: h.TurnSeq, ItemSeq: h.ItemSeq, Snippet: h.Snippet}
 		if h.Session.Cwd != nil {
-			hit.Project = d.scope.Owner(*h.Session.Cwd)
+			hit.Project = owner(*h.Session.Cwd)
 		}
 		out.Hits = append(out.Hits, hit)
 	}
 	return out, nil
 }
 
-func (d *Desktop) Items(ctx context.Context, q ItemRequest) (ItemPage, error) {
-	page, err := d.r.ListItems(ctx, store.ItemQuery{Session: q.Session.model(), FromTurn: q.FromTurn, BeforeTurn: q.BeforeTurn, Backward: q.Backward, Kinds: q.Kinds, Limit: q.Limit, Cursor: q.Cursor})
+func (d *Desktop) Items(ctx context.Context, machine string, q ItemRequest) (ItemPage, error) {
+	r, err := d.reader(machine)
+	if err != nil {
+		return ItemPage{}, err
+	}
+	page, err := r.ListItems(ctx, store.ItemQuery{Session: q.Session.model(), FromTurn: q.FromTurn, BeforeTurn: q.BeforeTurn, Backward: q.Backward, Kinds: q.Kinds, Limit: q.Limit, Cursor: q.Cursor})
 	if err != nil {
 		return ItemPage{}, err
 	}
@@ -257,7 +292,7 @@ func (d *Desktop) Items(ctx context.Context, q ItemRequest) (ItemPage, error) {
 	for _, a := range page.Attachments {
 		key := AttachmentKey{Session: keyOf(a.Key.Session), TurnSeq: a.Key.TurnSeq, ItemSeq: a.Key.ItemSeq, Index: a.Key.Index}
 		p := position{a.Key.TurnSeq, a.Key.ItemSeq}
-		attached[p] = append(attached[p], Attachment{AttachmentKey: key, Kind: a.Kind, Name: a.Name, MediaType: a.MediaType, Bytes: a.Bytes, Stored: a.Stored, Path: a.Path, Openable: openable(a.Path)})
+		attached[p] = append(attached[p], Attachment{AttachmentKey: key, Kind: a.Kind, Name: a.Name, MediaType: a.MediaType, Bytes: a.Bytes, Stored: a.Stored, Path: a.Path, Openable: machine == "" && openable(a.Path)})
 	}
 	out := ItemPage{Items: make([]Item, 0, len(page.Items)), Next: page.Next}
 	for _, v := range page.Items {
@@ -280,11 +315,15 @@ type OutlineTurn struct {
 
 const OutlinePromptRunes = 80
 
-func (d *Desktop) Outline(ctx context.Context, key SessionKey) ([]OutlineTurn, error) {
+func (d *Desktop) Outline(ctx context.Context, machine string, key SessionKey) ([]OutlineTurn, error) {
+	r, err := d.reader(machine)
+	if err != nil {
+		return nil, err
+	}
 	q := store.ItemQuery{Session: key.model(), Kinds: []model.ItemKind{model.ItemUserMessage}, Limit: store.MaxPageSize}
 	out := []OutlineTurn{}
 	for {
-		page, err := d.r.ListItems(ctx, q)
+		page, err := r.ListItems(ctx, q)
 		if err != nil {
 			return nil, err
 		}
@@ -331,8 +370,12 @@ func outlinePrompt(text string) string {
 
 var ErrAttachmentNotStored = errors.New("attachment content was not captured")
 
-func (d *Desktop) Attachment(ctx context.Context, q AttachmentKey) (AttachmentContent, error) {
-	v, err := d.r.GetAttachment(ctx, q.store())
+func (d *Desktop) Attachment(ctx context.Context, machine string, q AttachmentKey) (AttachmentContent, error) {
+	r, err := d.reader(machine)
+	if err != nil {
+		return AttachmentContent{}, err
+	}
+	v, err := r.GetAttachment(ctx, q.store())
 	if err != nil {
 		return AttachmentContent{}, err
 	}
@@ -400,8 +443,8 @@ func OpenAttachment(ctx context.Context, d *Desktop, q AttachmentKey, open func(
 	return open(target)
 }
 
-func SaveAttachment(ctx context.Context, d *Desktop, q AttachmentKey, choose func(fileName string) (string, error)) (bool, error) {
-	content, err := d.Attachment(ctx, q)
+func SaveAttachment(ctx context.Context, d *Desktop, machine string, q AttachmentKey, choose func(fileName string) (string, error)) (bool, error) {
+	content, err := d.Attachment(ctx, machine, q)
 	if err != nil {
 		return false, err
 	}

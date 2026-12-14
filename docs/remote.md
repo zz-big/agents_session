@@ -24,6 +24,7 @@
 | `tailscale/` | 节点状态 | 节点；退出登录时删除 |
 | `remote-host.json` | 开关与设备名单 | 开关、允许、阻止、来访 |
 | `remote-target.json` | 查询方默认目标 | `asx remote use/off` |
+| `machines.json` | App 可切换查看的其他电脑 | 设置“其他电脑” |
 
 - `serve` 记开关为开，之后 App 启动也自动开启；`serve off` 记为关，App 或 `serve` 运行时拒绝（它们持锁，只改文件会与节点不一致）。
 - `asx remote`、`asx status` 显示开关；`status` 不创建文件。
@@ -48,9 +49,19 @@
 
 ## App 设置
 
+“远程访问”分两部分：让别的电脑查看本机，与本机查看的其他电脑。
+
+**让别的电脑查看本机**
 - 入口：`Desktop.RemoteAccess`、`SetRemoteAccess`、`AllowDevice`、`BlockDevice`、`ForgetRemoteAccess`；关闭时名单仍可管理。
 - `Links.OpenRemoteLogin` 只用系统浏览器打开节点正在等待的 https 登录链接，前端不能传网址。
 - 设置页开着时每 3 秒刷新；开启 20 秒仍未连上也无登录链接时 `stalled` 为真。
+
+**其他电脑**
+- 入口：`Desktop.Machines`、`AddMachine`、`RemoveMachine`、`ProbeMachine`、`DiscoverMachines`；名单在 `machines.json`。
+- 添加前先查询一次，连不上不加；名字按节点名校验。
+- 本机节点运行时列出同一 tailnet 里名为 `asx` 或 `asx-*`、还没加过的设备，一键添加；节点未运行时只能手填。
+- 切换与只读行为见 [desktop-ui.md](desktop-ui.md#21-布局)。
+- App 查询也走系统 Tailscale，不走内嵌节点：内嵌节点只在开启远程访问时运行。要不装系统 Tailscale 也能查，需在查询时启动内嵌节点并经它拨号。
 
 ## 网络
 

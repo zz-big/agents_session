@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -42,6 +43,7 @@ type fakeNode struct {
 	ln        *fakeListener
 	closed    bool
 	loggedOut bool
+	peerNames []string
 }
 
 func (n *fakeNode) listen() (net.Listener, error) { return n.ln, nil }
@@ -54,12 +56,14 @@ func (n *fakeNode) self(context.Context) (remote.Self, bool, error) {
 func (n *fakeNode) whois(context.Context, string) (remote.Peer, error) {
 	return remote.Peer{}, errors.New("no peers")
 }
-func (n *fakeNode) logout(context.Context) error { n.loggedOut = true; return nil }
-func (n *fakeNode) close() error                 { n.closed = true; return nil }
+func (n *fakeNode) peers(context.Context) ([]string, error) { return n.peerNames, nil }
+func (n *fakeNode) logout(context.Context) error            { n.loggedOut = true; return nil }
+func (n *fakeNode) close() error                            { n.closed = true; return nil }
 
 type fakeTailnet struct {
 	gate  *testkit.Gate
 	fail  error
+	peers []string
 	mu    sync.Mutex
 	nodes []*fakeNode
 }
@@ -71,7 +75,7 @@ func (f *fakeTailnet) connect(string, string) (node, error) {
 	if f.fail != nil {
 		return nil, f.fail
 	}
-	n := &fakeNode{ln: newFakeListener()}
+	n := &fakeNode{ln: newFakeListener(), peerNames: f.peers}
 	f.mu.Lock()
 	f.nodes = append(f.nodes, n)
 	f.mu.Unlock()
@@ -92,7 +96,7 @@ func fakeHost(t *testing.T) (*Host, *fakeTailnet) {
 		t.Fatal(err)
 	}
 	f := &fakeTailnet{gate: testkit.NewGate()}
-	h := newHost(filepath.Join(data, "tailscale"), "box", testkit.TempStore(t), access, f.connect)
+	h := newHost(filepath.Join(data, "tailscale"), "box", remote.Source{Reader: testkit.TempStore(t), Projects: func() []string { return nil }}, access, f.connect)
 	t.Cleanup(func() {
 		if err := h.Close(); err != nil {
 			t.Error(err)
@@ -207,4 +211,23 @@ func mustStatus(t *testing.T, h *Host) remote.HostStatus {
 		t.Fatal(err)
 	}
 	return st
+}
+
+func TestMachinesListsOnlyAsxPeersAndNothingWhileOff(t *testing.T) {
+	h, f := fakeHost(t)
+	ctx := context.Background()
+	if got, err := h.Machines(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("while off: %v, %v", got, err)
+	}
+	f.peers = []string{"asx-studio", "phone", "asx-imac", "asx", "asx-studio", "asxtra"}
+	if err := h.SetEnabled(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.Machines(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"asx", "asx-imac", "asx-studio"}; !slices.Equal(got, want) {
+		t.Fatalf("machines %v, want %v", got, want)
+	}
 }

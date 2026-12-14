@@ -53,7 +53,7 @@ type RemoteHost interface {
 	Close() error
 }
 
-type NewRemoteHost func(dir, hostname string, r store.Reader, access *remote.Access) RemoteHost
+type NewRemoteHost func(dir, hostname string, source remote.Source, access *remote.Access) RemoteHost
 
 func New(cfg config.Config, newRemote NewRemoteHost) (*Core, error) {
 	core, ps, err := openCore(cfg)
@@ -72,10 +72,10 @@ func New(cfg config.Config, newRemote NewRemoteHost) (*Core, error) {
 	if err != nil {
 		return nil, errors.Join(err, core.Stop())
 	}
-	core.remote = newRemote(filepath.Join(cfg.DataDir, "tailscale"), hostname, core.store, access)
+	core.remote = newRemote(filepath.Join(cfg.DataDir, "tailscale"), hostname, remote.Source{Reader: core.store, Projects: core.scope.Selected}, access)
 	core.Desktop = service.NewDesktop(core.store, core.scope, core.Control, agentNames(ps), func(ctx context.Context) ([]string, error) {
 		return dataDirs(ctx, ps)
-	}, install.New(cfg.Home, skills.ASX, command, skillRoots(ps)), core.remote)
+	}, install.New(cfg.Home, skills.ASX, command, skillRoots(ps)), core.remote, service.NewMachines(cfg.DataDir, service.DialMachine))
 	return core, nil
 }
 

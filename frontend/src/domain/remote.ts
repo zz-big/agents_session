@@ -12,3 +12,4 @@ export type RemoteAccess = Readonly<{
   error: string;
   devices: readonly RemoteDevice[];
 }>;
+export type MachineProbe = Readonly<{ online: boolean; error: string }>;

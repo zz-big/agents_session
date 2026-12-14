@@ -116,6 +116,10 @@ func (c *Client) Diagnostics(ctx context.Context, limit int) ([]model.Diagnostic
 	return call[[]model.Diagnostic](ctx, c, "Diagnostics", limit)
 }
 
+func (c *Client) Projects(ctx context.Context) ([]string, error) {
+	return call[[]string](ctx, c, "Projects", nil)
+}
+
 type Reason int
 
 const (

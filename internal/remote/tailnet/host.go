@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +23,6 @@ import (
 	"tailscale.com/types/logger"
 
 	"asx/internal/remote"
-	"asx/internal/store"
 )
 
 type node interface {
@@ -30,6 +30,7 @@ type node interface {
 	backend(ctx context.Context) (state, authURL, dnsName string, err error)
 	self(ctx context.Context) (remote.Self, bool, error)
 	whois(ctx context.Context, addr string) (remote.Peer, error)
+	peers(ctx context.Context) ([]string, error)
 	logout(ctx context.Context) error
 	close() error
 }
@@ -41,7 +42,7 @@ var ErrBusy = errors.New("remote access is already changing; try again")
 type Host struct {
 	dir     string
 	name    string
-	reader  store.Reader
+	source  remote.Source
 	access  *remote.Access
 	connect connectFunc
 	now     func() time.Time
@@ -59,13 +60,13 @@ type running struct {
 	web  *http.Server
 }
 
-func New(dir, hostname string, reader store.Reader, access *remote.Access) *Host {
+func New(dir, hostname string, source remote.Source, access *remote.Access) *Host {
 	quiet()
-	return newHost(dir, hostname, reader, access, connectTailnet)
+	return newHost(dir, hostname, source, access, connectTailnet)
 }
 
-func newHost(dir, hostname string, reader store.Reader, access *remote.Access, connect connectFunc) *Host {
-	return &Host{dir: dir, name: NodeName(hostname), reader: reader, access: access, connect: connect, now: time.Now}
+func newHost(dir, hostname string, source remote.Source, access *remote.Access, connect connectFunc) *Host {
+	return &Host{dir: dir, name: NodeName(hostname), source: source, access: access, connect: connect, now: time.Now}
 }
 
 var quietOnce sync.Once
@@ -161,7 +162,7 @@ func (h *Host) start() (err error) {
 	}
 	h.access.SetIdentify(n.whois)
 	h.access.SetOwner(n.self)
-	r := &running{node: n, web: &http.Server{Handler: remote.Handler(h.reader, h.access.Authorize, replyFailed), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: time.Minute}}
+	r := &running{node: n, web: &http.Server{Handler: remote.Handler(h.source, h.access.Authorize, replyFailed), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: time.Minute}}
 	h.mu.Lock()
 	h.run, h.phase = r, phase{since: h.now()}
 	h.mu.Unlock()
@@ -310,6 +311,27 @@ func (p *phase) observe(st remote.HostStatus, now time.Time) time.Time {
 func stalled(st remote.HostStatus, since, now time.Time) bool {
 	waiting := st.State == remote.HostStarting || st.State == remote.HostLogin && st.LoginURL == ""
 	return waiting && now.Sub(since) >= stallAfter
+}
+
+func (h *Host) Machines(ctx context.Context) ([]string, error) {
+	h.mu.Lock()
+	r := h.run
+	h.mu.Unlock()
+	if r == nil {
+		return []string{}, nil
+	}
+	peers, err := r.node.peers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("remote: list machines: %w", err)
+	}
+	out := []string{}
+	for _, name := range peers {
+		if name == "asx" || strings.HasPrefix(name, "asx-") {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
 }
 
 func (h *Host) Allow(id string) error { return h.access.Allow(id) }

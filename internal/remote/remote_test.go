@@ -25,10 +25,14 @@ func (s overTheWire) Close() error { return s.close() }
 
 func allowAll(*http.Request) error { return nil }
 
+func source(r store.Reader) remote.Source {
+	return remote.Source{Reader: r, Projects: func() []string { return []string{"/work/a", "/work/b"} }}
+}
+
 func TestRemoteReaderPassesTheStoreContract(t *testing.T) {
 	storetest.Run(t, func(t *testing.T) store.Store {
 		db := testkit.TempStore(t)
-		srv := httptest.NewServer(remote.Handler(db, allowAll, replyOK(t)))
+		srv := httptest.NewServer(remote.Handler(source(db), allowAll, replyOK(t)))
 		t.Cleanup(srv.Close)
 		return overTheWire{Client: remote.NewClient(srv.URL, srv.Client()), Writer: db, close: func() error { return nil }}
 	})
@@ -37,7 +41,7 @@ func TestRemoteReaderPassesTheStoreContract(t *testing.T) {
 func TestForbiddenDevicesGetNothingAndSeeErrForbidden(t *testing.T) {
 	db := testkit.TempStore(t)
 	deny := func(*http.Request) error { return remote.ErrForbidden }
-	srv := httptest.NewServer(remote.Handler(db, deny, replyOK(t)))
+	srv := httptest.NewServer(remote.Handler(source(db), deny, replyOK(t)))
 	defer srv.Close()
 	_, err := remote.NewClient(srv.URL, srv.Client()).Counts(context.Background())
 	if !errors.Is(err, remote.ErrForbidden) {
@@ -47,7 +51,7 @@ func TestForbiddenDevicesGetNothingAndSeeErrForbidden(t *testing.T) {
 
 func TestMissingSessionsStayNotFoundAcrossTheWire(t *testing.T) {
 	db := testkit.TempStore(t)
-	srv := httptest.NewServer(remote.Handler(db, allowAll, replyOK(t)))
+	srv := httptest.NewServer(remote.Handler(source(db), allowAll, replyOK(t)))
 	defer srv.Close()
 	_, err := remote.NewClient(srv.URL, srv.Client()).GetSession(context.Background(), model.SessionKey{Agent: "codex", NativeID: "missing"})
 	if !errors.Is(err, store.ErrNotFound) {
@@ -78,7 +82,7 @@ func TestAReplyThatIsNotFromAsxIsReportedAsUnreachable(t *testing.T) {
 
 func TestErrorsFromTheHostNameTheHostAndWhatIsMissing(t *testing.T) {
 	db := testkit.TempStore(t)
-	srv := httptest.NewServer(remote.Handler(db, func(*http.Request) error { return nil }, replyOK(t)))
+	srv := httptest.NewServer(remote.Handler(source(db), func(*http.Request) error { return nil }, replyOK(t)))
 	defer srv.Close()
 	_, err := remote.NewClient(srv.URL, http.DefaultClient).GetSession(context.Background(), model.SessionKey{Agent: "codex", NativeID: "missing"})
 	want := strings.TrimPrefix(srv.URL, "http://") + ": session codex/missing: not found"
@@ -99,7 +103,7 @@ func (b *brokenWriter) Write([]byte) (int, error) { return 0, errors.New("connec
 
 func TestRepliesThatCannotBeSentAreReported(t *testing.T) {
 	var reported []error
-	h := remote.Handler(testkit.TempStore(t), func(*http.Request) error { return nil }, func(err error) { reported = append(reported, err) })
+	h := remote.Handler(source(testkit.TempStore(t)), func(*http.Request) error { return nil }, func(err error) { reported = append(reported, err) })
 	req := httptest.NewRequest(http.MethodPost, "/v1/store/Counts", strings.NewReader("null"))
 	h.ServeHTTP(&brokenWriter{header: http.Header{}}, req)
 	if len(reported) != 1 || !strings.Contains(reported[0].Error(), "connection reset") || !strings.Contains(reported[0].Error(), "Counts") {
@@ -121,7 +125,7 @@ func TestAJSONErrorPageWithoutAnAsxErrorIsReportedAsUnreachable(t *testing.T) {
 }
 
 func TestMalformedAndOversizedRequestsAreRejectedAsClientErrors(t *testing.T) {
-	srv := httptest.NewServer(remote.Handler(testkit.TempStore(t), allowAll, replyOK(t)))
+	srv := httptest.NewServer(remote.Handler(source(testkit.TempStore(t)), allowAll, replyOK(t)))
 	defer srv.Close()
 	for _, c := range []struct {
 		name string
@@ -139,5 +143,17 @@ func TestMalformedAndOversizedRequestsAreRejectedAsClientErrors(t *testing.T) {
 		if resp.StatusCode != c.want {
 			t.Fatalf("%s: status %d, want %d", c.name, resp.StatusCode, c.want)
 		}
+	}
+}
+
+func TestProjectsComeFromTheQueriedMachine(t *testing.T) {
+	srv := httptest.NewServer(remote.Handler(source(testkit.TempStore(t)), allowAll, replyOK(t)))
+	defer srv.Close()
+	got, err := remote.NewClient(srv.URL, srv.Client()).Projects(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(got, ",") != "/work/a,/work/b" {
+		t.Fatalf("projects %v", got)
 	}
 }

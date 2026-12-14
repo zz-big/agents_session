@@ -7,6 +7,7 @@ export type Theme = typeof themes[number];
 export type PreferenceStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const themeKey = 'asx.theme';
 const reopenSettingsKey = 'asx.reopenSettings';
+const machineKey = 'asx.machine';
 
 function isTheme(value: unknown): value is Theme {
   return themes.includes(value as Theme);
@@ -74,4 +75,13 @@ export function usePaneWidth(storage: PreferenceStorage, spec: PaneSpec): PaneWi
     },
     reset: () => { set(spec.initial); storage.removeItem(spec.key); },
   };
+}
+
+export function useMachine(storage: PreferenceStorage): [string, (machine: string) => void] {
+  const [machine, setMachine] = useState(() => storage.getItem(machineKey) ?? '');
+  return [machine, next => {
+    if (next === '') storage.removeItem(machineKey);
+    else storage.setItem(machineKey, next);
+    setMachine(next);
+  }];
 }
