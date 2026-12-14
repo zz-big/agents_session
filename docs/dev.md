@@ -27,6 +27,15 @@
 - 核对命令只读，只输出类型名、计数或布尔值，不输出路径、ID、正文；实现见 `cmd/asx-census`、`scripts/`。
 - 冷启动验证：用只含所需 agent 目录只读别名的独立主目录，设 `ASX_AGENT_HOME`、`ASX_DATA_DIR`（`~/.asx-dev/` 下子目录）运行 `bin/asx`；不改写已有库的内部表来强制重采。
 
+## CI
+
+`.github/workflows/ci.yml` 在 macOS 上对推送到 `main` 和每个 PR 跑 `make all`、`make stack-test`、`govulncheck`。
+
+- 只在 macOS 上跑：App 用 cgo 与 Wails，只支持 macOS。
+- 私有词表不在 CI 上，个人信息检查在 CI 只查路径与邮箱。
+- `go.mod` 的 `go` 行写到最新补丁版本，因为 `govulncheck` 按构建所用的标准库报漏洞；低于它的 Go 会自动下载该版本。`govulncheck` 报标准库漏洞时，提高这一行。
+- Action 按提交哈希锁定，防止标签被改指；`.github/dependabot.yml` 每周提示升级。Go 与 npm 依赖只收 Dependabot 安全更新。
+
 ## 测试工具
 
 `internal/testkit` 只供测试导入：
