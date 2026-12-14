@@ -1,45 +1,49 @@
 # 采集
 
-`internal/capture` 把 provider 的输出写进派生库 `~/.asx/asx.db`。默认值以 `internal/config` 为准。
+`internal/capture` 把 provider 的输出写进派生库 `~/.asx/asx.db`；默认值以 `internal/config` 为准。
 
 ## 项目范围
 
-只采用户选中的文件夹下的会话。设置存在 DataDir 的 `projects.json`。
+只采用户选中的文件夹下的会话；选择存在 DataDir 的 `projects.json`。
 
 - 没选就不采集，不退回全量；设置损坏直接报错。
 - 会话工作目录等于或在所选目录之下（按路径段比较）才属于它；归属未知的不采。
 - 选中后补采历史再增量；取消只停未来采集，保留已有数据。
 - 归属发现只读判定所需的字节，有上限；无法确认、超限或冲突就报告，不猜。
 
-**范围栅栏**（`Scope`，生产实现 `capture.NewScoped`）：
+范围栅栏 `Scope`（生产实现 `capture.NewScoped`）：
 
 | 方法 | 约定 |
 |---|---|
 | `Observe` | 看到全部单元，指纹变了才重新 `Identify` |
 | `Admit` | 范围外返回 `projects.ErrExcluded`，不解析也不记错误 |
-| `Commit` | 所有写入在读锁下按当前选择复查，仍在范围内才写；否则丢弃，不推进 cursor |
+| `Commit` | 在读锁下按当前选择复查，仍在范围内才写；否则丢弃，不推进 cursor |
 | `Generation` | 选择变化时递增，触发重读 `Annotation` 单元 |
 
-确认新选择会等在途提交结束，之后旧授权不能再写。唯一靠时间的并发断言是 `TestSelectionWaitsForAnActiveCommitAndExcludesLaterCommits`：Go 无法不靠时间观察 goroutine 阻塞在锁上，为此加测试专用等待点不值得。
+- 确认新选择会等在途提交结束，之后旧授权不能再写。
+- `TestSelectionWaitsForAnActiveCommitAndExcludesLaterCommits` 是唯一靠时间的并发断言：Go 不靠时间观察不到 goroutine 阻塞在锁上，为此加测试专用等待点不值得。
 
 ## 何时解析
 
-- **对账**：启动、定时、唤醒后、监听溢出或 `Rescan` 时。单元没有状态、指纹或解析器版本变了、有错误、或 `Generation` 变了就解析。
-- **文件事件**：按单元去抖，持续变化的最迟 4 个去抖周期后入队。
-- **活跃轮询**：macOS 只在文件关闭时报内容变化，所以 30 分钟内修改过的来源每个去抖周期 `Stat` 一次。停顿超过窗口的会话要等关闭事件或下次对账。
+| 触发 | 规则 |
+|---|---|
+| 对账 | 启动、定时、唤醒后、监听溢出或 `Rescan` 时；单元没有状态、指纹或解析器版本变了、有错误、或 `Generation` 变了就解析 |
+| 文件事件 | 按单元去抖；持续变化的最迟 4 个去抖周期后入队 |
+| 活跃轮询 | macOS 只在文件关闭时报内容变化，所以 30 分钟内修改过的来源每个去抖周期 `Stat` 一次；停顿超过窗口的要等关闭事件或下次对账 |
 
 ## 怎么解析
 
 | 模式 | 写入 |
 |---|---|
-| `Incremental` | 每批一个事务（数据 + cursor），`More` 就继续；只有读完的那一批才保存指纹 |
+| `Incremental` | 每批一个事务（数据 + cursor），`More` 就继续；只有读完的那批才保存指纹 |
 | `Replace` | 一次 `Replace` |
 | `Annotation` | 按范围过滤后 `Apply`，从不删除 |
 
-- **批次校验**：行都属于同一会话且工作目录一致、必采字段齐全（`model.Batch.Check`）、`Annotation` 只含标题与诊断。不满足即 `capture.ErrConflict`。
-- **重置**：`Reset` 或解析器版本变化时删除该来源数据重读；一轮内第二次 `Reset` 算损坏。
-- **出错**：保留 cursor，不影响其他来源。损坏（`provider.ErrBroken`、`capture.ErrConflict`、panic）在指纹与解析器版本都不变时不再重试；其余错误等下次对账或事件。来源消失（`fs.ErrNotExist`）保留数据。
-- **调度**：同一来源不并发，总并发有上限，最近修改的优先。暂停后不启动新解析；退出时把已产出的批次写完。
+- **批次校验**：行属于同一会话且工作目录一致、必采字段齐全（`model.Batch.Check`）、`Annotation` 只含标题与诊断；否则 `capture.ErrConflict`。
+- **重置**：`Reset` 或解析器版本变化时删该来源数据重读；一轮内第二次 `Reset` 算损坏。
+- **出错**：保留 cursor，不影响其他来源。损坏（`provider.ErrBroken`、`capture.ErrConflict`、panic）在指纹与解析器版本不变时不再重试；其余错误等下次对账或事件。
+- **来源消失**（`fs.ErrNotExist`）：保留数据。
+- **调度**：同一来源不并发，总并发有上限，最近修改的优先；暂停后不启动新解析，退出时写完已产出的批次。
 - **派生**：写入前推导 `RepoID`、填诊断时间，provider 保持确定性。
 
 ## 状态

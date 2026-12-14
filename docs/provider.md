@@ -1,6 +1,6 @@
 # Provider
 
-provider 把一个来源单元翻译成统一模型（[store.md](store.md#最小单元)）：声明来源在哪、解码原始记录、把记录翻译成记录器调用。组装只在 `assemble.Recorder` 里发生。签名以 `internal/provider/provider.go` 为准；各 agent 的格式见 `docs/agents/`（[Claude Code](agents/claudecode.md)、[Codex](agents/codex.md)、[OpenCode](agents/opencode.md)、[Grok Build](agents/grokbuild.md)、[Kimi](agents/kimi.md)、[DeepSeek Harness](agents/deepseek.md)）。
+provider 把一个来源单元翻译成统一模型（[store.md](store.md#最小单元)）：声明来源位置、解码原始记录、翻译成记录器调用；组装只在 `assemble.Recorder` 里。签名以 `internal/provider/provider.go` 为准；各 agent 格式见（[Claude Code](agents/claudecode.md)、[Codex](agents/codex.md)、[OpenCode](agents/opencode.md)、[Grok Build](agents/grokbuild.md)、[Kimi](agents/kimi.md)、[DeepSeek Harness](agents/deepseek.md)）。
 
 ## 接口
 
@@ -23,13 +23,13 @@ provider 把一个来源单元翻译成统一模型（[store.md](store.md#最小
 | `Annotation` | 跨会话小索引（标题） | 整读，只含标题与诊断，从不删除 |
 
 - 文件型一个文件一个单元；数据库型一个会话一个单元（`Ref.Unit` 为会话 ID）。一个会话单元只产出一个会话。
-- 单元读到的每个文件都进入它的指纹与路由，agent 保存的附件副本除外（写入后不变）。
-- 解析语义变化时递增解析器版本；cursor 结构变化不用，外壳会自动作废旧 cursor。
+- 单元读到的每个文件都进入指纹与路由；agent 保存的附件副本除外（写入后不变）。
+- 解析语义变化时递增解析器版本；cursor 结构变化不必，外壳自动作废旧 cursor。
 - 归属与解析走同一条翻译路径；超限或缺失即未知，从不退回全部项目。
 
 ## 记录器
 
-provider 只调用记录器，不构造模型行（`TestProvidersBuildModelRowsOnlyThroughTheRecorder`）。记录器状态随 provider 状态存进 cursor，不含正文。
+provider 只调用记录器，不构造模型行（`TestProvidersBuildModelRowsOnlyThroughTheRecorder`）；记录器状态随 provider 状态存进 cursor，不含正文。
 
 | 方法 | 规则 |
 |---|---|
@@ -47,14 +47,14 @@ provider 只调用记录器，不构造模型行（`TestProvidersBuildModelRowsO
 
 ## 文件型
 
-provider 嵌入 `filesource.Layout`，只声明路径规则与每种来源的模式和解析器（`linefile.NewSource` 或 `filesource.WholeFile`）；`Layout` 实现其余方法。状态机 `linefile.Machine`：
+provider 嵌入 `filesource.Layout`，只声明路径规则、每种来源的模式与解析器（`linefile.NewSource` 或 `filesource.WholeFile`），其余方法由 `Layout` 实现。解析器是状态机 `linefile.Machine`：
 
 | 方法 | 职责 |
 |---|---|
 | `Start` | 无 cursor 时建状态（内嵌 `linefile.Recording`） |
 | `Resume` | 检查 provider 自己的状态是否自洽 |
-| `Decode` | 行 → 原始记录 + 类型；类型不在记录目录里记 `unknown_record` |
-| `Translate` | 记录 → 记录器调用；出错记 `bad_record`；回读更早的行用 `Location.LineAt` |
+| `Decode` | 行 → 原始记录 + 类型 |
+| `Translate` | 记录 → 记录器调用；回读更早的行用 `Location.LineAt` |
 
 - **续读位置**：最后一个完整行后的偏移 + 文件前缀 sha256；压缩文件经 `Decoder` 重放到偏移。
 - **cursor 外壳**：校验和 + 状态结构指纹；任一不符即 `Reset`。
@@ -68,7 +68,8 @@ provider 嵌入 `filesource.Layout`，只声明路径规则与每种来源的模
 | agent 保存的副本 | `filesource.ReadAttachment` 只在 provider 自己的数据目录内读 |
 | 本机其他文件 | 不读内容，记绝对路径（`assemble.Reference`） |
 
-读不到不中断解析：满足 `errors.ErrUnsupported` 记 `unsupported_attachment`，其余 `bad_attachment`。副本不进指纹，所以副本晚于引用写入时，图片要到下次重建才出现；真实数据里未见过。
+- 读不到不中断解析，只记诊断（[质量保障](#质量保障)）。
+- 已知限制：副本不进指纹，副本晚于引用写入时图片要到下次重建才出现；真实数据里未见过，所以不改。
 
 ## 质量保障
 
@@ -80,8 +81,8 @@ provider 嵌入 `filesource.Layout`，只声明路径规则与每种来源的模
 |---|---|
 | `bad_record` | 行不能解码或翻译出错 |
 | `unknown_record` | 类型或载荷值不在记录目录里，键 `kind:<类型>` |
-| `bad_attachment` | 附件或另存输出读不了、与摘要不符 |
-| `unsupported_attachment` | 附件来源是 URL、相对路径或会话目录之外 |
+| `bad_attachment` | 其余附件或另存输出读不了、与摘要不符 |
+| `unsupported_attachment` | 读附件的错误满足 `errors.ErrUnsupported`：来源是 URL、相对路径或会话目录之外 |
 | `identity_conflict` | 身份字段互相矛盾 |
 
 ## 新增 agent
@@ -90,5 +91,5 @@ provider 嵌入 `filesource.Layout`，只声明路径规则与每种来源的模
 2. 实现路径规则、`Decode`、`Translate`、记录目录、采集覆盖。
 3. 放脱敏样例，跑 `providertest.Suite`，写语义断言，`-update` 生成 golden。
 4. 在 `provider/all` 登记，`go test ./internal/provider/all -update`。
-5. 写 `docs/agents/<agent>.md`：来源与身份、解析要点、记录目录、采集覆盖。
+5. 写 `docs/agents/<agent>.md`，章节同现有各篇：来源与身份、解析要点、记录目录、采集覆盖。
 6. `make dev-census` 核对真实数据里的 `unknown_record`。

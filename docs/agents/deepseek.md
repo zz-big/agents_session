@@ -1,16 +1,16 @@
 # DeepSeek Harness
 
-核实于桌面版 0.3.0-rc.1（日志版本 4）。
+按解压流续读 zstd 压缩的会话日志；核实于桌面版 0.3.0-rc.1（日志版本 4）。
 
 ## 来源与身份
 
-- `~/.dsh/sessions/<编码目录>/session-<UUID>/session.v4.jsonl.zstd`：每次追加一个 zstd 帧，按解压流续读；不跟随 `DSH_HOME`。
+- 会话 `~/.dsh/sessions/<编码目录>/session-<UUID>/session.v4.jsonl.zstd`，每次追加一个 zstd 帧；不跟随 `DSH_HOME`。
 - 键取目录名，与首行 `session` 的 `id` 不同记 `identity_conflict`；工作目录取首行 `cwd`。
 
 ## 解析要点
 
 - `user/message` 只有 `source.kind` 为 `user` 的是输入。
-- 图片按 `sha256:` 摘要读 `~/.dsh/attachments/v1/objects/`，并校验摘要。
+- 图片按 `sha256:` 摘要读 `~/.dsh/attachments/v1/objects/` 并校验摘要。
 - 工具耗时只有后台作业有（`job/settled`）；`inputTokens` 不含缓存；模型以 `source.model` 为准。
 
 ## 记录目录

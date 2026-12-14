@@ -1,11 +1,11 @@
 # AGENTS.md
 
-asx collects coding-agent sessions (Codex, Claude Code, OpenCode, Grok Build, Kimi, DeepSeek Harness) on macOS into one local SQLite database derived from agent files, for personal search and for agents to read earlier sessions; team sharing comes later. A Wails desktop app (`cmd/asx-app`, `frontend/`) and a read-only CLI (`cmd/asx`) share `internal/service`.
+asx collects coding-agent sessions (Codex, Claude Code, OpenCode, Grok Build, Kimi, DeepSeek Harness) on macOS into one local SQLite database derived from agent files, so one person and their agents can find and continue earlier sessions across agents and across their own machines. A Wails desktop app (`cmd/asx-app`, `frontend/`) and a read-only CLI (`cmd/asx`) share `internal/service`.
 
 ## Read first
 
 - `docs/README.md` says which doc or code owns each fact; read the owning doc before changing its area. Docs are in Chinese.
-- Constraints and decisions: `docs/overview.md`. Status and next steps: `docs/roadmap.md`. Packages and contracts: `docs/architecture.md`.
+- Goals, constraints and decisions: `docs/README.md`. Packages and contracts: `docs/architecture.md`.
 
 ## Never
 
@@ -17,7 +17,7 @@ asx collects coding-agent sessions (Codex, Claude Code, OpenCode, Grok Build, Ki
 
 - Only `internal/app` knows concrete implementations, and it only wires them. A new desktop or CLI feature is a method in `internal/service`.
 - Fix the cause in the layer that owns it; delete workarounds the fix makes obsolete. Never swallow errors or hide failures behind fallbacks.
-- Unimplemented paths return a wrapped `errors.ErrUnsupported`; the owning doc or `docs/roadmap.md` records the gap.
+- Unimplemented paths return a wrapped `errors.ErrUnsupported`; the owning doc records the gap.
 - No comments in code: names, types and test names say what code does; preconditions, pitfalls and reasons go in the owning doc.
 - No CJK text in code, `AGENTS.md` or `CLAUDE.md`. UI text goes in `i18n/`.
 - A rule a machine can check belongs in `internal/archtest`, not only in prose.
@@ -50,7 +50,7 @@ Explain the trade-off and wait for a yes before:
 - Update the owning doc in the same change as the behavior; one fact has one home, other places link to it.
 - State current facts only: no dates, status lines, phase or task codes, or change narratives. History lives in git.
 - A known limitation says why it is not fixed now and what would fix it.
-- No task specs or reports under `docs/`. Update `docs/roadmap.md` when a stage item lands or a next step changes.
+- No task specs, reports, roadmaps or plans under `docs/`: docs describe what exists.
 
 ## Commands
 

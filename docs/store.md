@@ -14,7 +14,8 @@
 | 标题 | 会话 | 文本；独立存放，会话覆盖不冲掉它 |
 | 诊断 | 来源 + Key | 分类、说明 |
 
-条目种类：用户消息、助手消息、推理、工具调用、工具结果、压缩。调用的结局（结果序号、成败、耗时）在读取时由结果条目派生。
+- 条目种类：用户消息、助手消息、推理、工具调用、工具结果、压缩。
+- 调用的结局（结果序号、成败、耗时）读取时由结果条目派生。
 
 ## 采集规范
 
@@ -27,13 +28,11 @@
 | 附件 | 媒体类型、大小 | 名称、内容或路径 | 序号、种类 |
 | 诊断 | 分类、Key、说明 | — | 来源、时间 |
 
-可选字段由各 provider 在采集覆盖里声明（[provider.md](provider.md#质量保障)）。
-
-**派生规则**
-- 时间存 UTC 毫秒，无法解析或 ≤ 0 为未知。
+- 可选字段由各 provider 在采集覆盖里声明（[provider.md](provider.md#质量保障)）。
+- 时间存 UTC 毫秒；无法解析或 ≤ 0 为未知。
 - 工具正文截断到 64 KiB，参数摘要 512 字节，其他完整保存；字节数计截断前长度与隐藏内容。
 - 附件超过 5 MiB 只存元数据；媒体类型缺失按扩展名推断。
-- `RepoID` 由 capture 从仓库地址推导（`internal/repoid`，去凭据、协议、端口、`.git`，小写）。
+- `RepoID` 由 capture 从仓库地址推导（`internal/repoid`：去凭据、协议、端口、`.git`，转小写）。
 
 ## 建模规则
 
@@ -41,21 +40,26 @@
 - 拿不到的值为 NULL，不用 0 或空串。
 - 轮次从一条真实用户输入开始；同一输入的副本按原生身份合并，不按文本。
 - 工具结果只在同一轮内配对，一个调用至多一个结果。
-- 用量每次模型响应一行，总量求和；不存费用（[roadmap.md](roadmap.md#待定)）。
+- 用量每次模型响应一行，总量求和；不存费用。
 - 子 agent 是独立会话，记父会话 ID。
 
 ## 读写
 
-- **写**：只有 capture 调用 `store.Writer`。`Apply` 一个事务写批次与来源状态；`Replace` = 删该来源全部数据 + `Apply`；`MarkSourceError` 保留 cursor。
-- **错误**：不存在返回 `store.ErrNotFound`，坏游标返回 `store.ErrInvalidCursor`。
-- **分页**：会话、条目、搜索都分页；游标记排序位置，翻页期间的写入不会造成重复；条目页按正文字节数截止。`GetSession` 不含正文。
-- **筛选**：会话按最近活动降序；`CwdUnder` 按路径段匹配，区分大小写；未知值不匹配条件。
-- **搜索**：默认搜用户输入、标题、助手回复；分词由 `internal/textindex` 完成（中文两字重叠，英文前缀），库里只存词元。不用 trigram：它要求至少 3 个字符。
-- **统计**：未知值不计入和，`Unknown*` 给出缺值的轮次数。
+读取方（CLI、桌面、远程）怎样用 `store.Reader` 见 [read.md](read.md)；`store.Reader` 也是远程线上契约。
+
+| 操作 | 语义 |
+|---|---|
+| 写 | 只有 capture 调用 `store.Writer`。`Apply` 一个事务写批次与来源状态；`Replace` = 删该来源全部数据 + `Apply`；`MarkSourceError` 保留 cursor |
+| 错误 | 不存在返回 `store.ErrNotFound`；坏游标返回 `store.ErrInvalidCursor` |
+| 分页 | 会话、条目、搜索都分页；游标记排序位置，翻页期间的写入不造成重复；条目页按正文字节数截止；`GetSession` 不含正文 |
+| 筛选 | 会话按最近活动降序；`CwdUnder` 按路径段匹配，区分大小写；未知值不匹配条件 |
+| 搜索 | 默认搜用户输入、标题、助手回复；`internal/textindex` 分词（中文两字重叠，英文前缀），库里只存词元；不用 trigram，因为它要求至少 3 个字符 |
+| 统计 | 未知值不计入和；`Unknown*` 给出缺值的轮次数 |
 
 ## SQLite
 
-- 表：`sources`、`sessions`、`turns`、`items`、`usage`、`attachments`、`titles`、`diagnostics`，以及只存词元的 `items_fts`、`titles_fts`。
+- 表结构以 `store/sqlite` 为准；全文索引 `items_fts`、`titles_fts` 只存词元。
 - 必采字段与枚举有 `NOT NULL` 与 `CHECK`；`items_result` 唯一索引保证一个调用一个结果。
-- 一个写连接 + 只读连接池（WAL），界面查询不等采集；`PERSIST_WAL` 让只读连接无需写权限；`synchronous=NORMAL`，断电丢的提交由采集重做。
+- 一个写连接 + 只读连接池（WAL），界面查询不等采集；`PERSIST_WAL` 让只读连接无需写权限。
+- `synchronous=NORMAL`：断电丢的提交由采集重做。
 - `CwdUnder` 另做精确前缀比较：`LIKE` 只对 ASCII 不区分大小写。
