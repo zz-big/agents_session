@@ -52,7 +52,7 @@ func TestRemoteAccessOffersTheCommandOnlyOnceTheHostHasAnAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []RemoteDevice{{ID: "n2", Name: "guest", User: "friend@example.com", LastSeen: "2026-01-02T02:04:05Z", Status: "waiting"}}
-	if got.Command != "asx remote use asx-mac.example.ts.net" || !slices.Equal(got.Devices, want) {
+	if got.Command != "asx remote add asx-mac.example.ts.net" || !slices.Equal(got.Devices, want) {
 		t.Fatalf("got %+v", got)
 	}
 }

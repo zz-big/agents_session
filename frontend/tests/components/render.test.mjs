@@ -357,14 +357,14 @@ test('remote access shows sign-in while Tailscale waits for login, and the copya
   assert(login.includes(labels.remoteSignIn) && login.includes(labels.remoteTurnOff) && !login.includes('https://login.example.com/a') && !login.includes(labels.remoteStalled) && !login.includes(labels.remoteForget));
   const stuck = render({ ...base, state: 'login', stalled: true });
   assert(stuck.includes(labels.remoteStalled) && stuck.includes(labels.remoteTurnOff) && !stuck.includes(`>${labels.remoteSignIn}<`));
-  const running = render({ ...base, state: 'running', address: 'asx-mac.example.ts.net', command: 'asx remote use asx-mac.example.ts.net' });
-  assert(running.includes('<code>asx remote use asx-mac.example.ts.net</code>') && running.includes(labels.remoteStateRunning) && running.includes('<small>asx-mac.example.ts.net</small>') && running.includes(labels.remoteConnectHint) && running.includes(labels.remoteNoDevices) && running.includes(labels.remoteForget));
+  const running = render({ ...base, state: 'running', address: 'asx-mac.example.ts.net', command: 'asx remote add asx-mac.example.ts.net' });
+  assert(running.includes('<code>asx remote add asx-mac.example.ts.net</code>') && running.includes(labels.remoteStateRunning) && running.includes('<small>asx-mac.example.ts.net</small>') && running.includes(labels.remoteConnectHint) && running.includes(labels.remoteNoDevices) && running.includes(labels.remoteForget));
 });
 
 test('remote access lists every device that queried this Mac with its status, last visit and actions', () => {
   const now = Date.parse('2026-01-02T03:10:00Z');
   const device = (id, name, status) => ({ id, name, user: `${name}@example.com`, lastSeen: '2026-01-02T03:04:05Z', status });
-  const value = { state: 'running', loginUrl: '', stalled: false, address: 'h', command: 'asx remote use h', error: '',
+  const value = { state: 'running', loginUrl: '', stalled: false, address: 'h', command: 'asx remote add h', error: '',
     devices: [device('n1', 'laptop', 'own'), device('n2', 'guest-box', 'waiting'), device('n3', 'work-box', 'allowed'), device('n4', 'old-box', 'blocked')] };
   const markup = renderToStaticMarkup(createElement(RemoteAccessView, { state: { phase: 'ready', value, busy: 'allow:n2', error: null }, now, onApply() {}, onRetry() {} }));
   assert(markup.includes(labels.remoteDevices));

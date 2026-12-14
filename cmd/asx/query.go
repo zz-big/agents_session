@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 
+	"asx/internal/config"
 	"asx/internal/readmodel"
 	"asx/internal/redact"
 	"asx/internal/service"
@@ -13,18 +15,48 @@ import (
 )
 
 type sessionRow struct {
+	Machine *string `json:"machine,omitempty"`
 	readmodel.Session
 	TurnCount int `json:"turn_count"`
 }
 
-func list(ctx context.Context, w io.Writer, s *service.Sessions, o options, d dependencies) error {
-	page, err := s.List(ctx, store.SessionQuery{Filter: o.filter, Limit: o.limit, Cursor: o.cursor})
+func machineField(o options, name string) *string {
+	if !o.all {
+		return nil
+	}
+	label := service.MachineLabel(name)
+	return &label
+}
+
+func machineColumn(v *string) string {
+	if v == nil {
+		return ""
+	}
+	return *v + "  "
+}
+
+func list(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
+	q := store.SessionQuery{Filter: o.filter, Limit: o.limit, Cursor: o.cursor}
+	var page service.MergedPage[store.SessionSummary]
+	err := gather(cfg, o, d, func(machines []service.Machine) (err error) {
+		page, err = service.ListEverywhere(ctx, machines, q)
+		return err
+	}, func(s *service.Sessions) error {
+		one, err := s.List(ctx, q)
+		page.Next = one.Next
+		for _, v := range one.Sessions {
+			page.Items = append(page.Items, service.Placed[store.SessionSummary]{Value: v})
+		}
+		return err
+	})
 	if err != nil {
 		return err
 	}
-	rows := make([]sessionRow, 0, len(page.Sessions))
-	for _, v := range page.Sessions {
-		rows = append(rows, sessionRow{Session: readmodel.SessionOf(v.Session, v.Title), TurnCount: v.TurnCount})
+	warn(d, page.Failed)
+	rows := make([]sessionRow, 0, len(page.Items))
+	for _, p := range page.Items {
+		v := p.Value
+		rows = append(rows, sessionRow{Machine: machineField(o, p.Machine), Session: readmodel.SessionOf(v.Session, v.Title), TurnCount: v.TurnCount})
 	}
 	if o.json {
 		return writeJSON(w, struct {
@@ -45,33 +77,48 @@ func list(ctx context.Context, w io.Writer, s *service.Sessions, o options, d de
 		if v.ParentID != nil {
 			child = " subagent"
 		}
-		fmt.Fprintf(w, "%s/%s  %s  %s  repo=%s branch=%s%s\n", v.Agent, v.SessionID, localTime(v.LastActiveAt, d.location), clipLine(title, 80), clipLine(display(v.RepoID), 60), clipLine(display(v.Branch), 40), child)
+		fmt.Fprintf(w, "%s%s/%s  %s  %s  repo=%s branch=%s%s\n", machineColumn(v.Machine), v.Agent, v.SessionID, localTime(v.LastActiveAt, d.location), clipLine(title, 80), clipLine(display(v.RepoID), 60), clipLine(display(v.Branch), 40), child)
 	}
 	nextCommand(w, o, page.Next)
 	return nil
 }
 
 type hitRow struct {
-	Agent     string `json:"agent"`
-	SessionID string `json:"session_id"`
-	Field     string `json:"field"`
-	TurnSeq   *int   `json:"turn_seq"`
-	ItemSeq   *int   `json:"item_seq"`
-	Snippet   string `json:"snippet"`
+	Machine   *string `json:"machine,omitempty"`
+	Agent     string  `json:"agent"`
+	SessionID string  `json:"session_id"`
+	Field     string  `json:"field"`
+	TurnSeq   *int    `json:"turn_seq"`
+	ItemSeq   *int    `json:"item_seq"`
+	Snippet   string  `json:"snippet"`
 }
 
-func search(ctx context.Context, w io.Writer, s *service.Sessions, o options, _ dependencies) error {
-	page, err := s.Search(ctx, store.SearchQuery{Text: strings.Join(o.args, " "), Fields: o.fields, Filter: o.filter, Sort: o.sort, Limit: o.limit, Cursor: o.cursor})
+func search(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
+	q := store.SearchQuery{Text: strings.Join(o.args, " "), Fields: o.fields, Filter: o.filter, Sort: o.sort, Limit: o.limit, Cursor: o.cursor}
+	var page service.MergedPage[store.SearchHit]
+	err := gather(cfg, o, d, func(machines []service.Machine) (err error) {
+		page, err = service.SearchEverywhere(ctx, machines, q)
+		return err
+	}, func(s *service.Sessions) error {
+		one, err := s.Search(ctx, q)
+		page.Next = one.Next
+		for _, v := range one.Hits {
+			page.Items = append(page.Items, service.Placed[store.SearchHit]{Value: v})
+		}
+		return err
+	})
 	if err != nil {
 		return err
 	}
-	rows := make([]hitRow, 0, len(page.Hits))
-	for _, v := range page.Hits {
+	warn(d, page.Failed)
+	rows := make([]hitRow, 0, len(page.Items))
+	for _, p := range page.Items {
+		v := p.Value
 		snippet := v.Snippet
 		if !o.raw {
 			snippet, _ = redact.Apply(snippet)
 		}
-		rows = append(rows, hitRow{Agent: string(v.Session.Key.Agent), SessionID: v.Session.Key.NativeID, Field: string(v.Field), TurnSeq: v.TurnSeq, ItemSeq: v.ItemSeq, Snippet: snippet})
+		rows = append(rows, hitRow{Machine: machineField(o, p.Machine), Agent: string(v.Session.Key.Agent), SessionID: v.Session.Key.NativeID, Field: string(v.Field), TurnSeq: v.TurnSeq, ItemSeq: v.ItemSeq, Snippet: snippet})
 	}
 	if o.json {
 		return writeJSON(w, struct {
@@ -84,23 +131,24 @@ func search(ctx context.Context, w io.Writer, s *service.Sessions, o options, _ 
 		return err
 	}
 	type group struct {
+		machine   *string
 		agent, id string
 		hits      []hitRow
 	}
 	var groups []group
 	positions := map[string]int{}
 	for _, hit := range rows {
-		key := hit.Agent + "\x00" + hit.SessionID
+		key := machineColumn(hit.Machine) + "\x00" + hit.Agent + "\x00" + hit.SessionID
 		i, ok := positions[key]
 		if !ok {
 			i = len(groups)
 			positions[key] = i
-			groups = append(groups, group{agent: hit.Agent, id: hit.SessionID})
+			groups = append(groups, group{machine: hit.Machine, agent: hit.Agent, id: hit.SessionID})
 		}
 		groups[i].hits = append(groups[i].hits, hit)
 	}
 	for _, g := range groups {
-		fmt.Fprintf(w, "%s/%s\n", g.agent, g.id)
+		fmt.Fprintf(w, "%s%s/%s\n", machineColumn(g.machine), g.agent, g.id)
 		for _, h := range g.hits {
 			position := "title"
 			if h.TurnSeq != nil {
@@ -155,4 +203,19 @@ func stats(ctx context.Context, w io.Writer, s *service.Sessions, o options, d d
 		fmt.Fprintf(w, "%s  sessions=%d turns=%d known_input=%s known_output=%s unknown_input_turns=%d unknown_output_turns=%d\n", display(v.Key), v.Sessions, v.Turns, display(v.KnownInput), display(v.KnownOutput), v.UnknownInput, v.UnknownOutput)
 	}
 	return nil
+}
+
+func gather(cfg config.Config, o options, d dependencies, everywhere func([]service.Machine) error, one func(*service.Sessions) error) error {
+	if o.all {
+		machines, closeFn, err := openEverywhere(cfg, o, d)
+		if err != nil {
+			return err
+		}
+		return errors.Join(everywhere(machines), closeFn())
+	}
+	s, closeFn, err := openSessions(cfg, o, d)
+	if err != nil {
+		return err
+	}
+	return errors.Join(one(s), closeFn())
 }

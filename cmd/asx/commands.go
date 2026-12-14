@@ -27,14 +27,14 @@ type command struct {
 var commands = []command{
 	{"projects", []usage{{"projects [add|remove <dir>...]", "list selected projects or change what is captured"}}, bindNothing, checkProjects, projectsCommand},
 	{"capture", []usage{{"capture [--watch]", "capture selected projects until idle, or keep watching"}}, bindCapture, checkNoArgs, captureCommand},
-	{"list", []usage{{"list", "list sessions, newest first"}}, bindList, checkList, withSessions(list)},
-	{"search", []usage{{"search <text>", "search messages"}}, bindSearch, checkSearch, withSessions(search)},
-	{"read", []usage{{"read <ref>... [--tools] [--turn N --full]", "read sessions"}}, bindRead, checkRead, withSessions(read)},
+	{"list", []usage{{"list [--all]", "list sessions, newest first"}}, bindList, checkList, list},
+	{"search", []usage{{"search <text> [--all]", "search messages"}}, bindSearch, checkSearch, search},
+	{"read", []usage{{"read <ref>... [--tools] [--turn N --full]", "read sessions"}}, bindRead, checkRead, read},
 	{"stats", []usage{{"stats [--by agent|model|repo|day]", "aggregate known usage"}}, bindStats, checkStats, withSessions(stats)},
-	{"export", []usage{{"export <ref> [--format markdown|json]", "export one session"}}, bindExport, checkExport, withSessions(exportCommand)},
+	{"export", []usage{{"export <ref> [--format markdown|json]", "export one session"}}, bindExport, checkExport, exportCommand},
 	{"status", []usage{{"status", "agents, database, remote access, selected projects and capture errors"}}, bindStatus, checkNoArgs, status},
 	{"remote", []usage{
-		{"remote [use <host>|off]", "show, set or clear the machine that queries go to"},
+		{"remote [add|remove <host>]", "list, add or remove your other machines and whether they answer"},
 		{"remote serve [off]", "let your other devices query this machine over Tailscale, or stop that"},
 		{"remote devices", "list devices that connected to this machine"},
 		{"remote allow|block <id>", "let a device in or keep it out"},
@@ -84,33 +84,23 @@ func withSessions(f func(ctx context.Context, w io.Writer, s *service.Sessions, 
 }
 
 func openSessions(cfg config.Config, o options, d dependencies) (*service.Sessions, func() error, error) {
-	if o.local && o.remote != "" {
-		return nil, nil, errors.New("--local and --remote exclude each other")
-	}
-	host := o.remote
-	if host == "" && !o.local {
-		var err error
-		if host, err = d.target(cfg.DataDir); err != nil {
-			return nil, nil, err
-		}
-	}
-	if host == "" {
+	if o.machine == "" {
 		return d.open(cfg)
 	}
 	if o.here {
-		return nil, nil, fmt.Errorf("--here is a folder on this machine, not on %s; use --repo, or add --local", host)
+		return nil, nil, fmt.Errorf("--here is a folder on this machine, not on %s; use --repo", o.machine)
 	}
-	r, err := d.dial(host)
+	r, err := d.dial(o.machine)
 	if err != nil {
 		return nil, nil, err
 	}
 	return service.NewSessions(r), func() error { return nil }, nil
 }
 
-func exportCommand(ctx context.Context, w io.Writer, s *service.Sessions, o options, _ dependencies) error {
-	keys, err := resolve(ctx, s, o.args, o.filter)
+func exportCommand(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
+	machines, placed, closeFn, err := placeRefs(ctx, cfg, o, d)
 	if err != nil {
 		return err
 	}
-	return s.Export(ctx, w, keys[0], o.format)
+	return errors.Join(service.NewSessions(readerOf(machines, placed[0].Machine)).Export(ctx, w, placed[0].Value, o.format), closeFn())
 }

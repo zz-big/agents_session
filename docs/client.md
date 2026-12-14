@@ -49,9 +49,11 @@
 
 被查询端见 [remote.md](remote.md)。
 
-- `asx remote use <host>` 试查成功后记为默认，之后 `list`、`search`、`read`、`stats`、`export` 都查那台；`asx remote` 显示去向并测连通，`asx remote off` 恢复本机。
-- `--remote <host>`、`--local` 只改这一条，互斥；`status`、`projects`、`capture` 始终本机。
-- 查远程时 `--here` 报错，改用 `--repo`：路径在对方不对应。输出与本地相同（[read.md](read.md#门面)）。
+- 查询默认只查本机。`asx remote add <host>` 试查成功后加入电脑名单（与 App 共用 `machines.json`），`asx remote remove <host>` 移除；`asx remote` 列出名单并并发测连通。
+- `--machine <host>` 让 `list`、`search`、`read`、`stats`、`export` 这一条查那台（不必在名单里）；`status`、`projects`、`capture` 始终本机。
+- `--all` 让 `list`、`search` 合并本机与名单里的电脑，按最近活动排序（相关度在不同库间不可比，`--sort relevance` 报错），每行多一列电脑（本机为 `local`）；`read`、`export` 的 `latest~N` 加 `--all` 时跨电脑数。连不上的电脑在 stderr 提示后跳过，命令照常成功；下一页游标记着每台电脑各自的位置，跳过的电脑不再出现在后续页。
+- `read`、`export` 给出 `agent/ID` 而本机没有时，并发查名单里的电脑，取名单中靠前的一台，并在 stderr 注明在哪台找到；`--machine` 时不回退。
+- `--all` 与 `--machine` 互斥；查别的电脑时 `--here` 报错，改用 `--repo`：路径在对方不对应。输出与本地相同（[read.md](read.md#门面)）。
 
 ## skill
 

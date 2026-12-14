@@ -181,7 +181,7 @@ func TestRemoteAndStatusSayWhetherThisMachineIsServing(t *testing.T) {
 	if out := string(successful(t, d, "remote")); !strings.Contains(out, "remote access to this machine is on; asx remote serve off") {
 		t.Fatalf("remote while serving: %q", out)
 	}
-	if out := string(successful(t, d, "status")); !strings.Contains(out, "remote queries=this-machine serving=true") {
+	if out := string(successful(t, d, "status")); !strings.Contains(out, "remote machines=none serving=true") {
 		t.Fatalf("status while serving: %q", out)
 	}
 }

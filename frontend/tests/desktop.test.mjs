@@ -167,7 +167,7 @@ test('search hits with fields the desktop does not offer are rejected', async ()
 });
 
 test('remote access replies are validated and unknown states rejected', async () => {
-  const reply = { state: 'running', loginUrl: '', stalled: false, address: 'asx-mac.example.ts.net', command: 'asx remote use asx-mac.example.ts.net', error: '', devices: [{ id: 'n2', name: 'guest', user: 'friend@example.com', lastSeen: '2026-01-02T03:04:05Z', status: 'waiting' }] };
+  const reply = { state: 'running', loginUrl: '', stalled: false, address: 'asx-mac.example.ts.net', command: 'asx remote add asx-mac.example.ts.net', error: '', devices: [{ id: 'n2', name: 'guest', user: 'friend@example.com', lastSeen: '2026-01-02T03:04:05Z', status: 'waiting' }] };
   const calls = [];
   const client = createDesktopClient(async (method, args) => { calls.push({ method, args }); return reply; });
   const got = await client.allowDevice('n2', new AbortController().signal);

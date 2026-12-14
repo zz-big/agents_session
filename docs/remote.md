@@ -23,11 +23,10 @@
 |---|---|---|
 | `tailscale/` | 节点状态 | 节点；退出登录时删除 |
 | `remote-host.json` | 开关与设备名单 | 开关、允许、阻止、来访 |
-| `remote-target.json` | 查询方默认目标 | `asx remote use/off` |
-| `machines.json` | App 可切换查看的其他电脑 | 设置“其他电脑” |
+| `machines.json` | 查询方的电脑名单 | App 设置“其他电脑”、`asx remote add/remove` |
 
 - `serve` 记开关为开，之后 App 启动也自动开启；`serve off` 记为关，App 或 `serve` 运行时拒绝（它们持锁，只改文件会与节点不一致）。
-- `asx remote`、`asx status` 显示开关；`status` 不创建文件。
+- `asx remote`、`asx status` 显示开关与电脑名单；`status` 不创建文件。
 - 上次开关或退出登录未完成时拒绝新操作；出错后再开启会重启节点。
 - 退出登录注销节点并删除 `tailscale/`；节点未运行时临时启动来注销，失败则保留并提示到 Tailscale 后台删除，否则节点继续有效。
 

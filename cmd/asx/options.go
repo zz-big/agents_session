@@ -38,8 +38,8 @@ type options struct {
 	group       store.StatsGroup
 	format      export.Format
 	here, watch bool
-	remote      string
-	local       bool
+	machine     string
+	all         bool
 	raw         bool
 	readOptions readview.Options
 }
@@ -78,6 +78,9 @@ func parseOptions(name string, args []string, loc *time.Location) (options, *fla
 		return o, fs, err
 	}
 	o.args = fs.Args()
+	if o.all && o.machine != "" {
+		return o, fs, errors.New("--all and --machine exclude each other")
+	}
 	if v.set("limit") && o.limit < 1 {
 		return o, fs, errors.New("limit must be positive")
 	}
@@ -93,8 +96,11 @@ func bindFilters(fs *flag.FlagSet, o *options, v *flagValues) {
 }
 
 func bindQueryTarget(fs *flag.FlagSet, o *options) {
-	fs.StringVar(&o.remote, "remote", "", "query this host for this command only")
-	fs.BoolVar(&o.local, "local", false, "query this machine for this command only")
+	fs.StringVar(&o.machine, "machine", "", "query this other machine instead of this one")
+}
+
+func bindAll(fs *flag.FlagSet, o *options, what string) {
+	fs.BoolVar(&o.all, "all", false, what)
 }
 
 func bindHere(fs *flag.FlagSet, o *options, what string) {
@@ -103,6 +109,7 @@ func bindHere(fs *flag.FlagSet, o *options, what string) {
 
 func bindList(fs *flag.FlagSet, o *options, v *flagValues) {
 	bindHere(fs, o, "only sessions under the current working directory")
+	bindAll(fs, o, "list this machine and every machine from asx remote, newest first")
 	bindPage(fs, o, v)
 }
 
@@ -124,6 +131,7 @@ func bindNothing(*flag.FlagSet, *options, *flagValues) {}
 
 func bindRead(fs *flag.FlagSet, o *options, v *flagValues) {
 	bindHere(fs, o, "latest means the latest session under the current working directory")
+	bindAll(fs, o, "latest counts across this machine and every machine from asx remote")
 	bindFilters(fs, o, v)
 	fs.BoolVar(&o.readOptions.Raw, "raw", false, "disable redaction")
 	fs.BoolVar(&o.readOptions.Tools, "tools", false, "include tool calls, never tool result bodies")
@@ -137,6 +145,7 @@ func bindRead(fs *flag.FlagSet, o *options, v *flagValues) {
 
 func bindSearch(fs *flag.FlagSet, o *options, v *flagValues) {
 	bindHere(fs, o, "only sessions under the current working directory")
+	bindAll(fs, o, "search this machine and every machine from asx remote, newest first")
 	bindPage(fs, o, v)
 	fs.BoolVar(&o.raw, "raw", false, "disable snippet redaction")
 	fs.StringVar(&v.fields, "fields", "", "comma-separated search fields")
@@ -151,6 +160,7 @@ func bindStats(fs *flag.FlagSet, o *options, v *flagValues) {
 
 func bindExport(fs *flag.FlagSet, o *options, v *flagValues) {
 	bindHere(fs, o, "latest means the latest session under the current working directory")
+	bindAll(fs, o, "latest counts across this machine and every machine from asx remote")
 	bindFilters(fs, o, v)
 	fs.StringVar(&v.format, "format", "markdown", "markdown or json")
 }
@@ -192,12 +202,12 @@ func checkRemote(o *options, _ *flagValues) error {
 		sub = o.args[0]
 	}
 	valid := len(o.args) == 0 ||
-		len(o.args) == 1 && (sub == "off" || sub == "serve" || sub == "devices") ||
-		len(o.args) == 2 && (sub == "use" || sub == "allow" || sub == "block" || sub == "serve" && o.args[1] == "off")
+		len(o.args) == 1 && (sub == "serve" || sub == "devices") ||
+		len(o.args) == 2 && (sub == "add" || sub == "remove" || sub == "allow" || sub == "block" || sub == "serve" && o.args[1] == "off")
 	if !valid {
-		return errors.New("usage: asx remote [use <host> | off | serve [off] | devices | allow <id> | block <id>]")
+		return errors.New("usage: asx remote [add <host> | remove <host> | serve [off] | devices | allow <id> | block <id>]")
 	}
-	if o.json && (sub == "serve" || sub == "allow" || sub == "block") {
+	if o.json && (sub == "serve" || sub == "allow" || sub == "block" || sub == "remove") {
 		return fmt.Errorf("remote %s has no --json", sub)
 	}
 	return nil

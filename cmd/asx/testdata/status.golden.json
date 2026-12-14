@@ -109,8 +109,8 @@
   },
   "remote": {
     "error": null,
-    "serving": false,
-    "target": null
+    "machines": [],
+    "serving": false
   },
   "source_errors": []
 }

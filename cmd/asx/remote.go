@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
+	"sync"
 
 	"asx/internal/config"
 	"asx/internal/remote"
+	"asx/internal/store"
 )
 
 type remoteReport struct {
@@ -14,7 +17,12 @@ type remoteReport struct {
 	Reachable bool   `json:"reachable"`
 	Sessions  int    `json:"sessions"`
 	Error     string `json:"error,omitempty"`
-	Serving   bool   `json:"serving"`
+	hint      string
+}
+
+type remoteOverview struct {
+	Serving  bool           `json:"serving"`
+	Machines []remoteReport `json:"machines"`
 }
 
 func servingHere(cfg config.Config) (bool, error) {
@@ -33,75 +41,84 @@ func remoteCommand(ctx context.Context, w io.Writer, cfg config.Config, o option
 		return changeDevice(w, cfg, o.args[1], (*remote.Access).Allow, "allowed")
 	case len(o.args) == 2 && o.args[0] == "block":
 		return changeDevice(w, cfg, o.args[1], (*remote.Access).Block, "blocked")
-	case len(o.args) == 1:
-		if err := d.clearTarget(cfg.DataDir); err != nil {
+	case len(o.args) == 2 && o.args[0] == "add":
+		report := probe(ctx, d, o.args[1])
+		if !report.Reachable {
+			return report.err
+		}
+		if _, err := remote.AddMachine(cfg.DataDir, o.args[1]); err != nil {
 			return err
 		}
-		return printRemote(w, o, remoteReport{})
-	case len(o.args) == 2 && o.args[0] == "use":
-		report, err := probe(ctx, d, o.args[1])
-		if err != nil {
+		if o.json {
+			return writeJSON(w, report.remoteReport)
+		}
+		_, err := fmt.Fprintf(w, "added %s (%d sessions); asx list --all includes it\n", report.Host, report.Sessions)
+		return err
+	case len(o.args) == 2 && o.args[0] == "remove":
+		if _, err := remote.RemoveMachine(cfg.DataDir, o.args[1]); err != nil {
 			return err
 		}
-		if err := d.saveTarget(cfg.DataDir, o.args[1]); err != nil {
-			return err
-		}
-		return printRemote(w, o, report)
+		_, err := fmt.Fprintf(w, "removed %s\n", o.args[1])
+		return err
 	}
 	serving, err := servingHere(cfg)
 	if err != nil {
 		return err
 	}
-	host, err := d.target(cfg.DataDir)
+	hosts, err := remote.LoadMachines(cfg.DataDir)
 	if err != nil {
 		return err
 	}
-	if host == "" {
-		return printRemote(w, o, remoteReport{Serving: serving})
+	overview := remoteOverview{Serving: serving, Machines: make([]remoteReport, len(hosts))}
+	var wg sync.WaitGroup
+	for i, host := range hosts {
+		wg.Go(func() { overview.Machines[i] = probe(ctx, d, host).remoteReport })
 	}
-	report, err := probe(ctx, d, host)
-	if err != nil {
-		report = remoteReport{Host: host, Error: err.Error()}
-	}
-	report.Serving = serving
-	if err := printRemote(w, o, report); err != nil {
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if o.json {
-		return nil
+		return writeJSON(w, overview)
 	}
-	_, err = io.WriteString(w, unreachableHint(err))
-	return err
+	return printRemote(w, overview)
 }
 
-func probe(ctx context.Context, d dependencies, host string) (remoteReport, error) {
+type probed struct {
+	remoteReport
+	err error
+}
+
+func probe(ctx context.Context, d dependencies, host string) probed {
+	out := probed{remoteReport: remoteReport{Host: host}}
 	r, err := d.dial(host)
-	if err != nil {
-		return remoteReport{}, err
+	if err == nil {
+		var counts store.Counts
+		if counts, err = r.Counts(ctx); err == nil {
+			out.Reachable, out.Sessions = true, counts.Sessions
+			return out
+		}
 	}
-	counts, err := r.Counts(ctx)
-	if err != nil {
-		return remoteReport{}, err
-	}
-	return remoteReport{Host: host, Reachable: true, Sessions: counts.Sessions}, nil
+	out.err, out.Error, out.hint = err, err.Error(), unreachableHint(err)
+	return out
 }
 
-func printRemote(w io.Writer, o options, r remoteReport) error {
-	if o.json {
-		return writeJSON(w, r)
+func printRemote(w io.Writer, v remoteOverview) error {
+	if len(v.Machines) == 0 {
+		fmt.Fprintln(w, "no other machines; add one with asx remote add <host>")
 	}
-	var err error
-	switch {
-	case r.Host == "":
-		_, err = fmt.Fprintln(w, "querying this machine; to query another: asx remote use <host>")
-	case r.Reachable:
-		_, err = fmt.Fprintf(w, "querying %s (%d sessions); --local queries this machine\n", r.Host, r.Sessions)
-	default:
-		_, err = fmt.Fprintf(w, "%s\n--local queries this machine; asx remote off stops using it\n", r.Error)
+	for _, m := range v.Machines {
+		if m.Reachable {
+			fmt.Fprintf(w, "%s  %d sessions\n", m.Host, m.Sessions)
+			continue
+		}
+		fmt.Fprintf(w, "%s  %s\n", m.Host, m.Error)
+		for line := range strings.Lines(m.hint) {
+			fmt.Fprint(w, "  ", line)
+		}
 	}
-	if err != nil || !r.Serving {
-		return err
+	if v.Serving {
+		fmt.Fprintln(w, "remote access to this machine is on; asx remote serve off turns it off")
 	}
-	_, err = fmt.Fprintln(w, "remote access to this machine is on; asx remote serve off turns it off")
-	return err
+	return nil
 }

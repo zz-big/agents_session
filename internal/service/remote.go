@@ -48,7 +48,7 @@ func (d *Desktop) RemoteAccess(ctx context.Context) (RemoteAccess, error) {
 	out := RemoteAccess{State: string(st.State), LoginURL: st.LoginURL, Stalled: st.Stalled, Address: st.Address, Error: st.Error,
 		Devices: devices(st.Devices)}
 	if st.Address != "" {
-		out.Command = "asx remote use " + st.Address
+		out.Command = "asx remote add " + st.Address
 	}
 	return out, nil
 }

@@ -11,6 +11,7 @@ import (
 	"asx/internal/app"
 	"asx/internal/config"
 	"asx/internal/readmodel"
+	"asx/internal/remote"
 	"asx/internal/service"
 )
 
@@ -56,16 +57,17 @@ type statusView struct {
 }
 
 type remoteFinding struct {
-	Target  *string `json:"target"`
-	Serving bool    `json:"serving"`
-	Error   *string `json:"error"`
+	Machines []string `json:"machines"`
+	Serving  bool     `json:"serving"`
+	Error    *string  `json:"error"`
 }
 
-func remoteStatus(cfg config.Config, d dependencies) remoteFinding {
+func remoteStatus(cfg config.Config, _ dependencies) remoteFinding {
 	var f remoteFinding
-	host, err := d.target(cfg.DataDir)
-	if err == nil && host != "" {
-		f.Target = &host
+	hosts, err := remote.LoadMachines(cfg.DataDir)
+	f.Machines = hosts
+	if f.Machines == nil {
+		f.Machines = []string{}
 	}
 	serving, servingErr := servingHere(cfg)
 	f.Serving = serving
@@ -139,11 +141,11 @@ func status(ctx context.Context, w io.Writer, cfg config.Config, o options, d de
 		fmt.Fprint(w, " error=", *v.Database.Error)
 	}
 	fmt.Fprintln(w)
-	target := "this-machine"
-	if v.Remote.Target != nil {
-		target = *v.Remote.Target
+	machines := "none"
+	if len(v.Remote.Machines) > 0 {
+		machines = strings.Join(v.Remote.Machines, ",")
 	}
-	fmt.Fprintf(w, "remote queries=%s serving=%v", target, v.Remote.Serving)
+	fmt.Fprintf(w, "remote machines=%s serving=%v", machines, v.Remote.Serving)
 	if v.Remote.Error != nil {
 		fmt.Fprint(w, " error=", *v.Remote.Error)
 	}

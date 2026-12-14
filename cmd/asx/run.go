@@ -25,10 +25,8 @@ type dependencies struct {
 	openProjects func(config.Config) (*service.Projects, func() error, error)
 	openCapture  func(config.Config) (*service.Capture, func() error, error)
 	detect       func(context.Context, config.Config) ([]app.AgentInfo, error)
-	target       func(dataDir string) (string, error)
-	saveTarget   func(dataDir, host string) error
-	clearTarget  func(dataDir string) error
 	dial         func(host string) (store.Reader, error)
+	stderr       io.Writer
 	openServer   func(config.Config) (remoteServer, error)
 	tick         time.Duration
 	stat         func(string) (os.FileInfo, error)
@@ -41,7 +39,6 @@ type dependencies struct {
 func defaults() dependencies {
 	return dependencies{config: config.Default, open: app.OpenReadOnly, openProjects: app.OpenProjects, openCapture: app.OpenCapture,
 		detect: app.Detect, stat: os.Stat, interrupt: context.WithCancel, location: time.Local,
-		target: remote.LoadTarget, saveTarget: remote.SaveTarget, clearTarget: remote.ClearTarget,
 		dial: func(host string) (store.Reader, error) { return remote.Dial(host) }, openServer: openTailnetServer, tick: 2 * time.Second}
 }
 
@@ -132,6 +129,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, deps depe
 		return fail(1, err)
 	}
 	out := bufio.NewWriter(stdout)
+	deps.stderr = stderr
 	err = options.run(ctx, out, cfg, options, deps)
 	err = errors.Join(err, out.Flush())
 	err = errors.Join(err, ctx.Err())

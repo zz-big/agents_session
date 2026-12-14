@@ -2,23 +2,25 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
 	"strings"
 
+	"asx/internal/config"
 	"asx/internal/model"
 	"asx/internal/readview"
 	"asx/internal/service"
 	"asx/internal/store"
 )
 
-func read(ctx context.Context, w io.Writer, s *service.Sessions, o options, _ dependencies) error {
-	keys, err := resolve(ctx, s, o.args, o.filter)
+func read(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
+	machines, placed, closeFn, err := placeRefs(ctx, cfg, o, d)
 	if err != nil {
 		return err
 	}
-	return s.Read(ctx, w, keys, o.readOptions)
+	return errors.Join(service.ReadEverywhere(ctx, w, machines, placed, o.readOptions), closeFn())
 }
 
 func resolve(ctx context.Context, s *service.Sessions, refs []string, filter store.SessionFilter) ([]model.SessionKey, error) {
