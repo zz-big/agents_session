@@ -47,7 +47,7 @@ func (*Provider) Info() provider.Info {
 	return provider.Info{
 		Agent:         Agent,
 		DisplayName:   "Codex",
-		ParserVersion: 1,
+		ParserVersion: 2,
 		Coverage:      coverage,
 		SkillDir:      filepath.Join(".agents", "skills"),
 	}

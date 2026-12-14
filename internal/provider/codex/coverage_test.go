@@ -58,12 +58,47 @@ func TestToolsFixtureCapturesEveryToolKindAndItsOutputImages(t *testing.T) {
 			failed++
 		}
 	}
-	if strings.Join(names, ",") != "FileChange,WebSearch,CollabAgentToolCall" || failed != 1 {
+	if strings.Join(names, ",") != "FileChange,WebSearch,wait,docs/lookup,docs/lookup,docs/lookup" || failed != 2 {
 		t.Fatalf("calls %v, failed %d", names, failed)
 	}
 	if len(d.Attachments) != 2 || len(snap.Diagnostics) != 0 {
 		t.Fatalf("attachments %+v diagnostics %+v", d.Attachments, snap.Diagnostics)
 	}
+}
+
+func TestToolItemsReadTheFieldsCodexWritesForEachKind(t *testing.T) {
+	c := fileCase(t, "tools", ".codex/sessions/2026/01/06/rollout-tools.jsonl")
+	d := providertest.Parse(t, factory, c).Sessions[0]
+	texts := map[int]string{}
+	for _, it := range d.Items {
+		if it.Text != nil {
+			texts[it.Seq] = *it.Text
+		}
+	}
+	want := map[string]struct{ args, result string }{
+		"search-1": {`{"type":"search","query":"example query","queries":["example query"]}`, "Example page https://example.com/a\nfake snippet"},
+		"agent-1":  {`{"receiver_thread_ids":["thread-child"]}`, ""},
+		"mcp-1":    {`{"q":"fake"}`, "fake doc text"},
+		"mcp-2":    {`{"q":"bad"}`, "fake tool error"},
+		"mcp-3":    {`{}`, "fake transport error"},
+	}
+	for _, call := range d.ToolCalls {
+		w, ok := want[*call.NativeID]
+		if !ok {
+			continue
+		}
+		if call.ArgSummary == nil || *call.ArgSummary != w.args || call.ResultItemSeq == nil || texts[*call.ResultItemSeq] != w.result {
+			t.Errorf("%s: args %v result %q, want %s and %q", *call.NativeID, deref(call.ArgSummary), texts[deref(call.ResultItemSeq)], w.args, w.result)
+		}
+	}
+}
+
+func deref[T any](p *T) T {
+	var zero T
+	if p == nil {
+		return zero
+	}
+	return *p
 }
 
 func TestUnknownRecordKindsAreReportedOncePerKind(t *testing.T) {

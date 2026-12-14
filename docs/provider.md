@@ -157,6 +157,7 @@
 - 用户图片不在 `UserMessage` 里（`local_image` 指向已删除的剪贴板文件），而在之前 `response_item` 的 `input_image` data URL 里；cursor 只存这条消息的偏移（`PendingImagesAt`），不存图片字节，避免单张 5 MiB 的图片进 cursor。同一次 `Parse` 内直接用已解码的图片；跨批恢复后用 `Location.LineAt` 回读那一行，`.zst` 要从头解压，但只在批次边界恰好落在消息与完成事件之间时发生。
 - 工具输出图片按 `call_id` 挂到工具结果；`McpToolCall` 的完成事件总在输出前几行，所以 cursor 只留最近 8 个结果。
 - 用量：有 `token_usage_record` 的会话只用它，否则用 `token_count`；两者不能合并（`token_count` 会漏报响应）。`token_count` 的累计值不能用来核对：分叉或接续的会话带着继承的累计值。
+- 各类工具条目的字段不同：`McpToolCall` 的结果是 `{content, isError}`，取文本部分，`isError` 或 `error.message` 记为失败；`WebSearch` 没有 `status`，完成事件即完成，参数取 `action`（查询、打开页面等），结果取 `results` 的标题、地址与摘要；`CollabAgentToolCall` 以 `tool`（如 `wait`）为名，参数取 `prompt` 与 `receiver_thread_ids`。
 - 已知缺口：`exec`、`view_image`、`wait` 等没有完成事件的工具不采集，其图片也不备份；要支持需先证明从 `response_item` 补建不会与事件流重复。
 
 **记录目录**
