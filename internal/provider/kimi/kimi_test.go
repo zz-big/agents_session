@@ -299,3 +299,18 @@ func TestSkillFolderIsTheDaimonSkillsRootBesideTheRuntime(t *testing.T) {
 		t.Fatalf("skill folder = %q, want %q", got, want)
 	}
 }
+
+func TestToolOutputPartsBecomeTheirTextNotJSON(t *testing.T) {
+	d := providertest.Parse(t, factory, imageCase(t)).Sessions[0]
+	for _, it := range d.Items {
+		if it.Kind != model.ItemToolResult {
+			continue
+		}
+		want := "<image path=\"/Users/me/Library/Application Support/kimi-desktop/message-queue-assets/q1/shot.png\">\n</image>"
+		if it.Text == nil || *it.Text != want {
+			t.Fatalf("tool result %q, want the joined text parts", *it.Text)
+		}
+		return
+	}
+	t.Fatal("no tool result")
+}

@@ -3,6 +3,7 @@ package kimi
 import (
 	"encoding/json"
 	"strconv"
+	"strings"
 	"time"
 
 	"asx/internal/provider/assemble"
@@ -120,6 +121,16 @@ func outputText(raw json.RawMessage) string {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
 		return s
+	}
+	var parts []part
+	if json.Unmarshal(raw, &parts) == nil {
+		var texts []string
+		for _, p := range parts {
+			if p.Type == "text" {
+				texts = append(texts, p.Text)
+			}
+		}
+		return strings.Join(texts, "\n")
 	}
 	return assemble.CompactJSON(raw)
 }

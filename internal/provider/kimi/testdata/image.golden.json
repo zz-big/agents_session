@@ -64,8 +64,8 @@
           "TurnSeq": 0,
           "Seq": 2,
           "Kind": "tool_result",
-          "Text": "[{\"type\":\"text\",\"text\":\"\u003cimage path=\\\"/Users/me/Library/Application Support/kimi-desktop/message-queue-assets/q1/shot.png\\\"\u003e\"},{\"type\":\"image_url\",\"imageUrl\":{\"url\":\"kimi-file://f_example\"}},{\"type\":\"text\",\"text\":\"\u003c/image\u003e\"},{\"type\":\"image_url\",\"imageUrl\":{\"url\":\"kimi-file://f_missing\"}}]",
-          "Bytes": 289,
+          "Text": "\u003cimage path=\"/Users/me/Library/Application Support/kimi-desktop/message-queue-assets/q1/shot.png\"\u003e\n\u003c/image\u003e",
+          "Bytes": 107,
           "At": "2026-01-01T01:00:02Z"
         },
         {

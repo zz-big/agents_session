@@ -52,7 +52,7 @@ func New(home string) *Provider {
 }
 
 func (*Provider) Info() provider.Info {
-	return provider.Info{Agent: Agent, DisplayName: "Kimi", ParserVersion: 1, Coverage: coverage, SkillDir: filepath.Join(daimonDir, "skills")}
+	return provider.Info{Agent: Agent, DisplayName: "Kimi", ParserVersion: 2, Coverage: coverage, SkillDir: filepath.Join(daimonDir, "skills")}
 }
 
 func descend(rel string) bool {

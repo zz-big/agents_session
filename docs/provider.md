@@ -261,6 +261,7 @@ Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.app`），核实�
 - 未采集 `tool.duration`：耗时语义（排队、审批）未核实。
 - 用户附件：桌面版把它写进输入正文 `<attachment>{"type":"image","name","path","size"}</attachment>`，`type` 为 `image` 且 `path` 指向 `kimi-desktop/message-queue-assets/` 下的排队副本时，按其相对路径在 provider 自己的 `kimi-desktop` 目录下读取；其余图片与 `type` 为 `file` 的附件（如下载目录里的文档）记为引用型附件，大小取 `size`。排队副本旁有 `retiredAt` 标记，会被回收，回收后重建时记 `bad_attachment`。标签与开头的 `<meta …/>` 一样是桌面版注入的，从正文里去掉。
 - 工具结果图片：`ReadMediaFile` 等工具输出里的 `image_url` 是 `kimi-file://<id>`，对应会话目录的 `media/<id>.<扩展名>`，类型与名称取 `media/meta/<id>.json`。会话媒体随会话保存。
+- 工具结果的 `output` 可以是字符串或内容数组；数组取 `text` 部分按行拼接，图片部分按上一条备份。
 
 ## DeepSeek Harness
 
