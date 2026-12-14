@@ -47,6 +47,7 @@
 ## 外部边界（bridge）
 
 - 外部值校验成领域类型：Seq 与字节数须为非负安全整数，不静默舍入；nil 保持 `null`；时间为 RFC 3339；枚举按已知集合校验，`domain/` 里的集合与对应 Go 类型或列表的取值相同（`TestFrontendEnumsListTheGoValues`，对照表在该测试里）。
+- 字段名靠同一份样例对齐：`TestEveryDesktopReplyIsInTheFrontendFixture` 把 `Desktop` 每个方法的返回值填满写成 `frontend/tests/fixtures/desktop-replies.json`（`-update` 重写），`replies.test.mjs` 用真实解码器读它，任何字段解成 `null` 或方法对不上就失败。改了 Go 的返回类型就重写样例再跑前端测试。
 - 运行时从 Wails 本地资源端点动态导入；生产代码失败时不回退到替身。
 - 搜索高亮返回文本节点，搜索词不进 HTML 或正则。附件 `blob:` URL 在卸载或换内容时撤销。
 

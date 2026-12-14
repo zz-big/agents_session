@@ -1,0 +1,276 @@
+{
+  "AddMachine": {
+    "machines": [
+      "example"
+    ],
+    "problem": "noAnswer"
+  },
+  "Agents": [
+    {
+      "agent": "example",
+      "displayName": "example"
+    }
+  ],
+  "AllowDevice": {
+    "state": "running",
+    "loginUrl": "example",
+    "stalled": true,
+    "address": "example",
+    "error": "example",
+    "devices": [
+      {
+        "id": "example",
+        "name": "example",
+        "user": "example",
+        "lastSeen": "example",
+        "status": "waiting"
+      }
+    ]
+  },
+  "Attachment": {
+    "fileName": "example",
+    "mediaType": "example",
+    "data": "cG5n"
+  },
+  "BlockDevice": {
+    "state": "running",
+    "loginUrl": "example",
+    "stalled": true,
+    "address": "example",
+    "error": "example",
+    "devices": [
+      {
+        "id": "example",
+        "name": "example",
+        "user": "example",
+        "lastSeen": "example",
+        "status": "waiting"
+      }
+    ]
+  },
+  "ChooseFolder": "example",
+  "DiscoverMachines": [
+    "example"
+  ],
+  "ForgetRemoteAccess": {
+    "state": "running",
+    "loginUrl": "example",
+    "stalled": true,
+    "address": "example",
+    "error": "example",
+    "devices": [
+      {
+        "id": "example",
+        "name": "example",
+        "user": "example",
+        "lastSeen": "example",
+        "status": "waiting"
+      }
+    ]
+  },
+  "InstallSkill": {
+    "command": {
+      "state": "outdated",
+      "path": "example"
+    },
+    "skills": [
+      {
+        "agent": "example",
+        "displayName": "example",
+        "state": "outdated",
+        "path": "example"
+      }
+    ]
+  },
+  "Integrations": {
+    "command": {
+      "state": "outdated",
+      "path": "example"
+    },
+    "skills": [
+      {
+        "agent": "example",
+        "displayName": "example",
+        "state": "outdated",
+        "path": "example"
+      }
+    ]
+  },
+  "Items": {
+    "items": [
+      {
+        "session": {
+          "agent": "example",
+          "nativeId": "example"
+        },
+        "turnSeq": 1,
+        "seq": 1,
+        "kind": "tool_call",
+        "text": "example",
+        "call": {
+          "name": "example",
+          "argSummary": "example",
+          "resultItemSeq": 1,
+          "ok": true
+        },
+        "attachments": [
+          {
+            "session": {
+              "agent": "example",
+              "nativeId": "example"
+            },
+            "turnSeq": 1,
+            "itemSeq": 1,
+            "index": 1,
+            "kind": "image",
+            "name": "example",
+            "mediaType": "example",
+            "bytes": 1,
+            "stored": true,
+            "path": "example",
+            "openable": true
+          }
+        ]
+      }
+    ],
+    "next": "example"
+  },
+  "Machines": {
+    "machines": [
+      "example"
+    ]
+  },
+  "OpenAttachment": null,
+  "OpenRemoteLogin": null,
+  "Outline": [
+    {
+      "turnSeq": 1,
+      "prompt": "example"
+    }
+  ],
+  "ProbeMachine": {
+    "online": true,
+    "sessions": 1,
+    "problem": "noAnswer",
+    "error": "example"
+  },
+  "Projects": {
+    "selected": [
+      "example"
+    ]
+  },
+  "RemoteAccess": {
+    "state": "running",
+    "loginUrl": "example",
+    "stalled": true,
+    "address": "example",
+    "error": "example",
+    "devices": [
+      {
+        "id": "example",
+        "name": "example",
+        "user": "example",
+        "lastSeen": "example",
+        "status": "waiting"
+      }
+    ]
+  },
+  "RemoveMachine": {
+    "machines": [
+      "example"
+    ]
+  },
+  "RemoveSkill": {
+    "command": {
+      "state": "outdated",
+      "path": "example"
+    },
+    "skills": [
+      {
+        "agent": "example",
+        "displayName": "example",
+        "state": "outdated",
+        "path": "example"
+      }
+    ]
+  },
+  "RevealAttachment": null,
+  "SaveAttachment": true,
+  "Search": {
+    "hits": [
+      {
+        "session": {
+          "agent": "example",
+          "nativeId": "example"
+        },
+        "title": "example",
+        "project": "example",
+        "at": "2026-01-02T03:04:05Z",
+        "field": "assistant",
+        "turnSeq": 1,
+        "itemSeq": 1,
+        "snippet": "example"
+      }
+    ],
+    "next": "example"
+  },
+  "SelectProjects": {
+    "selected": [
+      "example"
+    ]
+  },
+  "Session": {
+    "session": {
+      "agent": "example",
+      "nativeId": "example"
+    },
+    "title": "example",
+    "cwd": "example",
+    "project": "example",
+    "branch": "example",
+    "startedAt": "2026-01-02T03:04:05Z",
+    "lastActiveAt": "2026-01-02T03:04:05Z",
+    "turns": 1,
+    "agentVersion": "example",
+    "models": [
+      "example"
+    ],
+    "inputTokens": 1,
+    "outputTokens": 1,
+    "cacheRead": 1
+  },
+  "Sessions": {
+    "sessions": [
+      {
+        "session": {
+          "agent": "example",
+          "nativeId": "example"
+        },
+        "title": "example",
+        "cwd": "example",
+        "project": "example",
+        "branch": "example",
+        "startedAt": "2026-01-02T03:04:05Z",
+        "lastActiveAt": "2026-01-02T03:04:05Z",
+        "turns": 1
+      }
+    ],
+    "next": "example"
+  },
+  "SetRemoteAccess": {
+    "state": "running",
+    "loginUrl": "example",
+    "stalled": true,
+    "address": "example",
+    "error": "example",
+    "devices": [
+      {
+        "id": "example",
+        "name": "example",
+        "user": "example",
+        "lastSeen": "example",
+        "status": "waiting"
+      }
+    ]
+  }
+}
