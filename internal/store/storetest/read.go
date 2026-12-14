@@ -15,16 +15,19 @@ func runReadFilters(t *testing.T, open func(*testing.T) store.Store) {
 	t.Run("read: kinds filter before paging and byte cap", func(t *testing.T) {
 		st := open(t)
 		k := model.SessionKey{Agent: "example", NativeID: "read"}
-		b := model.Batch{Sessions: []model.Session{{Key: k}}, Turns: []model.Turn{{Session: k}}}
+		b := model.Batch{Sessions: []model.Session{{Key: k, Cwd: ptr("/w")}}, Turns: []model.Turn{{Session: k, End: model.TurnOpen}}}
 		huge := strings.Repeat("x", store.MaxItemPageBytes+1)
 		for i, kind := range []model.ItemKind{model.ItemUserMessage, model.ItemToolCall, model.ItemToolResult, model.ItemAssistantMessage, model.ItemAssistantMessage} {
 			text := "text"
 			if kind == model.ItemToolResult {
 				text = huge
 			}
-			b.Items = append(b.Items, model.Item{Session: k, Seq: i, Kind: kind, Text: &text})
+			v := model.Item{Session: k, Seq: i, Kind: kind, Text: &text}
+			if kind == model.ItemToolCall {
+				v.Call = &model.Call{Name: "Read"}
+			}
+			b.Items = append(b.Items, v)
 		}
-		b.ToolCalls = []model.ToolCall{{Session: k, ItemSeq: 1, Name: "Read"}}
 		mustApply(t, st, store.SourceState{Ref: model.SourceRef{Agent: k.Agent, Path: "/fixture"}}, b)
 		q := store.ItemQuery{Session: k, Kinds: []model.ItemKind{model.ItemUserMessage, model.ItemAssistantMessage}, Limit: 1}
 		var seqs []int
@@ -33,9 +36,6 @@ func runReadFilters(t *testing.T, open func(*testing.T) store.Store) {
 			p, err := st.ListItems(ctx, q)
 			if err != nil {
 				t.Fatal(err)
-			}
-			if len(p.ToolCalls) != 0 {
-				t.Fatal("excluded call metadata")
 			}
 			for _, item := range p.Items {
 				seqs = append(seqs, item.Seq)
@@ -70,12 +70,12 @@ func runReadFilters(t *testing.T, open func(*testing.T) store.Store) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(p.ToolCalls) != 1 || p.ToolCalls[0].ItemSeq != 1 {
+		if len(p.Items) != 1 || p.Items[0].Call == nil || p.Items[0].Call.Name != "Read" {
 			t.Fatal("call join")
 		}
 		q.Kinds = []model.ItemKind{model.ItemReasoning}
 		p, err = st.ListItems(ctx, q)
-		if err != nil || len(p.Items) != 0 || len(p.ToolCalls) != 0 {
+		if err != nil || len(p.Items) != 0 {
 			t.Fatal("empty filtered page", err)
 		}
 	})
@@ -88,7 +88,7 @@ func runReadFilters(t *testing.T, open func(*testing.T) store.Store) {
 			k := model.SessionKey{Agent: "example", NativeID: string(rune('a' + i))}
 			b.Sessions = append(b.Sessions, model.Session{Key: k, Cwd: &p})
 		}
-		b.Sessions = append(b.Sessions, model.Session{Key: model.SessionKey{Agent: "example", NativeID: "unknown"}})
+		b.Sessions = append(b.Sessions, model.Session{Key: model.SessionKey{Agent: "example", NativeID: "unknown"}, ParentID: ptr("p")})
 		mustApply(t, st, store.SourceState{Ref: model.SourceRef{Agent: "example", Path: "/fixture"}}, b)
 		for _, tc := range []struct {
 			path  string
@@ -110,7 +110,7 @@ func runFilteredByteCap(t *testing.T, open func(*testing.T) store.Store) {
 		st := open(t)
 		key := model.SessionKey{Agent: "example", NativeID: "large-filtered"}
 		text := strings.Repeat("x", store.MaxItemPageBytes/2+1)
-		mustApply(t, st, store.SourceState{Ref: model.SourceRef{Agent: key.Agent, Path: "/filtered"}}, model.Batch{Sessions: []model.Session{{Key: key}}, Turns: []model.Turn{{Session: key}}, Items: []model.Item{
+		mustApply(t, st, store.SourceState{Ref: model.SourceRef{Agent: key.Agent, Path: "/filtered"}}, model.Batch{Sessions: []model.Session{{Key: key, Cwd: ptr("/w")}}, Turns: []model.Turn{{Session: key, End: model.TurnOpen}}, Items: []model.Item{
 			{Session: key, Seq: 0, Kind: model.ItemAssistantMessage, Text: &text},
 			{Session: key, Seq: 1, Kind: model.ItemToolResult, Text: &text},
 			{Session: key, Seq: 2, Kind: model.ItemAssistantMessage, Text: &text},
@@ -137,7 +137,7 @@ func runFilteredByteCap(t *testing.T, open func(*testing.T) store.Store) {
 		st := open(t)
 		k := model.SessionKey{Agent: "example", NativeID: "attach"}
 		text := "text"
-		b := model.Batch{Sessions: []model.Session{{Key: k}}, Turns: []model.Turn{{Session: k}, {Session: k, Seq: 1}}}
+		b := model.Batch{Sessions: []model.Session{{Key: k, Cwd: ptr("/w")}}, Turns: []model.Turn{{Session: k, End: model.TurnOpen}, {Session: k, Seq: 1, End: model.TurnOpen}}}
 		for turn := 0; turn < 2; turn++ {
 			b.Items = append(b.Items,
 				model.Item{Session: k, TurnSeq: turn, Seq: 0, Kind: model.ItemUserMessage, Text: &text},

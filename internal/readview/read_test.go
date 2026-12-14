@@ -105,11 +105,11 @@ func TestSelectionFinalReplyAndExpansions(t *testing.T) {
 		{Session: testKey, Seq: 0, Kind: model.ItemUserMessage, Text: ptr("input")},
 		{Session: testKey, Seq: 1, Kind: model.ItemAssistantMessage, Text: ptr("intermediate")},
 		{Session: testKey, Seq: 2, Kind: model.ItemReasoning, Text: ptr("reasoning")},
-		{Session: testKey, Seq: 3, Kind: model.ItemToolCall, Text: ptr("raw call")},
-		{Session: testKey, Seq: 4, Kind: model.ItemToolResult, Text: ptr("result body")},
+		{Session: testKey, Seq: 3, Kind: model.ItemToolCall, Text: ptr("raw call"), Call: &model.Call{Name: "Read", Args: ptr("file")}},
+		{Session: testKey, Seq: 4, Kind: model.ItemToolResult, Text: ptr("result body"), Result: &model.Result{CallSeq: 3, OK: ptr(true)}},
 		{Session: testKey, Seq: 5, Kind: model.ItemAssistantMessage, Text: ptr("final")},
-		{Session: testKey, TurnSeq: 1, Kind: model.ItemToolCall, Text: ptr("tool-only")},
-	}, ToolCalls: []model.ToolCall{{Session: testKey, ItemSeq: 3, Name: "Read", ArgSummary: ptr("file"), OK: ptr(true)}}}
+		{Session: testKey, TurnSeq: 1, Kind: model.ItemToolCall, Text: ptr("tool-only"), Call: &model.Call{Name: "Tool"}},
+	}}
 	apply(t, r.Store, b)
 	r.tiny = true
 	r.forbidResults = true
@@ -260,7 +260,7 @@ func TestWindowAndFullMutationBoundaries(t *testing.T) {
 			r := seed(t, 3, true)
 			r.tiny = true
 			r.mutate = func() {
-				b := model.Batch{Sessions: []model.Session{{Key: testKey, LastActiveAt: ptr(time.Unix(2, 0))}}}
+				b := model.Batch{Sessions: []model.Session{{Key: testKey, Cwd: ptr("/w"), LastActiveAt: ptr(time.Unix(2, 0))}}}
 				switch mode {
 				case "new-turn":
 					b.Turns = []model.Turn{{Session: testKey, Seq: 3, End: model.TurnOpen}}
@@ -272,7 +272,7 @@ func TestWindowAndFullMutationBoundaries(t *testing.T) {
 						t.Fatal(err)
 					}
 					for i := 0; i < 3; i++ {
-						b.Turns = append(b.Turns, model.Turn{Session: testKey, Seq: i})
+						b.Turns = append(b.Turns, model.Turn{Session: testKey, Seq: i, End: model.TurnOpen})
 						b.Items = append(b.Items, model.Item{Session: testKey, TurnSeq: i, Kind: model.ItemAssistantMessage, Text: ptr("reset")})
 					}
 				}
@@ -367,13 +367,10 @@ func TestFinalReplyKeepsItsPositionAmongToolCalls(t *testing.T) {
 	r := seed(t, 1, false)
 	apply(t, r.Store, model.Batch{Turns: []model.Turn{{Session: testKey, Seq: 0, End: model.TurnInterrupted}}, Items: []model.Item{
 		{Session: testKey, Seq: 0, Kind: model.ItemUserMessage, Text: ptr("input")},
-		{Session: testKey, Seq: 1, Kind: model.ItemToolCall, Text: ptr("first call")},
+		{Session: testKey, Seq: 1, Kind: model.ItemToolCall, Text: ptr("first call"), Call: &model.Call{Name: "Read"}},
 		{Session: testKey, Seq: 2, Kind: model.ItemAssistantMessage, Text: ptr("early")},
 		{Session: testKey, Seq: 3, Kind: model.ItemAssistantMessage, Text: ptr("final")},
-		{Session: testKey, Seq: 4, Kind: model.ItemToolCall, Text: ptr("late call")},
-	}, ToolCalls: []model.ToolCall{
-		{Session: testKey, ItemSeq: 1, Name: "Read"},
-		{Session: testKey, ItemSeq: 4, Name: "Edit"},
+		{Session: testKey, Seq: 4, Kind: model.ItemToolCall, Text: ptr("late call"), Call: &model.Call{Name: "Edit"}},
 	}})
 	got, text := output(t, r, Options{Turn: -1, JSON: true, Tools: true})
 	var seqs []int

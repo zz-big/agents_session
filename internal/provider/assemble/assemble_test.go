@@ -13,19 +13,19 @@ var key = model.SessionKey{Agent: "fake", NativeID: "s"}
 func TestItemBoundsOnlyToolTextAndCountsHiddenBytes(t *testing.T) {
 	turn := model.Turn{Session: key, Seq: 2}
 	long := strings.Repeat("x", ToolTextLimit+10)
-	call := Item(turn, 0, model.ItemToolResult, long, 0, nil)
+	call := newItem(turn, 0, model.ItemToolResult, long, 0, nil)
 	if len(*call.Text) != ToolTextLimit || call.Bytes != int64(len(long)) || call.TurnSeq != 2 {
 		t.Fatalf("tool item %d bytes %d", len(*call.Text), call.Bytes)
 	}
-	msg := Item(turn, 1, model.ItemAssistantMessage, long, 0, nil)
+	msg := newItem(turn, 1, model.ItemAssistantMessage, long, 0, nil)
 	if len(*msg.Text) != len(long) {
 		t.Fatal("message text was truncated")
 	}
-	hidden := Item(turn, 2, model.ItemReasoning, "", 40, nil)
+	hidden := newItem(turn, 2, model.ItemReasoning, "", 40, nil)
 	if hidden.Text != nil || hidden.Bytes != 40 {
 		t.Fatalf("hidden reasoning %+v", hidden)
 	}
-	if empty := Item(turn, 3, model.ItemUserMessage, "", 0, nil); empty.Text == nil || *empty.Text != "" {
+	if empty := newItem(turn, 3, model.ItemUserMessage, "", 0, nil); empty.Text == nil || *empty.Text != "" {
 		t.Fatal("empty user message must keep empty text")
 	}
 }
@@ -37,33 +37,36 @@ func TestBoundedKeepsValidUTF8(t *testing.T) {
 }
 
 func TestCallsPairWithTheirResultOnce(t *testing.T) {
-	var b model.Batch
-	turn := NewTurn(model.Turn{Session: key, Seq: 1})
-	seq := turn.Add(model.ItemToolCall, CallText("run", strings.Repeat("a", 600)), 0, nil, &b)
-	call := turn.Call("c1", "run", strings.Repeat("a", 600), seq, &b)
-	if len(*call.ArgSummary) != ArgSummaryLimit || !turn.Awaits("c1") || *call.NativeID != "c1" {
-		t.Fatalf("call %+v", call)
-	}
+	r := NewRecorder(key)
+	turn := r.Begin(nil, "")
+	seq := r.ToolCall(turn, "c1", "run", strings.Repeat("a", 600), nil)
 	d := time.Second
-	res := turn.Add(model.ItemToolResult, "out", 0, nil, &b)
-	if !turn.Result("c1", res, false, &d, &b) || turn.Awaits("c1") {
-		t.Fatal("result did not pair")
+	res := r.ToolResult(turn, "c1", "out", false, &d, nil)
+	again := r.ToolResult(turn, "c1", "again", true, nil, nil)
+	other := r.ToolResult(turn, "other", "other", true, nil, nil)
+	b := r.Flush()
+	call := b.Items[seq].Call
+	if len(*call.Args) != ArgSummaryLimit || *call.NativeID != "c1" || b.Items[seq].Kind != model.ItemToolCall || *b.Items[seq].Text != "run "+strings.Repeat("a", 600) {
+		t.Fatalf("call %+v", b.Items[seq])
 	}
-	if turn.Result("c1", res, true, nil, &b) || turn.Result("other", res, true, nil, &b) {
+	if p := b.Items[res].Result; p == nil || p.CallSeq != seq || *p.OK || *p.Duration != d || r.Awaits(turn, "c1") {
+		t.Fatalf("result did not pair: %+v", b.Items[res])
+	}
+	if b.Items[again].Result != nil || b.Items[other].Result != nil {
 		t.Fatal("unpaired result reported as paired")
 	}
-	last := b.ToolCalls[len(b.ToolCalls)-1]
-	if *last.ResultItemSeq != res || *last.OK || *last.Duration != d || len(b.Items) != 2 || b.Items[1].Seq != 1 {
-		t.Fatalf("batch %+v", b)
+	if err := b.Check(); err != nil || len(b.Items) != 4 {
+		t.Fatalf("batch %+v: %v", b, err)
 	}
 }
 
 func TestCallWithoutIDIsNotAwaited(t *testing.T) {
-	var b model.Batch
-	turn := Turn{Turn: model.Turn{Session: key}}
-	call := turn.Call("", "run", "", 0, &b)
-	if call.NativeID != nil || call.ArgSummary != nil || len(turn.Pending) != 0 || len(b.ToolCalls) != 1 {
-		t.Fatalf("call %+v pending %v", call, turn.Pending)
+	r := NewRecorder(key)
+	turn := r.Begin(nil, "")
+	seq := r.ToolCall(turn, "", "run", "", nil)
+	call := r.Flush().Items[seq].Call
+	if call.NativeID != nil || call.Args != nil || len(r.Turns[turn].Pending) != 0 {
+		t.Fatalf("call %+v pending %v", call, r.Turns[turn].Pending)
 	}
 }
 
@@ -89,21 +92,16 @@ func TestTimeIsUTCMillisecondsAndNilWhenUnparsable(t *testing.T) {
 	}
 }
 
-func TestToolCallAddsTheCallItemAndAwaitsItsResult(t *testing.T) {
-	var b model.Batch
-	turn := NewTurn(model.Turn{Session: key, Seq: 1})
-	turn.Add(model.ItemUserMessage, "go", 0, nil, &b)
-	seq := turn.ToolCall("c1", "run", `{"a":1}`, nil, &b)
-	if seq != 1 || *b.Items[1].Text != `run {"a":1}` || b.Items[1].Kind != model.ItemToolCall || !turn.Awaits("c1") || b.ToolCalls[0].ItemSeq != 1 {
-		t.Fatalf("seq %d batch %+v", seq, b)
-	}
+func at(min int) *time.Time {
+	t := time.Date(2026, 1, 1, 9, min, 0, 0, time.UTC)
+	return &t
 }
 
-func TestTurnAttacherNumbersAttachmentsOfTheTurnItem(t *testing.T) {
-	var b model.Batch
-	turn := NewTurn(model.Turn{Session: key, Seq: 2})
-	turn.Attacher(3, &b).Add("a:0", Attachment(model.AttachmentImage, "image/png", []byte("png")), nil)
-	if a := b.Attachments[0]; a.Session != key || a.TurnSeq != 2 || a.ItemSeq != 3 || a.Index != 0 {
-		t.Fatalf("attachment %+v", a)
+func TestMillisIsUTCAndUnknownWhenNotPositive(t *testing.T) {
+	if Millis(0) != nil || Millis(-1) != nil {
+		t.Fatal("non-positive millis must be unknown")
+	}
+	if got := Millis(1767258300000); got.Location() != time.UTC || got.UnixMilli() != 1767258300000 {
+		t.Fatalf("got %v", got)
 	}
 }

@@ -6,6 +6,7 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/assemble"
 )
 
 type Location struct {
@@ -16,21 +17,44 @@ type Location struct {
 
 func (l Location) LineAt(offset int64) ([]byte, error) { return lineAt(l.Ref.Path, l.decoder, offset) }
 
-type Machine[S State] interface {
+type Recording struct {
+	Checkpoint
+	assemble.Recorder
+}
+
+func (r *Recording) Record() *Recording { return r }
+
+type Recorded interface {
+	State
+	Record() *Recording
+}
+
+type Machine[S Recorded, R any] interface {
 	Start(ref model.SourceRef) (S, error)
 	Resume(s S) bool
-	Line(at Location, s S, line []byte, b *model.Batch) error
-	Identity(s S) (session model.Session, final bool)
+	Decode(line []byte) (rec R, kind string, err error)
+	Translate(at Location, s S, rec R) error
+}
+
+func translate[S Recorded, R any](m Machine[S, R], cat Catalog, at Location, s S, line []byte) error {
+	rec, kind, err := m.Decode(line)
+	if err != nil {
+		return err
+	}
+	if _, known := cat.Role(kind); cat.Kind != nil && !known {
+		s.Record().Unknown(kind)
+	}
+	return m.Translate(at, s, rec)
 }
 
 func Parse[T any, S interface {
 	*T
-	State
-}](ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits, dec Decoder, m Machine[S]) (provider.ParseResult, error) {
+	Recorded
+}, R any](ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits, opts Options, m Machine[S, R]) (provider.ParseResult, error) {
 	var s S
 	if len(cur) > 0 {
 		s = S(new(T))
-		if !Decode(cur, s) || s.Base().Source != ref.Path || !s.Base().Valid() || !m.Resume(s) {
+		if !Decode(cur, s) || s.Base().Source != ref.Path || !s.Base().Valid() || !s.Record().Consistent() || !m.Resume(s) {
 			return provider.ParseResult{Reset: true}, nil
 		}
 	} else {
@@ -40,10 +64,10 @@ func Parse[T any, S interface {
 		}
 		s = started
 	}
-	var b model.Batch
-	res, err := Read(ctx, ref.Path, s.Base().Position, lim.MaxBytes, dec, func(offset int64, line []byte) {
-		if err := m.Line(Location{Ref: ref, Offset: offset, decoder: dec}, s, line, &b); err != nil {
-			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Code: model.DiagnosticBadRecord, Message: err.Error()})
+	var failed []model.Diagnostic
+	res, err := Read(ctx, ref.Path, s.Base().Position, lim.MaxBytes, opts.Decoder, func(offset int64, line []byte) {
+		if err := translate(m, opts.Catalog, Location{Ref: ref, Offset: offset, decoder: opts.Decoder}, s, line); err != nil {
+			failed = append(failed, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Code: model.DiagnosticBadRecord, Message: err.Error()})
 		}
 	})
 	if err != nil || res.Reset {
@@ -52,6 +76,8 @@ func Parse[T any, S interface {
 	if res.Next == s.Base().Position {
 		return provider.ParseResult{Next: cur}, nil
 	}
+	b := s.Record().Flush()
+	b.Diagnostics = append(b.Diagnostics, failed...)
 	for i := range b.Diagnostics {
 		b.Diagnostics[i].Source = ref
 	}

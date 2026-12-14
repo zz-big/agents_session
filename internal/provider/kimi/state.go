@@ -11,6 +11,7 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/assemble"
 )
 
 const maxStateBytes = 1 << 20
@@ -68,30 +69,29 @@ func (p *Provider) parseState(ctx context.Context, ref model.SourceRef) (provide
 		return provider.ParseResult{}, fmt.Errorf("kimi: invalid state source %s: %w", ref.Path, provider.ErrBroken)
 	}
 	state, data, err := readState(s.dir)
-	var b model.Batch
+	r := assemble.NewRecorder(model.SessionKey{Agent: Agent, NativeID: s.id})
 	switch {
 	case data != nil && err != nil:
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "state", Code: model.DiagnosticBadRecord, Message: err.Error()})
-		return provider.ParseResult{Batch: b}, nil
+		r.Diagnose("state", model.DiagnosticBadRecord, err.Error())
+		return provider.ParseResult{Batch: r.Flush()}, nil
 	case err != nil:
 		return provider.ParseResult{}, err
 	}
-	key := model.SessionKey{Agent: Agent, NativeID: s.id}
 	if title, ok := state.customTitle(); ok {
-		b.Titles = append(b.Titles, model.SessionTitle{Session: key, Title: title})
-		return provider.ParseResult{Batch: b}, nil
+		r.Title(title)
+		return provider.ParseResult{Batch: r.Flush()}, nil
 	}
 	if state.Custom.SessionKind != conversationKind || state.Custom.ConversationKey == "" {
-		return provider.ParseResult{Batch: b}, nil
+		return provider.ParseResult{Batch: r.Flush()}, nil
 	}
-	title, err := generatedTitle(filepath.Dir(s.dir), state.Custom.ConversationKey, &b)
+	title, err := generatedTitle(filepath.Dir(s.dir), state.Custom.ConversationKey, &r)
 	if err != nil {
 		return provider.ParseResult{}, err
 	}
 	if title != "" {
-		b.Titles = append(b.Titles, model.SessionTitle{Session: key, Title: title})
+		r.Title(title)
 	}
-	return provider.ParseResult{Batch: b}, nil
+	return provider.ParseResult{Batch: r.Flush()}, nil
 }
 
 func (p *Provider) Identify(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {

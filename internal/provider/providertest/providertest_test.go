@@ -45,7 +45,7 @@ func TestDiagnosticsMustNameTheParsedSource(t *testing.T) {
 		source model.SourceRef
 		ok     bool
 	}{{"parsed source", ref, true}, {"no source", model.SourceRef{}, false}, {"another source", other, false}} {
-		res := provider.ParseResult{Next: model.Cursor("next"), Batch: model.Batch{Diagnostics: []model.Diagnostic{{Source: tc.source, Key: "1", Code: model.DiagnosticBadRecord}}}}
+		res := provider.ParseResult{Next: model.Cursor("next"), Batch: model.Batch{Diagnostics: []model.Diagnostic{{Source: tc.source, Key: "1", Code: model.DiagnosticBadRecord, Message: "m"}}}}
 		problem := resultProblem(ref, res, nil)
 		if (problem == "") != tc.ok || (!tc.ok && !strings.Contains(problem, "diagnostic")) {
 			t.Errorf("%s: problem %q", tc.name, problem)
@@ -53,12 +53,17 @@ func TestDiagnosticsMustNameTheParsedSource(t *testing.T) {
 	}
 }
 
-func TestDiagnosticsMustCarryAKnownCode(t *testing.T) {
+func TestBatchesMustMeetTheCaptureSpec(t *testing.T) {
 	ref := model.SourceRef{Agent: "fake", Path: "/Users/me/.fake/a.log"}
-	for _, code := range []model.DiagnosticCode{"", "made_up"} {
-		res := provider.ParseResult{Next: model.Cursor("next"), Batch: model.Batch{Diagnostics: []model.Diagnostic{{Source: ref, Key: "1", Code: code}}}}
-		if problem := resultProblem(ref, res, nil); !strings.Contains(problem, "unknown code") {
-			t.Errorf("code %q: problem %q", code, problem)
+	key := model.SessionKey{Agent: "fake", NativeID: "s"}
+	for name, b := range map[string]model.Batch{
+		"unknown diagnostic code":   {Diagnostics: []model.Diagnostic{{Source: ref, Key: "1", Code: "made_up", Message: "m"}}},
+		"user message without text": {Items: []model.Item{{Session: key, Kind: model.ItemUserMessage}}},
+		"tool call without a name":  {Items: []model.Item{{Session: key, Kind: model.ItemToolCall, Call: &model.Call{}}}},
+	} {
+		res := provider.ParseResult{Next: model.Cursor("next"), Batch: b}
+		if problem := resultProblem(ref, res, nil); !strings.Contains(problem, "capture spec") {
+			t.Errorf("%s: problem %q", name, problem)
 		}
 	}
 }
@@ -96,18 +101,16 @@ func TestInvariantsFlagRepoIDTruncatedMessagesAndDanglingResults(t *testing.T) {
 	key := model.SessionKey{Agent: "fake", NativeID: "s"}
 	text := "short"
 	repo := "example.com/team/project"
-	result := 3
 	early, late := time.Unix(10, 0), time.Unix(5, 0)
 	snap := storetest.Snapshot{Sessions: []storetest.Content{{
 		SessionDetail: store.SessionDetail{Session: model.Session{Key: key, RepoID: &repo, StartedAt: &early, LastActiveAt: &late}},
 		Items: []model.Item{
 			{Session: key, Seq: 0, Kind: model.ItemUserMessage, Text: &text, Bytes: 99},
-			{Session: key, Seq: 1, Kind: model.ItemToolResult, Text: &text, Bytes: 1},
+			{Session: key, Seq: 1, Kind: model.ItemToolResult, Text: &text, Bytes: 1, Result: &model.Result{CallSeq: 3}},
 		},
-		ToolCalls: []model.ToolCall{{Session: key, ItemSeq: 2, ResultItemSeq: &result}},
 	}}}
 	got := strings.Join(invariantProblems(snap), "\n")
-	for _, want := range []string{"RepoID", "last active", "of kind user_message is shorter", "text is longer", "has no name", "result 3 is not a tool_result"} {
+	for _, want := range []string{"RepoID", "last active", "of kind user_message is shorter", "text is longer", "links to 3, which is not a tool_call"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}

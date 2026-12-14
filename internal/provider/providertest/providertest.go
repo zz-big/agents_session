@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"testing"
 
 	"asx/internal/model"
@@ -162,15 +161,15 @@ func resultProblem(ref model.SourceRef, res provider.ParseResult, from model.Cur
 	if res.Reset && (res.More || len(res.Next) != 0 || !reflect.DeepEqual(res.Batch, model.Batch{})) {
 		return fmt.Sprintf("Reset must come alone, got %+v", res)
 	}
+	if err := res.Batch.Check(); err != nil {
+		return fmt.Sprintf("batch violates the capture spec: %v", err)
+	}
 	if res.More && (len(res.Next) == 0 || bytes.Equal(res.Next, from)) {
 		return fmt.Sprintf("More without progress from cursor %q", from)
 	}
 	for _, d := range res.Batch.Diagnostics {
 		if d.Source != ref {
 			return fmt.Sprintf("diagnostic %q names source %+v, want the parsed source %+v", d.Key, d.Source, ref)
-		}
-		if !slices.Contains(model.DiagnosticCodes, d.Code) {
-			return fmt.Sprintf("diagnostic %q has unknown code %q", d.Key, d.Code)
 		}
 	}
 	return ""

@@ -14,21 +14,29 @@ import (
 type rollouts struct{}
 
 func (rollouts) Start(model.SourceRef) (*checkpoint, error) {
-	return &checkpoint{Turns: assemble.NewTurns()}, nil
+	return &checkpoint{Recording: linefile.Recording{Recorder: assemble.NewRecorder(model.SessionKey{Agent: Agent})}}, nil
 }
 
-func (rollouts) Resume(c *checkpoint) bool { return c.Turns.Consistent() }
+func (rollouts) Resume(*checkpoint) bool { return true }
 
 var errRollout = errors.New("invalid rollout record")
 
-func (rollouts) Line(at linefile.Location, c *checkpoint, line []byte, b *model.Batch) error {
+type rolloutLine struct {
+	record record
+	object object
+}
+
+func (rollouts) Decode(line []byte) (rolloutLine, string, error) {
 	var r record
 	if json.Unmarshal(line, &r) != nil || r.Type == "" {
-		return errRollout
+		return rolloutLine{}, "", errRollout
 	}
 	o := obj(r.Payload)
-	Catalog.Check(kindOf(r.Type, o), b)
-	c.consume(at, r, o, b)
+	return rolloutLine{r, o}, kindOf(r.Type, o), nil
+}
+
+func (rollouts) Translate(at linefile.Location, c *checkpoint, l rolloutLine) error {
+	c.consume(at, l.record, l.object)
 	return nil
 }
 
@@ -41,5 +49,3 @@ func rolloutID(path string) string {
 	}
 	return ids[len(ids)-1]
 }
-
-func (rollouts) Identity(c *checkpoint) (model.Session, bool) { return c.Session, c.OwnHeader }

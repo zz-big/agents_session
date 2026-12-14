@@ -120,13 +120,16 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 }
 
 func granted(u provider.Unit, g projects.Grant, b model.Batch) (model.Batch, error) {
+	if err := b.Check(); err != nil {
+		return model.Batch{}, fmt.Errorf("%w: %w", ErrConflict, err)
+	}
 	for _, d := range b.Diagnostics {
 		if d.Source != u.Ref {
 			return model.Batch{}, fmt.Errorf("%w: foreign diagnostic", ErrConflict)
 		}
 	}
 	if !u.Mode.Session() {
-		if len(b.Sessions)+len(b.Turns)+len(b.Items)+len(b.ToolCalls)+len(b.Usage)+len(b.Attachments) > 0 {
+		if len(b.Sessions)+len(b.Turns)+len(b.Items)+len(b.Usage)+len(b.Attachments) > 0 {
 			return model.Batch{}, fmt.Errorf("%w: annotation carries session rows", ErrConflict)
 		}
 		out := model.Batch{Diagnostics: b.Diagnostics}
@@ -137,7 +140,7 @@ func granted(u provider.Unit, g projects.Grant, b model.Batch) (model.Batch, err
 		}
 		return out, nil
 	}
-	keys := make([]model.SessionKey, 0, len(b.Sessions)+len(b.Turns)+len(b.Items)+len(b.ToolCalls)+len(b.Usage)+len(b.Titles)+len(b.Attachments))
+	keys := make([]model.SessionKey, 0, len(b.Sessions)+len(b.Turns)+len(b.Items)+len(b.Usage)+len(b.Titles)+len(b.Attachments))
 	for _, r := range b.Sessions {
 		keys = append(keys, r.Key)
 		if g.Project.Session.NativeID != "" && r.Cwd != nil && filepath.Clean(*r.Cwd) != g.Project.Cwd {
@@ -148,9 +151,6 @@ func granted(u provider.Unit, g projects.Grant, b model.Batch) (model.Batch, err
 		keys = append(keys, r.Session)
 	}
 	for _, r := range b.Items {
-		keys = append(keys, r.Session)
-	}
-	for _, r := range b.ToolCalls {
 		keys = append(keys, r.Session)
 	}
 	for _, r := range b.Usage {

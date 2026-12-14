@@ -53,7 +53,7 @@ func Open(path string, mode Mode) (store.Store, error) {
 	}
 	s := &database{}
 	if mode == ReadWrite {
-		if s.w, err = open(writerDriver, abs, "rwc", 1, "journal_mode(WAL)", "synchronous(NORMAL)"); err == nil {
+		if s.w, err = open(writerDriver, abs, "rwc", 1, "journal_mode(WAL)", "synchronous(NORMAL)", "foreign_keys(1)"); err == nil {
 			err = s.initialize()
 		}
 	}

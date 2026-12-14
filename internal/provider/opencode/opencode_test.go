@@ -80,11 +80,11 @@ func TestParseBuildsTurnsFromUserAssistantAndIdleMessages(t *testing.T) {
 			t.Errorf("encrypted reasoning keeps only its length: %+v", it)
 		}
 	}
-	final := map[int]model.ToolCall{}
-	for _, c := range b.ToolCalls {
+	final := map[int]storetest.ToolCall{}
+	for _, c := range storetest.CallsOf(b.Items) {
 		final[c.ItemSeq] = c
 	}
-	if c := final[3]; c.Name != "read" || *c.ArgSummary != `{"path":"/work/example/plan.md"}` || *c.ResultItemSeq != 4 || !*c.OK {
+	if c := final[3]; c.Name != "read" || *c.Args != `{"path":"/work/example/plan.md"}` || *c.ResultSeq != 4 || !*c.OK {
 		t.Errorf("completed tool %+v", c)
 	}
 	if c := final[5]; c.OK == nil || *c.OK {
@@ -206,8 +206,8 @@ func TestUnknownTypesAndBadDataBecomeDiagnosticsWithoutStoppingTheSession(t *tes
 	if len(b.Turns) != 1 || b.Turns[0].End != model.TurnUnknown || b.Turns[0].EndedAt == nil {
 		t.Errorf("an unknown outcome ends the turn as unknown: %+v", b.Turns)
 	}
-	for _, c := range b.ToolCalls {
-		if c.ResultItemSeq != nil || c.OK != nil {
+	for _, c := range storetest.CallsOf(b.Items) {
+		if c.ResultSeq != nil || c.OK != nil {
 			t.Errorf("a tool in an unknown state has no result: %+v", c)
 		}
 	}
@@ -361,8 +361,8 @@ func TestSnapshotsKeepStoreInvariants(t *testing.T) {
 				t.Errorf("item %d/%d longer than its bytes", it.TurnSeq, it.Seq)
 			}
 		}
-		for _, call := range c.ToolCalls {
-			if call.Name == "" || (call.ResultItemSeq != nil && kinds[[2]int{call.TurnSeq, *call.ResultItemSeq}] != model.ItemToolResult) {
+		for _, call := range c.Calls() {
+			if call.Name == "" || (call.ResultSeq != nil && kinds[[2]int{call.TurnSeq, *call.ResultSeq}] != model.ItemToolResult) {
 				t.Errorf("tool call %+v", call)
 			}
 		}

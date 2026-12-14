@@ -10,7 +10,7 @@ import (
 
 var pathKeys = []string{"path", "working_directory", "target_directory"}
 
-func (c *checkpoint) locate(project string, blocks []block, b *model.Batch) {
+func (c *checkpoint) locate(project string, blocks []block) {
 	if c.Session.ParentID != nil {
 		return
 	}
@@ -39,13 +39,10 @@ func (c *checkpoint) locate(project string, blocks []block, b *model.Batch) {
 		return
 	}
 	for dir := range found {
-		switch {
-		case c.Session.Cwd == nil:
-			c.Session.Cwd = &dir
-			b.Sessions = []model.Session{c.Session}
-		case *c.Session.Cwd != dir:
-			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "cwd", Code: model.DiagnosticIdentityConflict, Message: "tool paths match the project directory name in two places"})
+		if !c.SetCwd(dir) {
+			c.Diagnose("cwd", model.DiagnosticIdentityConflict, "tool paths match the project directory name in two places")
 		}
+		c.Settle()
 	}
 }
 

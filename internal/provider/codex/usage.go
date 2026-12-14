@@ -3,7 +3,6 @@ package codex
 import (
 	"encoding/json"
 
-	"asx/internal/model"
 	"asx/internal/provider/assemble"
 )
 
@@ -19,7 +18,7 @@ func (t tokens) empty() bool {
 	return t.In == nil && t.Out == nil && t.CacheRead == nil && t.CacheWrite == nil
 }
 
-func (c *checkpoint) tokenCount(info object, ordinal json.RawMessage, turn *assemble.Turn, b *model.Batch) {
+func (c *checkpoint) tokenCount(info object, ordinal json.RawMessage, seq int, ok bool) {
 	last := readTokens(obj(info["last_token_usage"]))
 	var total *tokens
 	if t := readTokens(obj(info["total_token_usage"])); !t.empty() {
@@ -29,7 +28,7 @@ func (c *checkpoint) tokenCount(info object, ordinal json.RawMessage, turn *asse
 	if total != nil {
 		c.PrevTotal = total
 	}
-	if turn == nil {
+	if !ok {
 		return
 	}
 	amount := last
@@ -60,12 +59,12 @@ func (c *checkpoint) tokenCount(info object, ordinal json.RawMessage, turn *asse
 	if amount.empty() || len(ordinal) == 0 || string(ordinal) == "null" {
 		return
 	}
-	emitUsage(amount, "ordinal:"+string(ordinal), turn, b)
+	c.emitUsage(amount, "ordinal:"+string(ordinal), seq, ok)
 }
 
-func emitUsage(t tokens, key string, turn *assemble.Turn, b *model.Batch) {
-	if turn == nil || t.empty() || key == "" {
+func (c *checkpoint) emitUsage(t tokens, key string, seq int, ok bool) {
+	if !ok || t.empty() || key == "" {
 		return
 	}
-	b.Usage = append(b.Usage, model.Usage{Session: turn.Turn.Session, TurnSeq: turn.Turn.Seq, Key: key, InputTokens: t.In, OutputTokens: t.Out, CacheRead: t.CacheRead, CacheWrite: t.CacheWrite})
+	c.Usage(seq, key, assemble.Tokens{Input: t.In, Output: t.Out, CacheRead: t.CacheRead, CacheWrite: t.CacheWrite})
 }

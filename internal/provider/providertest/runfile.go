@@ -82,7 +82,7 @@ func checkWholeUnitsParseOnce(t *testing.T, newProvider func(home string) provid
 			t.Fatalf("%s mode %d returned More=%v Reset=%v", u.Ref.Path, u.Mode, res.More, res.Reset)
 		}
 		b := res.Batch
-		if u.Mode == provider.Annotation && len(b.Sessions)+len(b.Turns)+len(b.Items)+len(b.ToolCalls)+len(b.Usage)+len(b.Attachments) > 0 {
+		if u.Mode == provider.Annotation && len(b.Sessions)+len(b.Turns)+len(b.Items)+len(b.Usage)+len(b.Attachments) > 0 {
 			t.Fatalf("annotation %s produced rows other than titles and diagnostics", u.Ref.Path)
 		}
 	}

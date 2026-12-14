@@ -157,8 +157,8 @@ func TestTurnsToolsAndUsageFollowTheWireEvents(t *testing.T) {
 	if strings.Join(kinds, ",") != "user_message,reasoning,assistant_message,tool_call,tool_result,tool_call,tool_result,assistant_message,user_message,tool_call,user_message" {
 		t.Errorf("items %v", kinds)
 	}
-	if len(d.ToolCalls) != 3 || d.ToolCalls[0].OK == nil || !*d.ToolCalls[0].OK || d.ToolCalls[1].OK == nil || *d.ToolCalls[1].OK || d.ToolCalls[2].ResultItemSeq != nil {
-		t.Errorf("tool calls %+v", d.ToolCalls)
+	if len(d.Calls()) != 3 || d.Calls()[0].OK == nil || !*d.Calls()[0].OK || d.Calls()[1].OK == nil || *d.Calls()[1].OK || d.Calls()[2].ResultSeq != nil {
+		t.Errorf("tool calls %+v", d.Calls())
 	}
 	if len(d.Usage) != 3 || *d.Usage[0].InputTokens != 100 || *d.Usage[1].CacheRead != 400 || *d.Usage[1].CacheWrite != 10 || d.Usage[1].Key != "msg-2" {
 		t.Errorf("usage %+v", d.Usage)

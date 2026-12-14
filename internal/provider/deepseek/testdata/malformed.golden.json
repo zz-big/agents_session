@@ -42,10 +42,11 @@
           "Kind": "user_message",
           "Text": "Real prompt",
           "Bytes": 11,
-          "At": "2026-01-01T01:00:01.001Z"
+          "At": "2026-01-01T01:00:01.001Z",
+          "Call": null,
+          "Result": null
         }
       ],
-      "ToolCalls": null,
       "Attachments": null
     }
   ],

@@ -42,7 +42,9 @@
           "Kind": "user_message",
           "Text": "Look around",
           "Bytes": 11,
-          "At": "2026-01-03T04:30:00Z"
+          "At": "2026-01-03T04:30:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -54,7 +56,16 @@
           "Kind": "tool_call",
           "Text": "Read {\"path\":\"/work-example/a.go\"}",
           "Bytes": 34,
-          "At": null
+          "At": null,
+          "Call": {
+            "NativeID": null,
+            "Name": "Read",
+            "Args": "{\"path\":\"/work-example/a.go\"}",
+            "ResultSeq": null,
+            "OK": null,
+            "Duration": null
+          },
+          "Result": null
         },
         {
           "Session": {
@@ -66,37 +77,16 @@
           "Kind": "tool_call",
           "Text": "Read {\"path\":\"/work/example/b.go\"}",
           "Bytes": 34,
-          "At": null
-        }
-      ],
-      "ToolCalls": [
-        {
-          "Session": {
-            "Agent": "grokbuild",
-            "NativeID": "session-future"
+          "At": null,
+          "Call": {
+            "NativeID": null,
+            "Name": "Read",
+            "Args": "{\"path\":\"/work/example/b.go\"}",
+            "ResultSeq": null,
+            "OK": null,
+            "Duration": null
           },
-          "TurnSeq": 0,
-          "ItemSeq": 1,
-          "NativeID": null,
-          "Name": "Read",
-          "ArgSummary": "{\"path\":\"/work-example/a.go\"}",
-          "ResultItemSeq": null,
-          "OK": null,
-          "Duration": null
-        },
-        {
-          "Session": {
-            "Agent": "grokbuild",
-            "NativeID": "session-future"
-          },
-          "TurnSeq": 0,
-          "ItemSeq": 2,
-          "NativeID": null,
-          "Name": "Read",
-          "ArgSummary": "{\"path\":\"/work/example/b.go\"}",
-          "ResultItemSeq": null,
-          "OK": null,
-          "Duration": null
+          "Result": null
         }
       ],
       "Attachments": null

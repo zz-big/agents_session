@@ -42,10 +42,11 @@
           "Kind": "user_message",
           "Text": "Look around",
           "Bytes": 11,
-          "At": "2026-01-02T01:00:00.002Z"
+          "At": "2026-01-02T01:00:00.002Z",
+          "Call": null,
+          "Result": null
         }
       ],
-      "ToolCalls": null,
       "Attachments": null
     }
   ],

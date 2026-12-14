@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"asx/internal/model"
+	"asx/internal/provider/assemble"
 	"asx/internal/provider/linefile"
 )
 
@@ -12,33 +13,32 @@ var errIndexEntry = errors.New("invalid session index entry")
 
 type sessionIndex struct{}
 
-func (sessionIndex) Start(model.SourceRef) (*indexCheckpoint, error) { return &indexCheckpoint{}, nil }
+type indexEntry struct {
+	ID         string `json:"id"`
+	ThreadName string `json:"thread_name"`
+}
+
+func (sessionIndex) Start(model.SourceRef) (*indexCheckpoint, error) {
+	return &indexCheckpoint{linefile.Recording{Recorder: assemble.NewRecorder(model.SessionKey{Agent: Agent})}}, nil
+}
 
 func (sessionIndex) Resume(*indexCheckpoint) bool { return true }
 
-func (sessionIndex) Line(_ linefile.Location, _ *indexCheckpoint, line []byte, b *model.Batch) error {
-	if !indexEntry(line, b) {
-		return errIndexEntry
+func (sessionIndex) Decode(line []byte) (indexEntry, string, error) {
+	var e indexEntry
+	if json.Unmarshal(line, &e) != nil || e.ID == "" {
+		return indexEntry{}, "", errIndexEntry
+	}
+	return e, "entry", nil
+}
+
+func (sessionIndex) Translate(_ linefile.Location, c *indexCheckpoint, e indexEntry) error {
+	if e.ThreadName != "" {
+		c.TitleOf(e.ID, e.ThreadName)
 	}
 	return nil
 }
 
-func indexEntry(line []byte, b *model.Batch) bool {
-	var e struct {
-		ID         string `json:"id"`
-		ThreadName string `json:"thread_name"`
-	}
-	if json.Unmarshal(line, &e) != nil || e.ID == "" {
-		return false
-	}
-	if e.ThreadName != "" {
-		b.Titles = append(b.Titles, model.SessionTitle{Session: model.SessionKey{Agent: Agent, NativeID: e.ID}, Title: e.ThreadName})
-	}
-	return true
-}
-
-func (sessionIndex) Identity(*indexCheckpoint) (model.Session, bool) { return model.Session{}, false }
-
 type indexCheckpoint struct {
-	linefile.Checkpoint
+	linefile.Recording
 }

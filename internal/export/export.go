@@ -154,7 +154,7 @@ func (d *markdownDocument) end() error {
 		return err
 	}
 	for _, u := range d.h.Usage {
-		if err := printf(d.w, "- Turn %d, response %s: input=%s output=%s cache_read=%s cache_write=%s cost_usd=%s\n", u.TurnSeq, u.Key, number(u.InputTokens), number(u.OutputTokens), number(u.CacheRead), number(u.CacheWrite), number(u.CostUSD)); err != nil {
+		if err := printf(d.w, "- Turn %d, response %s: input=%s output=%s cache_read=%s cache_write=%s\n", u.TurnSeq, u.Key, number(u.InputTokens), number(u.OutputTokens), number(u.CacheRead), number(u.CacheWrite)); err != nil {
 			return err
 		}
 	}

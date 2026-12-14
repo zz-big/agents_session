@@ -51,7 +51,7 @@ func TestEachRolloutFileIsItsOwnSession(t *testing.T) {
 		for _, item := range d.Items {
 			kinds[[2]int{item.TurnSeq, item.Seq}] = item.Kind
 		}
-		for _, call := range d.ToolCalls {
+		for _, call := range d.Calls() {
 			if kinds[[2]int{call.TurnSeq, call.ItemSeq}] != model.ItemToolCall {
 				t.Errorf("%s: tool call %v names a %s item", id, *call.NativeID, kinds[[2]int{call.TurnSeq, call.ItemSeq}])
 			}

@@ -22,7 +22,7 @@ func seed(t *testing.T, n int) (store.Store, model.SessionKey) {
 	t.Helper()
 	s := testkit.TempStore(t)
 	key := model.SessionKey{Agent: "example", NativeID: "session-example"}
-	b := model.Batch{Sessions: []model.Session{{Key: key}}, Turns: []model.Turn{{Session: key, Seq: 0, End: model.TurnUnknown}}, Usage: []model.Usage{{Session: key, Key: "response", InputTokens: ptr(int64(0))}}}
+	b := model.Batch{Sessions: []model.Session{{Key: key, Cwd: ptr("/w")}}, Turns: []model.Turn{{Session: key, Seq: 0, End: model.TurnUnknown}}, Usage: []model.Usage{{Session: key, Key: "response", InputTokens: ptr(int64(0))}}}
 	for i := 0; i < n; i++ {
 		text := fmt.Sprintf("body-%04d", i)
 		b.Items = append(b.Items, model.Item{Session: key, TurnSeq: 0, Seq: i, Kind: model.ItemAssistantMessage, Text: &text, Bytes: int64(len(text))})
@@ -120,9 +120,11 @@ func TestPortableJSONToolAndMetadata(t *testing.T) {
 	at := time.Date(2026, 1, 1, 1, 0, 0, 0, time.FixedZone("TEST", 3600))
 	duration := time.Duration(0)
 	b := model.Batch{Sessions: []model.Session{{Key: key, ParentID: ptr("parent"), StartedAt: &at}}, Turns: []model.Turn{{Session: key, End: model.TurnCompleted, StartedAt: &at}},
-		Items:     []model.Item{{Session: key, Seq: 0, Kind: model.ItemToolCall, Text: ptr("Read full args"), Bytes: 14}, {Session: key, Seq: 1, Kind: model.ItemToolResult, Text: ptr("Failure output"), Bytes: 14}},
-		ToolCalls: []model.ToolCall{{Session: key, ItemSeq: 0, NativeID: ptr("call"), Name: "Read", ArgSummary: ptr("args"), ResultItemSeq: ptr(1), OK: ptr(false), Duration: &duration}},
-		Usage:     []model.Usage{{Session: key, Key: "response", CostUSD: ptr(float64(0))}}}
+		Items: []model.Item{
+			{Session: key, Seq: 0, Kind: model.ItemToolCall, Text: ptr("Read full args"), Bytes: 14, Call: &model.Call{NativeID: ptr("call"), Name: "Read", Args: ptr("args")}},
+			{Session: key, Seq: 1, Kind: model.ItemToolResult, Text: ptr("Failure output"), Bytes: 14, Result: &model.Result{CallSeq: 0, OK: ptr(false), Duration: &duration}},
+		},
+		Usage: []model.Usage{{Session: key, Key: "response", InputTokens: ptr(int64(0))}}}
 	if err := s.Apply(context.Background(), store.SourceState{Ref: model.SourceRef{Agent: key.Agent, Path: "/tool.jsonl"}}, b); err != nil {
 		t.Fatal(err)
 	}
@@ -144,8 +146,8 @@ func TestPortableJSONToolAndMetadata(t *testing.T) {
 	if call == nil || call.NativeID == nil || *call.NativeID != "call" || call.Name != "Read" || call.ResultItemSeq == nil || *call.ResultItemSeq != 1 || call.OK == nil || *call.OK || call.DurationNS == nil || *call.DurationNS != 0 || doc.Items[1].Text == nil || *doc.Items[1].Text != "Failure output" {
 		t.Fatal("tool linkage or zero lost")
 	}
-	if doc.Usage[0].CostUSD == nil || *doc.Usage[0].CostUSD != 0 || doc.Usage[0].OutputTokens != nil {
-		t.Fatal("unknown/zero cost lost")
+	if doc.Usage[0].InputTokens == nil || *doc.Usage[0].InputTokens != 0 || doc.Usage[0].OutputTokens != nil {
+		t.Fatal("unknown/zero tokens lost")
 	}
 }
 

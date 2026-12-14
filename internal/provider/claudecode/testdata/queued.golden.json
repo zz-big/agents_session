@@ -113,8 +113,7 @@
           "InputTokens": 10,
           "OutputTokens": 3,
           "CacheRead": null,
-          "CacheWrite": null,
-          "CostUSD": null
+          "CacheWrite": null
         },
         {
           "Session": {
@@ -126,8 +125,7 @@
           "InputTokens": 10,
           "OutputTokens": 5,
           "CacheRead": null,
-          "CacheWrite": null,
-          "CostUSD": null
+          "CacheWrite": null
         },
         {
           "Session": {
@@ -139,8 +137,7 @@
           "InputTokens": 10,
           "OutputTokens": 6,
           "CacheRead": null,
-          "CacheWrite": null,
-          "CostUSD": null
+          "CacheWrite": null
         },
         {
           "Session": {
@@ -152,8 +149,7 @@
           "InputTokens": 10,
           "OutputTokens": 7,
           "CacheRead": null,
-          "CacheWrite": null,
-          "CostUSD": null
+          "CacheWrite": null
         },
         {
           "Session": {
@@ -165,8 +161,7 @@
           "InputTokens": 10,
           "OutputTokens": 8,
           "CacheRead": null,
-          "CacheWrite": null,
-          "CostUSD": null
+          "CacheWrite": null
         },
         {
           "Session": {
@@ -178,8 +173,7 @@
           "InputTokens": 10,
           "OutputTokens": 9,
           "CacheRead": null,
-          "CacheWrite": null,
-          "CostUSD": null
+          "CacheWrite": null
         },
         {
           "Session": {
@@ -191,8 +185,7 @@
           "InputTokens": 10,
           "OutputTokens": 2,
           "CacheRead": null,
-          "CacheWrite": null,
-          "CostUSD": null
+          "CacheWrite": null
         }
       ],
       "Items": [
@@ -206,7 +199,9 @@
           "Kind": "user_message",
           "Text": "First prompt",
           "Bytes": 12,
-          "At": "2026-01-02T00:00:00Z"
+          "At": "2026-01-02T00:00:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -218,7 +213,16 @@
           "Kind": "tool_call",
           "Text": "Read {\"path\":\"example.txt\"}",
           "Bytes": 27,
-          "At": "2026-01-02T00:00:00Z"
+          "At": "2026-01-02T00:00:00Z",
+          "Call": {
+            "NativeID": "call-initial",
+            "Name": "Read",
+            "Args": "{\"path\":\"example.txt\"}",
+            "ResultSeq": 3,
+            "OK": true,
+            "Duration": null
+          },
+          "Result": null
         },
         {
           "Session": {
@@ -230,7 +234,9 @@
           "Kind": "assistant_message",
           "Text": "Late initial answer",
           "Bytes": 19,
-          "At": "2026-01-02T00:00:00Z"
+          "At": "2026-01-02T00:00:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -242,7 +248,13 @@
           "Kind": "tool_result",
           "Text": "Initial result",
           "Bytes": 14,
-          "At": "2026-01-02T00:00:00Z"
+          "At": "2026-01-02T00:00:00Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 1,
+            "OK": true,
+            "Duration": null
+          }
         },
         {
           "Session": {
@@ -254,7 +266,9 @@
           "Kind": "user_message",
           "Text": "First queued prompt",
           "Bytes": 19,
-          "At": "2026-01-02T00:00:00Z"
+          "At": "2026-01-02T00:00:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -266,7 +280,9 @@
           "Kind": "assistant_message",
           "Text": "Queued answer",
           "Bytes": 13,
-          "At": "2026-01-02T00:00:00Z"
+          "At": "2026-01-02T00:00:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -278,7 +294,9 @@
           "Kind": "user_message",
           "Text": "Same queued text",
           "Bytes": 16,
-          "At": "2026-01-02T00:00:00Z"
+          "At": "2026-01-02T00:00:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -290,7 +308,9 @@
           "Kind": "assistant_message",
           "Text": "Late second queue answer",
           "Bytes": 24,
-          "At": "2026-01-02T00:00:00Z"
+          "At": "2026-01-02T00:00:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -302,7 +322,9 @@
           "Kind": "user_message",
           "Text": "Same queued text",
           "Bytes": 16,
-          "At": "2026-01-02T00:00:00Z"
+          "At": "2026-01-02T00:00:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -314,7 +336,9 @@
           "Kind": "assistant_message",
           "Text": "Third queue answer",
           "Bytes": 18,
-          "At": "2026-01-02T00:00:00Z"
+          "At": "2026-01-02T00:00:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -326,7 +350,9 @@
           "Kind": "user_message",
           "Text": "User before queued mirror",
           "Bytes": 25,
-          "At": "2026-01-02T00:00:00Z"
+          "At": "2026-01-02T00:00:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -338,7 +364,9 @@
           "Kind": "assistant_message",
           "Text": "User-first answer",
           "Bytes": 17,
-          "At": "2026-01-02T00:00:00Z"
+          "At": "2026-01-02T00:00:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -350,7 +378,9 @@
           "Kind": "user_message",
           "Text": "Legacy queued prompt",
           "Bytes": 20,
-          "At": "2026-01-01T23:59:00Z"
+          "At": "2026-01-01T23:59:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -362,7 +392,9 @@
           "Kind": "assistant_message",
           "Text": "Legacy queue answer",
           "Bytes": 19,
-          "At": "2026-01-02T00:00:00Z"
+          "At": "2026-01-02T00:00:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -374,7 +406,9 @@
           "Kind": "user_message",
           "Text": "Final real prompt",
           "Bytes": 17,
-          "At": "2026-01-02T00:00:00Z"
+          "At": "2026-01-02T00:00:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -386,23 +420,9 @@
           "Kind": "assistant_message",
           "Text": "Final work",
           "Bytes": 10,
-          "At": "2026-01-02T00:00:00Z"
-        }
-      ],
-      "ToolCalls": [
-        {
-          "Session": {
-            "Agent": "claudecode",
-            "NativeID": "session-queued"
-          },
-          "TurnSeq": 0,
-          "ItemSeq": 1,
-          "NativeID": "call-initial",
-          "Name": "Read",
-          "ArgSummary": "{\"path\":\"example.txt\"}",
-          "ResultItemSeq": 3,
-          "OK": true,
-          "Duration": null
+          "At": "2026-01-02T00:00:00Z",
+          "Call": null,
+          "Result": null
         }
       ],
       "Attachments": null

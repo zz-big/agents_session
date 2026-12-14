@@ -25,7 +25,7 @@ func runSearch(t *testing.T, open func(t *testing.T) store.Store) {
 	seed := func(t *testing.T) store.Store {
 		st := open(t)
 		mustApply(t, st, stA, model.Batch{
-			Sessions: []model.Session{{Key: a, RepoID: ptr("example.com/team/one"), LastActiveAt: ptr(ts(30))}},
+			Sessions: []model.Session{{Key: a, Cwd: ptr("/w"), RepoID: ptr("example.com/team/one"), LastActiveAt: ptr(ts(30))}},
 			Turns:    []model.Turn{{Session: a, Seq: 0, End: model.TurnCompleted}},
 			Items: []model.Item{
 				{Session: a, TurnSeq: 0, Seq: 0, Kind: model.ItemUserMessage, Text: ptr("Please fix the " + cnPhrase + " bug")},
@@ -158,7 +158,7 @@ func runSearch(t *testing.T, open func(t *testing.T) store.Store) {
 		pad := strings.Repeat("x ", store.ToolResultIndexBytes/2)
 		long := "early " + pad + " late"
 		mustApply(t, st, stA, model.Batch{
-			Sessions: []model.Session{{Key: a}},
+			Sessions: []model.Session{{Key: a, Cwd: ptr("/w")}},
 			Items: []model.Item{
 				{Session: a, TurnSeq: 0, Seq: 0, Kind: model.ItemToolResult, Text: &long},
 				{Session: a, TurnSeq: 0, Seq: 1, Kind: model.ItemAssistantMessage, Text: &long},

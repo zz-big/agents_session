@@ -42,21 +42,20 @@ func (s *database) ListItems(ctx context.Context, q store.ItemQuery) (store.Item
 	k := q.Session
 	var out store.ItemPage
 	limit, size := store.PageSize(q.Limit), 0
-	where := "agent=? AND session=? AND (turn, seq) > (?, ?) AND (turn, seq) < (?, ?)"
+	where := "i.session_id=(SELECT id FROM sessions WHERE agent=? AND native_id=?) AND (i.turn, i.seq) > (?, ?) AND (i.turn, i.seq) < (?, ?)"
 	args := []any{k.Agent, k.NativeID, lo.Turn, lo.Seq, hi.Turn, hi.Seq}
 	if len(q.Kinds) > 0 {
-		where += " AND kind IN (" + marks(len(q.Kinds)) + ")"
+		where += " AND i.kind IN (" + marks(len(q.Kinds)) + ")"
 		for _, kind := range q.Kinds {
 			args = append(args, string(kind))
 		}
 	}
-	order := "turn, seq"
+	order := "i.turn, i.seq"
 	if q.Backward {
-		order = "turn DESC, seq DESC"
+		order = "i.turn DESC, i.seq DESC"
 	}
-	toolLo, toolHi := "(turn, item_seq) > (?, ?)", "(turn, item_seq) < (?, ?)"
 	args = append(args, limit+1)
-	if err = each(ctx, tx, "SELECT "+itemCols+" FROM items WHERE "+where+" ORDER BY "+order+" LIMIT ?",
+	if err = each(ctx, tx, "SELECT "+itemCols+" FROM "+itemFrom+" WHERE "+where+" ORDER BY "+order+" LIMIT ?",
 		args, func(r *sql.Rows) error {
 			v, err := scanItem(r, k)
 			if err != nil {
@@ -68,13 +67,7 @@ func (s *database) ListItems(ctx context.Context, q store.ItemQuery) (store.Item
 			}
 			if len(out.Items) == limit || (len(out.Items) > 0 && size+n > store.MaxItemPageBytes) {
 				last := out.Items[len(out.Items)-1]
-				edge := itemPos{int64(last.TurnSeq), int64(last.Seq)}
-				out.Next = store.EncodeCursor(q, edge)
-				if q.Backward {
-					lo, toolLo = edge, "(turn, item_seq) >= (?, ?)"
-				} else {
-					hi, toolHi = edge, "(turn, item_seq) <= (?, ?)"
-				}
+				out.Next = store.EncodeCursor(q, itemPos{int64(last.TurnSeq), int64(last.Seq)})
 				return errStop
 			}
 			size += n
@@ -86,26 +79,12 @@ func (s *database) ListItems(ctx context.Context, q store.ItemQuery) (store.Item
 	if q.Backward {
 		slices.Reverse(out.Items)
 	}
-	if len(q.Kinds) > 0 && len(out.Items) == 0 {
-		return out, tx.Commit()
-	}
-	positions, positionArgs := itemPositions(out.Items)
-	toolWhere := ""
-	var toolArgs []any
-	if len(q.Kinds) > 0 {
-		toolWhere, toolArgs = " AND (turn, item_seq) IN ("+positions+")", positionArgs
-	}
-	if out.ToolCalls, err = collect(ctx, tx, "SELECT "+toolCols+` FROM tool_calls
-		WHERE agent=? AND session=? AND `+toolLo+` AND `+toolHi+toolWhere+` ORDER BY turn, item_seq`,
-		append([]any{k.Agent, k.NativeID, lo.Turn, lo.Seq, hi.Turn, hi.Seq}, toolArgs...),
-		func(r scanner) (model.ToolCall, error) { return scanToolCall(r, k) }); err != nil {
-		return store.ItemPage{}, err
-	}
 	if len(out.Items) == 0 {
 		return out, tx.Commit()
 	}
+	positions, positionArgs := itemPositions(out.Items)
 	if out.Attachments, err = collect(ctx, tx, `SELECT turn, item_seq, idx, kind, name, media_type, bytes, data IS NOT NULL, path FROM attachments
-		WHERE agent=? AND session=? AND (turn, item_seq) IN (`+positions+`) ORDER BY turn, item_seq, idx`,
+		WHERE session_id=(SELECT id FROM sessions WHERE agent=? AND native_id=?) AND (turn, item_seq) IN (`+positions+`) ORDER BY turn, item_seq, idx`,
 		append([]any{k.Agent, k.NativeID}, positionArgs...),
 		func(r scanner) (store.AttachmentRef, error) {
 			v := store.AttachmentRef{Key: store.AttachmentKey{Session: k}}
@@ -123,7 +102,7 @@ func (s *database) GetAttachment(ctx context.Context, key store.AttachmentKey) (
 	v := model.Attachment{Session: key.Session, TurnSeq: key.TurnSeq, ItemSeq: key.ItemSeq, Index: key.Index}
 	var name, path sql.Null[string]
 	err := s.r.QueryRowContext(ctx, `SELECT kind, name, media_type, bytes, data, path FROM attachments
-		WHERE agent=? AND session=? AND turn=? AND item_seq=? AND idx=?`,
+		WHERE session_id=(SELECT id FROM sessions WHERE agent=? AND native_id=?) AND turn=? AND item_seq=? AND idx=?`,
 		key.Session.Agent, key.Session.NativeID, key.TurnSeq, key.ItemSeq, key.Index).Scan(&v.Kind, &name, &v.MediaType, &v.Bytes, &v.Data, &path)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, notFound(fmt.Sprintf("attachment %v", key))

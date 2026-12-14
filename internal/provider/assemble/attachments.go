@@ -87,16 +87,16 @@ type Attacher struct {
 	Session model.SessionKey
 	TurnSeq int
 	ItemSeq int
-	Batch   *model.Batch
+	batch   *model.Batch
 	next    int
 }
 
 func (a *Attacher) Add(key string, v model.Attachment, err error) {
 	if err != nil {
-		a.Batch.Diagnostics = append(a.Batch.Diagnostics, AttachmentDiagnostic(key, err))
+		a.batch.Diagnostics = append(a.batch.Diagnostics, AttachmentDiagnostic(key, err))
 		return
 	}
 	v.Session, v.TurnSeq, v.ItemSeq, v.Index = a.Session, a.TurnSeq, a.ItemSeq, a.next
-	a.Batch.Attachments = append(a.Batch.Attachments, v)
+	a.batch.Attachments = append(a.batch.Attachments, v)
 	a.next++
 }

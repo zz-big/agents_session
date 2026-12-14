@@ -68,7 +68,7 @@ func TestApplyRollsBack(t *testing.T) {
 	}
 	k := model.SessionKey{Agent: "codex", NativeID: "s"}
 	st.Cursor = model.Cursor("new")
-	if err = s.Apply(ctx, st, model.Batch{Sessions: []model.Session{{Key: k}}, Items: []model.Item{{Session: k}}}); err == nil {
+	if err = s.Apply(ctx, st, model.Batch{Sessions: []model.Session{{Key: k, Cwd: new("/w")}}, Items: []model.Item{{Session: k}}}); err == nil {
 		t.Fatal("expected failure")
 	}
 	got, _, _ := s.SourceState(ctx, st.Ref)
@@ -111,7 +111,7 @@ func TestSearchIndexFollowsReplacementAndReset(t *testing.T) {
 	st := store.SourceState{Ref: model.SourceRef{Agent: "codex", Path: "/a"}}
 	k := model.SessionKey{Agent: "codex", NativeID: "s"}
 	text := "original text"
-	b := model.Batch{Sessions: []model.Session{{Key: k}}, Items: []model.Item{{Session: k, Kind: model.ItemUserMessage, Text: &text}}}
+	b := model.Batch{Sessions: []model.Session{{Key: k, Cwd: new("/w")}}, Items: []model.Item{{Session: k, Kind: model.ItemUserMessage, Text: &text}}}
 	if err = s.Apply(ctx, st, b); err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestTimestampPrecision(t *testing.T) {
 	instant := time.Date(2026, 1, 2, 3, 4, 5, 123456789, time.FixedZone("offset", 3600))
 	k := model.SessionKey{Agent: "codex", NativeID: "s"}
 	st := store.SourceState{Ref: model.SourceRef{Agent: "codex", Path: "/a"}}
-	if err = s.Apply(ctx, st, model.Batch{Sessions: []model.Session{{Key: k, StartedAt: &instant}}}); err != nil {
+	if err = s.Apply(ctx, st, model.Batch{Sessions: []model.Session{{Key: k, Cwd: new("/w"), StartedAt: &instant}}}); err != nil {
 		t.Fatal(err)
 	}
 	d, err := s.GetSession(ctx, k)
@@ -183,7 +183,7 @@ func TestReadsDoNotWaitForWriter(t *testing.T) {
 	k := model.SessionKey{Agent: "codex", NativeID: "s"}
 	text := "committed words"
 	st := store.SourceState{Ref: model.SourceRef{Agent: "codex", Path: "/a"}}
-	if err = s.Apply(context.Background(), st, model.Batch{Sessions: []model.Session{{Key: k}},
+	if err = s.Apply(context.Background(), st, model.Batch{Sessions: []model.Session{{Key: k, Cwd: new("/w")}},
 		Items: []model.Item{{Session: k, Kind: model.ItemUserMessage, Text: &text}}}); err != nil {
 		t.Fatal(err)
 	}

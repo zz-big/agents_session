@@ -8,24 +8,14 @@ import (
 	"asx/internal/provider/linefile"
 )
 
-func (c *checkpoint) ensureTurn(id string, t *time.Time, b *model.Batch) *assemble.Turn {
-	seq, created := c.Turns.Ensure(id, model.Turn{Session: c.Session.Key, StartedAt: t, End: model.TurnOpen})
-	if created {
-		b.Turns = append(b.Turns, c.Turns.List[seq].Turn)
-	}
-	c.Turns.Current = seq
-	return &c.Turns.List[seq]
-}
-
-func (c *checkpoint) resolveTurn(id string) *assemble.Turn {
+func (c *checkpoint) resolveTurn(id string) (int, bool) {
 	if id == "" {
-		return c.Turns.Active()
+		return c.Current, c.Current >= 0
 	}
-	turn, _ := c.Turns.Find(id)
-	return turn
+	return c.Find(id)
 }
 
-func (c *checkpoint) consume(at linefile.Location, r record, o object, b *model.Batch) {
+func (c *checkpoint) consume(at linefile.Location, r record, o object) {
 	t := assemble.Time(r.Timestamp)
 	if r.Type == "session_meta" {
 		c.metadata(rolloutID(at.Ref.Path), o, t)
@@ -34,20 +24,17 @@ func (c *checkpoint) consume(at linefile.Location, r record, o object, b *model.
 	if c.Session.Key.NativeID == "" {
 		return
 	}
-	if t != nil && (c.Session.LastActiveAt == nil || t.After(*c.Session.LastActiveAt)) {
-		c.Session.LastActiveAt = t
-	}
+	c.Seen(t)
 	turnID := str(o["turn_id"])
 	if c.PendingImagesAt != nil && !awaitsUserMessage(r.Type, o) {
 		c.PendingImagesAt, c.pendingImages = nil, nil
 	}
 	switch r.Type {
 	case "event_msg":
-		c.event(at, r, o, t, b)
+		c.event(at, r, o, t)
 	case "turn_context":
-		if turn := c.resolveTurn(turnID); turn != nil {
-			turn.Turn.Model = optional(o["model"])
-			b.Turns = append(b.Turns, turn.Turn)
+		if seq, ok := c.resolveTurn(turnID); ok {
+			c.SetModel(seq, str(o["model"]))
 		}
 	case "token_usage_record":
 		c.PerResponseUsage = true
@@ -55,74 +42,69 @@ func (c *checkpoint) consume(at linefile.Location, r record, o object, b *model.
 		if key == "" && len(r.Ordinal) > 0 && string(r.Ordinal) != "null" {
 			key = "ordinal:" + string(r.Ordinal)
 		}
-		emitUsage(readTokens(obj(o["usage"])), key, c.resolveTurn(turnID), b)
+		seq, ok := c.resolveTurn(turnID)
+		c.emitUsage(readTokens(obj(o["usage"])), key, seq, ok)
 	case "response_item":
-		c.responseItem(at, o, b)
-	}
-	if len(c.Turns.List) > 0 {
-		b.Sessions = []model.Session{c.Session}
+		c.responseItem(at, o)
 	}
 }
 
-func (c *checkpoint) event(at linefile.Location, r record, o object, t *time.Time, b *model.Batch) {
+func (c *checkpoint) event(at linefile.Location, r record, o object, t *time.Time) {
 	turnID := str(o["turn_id"])
 	switch str(o["type"]) {
 	case "task_started":
-		c.ensureTurn(turnID, timestamp(o, "started_at", time.Second, t), b)
+		c.Ensure(turnID, timestamp(o, "started_at", time.Second, t))
 	case "task_complete", "turn_aborted":
-		if turn := c.resolveTurn(turnID); turn != nil && turn.Turn.End == model.TurnOpen {
-			turn.Turn.End = model.TurnCompleted
+		if seq, ok := c.resolveTurn(turnID); ok && c.Turns[seq].Turn.End == model.TurnOpen {
+			end := model.TurnCompleted
 			if str(o["type"]) == "turn_aborted" {
-				turn.Turn.End = model.TurnInterrupted
+				end = model.TurnInterrupted
 			}
 			if len(o["error"]) > 0 && string(o["error"]) != "null" {
-				turn.Turn.End = model.TurnError
+				end = model.TurnError
 			}
-			turn.Turn.EndedAt = timestamp(o, "completed_at", time.Second, t)
-			b.Turns = append(b.Turns, turn.Turn)
+			c.Finish(seq, end, timestamp(o, "completed_at", time.Second, t))
 		}
 	case "item_completed":
-		turn := c.resolveTurn(turnID)
-		if turn == nil {
-			turn = c.ensureTurn(turnID, t, b)
+		seq, ok := c.resolveTurn(turnID)
+		if !ok {
+			seq, _ = c.Ensure(turnID, t)
 		}
-		added, calls := len(b.Items), len(b.ToolCalls)
-		c.LastReasoning = item(turn, &c.Seen, obj(o["item"]), timestamp(o, "completed_at_ms", time.Millisecond, t), b)
-		c.rememberResults(b.ToolCalls[calls:])
-		if c.PendingImagesAt != nil && !c.attachPending(at, b.Items[added:], b) {
+		var user int
+		c.LastReasoning, user = c.item(seq, obj(o["item"]), timestamp(o, "completed_at_ms", time.Millisecond, t))
+		if c.PendingImagesAt != nil {
+			if user >= 0 {
+				c.attachPending(at, seq, user)
+			}
 			c.PendingImagesAt, c.pendingImages = nil, nil
 		}
 	case "token_count":
 		if !c.PerResponseUsage {
-			c.tokenCount(obj(o["info"]), r.Ordinal, c.resolveTurn(turnID), b)
+			seq, ok := c.resolveTurn(turnID)
+			c.tokenCount(obj(o["info"]), r.Ordinal, seq, ok)
 		}
 	}
 }
 
-func (c *checkpoint) responseItem(at linefile.Location, o object, b *model.Batch) {
+func (c *checkpoint) responseItem(at linefile.Location, o object) {
 	switch str(o["type"]) {
 	case "message":
 		if str(o["role"]) == "user" {
-			c.userImages(o["content"], at.Offset, b)
+			c.userImages(o["content"], at.Offset)
 		}
 	case "function_call_output", "custom_tool_call_output":
-		c.toolImages(str(o["call_id"]), o["output"], at.Offset, b)
+		c.toolImages(str(o["call_id"]), o["output"], at.Offset)
 	}
 	if str(o["type"]) == "reasoning" && c.LastReasoning != nil {
-		item := *c.LastReasoning
-		encrypted := int64(len(str(o["encrypted_content"])))
-		item.Bytes = encrypted
-		if item.Text != nil {
-			item.Bytes += int64(len(*item.Text))
-		}
-		b.Items = append(b.Items, item)
+		r := c.LastReasoning
+		c.Replace(r.Turn, r.Item, model.ItemReasoning, r.Text, int64(len(str(o["encrypted_content"]))), r.At)
 		c.LastReasoning = nil
 	}
 }
 
 func (c *checkpoint) metadata(fileID string, o object, t *time.Time) {
 	id := str(o["id"])
-	if id == "" || c.OwnHeader {
+	if id == "" || c.Settled {
 		return
 	}
 	own := fileID == "" || id == fileID
@@ -133,16 +115,19 @@ func (c *checkpoint) metadata(fileID string, o object, t *time.Time) {
 	if fileID != "" {
 		key = fileID
 	}
-	c.OwnHeader = own
-	c.Session = model.Session{Key: model.SessionKey{Agent: Agent, NativeID: key}, Cwd: optional(o["cwd"]), AgentVersion: optional(o["cli_version"]), StartedAt: assemble.Time(str(o["timestamp"]))}
-	if c.Session.StartedAt == nil {
-		c.Session.StartedAt = t
+	if own {
+		c.Settle()
 	}
+	c.SetKey(key)
 	git := obj(o["git"])
-	c.Session.Branch = optional(git["branch"])
-	c.Session.Repo = optional(git["repository_url"])
-	c.Session.ParentID = optional(obj(obj(obj(o["source"])["subagent"])["thread_spawn"])["parent_thread_id"])
-	if c.Session.ParentID == nil {
-		c.Session.ParentID = optional(o["parent_thread_id"])
+	parent := str(obj(obj(obj(o["source"])["subagent"])["thread_spawn"])["parent_thread_id"])
+	if parent == "" {
+		parent = str(o["parent_thread_id"])
 	}
+	c.Describe(assemble.Meta{Cwd: str(o["cwd"]), Parent: parent, Branch: str(git["branch"]), Repo: str(git["repository_url"]), Version: str(o["cli_version"])})
+	started := assemble.Time(str(o["timestamp"]))
+	if started == nil {
+		started = t
+	}
+	c.Seen(started)
 }

@@ -72,6 +72,23 @@ type Item struct {
 	Text    *string
 	Bytes   int64
 	At      *time.Time
+	Call    *Call
+	Result  *Result
+}
+
+type Call struct {
+	NativeID  *string
+	Name      string
+	Args      *string
+	ResultSeq *int
+	OK        *bool
+	Duration  *time.Duration
+}
+
+type Result struct {
+	CallSeq  int
+	OK       *bool
+	Duration *time.Duration
 }
 
 type AttachmentKind string
@@ -97,18 +114,6 @@ type Attachment struct {
 	Path      *string
 }
 
-type ToolCall struct {
-	Session       SessionKey
-	TurnSeq       int
-	ItemSeq       int
-	NativeID      *string
-	Name          string
-	ArgSummary    *string
-	ResultItemSeq *int
-	OK            *bool
-	Duration      *time.Duration
-}
-
 type Usage struct {
 	Session      SessionKey
 	TurnSeq      int
@@ -117,7 +122,6 @@ type Usage struct {
 	OutputTokens *int64
 	CacheRead    *int64
 	CacheWrite   *int64
-	CostUSD      *float64
 }
 
 type DiagnosticCode string
@@ -152,7 +156,6 @@ type Batch struct {
 	Sessions    []Session
 	Turns       []Turn
 	Items       []Item
-	ToolCalls   []ToolCall
 	Usage       []Usage
 	Titles      []SessionTitle
 	Attachments []Attachment

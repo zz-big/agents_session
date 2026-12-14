@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
@@ -17,12 +16,17 @@ func runPaging(t *testing.T, open func(t *testing.T) store.Store) {
 	key := func(id string) model.SessionKey { return model.SessionKey{Agent: srcA.Agent, NativeID: id} }
 	session := func(id string, at int64) model.Batch {
 		return model.Batch{
-			Sessions: []model.Session{{Key: key(id), LastActiveAt: ptr(ts(at))}},
+			Sessions: []model.Session{{Key: key(id), Cwd: ptr("/w"), LastActiveAt: ptr(ts(at))}},
 			Items:    []model.Item{{Session: key(id), TurnSeq: 0, Seq: 0, Kind: model.ItemUserMessage, Text: ptr("needle " + id)}},
 		}
 	}
 	item := func(k model.SessionKey, turn, seq int, text string) model.Item {
 		return model.Item{Session: k, TurnSeq: turn, Seq: seq, Kind: model.ItemUserMessage, Text: ptr(text), Bytes: int64(len(text))}
+	}
+	call := func(k model.SessionKey, turn, seq int, text string) model.Item {
+		v := item(k, turn, seq, text)
+		v.Kind, v.Call = model.ItemToolCall, &model.Call{Name: "tool " + text}
+		return v
 	}
 
 	t.Run("paging: sessions written before the cursor are neither repeated nor shifted in", func(t *testing.T) {
@@ -66,16 +70,12 @@ func runPaging(t *testing.T, open func(t *testing.T) store.Store) {
 		equal(t, got, []string{"s1", "s2", "s3"})
 	})
 
-	t.Run("paging: items cover the session once, with tool calls in their span", func(t *testing.T) {
+	t.Run("paging: items cover the session once", func(t *testing.T) {
 		st := open(t)
 		k := key("s1")
 		mustApply(t, st, stA, model.Batch{
-			Sessions: []model.Session{{Key: k}},
-			Items:    []model.Item{item(k, 0, 1, "a"), item(k, 0, 2, "b"), item(k, 1, 0, "c")},
-			ToolCalls: []model.ToolCall{
-				{Session: k, TurnSeq: 0, ItemSeq: 2, Name: "with item"},
-				{Session: k, TurnSeq: 1, ItemSeq: 5, Name: "after the last item"},
-			},
+			Sessions: []model.Session{{Key: k, Cwd: ptr("/w")}},
+			Items:    []model.Item{item(k, 0, 1, "a"), call(k, 0, 2, "b"), item(k, 1, 0, "c")},
 		})
 		q := store.ItemQuery{Session: k, Limit: 1}
 		var items, tools []string
@@ -90,8 +90,10 @@ func runPaging(t *testing.T, open func(t *testing.T) store.Store) {
 			for _, v := range page.Items {
 				items = append(items, *v.Text)
 			}
-			for _, v := range page.ToolCalls {
-				tools = append(tools, v.Name)
+			for _, v := range page.Items {
+				if v.Call != nil {
+					tools = append(tools, v.Call.Name)
+				}
 			}
 			if page.Next == "" {
 				break
@@ -102,14 +104,14 @@ func runPaging(t *testing.T, open func(t *testing.T) store.Store) {
 			q.Cursor = page.Next
 		}
 		equal(t, items, []string{"a", "b", "c"})
-		equal(t, tools, []string{"with item", "after the last item"})
+		equal(t, tools, []string{"tool b"})
 	})
 
 	t.Run("paging: items start at FromTurn", func(t *testing.T) {
 		st := open(t)
 		k := key("s1")
 		mustApply(t, st, stA, model.Batch{
-			Sessions: []model.Session{{Key: k}},
+			Sessions: []model.Session{{Key: k, Cwd: ptr("/w")}},
 			Items:    []model.Item{item(k, 0, 0, "a"), item(k, 2, 0, "b"), item(k, 3, 1, "c")},
 		})
 		page, err := st.ListItems(ctx, store.ItemQuery{Session: k, FromTurn: 1})
@@ -128,14 +130,8 @@ func runPaging(t *testing.T, open func(t *testing.T) store.Store) {
 		st := open(t)
 		k := key("s1")
 		mustApply(t, st, stA, model.Batch{
-			Sessions: []model.Session{{Key: k}},
-			Items:    []model.Item{item(k, 0, 1, "a"), item(k, 0, 2, "b"), item(k, 1, 0, "c"), item(k, 2, 0, "d"), item(k, 3, 0, "e")},
-			ToolCalls: []model.ToolCall{
-				{Session: k, TurnSeq: 0, ItemSeq: 0, Name: "before the first item"},
-				{Session: k, TurnSeq: 0, ItemSeq: 2, Name: "with item"},
-				{Session: k, TurnSeq: 1, ItemSeq: 5, Name: "after an item"},
-				{Session: k, TurnSeq: 3, ItemSeq: 0, Name: "outside the range"},
-			},
+			Sessions: []model.Session{{Key: k, Cwd: ptr("/w")}},
+			Items:    []model.Item{item(k, 0, 1, "a"), call(k, 0, 2, "b"), item(k, 1, 0, "c"), item(k, 2, 0, "d"), call(k, 3, 0, "e")},
 		})
 		before := 3
 		q := store.ItemQuery{Session: k, BeforeTurn: &before, Backward: true, Limit: 2}
@@ -154,8 +150,10 @@ func runPaging(t *testing.T, open func(t *testing.T) store.Store) {
 				texts = append(texts, *v.Text)
 			}
 			pages = append(pages, texts)
-			for _, v := range page.ToolCalls {
-				tools = append(tools, v.Name)
+			for _, v := range page.Items {
+				if v.Call != nil {
+					tools = append(tools, v.Call.Name)
+				}
 			}
 			if page.Next == "" {
 				break
@@ -166,15 +164,14 @@ func runPaging(t *testing.T, open func(t *testing.T) store.Store) {
 			q.Cursor = page.Next
 		}
 		equal(t, pages, [][]string{{"c", "d"}, {"a", "b"}})
-		slices.Sort(tools)
-		equal(t, tools, []string{"after an item", "before the first item", "with item"})
+		equal(t, tools, []string{"tool b"})
 	})
 
 	t.Run("paging: items stop before BeforeTurn in both directions", func(t *testing.T) {
 		st := open(t)
 		k := key("s1")
 		mustApply(t, st, stA, model.Batch{
-			Sessions: []model.Session{{Key: k}},
+			Sessions: []model.Session{{Key: k, Cwd: ptr("/w")}},
 			Items:    []model.Item{item(k, 0, 0, "a"), item(k, 1, 0, "b"), item(k, 1, 1, "c"), item(k, 2, 0, "d")},
 		})
 		before := 2
@@ -197,7 +194,7 @@ func runPaging(t *testing.T, open func(t *testing.T) store.Store) {
 		half := strings.Repeat("x", store.MaxItemPageBytes/2)
 		big := strings.Repeat("y", store.MaxItemPageBytes+1)
 		mustApply(t, st, stA, model.Batch{
-			Sessions: []model.Session{{Key: k}},
+			Sessions: []model.Session{{Key: k, Cwd: ptr("/w")}},
 			Items:    []model.Item{item(k, 0, 0, big), item(k, 0, 1, "z"), item(k, 0, 2, half), item(k, 0, 3, half)},
 		})
 		var sizes []int
@@ -222,7 +219,7 @@ func runPaging(t *testing.T, open func(t *testing.T) store.Store) {
 		half := strings.Repeat("x", store.MaxItemPageBytes/2)
 		big := strings.Repeat("y", store.MaxItemPageBytes+1)
 		mustApply(t, st, stA, model.Batch{
-			Sessions: []model.Session{{Key: k}},
+			Sessions: []model.Session{{Key: k, Cwd: ptr("/w")}},
 			Items:    []model.Item{item(k, 0, 0, half), item(k, 0, 1, half), item(k, 0, 2, "z"), item(k, 0, 3, big)},
 		})
 		var sizes []int
@@ -248,7 +245,7 @@ func runPaging(t *testing.T, open func(t *testing.T) store.Store) {
 		n := store.MaxPageSize + 1
 		for i := 0; i < n; i++ {
 			id := fmt.Sprintf("s%04d", i)
-			b.Sessions = append(b.Sessions, model.Session{Key: key(id), LastActiveAt: ptr(ts(int64(i)))})
+			b.Sessions = append(b.Sessions, model.Session{Key: key(id), Cwd: ptr("/w"), LastActiveAt: ptr(ts(int64(i)))})
 			b.Items = append(b.Items, item(k, 0, i, "needle"))
 		}
 		mustApply(t, st, stA, b)

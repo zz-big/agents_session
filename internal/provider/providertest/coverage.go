@@ -16,8 +16,11 @@ func anyTurn(c storetest.Content, f func(model.Turn) bool) bool {
 func anyItem(c storetest.Content, kind model.ItemKind) bool {
 	return slices.ContainsFunc(c.Items, func(i model.Item) bool { return i.Kind == kind })
 }
-func anyTool(c storetest.Content, f func(model.ToolCall) bool) bool {
-	return slices.ContainsFunc(c.ToolCalls, f)
+func anyCall(c storetest.Content, f func(model.Call) bool) bool {
+	return slices.ContainsFunc(c.Items, func(i model.Item) bool { return i.Call != nil && f(*i.Call) })
+}
+func anyResult(c storetest.Content, f func(model.Result) bool) bool {
+	return slices.ContainsFunc(c.Items, func(i model.Item) bool { return i.Result != nil && f(*i.Result) })
 }
 func anyUsage(c storetest.Content, f func(model.Usage) bool) bool {
 	return slices.ContainsFunc(c.Usage, f)
@@ -47,15 +50,11 @@ var produces = map[provider.Field]func(storetest.Content) bool{
 	provider.ItemReasoning:  func(c storetest.Content) bool { return anyItem(c, model.ItemReasoning) },
 	provider.ItemToolCall:   func(c storetest.Content) bool { return anyItem(c, model.ItemToolCall) },
 	provider.ItemCompaction: func(c storetest.Content) bool { return anyItem(c, model.ItemCompaction) },
-	provider.ToolArgs: func(c storetest.Content) bool {
-		return anyTool(c, func(t model.ToolCall) bool { return t.ArgSummary != nil })
-	},
-	provider.ToolResult: func(c storetest.Content) bool {
-		return anyTool(c, func(t model.ToolCall) bool { return t.ResultItemSeq != nil })
-	},
-	provider.ToolOK: func(c storetest.Content) bool { return anyTool(c, func(t model.ToolCall) bool { return t.OK != nil }) },
+	provider.ToolArgs:       func(c storetest.Content) bool { return anyCall(c, func(v model.Call) bool { return v.Args != nil }) },
+	provider.ToolResult:     func(c storetest.Content) bool { return anyResult(c, func(model.Result) bool { return true }) },
+	provider.ToolOK:         func(c storetest.Content) bool { return anyResult(c, func(v model.Result) bool { return v.OK != nil }) },
 	provider.ToolDuration: func(c storetest.Content) bool {
-		return anyTool(c, func(t model.ToolCall) bool { return t.Duration != nil })
+		return anyResult(c, func(v model.Result) bool { return v.Duration != nil })
 	},
 	provider.UsageTokens: func(c storetest.Content) bool {
 		return anyUsage(c, func(u model.Usage) bool { return u.InputTokens != nil || u.OutputTokens != nil })
@@ -65,9 +64,6 @@ var produces = map[provider.Field]func(storetest.Content) bool{
 	},
 	provider.UsageCacheWrite: func(c storetest.Content) bool {
 		return anyUsage(c, func(u model.Usage) bool { return u.CacheWrite != nil })
-	},
-	provider.UsageCost: func(c storetest.Content) bool {
-		return anyUsage(c, func(u model.Usage) bool { return u.CostUSD != nil })
 	},
 	provider.AttachImage:    func(c storetest.Content) bool { return anyAttachment(c, model.AttachmentImage) },
 	provider.AttachDocument: func(c storetest.Content) bool { return anyAttachment(c, model.AttachmentDocument) },
@@ -146,12 +142,9 @@ func invariantProblems(snap storetest.Snapshot) []string {
 				add(s.Key, "item %d/%d of kind %s is shorter than its byte count; only tool text is truncated and only reasoning has hidden bytes", it.TurnSeq, it.Seq, it.Kind)
 			}
 		}
-		for _, call := range c.ToolCalls {
-			if call.Name == "" {
-				add(s.Key, "tool call %d/%d has no name", call.TurnSeq, call.ItemSeq)
-			}
-			if call.ResultItemSeq != nil && kinds[[2]int{call.TurnSeq, *call.ResultItemSeq}] != model.ItemToolResult {
-				add(s.Key, "tool call %d/%d result %d is not a tool_result item in its turn", call.TurnSeq, call.ItemSeq, *call.ResultItemSeq)
+		for _, it := range c.Items {
+			if it.Result != nil && kinds[[2]int{it.TurnSeq, it.Result.CallSeq}] != model.ItemToolCall {
+				add(s.Key, "tool result %d/%d links to %d, which is not a tool_call item in its turn", it.TurnSeq, it.Seq, it.Result.CallSeq)
 			}
 		}
 	}

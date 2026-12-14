@@ -2,8 +2,6 @@ package linefile
 
 import (
 	"testing"
-
-	"asx/internal/model"
 )
 
 func TestCatalogWildcardCoversOnlyDirectChildren(t *testing.T) {
@@ -17,26 +15,5 @@ func TestCatalogWildcardCoversOnlyDirectChildren(t *testing.T) {
 		if _, ok := c.Role(kind); ok {
 			t.Errorf("%s: want unregistered", kind)
 		}
-	}
-}
-
-func TestCatalogCheckReportsEachUnregisteredKindOncePerBatch(t *testing.T) {
-	c := Catalog{Roles: map[string]Role{"a": Handled}}
-	var b model.Batch
-	for _, kind := range []string{"a", "new", "new"} {
-		c.Check(kind, &b)
-	}
-	if len(b.Diagnostics) != 1 || b.Diagnostics[0].Key != "kind:new" || b.Diagnostics[0].Code != model.DiagnosticUnknownRecord {
-		t.Fatalf("diagnostics %+v", b.Diagnostics)
-	}
-}
-
-func TestUnknownAddsOneDiagnosticPerKindInABatch(t *testing.T) {
-	var b model.Batch
-	for _, kind := range []string{"part/x", "part/x", "part/y"} {
-		Unknown(&b, kind)
-	}
-	if len(b.Diagnostics) != 2 || b.Diagnostics[0].Key != "kind:part/x" || b.Diagnostics[1].Key != "kind:part/y" || b.Diagnostics[0].Code != model.DiagnosticUnknownRecord {
-		t.Fatalf("diagnostics %+v", b.Diagnostics)
 	}
 }

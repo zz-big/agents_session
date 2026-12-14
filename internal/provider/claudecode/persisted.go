@@ -15,7 +15,7 @@ const maxPersistedOutputBytes = 4 << 20
 
 const persistedMarker = "Full output saved to: "
 
-func (c *checkpoint) persistedOutput(callID, preview string, b *model.Batch) string {
+func (c *checkpoint) persistedOutput(callID, preview string) string {
 	if !strings.HasPrefix(strings.TrimSpace(preview), "<persisted-output>") {
 		return preview
 	}
@@ -28,12 +28,12 @@ func (c *checkpoint) persistedOutput(callID, preview string, b *model.Batch) str
 	key := "persisted:" + callID
 	name, ok := c.toolResultName(recorded)
 	if !ok {
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: key, Code: model.DiagnosticUnsupportedAttachment, Message: "saved tool output is outside the session folder; kept the preview"})
+		c.Diagnose(key, model.DiagnosticUnsupportedAttachment, "saved tool output is outside the session folder; kept the preview")
 		return preview
 	}
 	full, err := readPersisted(filepath.Join(c.ToolResults, name))
 	if err != nil {
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: key, Code: model.DiagnosticBadAttachment, Message: err.Error() + "; kept the preview"})
+		c.Diagnose(key, model.DiagnosticBadAttachment, err.Error()+"; kept the preview")
 		return preview
 	}
 	return full

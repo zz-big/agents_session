@@ -10,6 +10,7 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/assemble"
 )
 
 const maxMetaBytes = 1 << 20
@@ -40,17 +41,17 @@ func (p *Provider) parseMeta(_ context.Context, ref model.SourceRef) (provider.P
 	if err != nil {
 		return provider.ParseResult{}, err
 	}
-	var b model.Batch
+	r := assemble.NewRecorder(model.SessionKey{Agent: Agent, NativeID: id})
 	var m meta
 	switch {
 	case len(data) > maxMetaBytes:
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "meta", Code: model.DiagnosticBadRecord, Message: fmt.Sprintf("session metadata exceeds %d bytes", maxMetaBytes)})
+		r.Diagnose("meta", model.DiagnosticBadRecord, fmt.Sprintf("session metadata exceeds %d bytes", maxMetaBytes))
 	case json.Unmarshal(data, &m) != nil:
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "meta", Code: model.DiagnosticBadRecord, Message: "session metadata is not JSON"})
+		r.Diagnose("meta", model.DiagnosticBadRecord, "session metadata is not JSON")
 	case m.SessionID != id:
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "meta", Code: model.DiagnosticIdentityConflict, Message: "session metadata names another session"})
+		r.Diagnose("meta", model.DiagnosticIdentityConflict, "session metadata names another session")
 	case strings.TrimSpace(m.Title) != "":
-		b.Titles = append(b.Titles, model.SessionTitle{Session: model.SessionKey{Agent: Agent, NativeID: id}, Title: strings.TrimSpace(m.Title)})
+		r.Title(strings.TrimSpace(m.Title))
 	}
-	return provider.ParseResult{Batch: b}, nil
+	return provider.ParseResult{Batch: r.Flush()}, nil
 }

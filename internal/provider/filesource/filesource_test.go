@@ -12,6 +12,7 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/assemble"
 	"asx/internal/provider/filesource"
 	"asx/internal/provider/linefile"
 	"asx/internal/provider/providertest"
@@ -60,9 +61,7 @@ func key(ref model.SourceRef) model.SessionKey {
 }
 
 type state struct {
-	linefile.Checkpoint
-	Turns int
-	Key   model.SessionKey
+	linefile.Recording
 }
 
 const toyCwd = "/work"
@@ -70,42 +69,46 @@ const toyCwd = "/work"
 type lines struct{}
 
 func (lines) Start(ref model.SourceRef) (*state, error) {
-	return &state{Key: key(ref)}, nil
+	s := &state{linefile.Recording{Recorder: assemble.NewRecorder(key(ref))}}
+	s.SetCwd(toyCwd)
+	s.Settle()
+	return s, nil
 }
 
-func (lines) Resume(s *state) bool { return s.Turns >= 0 }
+func (lines) Resume(*state) bool { return true }
 
-func (lines) Identity(s *state) (model.Session, bool) {
-	cwd := toyCwd
-	return model.Session{Key: s.Key, Cwd: &cwd}, true
-}
-
-func (lines) Line(at linefile.Location, s *state, line []byte, b *model.Batch) error {
+func (lines) Decode(line []byte) (string, string, error) {
 	text := strings.TrimSuffix(string(line), "\n")
 	if strings.HasPrefix(text, "!") {
-		return errors.New("bad line")
+		return "", "", errors.New("bad line")
 	}
-	b.Turns = append(b.Turns, model.Turn{Session: key(at.Ref), Seq: s.Turns, End: model.TurnCompleted})
-	b.Items = append(b.Items, model.Item{Session: key(at.Ref), TurnSeq: s.Turns, Kind: model.ItemUserMessage, Text: &text, Bytes: int64(len(text))})
-	s.Turns++
-	cwd := toyCwd
-	b.Sessions = []model.Session{{Key: key(at.Ref), Cwd: &cwd}}
+	return text, "line", nil
+}
+
+func (lines) Translate(_ linefile.Location, s *state, text string) error {
+	seq := s.Next(nil, "")
+	s.Add(seq, model.ItemUserMessage, text, 0, nil)
+	s.Finish(seq, model.TurnCompleted, nil)
 	return nil
 }
 
-type titleState struct{ linefile.Checkpoint }
+type titleState struct{ linefile.Recording }
 
 type titleLines struct{}
 
-func (titleLines) Start(model.SourceRef) (*titleState, error) { return &titleState{}, nil }
-func (titleLines) Resume(*titleState) bool                    { return true }
-func (titleLines) Identity(*titleState) (model.Session, bool) { return model.Session{}, false }
-func (titleLines) Line(_ linefile.Location, _ *titleState, line []byte, b *model.Batch) error {
+func (titleLines) Start(model.SourceRef) (*titleState, error) {
+	return &titleState{linefile.Recording{Recorder: assemble.NewRecorder(model.SessionKey{Agent: agent})}}, nil
+}
+func (titleLines) Resume(*titleState) bool { return true }
+func (titleLines) Decode(line []byte) ([2]string, string, error) {
 	id, title, ok := strings.Cut(strings.TrimSuffix(string(line), "\n"), "=")
 	if !ok {
-		return errors.New("bad title")
+		return [2]string{}, "", errors.New("bad title")
 	}
-	b.Titles = append(b.Titles, model.SessionTitle{Session: model.SessionKey{Agent: agent, NativeID: id}, Title: title})
+	return [2]string{id, title}, "title", nil
+}
+func (titleLines) Translate(_ linefile.Location, s *titleState, r [2]string) error {
+	s.TitleOf(r[0], r[1])
 	return nil
 }
 

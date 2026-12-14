@@ -23,15 +23,15 @@ func queuedInput(r record) record {
 	return r
 }
 
-func (c *checkpoint) user(r record, offset int64, at *time.Time, b *model.Batch) {
+func (c *checkpoint) user(r record, offset int64, at *time.Time) {
 	if r.IsMeta || r.Origin.Kind == "peer" || (r.Type == "attachment" && r.Origin.Kind != "" && r.Origin.Kind != "human") {
 		return
 	}
 	blocks := contentBlocks(r.Message.Content)
 	if r.IsCompactSummary {
-		if t := c.Turns.Active(); t != nil {
-			t.Add(model.ItemCompaction, blocksText(blocks), 0, at, b)
-			c.anchor(r, c.Turns.Current)
+		if c.Current >= 0 {
+			c.Add(c.Current, model.ItemCompaction, blocksText(blocks), 0, at)
+			c.anchor(r, c.Current)
 		}
 		return
 	}
@@ -42,7 +42,7 @@ func (c *checkpoint) user(r record, offset int64, at *time.Time, b *model.Batch)
 	for _, part := range blocks {
 		if part.Type == "tool_result" {
 			hasResults = true
-			c.result(r, part, at, b)
+			c.result(r, part, at)
 		}
 	}
 	if hasResults {
@@ -50,7 +50,7 @@ func (c *checkpoint) user(r record, offset int64, at *time.Time, b *model.Batch)
 	}
 	value := blocksText(blocks)
 	if strings.HasPrefix(trimEnvelope(value), "[Request interrupted") {
-		c.interruptTurn(c.contextTurn(r), at, b)
+		c.interruptTurn(c.contextTurn(r), at)
 		return
 	}
 	value, class := classifyPromptText(value)
@@ -66,8 +66,8 @@ func (c *checkpoint) user(r record, offset int64, at *time.Time, b *model.Batch)
 	if value == "" && !attached {
 		return
 	}
-	if seq, item, created := c.startInput(r, offset, value, at, b); created {
-		attachments(blocks, c.Turns.List[seq].Attacher(item, b))
+	if seq, item, created := c.startInput(r, offset, value, at); created {
+		attachments(blocks, c.Attacher(seq, item))
 	}
 }
 
@@ -95,36 +95,33 @@ func inputIDs(r record, offset int64) []string {
 	}
 	return ids
 }
-func (c *checkpoint) startInput(r record, offset int64, value string, at *time.Time, b *model.Batch) (int, int, bool) {
+func (c *checkpoint) startInput(r record, offset int64, value string, at *time.Time) (int, int, bool) {
 	ids := inputIDs(r, offset)
 	seq, item, created := -1, -1, false
 	for _, id := range ids {
-		if existing, ok := c.Inputs[id]; ok {
+		if existing, ok := c.Inputs.get(id); ok {
 			if seq >= 0 && seq != existing {
-				b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: strconv.FormatInt(offset, 10), Code: model.DiagnosticIdentityConflict, Message: "conflicting Claude input identities"})
+				c.Diagnose(strconv.FormatInt(offset, 10), model.DiagnosticIdentityConflict, "conflicting Claude input identities")
 				return seq, item, false
 			}
 			seq = existing
 		}
 	}
 	if seq < 0 {
-		if t := c.Turns.Active(); t != nil && t.Turn.End == model.TurnOpen {
-			t.Turn.End = model.TurnUnknown
-			b.Turns = append(b.Turns, t.Turn)
+		if c.Active() {
+			c.Finish(c.Current, model.TurnUnknown, nil)
 		}
 		seq = c.newTurn(r, at, model.TurnOpen)
-		item, created = c.Turns.List[seq].Add(model.ItemUserMessage, value, 0, at, b), true
-		b.Turns = append(b.Turns, c.Turns.List[seq].Turn)
-	} else if c.Turns.List[seq].Turn.NativeID == nil && r.PromptID != "" {
-		c.Turns.List[seq].Turn.NativeID = new(r.PromptID)
-		b.Turns = append(b.Turns, c.Turns.List[seq].Turn)
+		item, created = c.Add(seq, model.ItemUserMessage, value, 0, at), true
+	} else {
+		c.NameTurn(seq, r.PromptID)
 	}
 	for _, id := range ids {
-		c.Inputs[id] = seq
+		c.Inputs.set(id, seq)
 	}
 	c.anchor(r, seq)
 	if q := r.Attachment; q != nil && q.SourceUUID != "" {
-		c.Anchors[q.SourceUUID] = seq
+		c.Anchors.set(q.SourceUUID, seq)
 	}
 	return seq, item, created
 }

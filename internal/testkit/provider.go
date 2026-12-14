@@ -10,6 +10,7 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/assemble"
 	"asx/internal/provider/filesource"
 	"asx/internal/provider/linefile"
 )
@@ -134,25 +135,26 @@ func (p *Provider) Identify(_ context.Context, ref model.SourceRef) (provider.So
 func sessionID(path string) string { return strings.TrimSuffix(filepath.Base(path), ".log") }
 
 type lines struct {
-	linefile.Checkpoint
-	Turns int
+	linefile.Recording
 }
 
 type logs struct{}
 
-func (logs) Start(model.SourceRef) (*lines, error) { return &lines{}, nil }
-func (logs) Resume(s *lines) bool                  { return s.Turns >= 0 }
-func (logs) Identity(*lines) (model.Session, bool) { return model.Session{}, false }
-func (logs) Line(at linefile.Location, s *lines, line []byte, b *model.Batch) error {
+func (logs) Start(ref model.SourceRef) (*lines, error) {
+	return &lines{linefile.Recording{Recorder: assemble.NewRecorder(model.SessionKey{Agent: Agent, NativeID: sessionID(ref.Path)})}}, nil
+}
+func (logs) Resume(*lines) bool { return true }
+func (logs) Decode(line []byte) (string, string, error) {
 	text := strings.TrimSuffix(string(line), "\n")
 	if strings.HasPrefix(text, "!") {
-		return errors.New("bad record")
+		return "", "", errors.New("bad record")
 	}
-	key := model.SessionKey{Agent: Agent, NativeID: sessionID(at.Ref.Path)}
-	b.Sessions = append(b.Sessions, model.Session{Key: key})
-	b.Items = append(b.Items, model.Item{Session: key, TurnSeq: s.Turns, Kind: model.ItemUserMessage, Text: &text, Bytes: int64(len(text))})
-	b.Turns = append(b.Turns, model.Turn{Session: key, Seq: s.Turns, End: model.TurnCompleted})
-	s.Turns++
+	return text, "line", nil
+}
+func (logs) Translate(_ linefile.Location, s *lines, text string) error {
+	seq := s.Next(nil, "")
+	s.Add(seq, model.ItemUserMessage, text, 0, nil)
+	s.Finish(seq, model.TurnCompleted, nil)
 	return nil
 }
 

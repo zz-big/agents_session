@@ -93,11 +93,11 @@ func TestTurnsToolsAndUsageFollowTheSessionLog(t *testing.T) {
 	if strings.Join(kinds, ",") != "user_message,reasoning,tool_call,tool_result,tool_call,tool_result,reasoning,assistant_message" {
 		t.Errorf("items %v", kinds)
 	}
-	if len(d.ToolCalls) != 2 || d.ToolCalls[0].OK == nil || !*d.ToolCalls[0].OK || d.ToolCalls[1].OK == nil || *d.ToolCalls[1].OK {
-		t.Fatalf("tool calls %+v", d.ToolCalls)
+	if len(d.Calls()) != 2 || d.Calls()[0].OK == nil || !*d.Calls()[0].OK || d.Calls()[1].OK == nil || *d.Calls()[1].OK {
+		t.Fatalf("tool calls %+v", d.Calls())
 	}
-	if d.ToolCalls[0].Duration == nil || *d.ToolCalls[0].Duration != 16*time.Millisecond || d.ToolCalls[1].Duration != nil {
-		t.Errorf("durations %v %v", d.ToolCalls[0].Duration, d.ToolCalls[1].Duration)
+	if d.Calls()[0].Duration == nil || *d.Calls()[0].Duration != 16*time.Millisecond || d.Calls()[1].Duration != nil {
+		t.Errorf("durations %v %v", d.Calls()[0].Duration, d.Calls()[1].Duration)
 	}
 	if len(d.Usage) != 2 || *d.Usage[0].InputTokens != 100 || *d.Usage[1].CacheRead != 400 || *d.Usage[1].CacheWrite != 10 || d.Usage[1].Key != "a-2" {
 		t.Errorf("usage %+v", d.Usage)

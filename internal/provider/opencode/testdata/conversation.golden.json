@@ -64,7 +64,9 @@
       "Kind": "user_message",
       "Text": "list the files",
       "Bytes": 14,
-      "At": "2026-01-01T00:00:01Z"
+      "At": "2026-01-01T00:00:01Z",
+      "Call": null,
+      "Result": null
     },
     {
       "Session": {
@@ -76,7 +78,9 @@
       "Kind": "assistant_message",
       "Text": "Here they are.",
       "Bytes": 14,
-      "At": "2026-01-01T00:00:02Z"
+      "At": "2026-01-01T00:00:02Z",
+      "Call": null,
+      "Result": null
     },
     {
       "Session": {
@@ -88,7 +92,9 @@
       "Kind": "user_message",
       "Text": "read the plan",
       "Bytes": 13,
-      "At": "2026-01-01T00:00:10Z"
+      "At": "2026-01-01T00:00:10Z",
+      "Call": null,
+      "Result": null
     },
     {
       "Session": {
@@ -100,7 +106,9 @@
       "Kind": "reasoning",
       "Text": null,
       "Bytes": 8,
-      "At": "2026-01-01T00:00:11.1Z"
+      "At": "2026-01-01T00:00:11.1Z",
+      "Call": null,
+      "Result": null
     },
     {
       "Session": {
@@ -112,7 +120,9 @@
       "Kind": "assistant_message",
       "Text": "Reading it now.",
       "Bytes": 15,
-      "At": "2026-01-01T00:00:11Z"
+      "At": "2026-01-01T00:00:11Z",
+      "Call": null,
+      "Result": null
     },
     {
       "Session": {
@@ -124,7 +134,16 @@
       "Kind": "tool_call",
       "Text": "read {\"path\":\"/work/example/plan.md\"}",
       "Bytes": 37,
-      "At": "2026-01-01T00:00:11.4Z"
+      "At": "2026-01-01T00:00:11.4Z",
+      "Call": {
+        "NativeID": "call-1",
+        "Name": "read",
+        "Args": "{\"path\":\"/work/example/plan.md\"}",
+        "ResultSeq": null,
+        "OK": null,
+        "Duration": null
+      },
+      "Result": null
     },
     {
       "Session": {
@@ -136,7 +155,13 @@
       "Kind": "tool_result",
       "Text": "# Plan",
       "Bytes": 6,
-      "At": "2026-01-01T00:00:11.4Z"
+      "At": "2026-01-01T00:00:11.4Z",
+      "Call": null,
+      "Result": {
+        "CallSeq": 3,
+        "OK": true,
+        "Duration": null
+      }
     },
     {
       "Session": {
@@ -148,7 +173,16 @@
       "Kind": "tool_call",
       "Text": "read {\"path\":\"/work/example/missing.md\"}",
       "Bytes": 40,
-      "At": "2026-01-01T00:00:11.6Z"
+      "At": "2026-01-01T00:00:11.6Z",
+      "Call": {
+        "NativeID": "call-2",
+        "Name": "read",
+        "Args": "{\"path\":\"/work/example/missing.md\"}",
+        "ResultSeq": null,
+        "OK": null,
+        "Duration": null
+      },
+      "Result": null
     },
     {
       "Session": {
@@ -160,7 +194,13 @@
       "Kind": "tool_result",
       "Text": "not found",
       "Bytes": 9,
-      "At": "2026-01-01T00:00:11.6Z"
+      "At": "2026-01-01T00:00:11.6Z",
+      "Call": null,
+      "Result": {
+        "CallSeq": 5,
+        "OK": false,
+        "Duration": null
+      }
     },
     {
       "Session": {
@@ -172,7 +212,9 @@
       "Kind": "assistant_message",
       "Text": "The plan has one heading.",
       "Bytes": 25,
-      "At": "2026-01-01T00:00:12Z"
+      "At": "2026-01-01T00:00:12Z",
+      "Call": null,
+      "Result": null
     },
     {
       "Session": {
@@ -184,65 +226,9 @@
       "Kind": "user_message",
       "Text": "summarize the notes\nAttached file: `/Users/me/Downloads/notes.docx`",
       "Bytes": 67,
-      "At": "2026-01-01T00:00:20Z"
-    }
-  ],
-  "ToolCalls": [
-    {
-      "Session": {
-        "Agent": "opencode",
-        "NativeID": "session-main"
-      },
-      "TurnSeq": 1,
-      "ItemSeq": 3,
-      "NativeID": "call-1",
-      "Name": "read",
-      "ArgSummary": "{\"path\":\"/work/example/plan.md\"}",
-      "ResultItemSeq": null,
-      "OK": null,
-      "Duration": null
-    },
-    {
-      "Session": {
-        "Agent": "opencode",
-        "NativeID": "session-main"
-      },
-      "TurnSeq": 1,
-      "ItemSeq": 3,
-      "NativeID": "call-1",
-      "Name": "read",
-      "ArgSummary": "{\"path\":\"/work/example/plan.md\"}",
-      "ResultItemSeq": 4,
-      "OK": true,
-      "Duration": null
-    },
-    {
-      "Session": {
-        "Agent": "opencode",
-        "NativeID": "session-main"
-      },
-      "TurnSeq": 1,
-      "ItemSeq": 5,
-      "NativeID": "call-2",
-      "Name": "read",
-      "ArgSummary": "{\"path\":\"/work/example/missing.md\"}",
-      "ResultItemSeq": null,
-      "OK": null,
-      "Duration": null
-    },
-    {
-      "Session": {
-        "Agent": "opencode",
-        "NativeID": "session-main"
-      },
-      "TurnSeq": 1,
-      "ItemSeq": 5,
-      "NativeID": "call-2",
-      "Name": "read",
-      "ArgSummary": "{\"path\":\"/work/example/missing.md\"}",
-      "ResultItemSeq": 6,
-      "OK": false,
-      "Duration": null
+      "At": "2026-01-01T00:00:20Z",
+      "Call": null,
+      "Result": null
     }
   ],
   "Usage": [
@@ -256,8 +242,7 @@
       "InputTokens": 120,
       "OutputTokens": 30,
       "CacheRead": 64,
-      "CacheWrite": 0,
-      "CostUSD": null
+      "CacheWrite": 0
     },
     {
       "Session": {
@@ -269,8 +254,7 @@
       "InputTokens": 200,
       "OutputTokens": 40,
       "CacheRead": 0,
-      "CacheWrite": 16,
-      "CostUSD": null
+      "CacheWrite": 16
     }
   ],
   "Titles": [

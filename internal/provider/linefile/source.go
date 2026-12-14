@@ -20,27 +20,27 @@ type Options struct {
 
 func NewSource[T any, S interface {
 	*T
-	State
-}](m Machine[S], opts Options) Source {
-	return bound[T, S]{machine: m, opts: opts}
+	Recorded
+}, R any](m Machine[S, R], opts Options) Source {
+	return bound[T, S, R]{machine: m, opts: opts}
 }
 
 type bound[T any, S interface {
 	*T
-	State
-}] struct {
-	machine Machine[S]
+	Recorded
+}, R any] struct {
+	machine Machine[S, R]
 	opts    Options
 }
 
-func (b bound[T, S]) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
-	return Parse(ctx, ref, cur, lim, b.opts.Decoder, b.machine)
+func (b bound[T, S, R]) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
+	return Parse[T](ctx, ref, cur, lim, b.opts, b.machine)
 }
 
-func (b bound[T, S]) Identify(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
-	return Identify(ctx, ref, b.opts.Decoder, b.machine)
+func (b bound[T, S, R]) Identify(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+	return Identify[T](ctx, ref, b.opts, b.machine)
 }
 
-func (b bound[T, S]) Catalog() (Catalog, Decoder, bool) {
+func (b bound[T, S, R]) Catalog() (Catalog, Decoder, bool) {
 	return b.opts.Catalog, b.opts.Decoder, b.opts.Catalog.Kind != nil
 }

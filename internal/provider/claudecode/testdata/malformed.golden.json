@@ -42,10 +42,11 @@
           "Kind": "user_message",
           "Text": "A valid prompt",
           "Bytes": 14,
-          "At": "2026-01-01T00:00:00Z"
+          "At": "2026-01-01T00:00:00Z",
+          "Call": null,
+          "Result": null
         }
       ],
-      "ToolCalls": null,
       "Attachments": null
     }
   ],

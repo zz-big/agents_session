@@ -1,15 +1,8 @@
 package deepseek
 
-import (
-	"asx/internal/provider/assemble"
-	"asx/internal/provider/linefile"
-)
+import "asx/internal/provider/linefile"
 
 type checkpoint struct {
-	linefile.Checkpoint
-	assemble.Timeline
-	Header    bool
+	linefile.Recording
 	Durations map[string]int64
 }
-
-func (c *checkpoint) consistent() bool { return c.Durations != nil && c.Timeline.Consistent() }

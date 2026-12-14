@@ -34,10 +34,10 @@ func text(v json.RawMessage) string {
 	}
 	return ""
 }
-func item(c *assemble.Turn, seen *seenItems, o object, t *time.Time, b *model.Batch) *model.Item {
+func (c *checkpoint) item(seq int, o object, t *time.Time) (*reasoning, int) {
 	typ, id := str(o["type"]), str(o["id"])
 	if id == "" {
-		return nil
+		return nil, -1
 	}
 	value := text(o["content"])
 	kind := model.ItemKind("")
@@ -57,43 +57,42 @@ func item(c *assemble.Turn, seen *seenItems, o object, t *time.Time, b *model.Ba
 		value = "Context compacted"
 	}
 	if kind != "" {
-		if seen.has(c.Turn.Seq, id) {
-			return nil
+		if c.Done.has(seq, id) {
+			return nil, -1
 		}
 		var hidden int64
 		if kind == model.ItemReasoning {
 			hidden = int64(len(str(o["encrypted_content"])))
 		}
-		c.Add(kind, value, hidden, t, b)
-		seen.mark(c.Turn.Seq, id)
-		if kind == model.ItemReasoning {
-			v := b.Items[len(b.Items)-1]
-			return &v
+		itemSeq := c.Add(seq, kind, value, hidden, t)
+		c.Done.mark(seq, id)
+		switch kind {
+		case model.ItemReasoning:
+			return &reasoning{Turn: seq, Item: itemSeq, Text: value, At: t}, -1
+		case model.ItemUserMessage:
+			return nil, itemSeq
 		}
-		return nil
+		return nil, -1
 	}
 	switch typ {
 	case "CommandExecution", "McpToolCall", "FileChange", "WebSearch", "CollabAgentToolCall":
-	default:
-		return nil
+		c.tool(seq, o, typ, id, t)
 	}
-	tool(c, seen, o, typ, id, t, b)
-	return nil
+	return nil, -1
 }
 
-func tool(c *assemble.Turn, seen *seenItems, o object, typ, id string, t *time.Time, b *model.Batch) {
-	if !c.Awaits(id) {
-		if seen.has(c.Turn.Seq, id) {
+func (c *checkpoint) tool(seq int, o object, typ, id string, t *time.Time) {
+	if !c.Awaits(seq, id) {
+		if c.Done.has(seq, id) {
 			return
 		}
 		name, args := toolCall(typ, o)
-		c.ToolCall(id, name, args, t, b)
+		c.ToolCall(seq, id, name, args, t)
 	}
 	status := strings.ToLower(str(o["status"]))
 	finished := status == "completed" || status == "success" || status == "failed" || status == "error" || status == "declined" || typ == "WebSearch" && status == ""
 	if finished {
 		value, failed := toolOutput(typ, o)
-		seq := c.Add(model.ItemToolResult, value, 0, t, b)
 		ok := (status == "completed" || status == "success" || status == "") && !failed
 		var code int
 		if json.Unmarshal(o["exit_code"], &code) == nil {
@@ -107,9 +106,13 @@ func tool(c *assemble.Turn, seen *seenItems, o object, typ, id string, t *time.T
 			v := time.Duration(secs)*time.Second + time.Duration(nanos)
 			duration = &v
 		}
-		c.Result(id, seq, ok, duration, b)
+		paired := id != "" && c.Awaits(seq, id)
+		result := c.ToolResult(seq, id, value, ok, duration, t)
+		if paired {
+			c.rememberResult(id, seq, result)
+		}
 	}
-	seen.mark(c.Turn.Seq, id)
+	c.Done.mark(seq, id)
 }
 
 func toolCall(typ string, o object) (name, args string) {

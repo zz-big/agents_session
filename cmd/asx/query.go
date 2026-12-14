@@ -114,18 +114,16 @@ func search(ctx context.Context, w io.Writer, s *service.Sessions, o options, _ 
 }
 
 type statsRow struct {
-	Key           *string  `json:"key"`
-	Sessions      int      `json:"sessions"`
-	Turns         int      `json:"turns"`
-	KnownInput    *int64   `json:"known_input_tokens"`
-	KnownOutput   *int64   `json:"known_output_tokens"`
-	KnownCost     *float64 `json:"known_cost_usd"`
-	UnknownInput  int      `json:"unknown_input_turns"`
-	UnknownOutput int      `json:"unknown_output_turns"`
-	UnknownCost   int      `json:"unknown_cost_turns"`
+	Key           *string `json:"key"`
+	Sessions      int     `json:"sessions"`
+	Turns         int     `json:"turns"`
+	KnownInput    *int64  `json:"known_input_tokens"`
+	KnownOutput   *int64  `json:"known_output_tokens"`
+	UnknownInput  int     `json:"unknown_input_turns"`
+	UnknownOutput int     `json:"unknown_output_turns"`
 }
 
-func knownSubtotal[T int64 | float64](sum T, unknownTurns, turns int) *T {
+func knownSubtotal(sum int64, unknownTurns, turns int) *int64 {
 	if unknownTurns >= turns {
 		return nil
 	}
@@ -135,8 +133,7 @@ func statsView(v store.StatsRow) statsRow {
 	return statsRow{Key: nextValue(v.Key), Sessions: v.Sessions, Turns: v.Turns,
 		KnownInput:   knownSubtotal(v.InputTokens, v.UnknownInputTokens, v.Turns),
 		KnownOutput:  knownSubtotal(v.OutputTokens, v.UnknownOutputTokens, v.Turns),
-		KnownCost:    knownSubtotal(v.CostUSD, v.UnknownCost, v.Turns),
-		UnknownInput: v.UnknownInputTokens, UnknownOutput: v.UnknownOutputTokens, UnknownCost: v.UnknownCost}
+		UnknownInput: v.UnknownInputTokens, UnknownOutput: v.UnknownOutputTokens}
 }
 
 func stats(ctx context.Context, w io.Writer, s *service.Sessions, o options, d dependencies) error {
@@ -155,7 +152,7 @@ func stats(ctx context.Context, w io.Writer, s *service.Sessions, o options, d d
 		}{rows, nil})
 	}
 	for _, v := range rows {
-		fmt.Fprintf(w, "%s  sessions=%d turns=%d known_input=%s known_output=%s known_cost_usd=%s unknown_input_turns=%d unknown_output_turns=%d unknown_cost_turns=%d\n", display(v.Key), v.Sessions, v.Turns, display(v.KnownInput), display(v.KnownOutput), display(v.KnownCost), v.UnknownInput, v.UnknownOutput, v.UnknownCost)
+		fmt.Fprintf(w, "%s  sessions=%d turns=%d known_input=%s known_output=%s unknown_input_turns=%d unknown_output_turns=%d\n", display(v.Key), v.Sessions, v.Turns, display(v.KnownInput), display(v.KnownOutput), v.UnknownInput, v.UnknownOutput)
 	}
 	return nil
 }

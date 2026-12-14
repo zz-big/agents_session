@@ -114,8 +114,8 @@ func TestTurnsEndByStatusAndPromptsComeFromTheUserQueryNotContextRecords(t *test
 	if strings.Join(prompts, "|") != "Explain the parser|Rename the type|Try again|Summarize|plain prompt without tags" {
 		t.Errorf("prompts %q", prompts)
 	}
-	if calls != 3 || len(d.ToolCalls) != 3 || d.ToolCalls[0].ArgSummary == nil || *d.ToolCalls[0].ArgSummary != `{"path":"/work/example/src/parser.go","limit":40}` || d.ToolCalls[0].ResultItemSeq != nil {
-		t.Errorf("tool calls %+v", d.ToolCalls)
+	if calls != 3 || len(d.Calls()) != 3 || d.Calls()[0].Args == nil || *d.Calls()[0].Args != `{"path":"/work/example/src/parser.go","limit":40}` || d.Calls()[0].ResultSeq != nil {
+		t.Errorf("tool calls %+v", d.Calls())
 	}
 	start := time.Date(2026, 1, 1, 1, 5, 0, 0, time.UTC)
 	if d.Turns[0].StartedAt == nil || !d.Turns[0].StartedAt.Equal(start) || !d.Session.StartedAt.Equal(start) || !d.Session.LastActiveAt.Equal(time.Date(2026, 1, 1, 2, 30, 0, 0, time.UTC)) {

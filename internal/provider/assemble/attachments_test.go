@@ -41,12 +41,16 @@ func TestReferenceKeepsTheAbsolutePathWithoutContent(t *testing.T) {
 }
 
 func TestAttacherNumbersAddedAttachmentsAndDiagnosesFailures(t *testing.T) {
-	var b model.Batch
-	attach := Attacher{Session: key, TurnSeq: 2, ItemSeq: 3, Batch: &b}
+	r := NewRecorder(key)
+	r.Begin(nil, "")
+	r.Begin(nil, "")
+	r.Begin(nil, "")
+	attach := r.Attacher(2, 3)
 	attach.Add("a:0", Attachment(model.AttachmentImage, "image/png", []byte("png")), nil)
 	attach.Add("a:1", model.Attachment{}, errors.New("missing"))
 	attach.Add("a:2", model.Attachment{}, Unsupported("unsupported source %q", "url"))
 	attach.Add("a:3", Attachment(model.AttachmentFile, "", []byte("zip")), nil)
+	b := r.Flush()
 	if len(b.Attachments) != 2 || b.Attachments[1].Index != 1 || b.Attachments[1].Session != key || b.Attachments[1].TurnSeq != 2 || b.Attachments[1].ItemSeq != 3 {
 		t.Fatalf("attachments %+v", b.Attachments)
 	}

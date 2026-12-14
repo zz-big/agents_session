@@ -120,7 +120,6 @@ type ItemQuery struct {
 
 type ItemPage struct {
 	Items       []model.Item
-	ToolCalls   []model.ToolCall
 	Attachments []AttachmentRef
 	Next        string
 }
@@ -244,8 +243,6 @@ type StatsRow struct {
 	Turns               int
 	InputTokens         int64
 	OutputTokens        int64
-	CostUSD             float64
 	UnknownInputTokens  int
 	UnknownOutputTokens int
-	UnknownCost         int
 }

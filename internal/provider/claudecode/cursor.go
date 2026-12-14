@@ -2,7 +2,7 @@ package claudecode
 
 import (
 	"crypto/sha256"
-	"encoding/hex"
+	"encoding/base64"
 	"path/filepath"
 	"strings"
 
@@ -12,33 +12,53 @@ import (
 )
 
 type checkpoint struct {
-	linefile.Checkpoint
-	Session          model.Session
-	Turns            assemble.Turns
-	Anchors          map[string]int
-	Responses        map[string]int
-	AssistantRecords map[string]int
+	linefile.Recording
+	Anchors          lookup
+	Responses        lookup
+	AssistantRecords lookup
+	Inputs           lookup
 	Blocks           map[string]blockRef
-	Inputs           map[string]int
 	ToolResults      string
 }
+
 type blockRef struct {
 	Turn int
 	Item int
 	Hash string
 }
 
+type lookup map[string]int
+
+func digest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return base64.RawStdEncoding.EncodeToString(sum[:8])
+}
+
+func (l lookup) get(key string) (int, bool) { seq, ok := l[digest([]byte(key))]; return seq, ok }
+
+func (l lookup) set(key string, seq int) { l[digest([]byte(key))] = seq }
+
+func (c *checkpoint) block(key string) (blockRef, bool) {
+	b, ok := c.Blocks[digest([]byte(key))]
+	return b, ok
+}
+
+func (c *checkpoint) setBlock(key string, b blockRef) { c.Blocks[digest([]byte(key))] = b }
+
 func newCheckpoint(source transcriptPath) *checkpoint {
-	return &checkpoint{
-		Session:          model.Session{Key: model.SessionKey{Agent: Agent, NativeID: source.id}, ParentID: source.parent},
-		Turns:            assemble.NewTurns(),
-		Anchors:          map[string]int{},
-		Responses:        map[string]int{},
-		AssistantRecords: map[string]int{},
+	c := &checkpoint{
+		Recording:        linefile.Recording{Recorder: assemble.NewRecorder(model.SessionKey{Agent: Agent, NativeID: source.id})},
+		Anchors:          lookup{},
+		Responses:        lookup{},
+		AssistantRecords: lookup{},
+		Inputs:           lookup{},
 		Blocks:           map[string]blockRef{},
-		Inputs:           map[string]int{},
 		ToolResults:      toolResultsDir(source),
 	}
+	if source.parent != nil {
+		c.SetParent(*source.parent)
+	}
+	return c
 }
 
 func toolResultsDir(source transcriptPath) string {
@@ -49,24 +69,19 @@ func toolResultsDir(source transcriptPath) string {
 	return filepath.Join(root, "tool-results")
 }
 
-func blockHash(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:8]) }
-
 func (c *checkpoint) consistent() bool {
-	if !c.Turns.Consistent() {
-		return false
-	}
 	if c.ToolResults == "" || c.Anchors == nil || c.Responses == nil || c.Blocks == nil || c.Inputs == nil || c.AssistantRecords == nil {
 		return false
 	}
-	for _, owners := range []map[string]int{c.AssistantRecords, c.Inputs, c.Anchors, c.Responses} {
+	for _, owners := range []lookup{c.AssistantRecords, c.Inputs, c.Anchors, c.Responses} {
 		for _, seq := range owners {
-			if !c.Turns.Has(seq) {
+			if !c.Has(seq) {
 				return false
 			}
 		}
 	}
 	for _, b := range c.Blocks {
-		if !c.Turns.Has(b.Turn) || b.Item < 0 || b.Item >= c.Turns.List[b.Turn].NextItem {
+		if !c.Has(b.Turn) || b.Item < 0 || b.Item >= c.Turns[b.Turn].NextItem {
 			return false
 		}
 	}

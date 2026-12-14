@@ -222,15 +222,6 @@ func TestCommandJSONContracts(t *testing.T) {
 		if g.Key == nil {
 			unknown = true
 		}
-		if g.UnknownCost != g.Turns {
-			t.Fatal("cost missingness lost")
-		}
-		if g.KnownCost != nil {
-			t.Fatalf("cost subtotal %v with every turn unknown", *g.KnownCost)
-		}
-	}
-	if text := string(successful(t, d, "stats", "--by", "model")); !strings.Contains(text, "known_cost_usd=unknown") || strings.Contains(text, "known_cost_usd=0") {
-		t.Fatalf("cost shown as a number:\n%s", text)
 	}
 	if !unknown || !strings.Contains(string(successful(t, d, "stats", "--by", "model")), "unknown") {
 		t.Fatal("unknown model group lost")
@@ -509,15 +500,15 @@ func TestMissingDataDirectoryStaysMissing(t *testing.T) {
 }
 
 func TestStatsSubtotalsDistinguishUnknownFromZero(t *testing.T) {
-	all := statsView(store.StatsRow{Turns: 2, UnknownInputTokens: 2, UnknownOutputTokens: 2, UnknownCost: 2})
-	if all.KnownInput != nil || all.KnownOutput != nil || all.KnownCost != nil {
+	all := statsView(store.StatsRow{Turns: 2, UnknownInputTokens: 2, UnknownOutputTokens: 2})
+	if all.KnownInput != nil || all.KnownOutput != nil {
 		t.Fatalf("all unknown: %+v", all)
 	}
-	partial := statsView(store.StatsRow{Turns: 2, InputTokens: 0, OutputTokens: 5, CostUSD: 0, UnknownInputTokens: 1, UnknownOutputTokens: 1, UnknownCost: 1})
-	if partial.KnownInput == nil || *partial.KnownInput != 0 || partial.KnownOutput == nil || *partial.KnownOutput != 5 || partial.KnownCost == nil || *partial.KnownCost != 0 {
+	partial := statsView(store.StatsRow{Turns: 2, InputTokens: 0, OutputTokens: 5, UnknownInputTokens: 1, UnknownOutputTokens: 1})
+	if partial.KnownInput == nil || *partial.KnownInput != 0 || partial.KnownOutput == nil || *partial.KnownOutput != 5 {
 		t.Fatalf("partial: %+v", partial)
 	}
-	split := statsView(store.StatsRow{Turns: 1, InputTokens: 7, UnknownOutputTokens: 1, UnknownCost: 1})
+	split := statsView(store.StatsRow{Turns: 1, InputTokens: 7, UnknownOutputTokens: 1})
 	if split.KnownInput == nil || *split.KnownInput != 7 || split.KnownOutput != nil {
 		t.Fatalf("per-field: %+v", split)
 	}

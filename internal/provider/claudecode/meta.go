@@ -10,6 +10,7 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/assemble"
 )
 
 const maxMetaBytes = 1 << 20
@@ -29,17 +30,17 @@ func (p *Provider) parseMeta(_ context.Context, ref model.SourceRef) (provider.P
 	if err != nil {
 		return provider.ParseResult{}, err
 	}
-	var b model.Batch
+	r := assemble.NewRecorder(model.SessionKey{Agent: Agent, NativeID: id})
 	var m struct {
 		Description string `json:"description"`
 	}
 	switch {
 	case len(data) > maxMetaBytes:
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "meta", Code: model.DiagnosticBadRecord, Message: fmt.Sprintf("subagent metadata exceeds %d bytes", maxMetaBytes)})
+		r.Diagnose("meta", model.DiagnosticBadRecord, fmt.Sprintf("subagent metadata exceeds %d bytes", maxMetaBytes))
 	case json.Unmarshal(data, &m) != nil:
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "meta", Code: model.DiagnosticBadRecord, Message: "subagent metadata is not JSON"})
+		r.Diagnose("meta", model.DiagnosticBadRecord, "subagent metadata is not JSON")
 	case strings.TrimSpace(m.Description) != "":
-		b.Titles = append(b.Titles, model.SessionTitle{Session: model.SessionKey{Agent: Agent, NativeID: id}, Title: strings.TrimSpace(m.Description)})
+		r.Title(strings.TrimSpace(m.Description))
 	}
-	return provider.ParseResult{Batch: b}, nil
+	return provider.ParseResult{Batch: r.Flush()}, nil
 }

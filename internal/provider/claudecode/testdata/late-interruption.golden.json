@@ -53,8 +53,7 @@
           "InputTokens": null,
           "OutputTokens": 3,
           "CacheRead": null,
-          "CacheWrite": null,
-          "CostUSD": null
+          "CacheWrite": null
         },
         {
           "Session": {
@@ -66,8 +65,7 @@
           "InputTokens": null,
           "OutputTokens": 4,
           "CacheRead": null,
-          "CacheWrite": null,
-          "CostUSD": null
+          "CacheWrite": null
         }
       ],
       "Items": [
@@ -81,7 +79,9 @@
           "Kind": "user_message",
           "Text": "A",
           "Bytes": 1,
-          "At": "2026-01-01T00:00:00Z"
+          "At": "2026-01-01T00:00:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -93,7 +93,9 @@
           "Kind": "assistant_message",
           "Text": "Late A output",
           "Bytes": 13,
-          "At": "2026-01-01T00:00:00Z"
+          "At": "2026-01-01T00:00:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -105,7 +107,9 @@
           "Kind": "user_message",
           "Text": "B",
           "Bytes": 1,
-          "At": "2026-01-01T00:00:00Z"
+          "At": "2026-01-01T00:00:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -117,10 +121,11 @@
           "Kind": "assistant_message",
           "Text": "Current B output",
           "Bytes": 16,
-          "At": "2026-01-01T00:00:00Z"
+          "At": "2026-01-01T00:00:00Z",
+          "Call": null,
+          "Result": null
         }
       ],
-      "ToolCalls": null,
       "Attachments": null
     }
   ],

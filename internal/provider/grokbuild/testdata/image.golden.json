@@ -42,7 +42,9 @@
           "Kind": "user_message",
           "Text": "What is in the screenshots?",
           "Bytes": 27,
-          "At": "2026-01-01T01:05:00Z"
+          "At": "2026-01-01T01:05:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -54,10 +56,11 @@
           "Kind": "assistant_message",
           "Text": "Two small images.",
           "Bytes": 17,
-          "At": null
+          "At": null,
+          "Call": null,
+          "Result": null
         }
       ],
-      "ToolCalls": null,
       "Attachments": [
         {
           "Session": {

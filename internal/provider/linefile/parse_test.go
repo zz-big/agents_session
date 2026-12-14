@@ -8,41 +8,47 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/assemble"
 	"asx/internal/provider/linefile"
 )
 
 type counted struct {
-	linefile.Checkpoint
-	Lines   int
-	Session model.Session
-	Final   bool
+	linefile.Recording
+	Lines int
 }
 
 type counter struct{}
 
-func (counter) Start(model.SourceRef) (*counted, error) { return &counted{}, nil }
-func (counter) Resume(s *counted) bool                  { return s.Lines >= 0 }
-func (counter) Line(_ linefile.Location, s *counted, line []byte, _ *model.Batch) error {
+func (counter) Start(model.SourceRef) (*counted, error) {
+	return &counted{Recording: linefile.Recording{Recorder: assemble.NewRecorder(model.SessionKey{Agent: "fake", NativeID: "s"})}}, nil
+}
+func (counter) Resume(s *counted) bool { return s.Lines >= 0 }
+func (counter) Decode(line []byte) (string, string, error) {
 	text := strings.TrimSuffix(string(line), "\n")
 	if text == "bad" {
-		return errors.New("not a record")
+		return "", "", errors.New("not a record")
 	}
+	kind, _, _ := strings.Cut(text, "=")
+	return text, kind, nil
+}
+func (counter) Translate(_ linefile.Location, s *counted, text string) error {
 	s.Lines++
-	switch {
-	case len(text) > 4 && text[:4] == "cwd=":
-		s.Session = model.Session{Key: model.SessionKey{Agent: "fake", NativeID: "s"}, Cwd: &[]string{text[4:]}[0]}
-		s.Final = true
-	case len(text) > 7 && text[:7] == "parent=":
-		s.Session = model.Session{Key: model.SessionKey{Agent: "fake", NativeID: "s"}, ParentID: &[]string{text[7:]}[0]}
+	switch kind, value, _ := strings.Cut(text, "="); kind {
+	case "cwd":
+		s.SetCwd(value)
+		s.Settle()
+	case "parent":
+		s.SetParent(value)
+	case "say":
+		seq := s.Open(nil)
+		s.Add(seq, model.ItemAssistantMessage, value, 0, nil)
 	}
 	return nil
 }
 
-func (counter) Identity(s *counted) (model.Session, bool) { return s.Session, s.Final }
-
 func TestIdentifyStopsAtTheFirstFinalIdentityOfTheParsingMachine(t *testing.T) {
-	ref := model.SourceRef{Agent: "fake", Path: file(t, "parent=p\ncwd=/work/a\ncwd=/work/b\n")}
-	got, err := linefile.Identify(context.Background(), ref, nil, counter{})
+	ref := model.SourceRef{Agent: "fake", Path: file(t, "cwd=/work/a\nparent=p\n")}
+	got, err := linefile.Identify(context.Background(), ref, linefile.Options{}, counter{})
 	if err != nil || got.Cwd != "/work/a" || got.ParentID != "" || got.Session.NativeID != "s" {
 		t.Fatalf("Identify = %+v, %v", got, err)
 	}
@@ -50,19 +56,19 @@ func TestIdentifyStopsAtTheFirstFinalIdentityOfTheParsingMachine(t *testing.T) {
 
 func TestIdentifyFallsBackToTheTentativeIdentityAtTheBound(t *testing.T) {
 	ref := model.SourceRef{Agent: "fake", Path: file(t, "parent=p\nok\n")}
-	got, err := linefile.Identify(context.Background(), ref, nil, counter{})
+	got, err := linefile.Identify(context.Background(), ref, linefile.Options{}, counter{})
 	if err != nil || got.ParentID != "p" || got.Cwd != "" {
 		t.Fatalf("Identify = %+v, %v", got, err)
 	}
 	ref = model.SourceRef{Agent: "fake", Path: file(t, "ok\nok\n")}
-	if _, err := linefile.Identify(context.Background(), ref, nil, counter{}); !errors.Is(err, provider.ErrProjectUnknown) {
+	if _, err := linefile.Identify(context.Background(), ref, linefile.Options{}, counter{}); !errors.Is(err, provider.ErrProjectUnknown) {
 		t.Fatalf("no identity: %v", err)
 	}
 }
 
 func TestParseRecordsLineErrorsAsBadRecords(t *testing.T) {
 	ref := model.SourceRef{Agent: "fake", Path: file(t, "ok\nbad\nok\n")}
-	res, err := linefile.Parse(context.Background(), ref, nil, provider.Limits{MaxBytes: 1 << 20}, nil, counter{})
+	res, err := linefile.Parse(context.Background(), ref, nil, provider.Limits{MaxBytes: 1 << 20}, linefile.Options{}, counter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,15 +85,51 @@ func TestParseRecordsLineErrorsAsBadRecords(t *testing.T) {
 func TestParseResetsACursorWrittenForAnotherSource(t *testing.T) {
 	content := "ok\nok\n"
 	ref := model.SourceRef{Agent: "fake", Path: file(t, content)}
-	first, err := linefile.Parse(context.Background(), ref, nil, provider.Limits{MaxBytes: 1 << 20}, nil, counter{})
+	first, err := linefile.Parse(context.Background(), ref, nil, provider.Limits{MaxBytes: 1 << 20}, linefile.Options{}, counter{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res, err := linefile.Parse(context.Background(), ref, first.Next, provider.Limits{MaxBytes: 1 << 20}, nil, counter{}); err != nil || res.Reset {
+	if res, err := linefile.Parse(context.Background(), ref, first.Next, provider.Limits{MaxBytes: 1 << 20}, linefile.Options{}, counter{}); err != nil || res.Reset {
 		t.Fatalf("same source: %+v, %v", res, err)
 	}
 	other := model.SourceRef{Agent: "fake", Path: file(t, content)}
-	if res, err := linefile.Parse(context.Background(), other, first.Next, provider.Limits{MaxBytes: 1 << 20}, nil, counter{}); err != nil || !res.Reset {
+	if res, err := linefile.Parse(context.Background(), other, first.Next, provider.Limits{MaxBytes: 1 << 20}, linefile.Options{}, counter{}); err != nil || !res.Reset {
 		t.Fatalf("other source: %+v, %v", res, err)
+	}
+}
+
+func TestParseReportsKindsOutsideTheCatalogAndFlushesTheRecorder(t *testing.T) {
+	ref := model.SourceRef{Agent: "fake", Path: file(t, "say=hi\nnew=x\nnew=y\nbad\n")}
+	cat := linefile.Catalog{Kind: func([]byte) (string, bool) { return "", false }, Roles: map[string]linefile.Role{"say": linefile.Handled}}
+	res, err := linefile.Parse(context.Background(), ref, nil, provider.Limits{}, linefile.Options{Catalog: cat}, counter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := res.Batch
+	if len(b.Sessions) != 1 || len(b.Turns) != 1 || len(b.Items) != 1 || *b.Items[0].Text != "hi" {
+		t.Fatalf("rows %+v", b)
+	}
+	if len(b.Diagnostics) != 2 || b.Diagnostics[0].Key != linefile.UnknownKey("new") || b.Diagnostics[1].Code != model.DiagnosticBadRecord || b.Diagnostics[0].Source != ref {
+		t.Fatalf("diagnostics %+v", b.Diagnostics)
+	}
+}
+
+func TestParseResetsAnInconsistentRecorder(t *testing.T) {
+	ref := model.SourceRef{Agent: "fake", Path: file(t, "say=hi\n")}
+	first, err := linefile.Parse(context.Background(), ref, nil, provider.Limits{}, linefile.Options{}, counter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s counted
+	if !linefile.Decode(first.Next, &s) {
+		t.Fatal("cursor does not decode")
+	}
+	s.Current = 5
+	cur, err := linefile.Encode(&s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res, err := linefile.Parse(context.Background(), ref, cur, provider.Limits{}, linefile.Options{}, counter{}); err != nil || !res.Reset {
+		t.Fatalf("parse %+v %v", res, err)
 	}
 }

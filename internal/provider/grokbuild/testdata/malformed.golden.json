@@ -42,10 +42,11 @@
           "Kind": "user_message",
           "Text": "Real prompt",
           "Bytes": 11,
-          "At": null
+          "At": null,
+          "Call": null,
+          "Result": null
         }
       ],
-      "ToolCalls": null,
       "Attachments": null
     }
   ],

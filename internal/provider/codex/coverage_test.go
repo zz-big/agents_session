@@ -49,9 +49,9 @@ func TestToolsFixtureCapturesEveryToolKindAndItsOutputImages(t *testing.T) {
 	d := snap.Sessions[0]
 	var names []string
 	var failed int
-	for _, call := range d.ToolCalls {
+	for _, call := range d.Calls() {
 		names = append(names, call.Name)
-		if call.ResultItemSeq == nil || call.OK == nil {
+		if call.ResultSeq == nil || call.OK == nil {
 			t.Fatalf("unfinished call %+v", call)
 		}
 		if !*call.OK {
@@ -82,13 +82,13 @@ func TestToolItemsReadTheFieldsCodexWritesForEachKind(t *testing.T) {
 		"mcp-2":    {`{"q":"bad"}`, "fake tool error"},
 		"mcp-3":    {`{}`, "fake transport error"},
 	}
-	for _, call := range d.ToolCalls {
+	for _, call := range d.Calls() {
 		w, ok := want[*call.NativeID]
 		if !ok {
 			continue
 		}
-		if call.ArgSummary == nil || *call.ArgSummary != w.args || call.ResultItemSeq == nil || texts[*call.ResultItemSeq] != w.result {
-			t.Errorf("%s: args %v result %q, want %s and %q", *call.NativeID, deref(call.ArgSummary), texts[deref(call.ResultItemSeq)], w.args, w.result)
+		if call.Args == nil || *call.Args != w.args || call.ResultSeq == nil || texts[*call.ResultSeq] != w.result {
+			t.Errorf("%s: args %v result %q, want %s and %q", *call.NativeID, deref(call.Args), texts[deref(call.ResultSeq)], w.args, w.result)
 		}
 	}
 }
@@ -129,7 +129,7 @@ func TestOutcomesFixtureEndsInErrorAndTimesTheCommand(t *testing.T) {
 	if len(d.Turns) != 1 || d.Turns[0].End != model.TurnError {
 		t.Fatalf("turns %+v", d.Turns)
 	}
-	if len(d.ToolCalls) != 1 || d.ToolCalls[0].Duration == nil || *d.ToolCalls[0].Duration != 1500*time.Millisecond {
-		t.Fatalf("tool calls %+v", d.ToolCalls)
+	if len(d.Calls()) != 1 || d.Calls()[0].Duration == nil || *d.Calls()[0].Duration != 1500*time.Millisecond {
+		t.Fatalf("tool calls %+v", d.Calls())
 	}
 }

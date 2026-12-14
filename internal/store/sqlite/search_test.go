@@ -21,7 +21,7 @@ func TestSearchSnippetsFromLargeTexts(t *testing.T) {
 	k := model.SessionKey{Agent: "codex", NativeID: "large-texts"}
 	first := "needle first " + strings.Repeat("x", 1<<20)
 	second := strings.Repeat("y", 1<<20) + " needle last"
-	b := model.Batch{Sessions: []model.Session{{Key: k}}, Titles: []model.SessionTitle{{Session: k, Title: "Needle title"}}, Items: []model.Item{
+	b := model.Batch{Sessions: []model.Session{{Key: k, Cwd: new("/w")}}, Titles: []model.SessionTitle{{Session: k, Title: "Needle title"}}, Items: []model.Item{
 		{Session: k, Seq: 0, Kind: model.ItemUserMessage, Text: &first},
 		{Session: k, Seq: 1, Kind: model.ItemAssistantMessage, Text: &second},
 	}}

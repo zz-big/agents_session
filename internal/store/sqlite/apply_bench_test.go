@@ -22,15 +22,16 @@ func BenchmarkApply(b *testing.B) {
 	n := 0
 	for b.Loop() {
 		k := model.SessionKey{Agent: "codex", NativeID: fmt.Sprint(n)}
-		batch := model.Batch{Sessions: []model.Session{{Key: k}}}
+		batch := model.Batch{Sessions: []model.Session{{Key: k, Cwd: new("/w")}}}
 		for t := 0; t < 4; t++ {
 			batch.Turns = append(batch.Turns, model.Turn{Session: k, Seq: t, End: model.TurnCompleted})
 			for i := 0; i < 50; i++ {
 				kind := []model.ItemKind{model.ItemUserMessage, model.ItemToolCall, model.ItemToolResult, model.ItemReasoning, model.ItemAssistantMessage}[i%5]
-				batch.Items = append(batch.Items, model.Item{Session: k, TurnSeq: t, Seq: i, Kind: kind, Text: &text, Bytes: int64(len(text))})
+				v := model.Item{Session: k, TurnSeq: t, Seq: i, Kind: kind, Text: &text, Bytes: int64(len(text))}
 				if kind == model.ItemToolCall {
-					batch.ToolCalls = append(batch.ToolCalls, model.ToolCall{Session: k, TurnSeq: t, ItemSeq: i, Name: "shell"})
+					v.Call = &model.Call{Name: "shell"}
 				}
+				batch.Items = append(batch.Items, v)
 				batch.Usage = append(batch.Usage, model.Usage{Session: k, TurnSeq: t, Key: fmt.Sprint(t, i)})
 			}
 		}

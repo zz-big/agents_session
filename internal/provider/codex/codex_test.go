@@ -164,23 +164,23 @@ func TestSemanticsAndGolden(t *testing.T) {
 				if image.TurnSeq != 1 || image.Kind != model.AttachmentImage || image.MediaType != "image/png" || string(image.Data) != "\x89PNG\r\n\x1a\n" || image.Bytes != 8 {
 					t.Fatalf("user image %+v", image)
 				}
-				if len(d.Turns) != 2 || users != 2 || d.Turns[0].End != model.TurnCompleted || d.Turns[1].End != model.TurnInterrupted || len(d.Usage) != 1 || tokens != 3 || len(d.ToolCalls) != 3 || len(snap.Diagnostics) != 1 {
+				if len(d.Turns) != 2 || users != 2 || d.Turns[0].End != model.TurnCompleted || d.Turns[1].End != model.TurnInterrupted || len(d.Usage) != 1 || tokens != 3 || len(d.Calls()) != 3 || len(snap.Diagnostics) != 1 {
 					t.Fatalf("unexpected recent semantics: %+v", d)
 				}
-				for _, tool := range d.ToolCalls {
+				for _, tool := range d.Calls() {
 					if tool.NativeID == nil {
 						t.Fatal("missing call id")
 					}
 					if *tool.NativeID == "call-pending" {
-						if tool.OK != nil || tool.ResultItemSeq != nil {
+						if tool.OK != nil || tool.ResultSeq != nil {
 							t.Fatal("pending result fabricated")
 						}
 						continue
 					}
-					if tool.ResultItemSeq == nil || tool.OK == nil {
+					if tool.ResultSeq == nil || tool.OK == nil {
 						t.Fatal("missing result")
 					}
-					item := d.Items[*tool.ResultItemSeq]
+					item := d.Items[*tool.ResultSeq]
 					want := "success a"
 					if *tool.NativeID == "call-b" {
 						want = "failed b"
@@ -350,8 +350,8 @@ func TestUsageStreamsAndLateItems(t *testing.T) {
 	if !reflect.DeepEqual(byTurn[0], want0) || !reflect.DeepEqual(byTurn[1], want1) {
 		t.Fatalf("items by turn = %v, want late command in turn 0", byTurn)
 	}
-	if len(d.ToolCalls) != 1 || d.ToolCalls[0].TurnSeq != 0 || d.ToolCalls[0].ResultItemSeq == nil || *d.ToolCalls[0].ResultItemSeq != 3 {
-		t.Fatalf("tool calls = %+v, want the late call linked inside turn 0", d.ToolCalls)
+	if len(d.Calls()) != 1 || d.Calls()[0].TurnSeq != 0 || d.Calls()[0].ResultSeq == nil || *d.Calls()[0].ResultSeq != 3 {
+		t.Fatalf("tool calls = %+v, want the late call linked inside turn 0", d.Calls())
 	}
 }
 
@@ -420,9 +420,9 @@ func TestToolOutputImagesAttachToTheFinishedResultWithTheSameCallID(t *testing.T
 	snap := providertest.Parse(t, factory, c)
 	d := snap.Sessions[0]
 	var result *int
-	for _, call := range d.ToolCalls {
+	for _, call := range d.Calls() {
 		if call.NativeID != nil && *call.NativeID == "call-a" {
-			result = call.ResultItemSeq
+			result = call.ResultSeq
 		}
 	}
 	var tool []model.Attachment

@@ -18,22 +18,22 @@ func runStats(t *testing.T, open func(t *testing.T) store.Store) {
 	seed := func(t *testing.T) store.Store {
 		st := open(t)
 		mustApply(t, st, stA, model.Batch{
-			Sessions: []model.Session{{Key: a, RepoID: ptr("example.com/team/one"), LastActiveAt: ptr(day2)}},
+			Sessions: []model.Session{{Key: a, Cwd: ptr("/w"), RepoID: ptr("example.com/team/one"), LastActiveAt: ptr(day2)}},
 			Turns: []model.Turn{
 				{Session: a, Seq: 0, StartedAt: ptr(day1), Model: ptr("m1"), End: model.TurnCompleted},
 				{Session: a, Seq: 1, StartedAt: ptr(day2), Model: ptr("m2"), End: model.TurnCompleted},
 				{Session: a, Seq: 2, End: model.TurnOpen},
 			},
 			Usage: []model.Usage{
-				{Session: a, TurnSeq: 0, Key: "r1", InputTokens: ptr(int64(10)), OutputTokens: ptr(int64(1)), CostUSD: ptr(0.5)},
+				{Session: a, TurnSeq: 0, Key: "r1", InputTokens: ptr(int64(10)), OutputTokens: ptr(int64(1))},
 				{Session: a, TurnSeq: 0, Key: "r2", InputTokens: ptr(int64(20)), OutputTokens: ptr(int64(2))},
 				{Session: a, TurnSeq: 1, Key: "r3", OutputTokens: ptr(int64(4))},
 			},
 		})
 		mustApply(t, st, stB, model.Batch{
-			Sessions: []model.Session{{Key: b, LastActiveAt: ptr(day1)}},
+			Sessions: []model.Session{{Key: b, Cwd: ptr("/w"), LastActiveAt: ptr(day1)}},
 			Turns:    []model.Turn{{Session: b, Seq: 0, StartedAt: ptr(day1), Model: ptr("m1"), End: model.TurnCompleted}},
-			Usage:    []model.Usage{{Session: b, TurnSeq: 0, Key: "r1", InputTokens: ptr(int64(100)), OutputTokens: ptr(int64(8)), CostUSD: ptr(1.0)}},
+			Usage:    []model.Usage{{Session: b, TurnSeq: 0, Key: "r1", InputTokens: ptr(int64(100)), OutputTokens: ptr(int64(8))}},
 		})
 		return st
 	}
@@ -49,17 +49,17 @@ func runStats(t *testing.T, open func(t *testing.T) store.Store) {
 	t.Run("stats: by agent sums known values and counts unknowns", func(t *testing.T) {
 		st := seed(t)
 		equal(t, stats(t, st, store.StatsQuery{GroupBy: store.GroupAgent}), []store.StatsRow{
-			{Key: "a", Sessions: 1, Turns: 3, InputTokens: 30, OutputTokens: 7, CostUSD: 0.5, UnknownInputTokens: 2, UnknownOutputTokens: 1, UnknownCost: 2},
-			{Key: "b", Sessions: 1, Turns: 1, InputTokens: 100, OutputTokens: 8, CostUSD: 1.0},
+			{Key: "a", Sessions: 1, Turns: 3, InputTokens: 30, OutputTokens: 7, UnknownInputTokens: 2, UnknownOutputTokens: 1},
+			{Key: "b", Sessions: 1, Turns: 1, InputTokens: 100, OutputTokens: 8},
 		})
 	})
 
 	t.Run("stats: by model groups turns and counts distinct sessions", func(t *testing.T) {
 		st := seed(t)
 		equal(t, stats(t, st, store.StatsQuery{GroupBy: store.GroupModel}), []store.StatsRow{
-			{Key: "", Sessions: 1, Turns: 1, UnknownInputTokens: 1, UnknownOutputTokens: 1, UnknownCost: 1},
-			{Key: "m1", Sessions: 2, Turns: 2, InputTokens: 130, OutputTokens: 11, CostUSD: 1.5},
-			{Key: "m2", Sessions: 1, Turns: 1, OutputTokens: 4, UnknownInputTokens: 1, UnknownCost: 1},
+			{Key: "", Sessions: 1, Turns: 1, UnknownInputTokens: 1, UnknownOutputTokens: 1},
+			{Key: "m1", Sessions: 2, Turns: 2, InputTokens: 130, OutputTokens: 11},
+			{Key: "m2", Sessions: 1, Turns: 1, OutputTokens: 4, UnknownInputTokens: 1},
 		})
 	})
 

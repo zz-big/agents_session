@@ -17,6 +17,7 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/assemble"
 	"asx/internal/provider/filesource"
 )
 
@@ -42,7 +43,7 @@ func titleRuns(project string) ([]string, error) {
 	return runs, nil
 }
 
-func generatedTitle(project, conversationKey string, b *model.Batch) (string, error) {
+func generatedTitle(project, conversationKey string, r *assemble.Recorder) (string, error) {
 	runs, err := titleRuns(project)
 	if err != nil {
 		return "", err
@@ -65,7 +66,7 @@ func generatedTitle(project, conversationKey string, b *model.Batch) (string, er
 		case errors.Is(err, fs.ErrNotExist):
 			continue
 		case errors.Is(err, errTitleRun):
-			b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "title_run:" + filepath.Base(dir), Code: model.DiagnosticBadRecord, Message: err.Error()})
+			r.Diagnose("title_run:"+filepath.Base(dir), model.DiagnosticBadRecord, err.Error())
 			continue
 		case err != nil:
 			return "", err

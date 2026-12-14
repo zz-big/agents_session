@@ -34,7 +34,7 @@ func desktopFixtureWith(t *testing.T, roots []string, references []model.Attachm
 	st := testkit.TempStore(t)
 	key := model.SessionKey{Agent: "codex", NativeID: "session-a"}
 	cwd, title, text, args := "/work/example", "Example", "find the prompt", "ls"
-	result, ok := 1, true
+	ok := true
 	started, active := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC)
 	model5, docName := "model-a", "reports/plan.pdf"
 	batch := model.Batch{
@@ -43,10 +43,9 @@ func desktopFixtureWith(t *testing.T, roots []string, references []model.Attachm
 		Turns:    []model.Turn{{Session: key, Seq: 0, End: model.TurnCompleted, Model: &model5}},
 		Items: []model.Item{
 			{Session: key, TurnSeq: 0, Seq: 0, Kind: model.ItemUserMessage, Text: &text, Bytes: int64(len(text))},
-			{Session: key, TurnSeq: 0, Seq: 1, Kind: model.ItemToolResult, Text: nil},
-			{Session: key, TurnSeq: 0, Seq: 2, Kind: model.ItemToolCall, Text: &args, Bytes: 2},
+			{Session: key, TurnSeq: 0, Seq: 1, Kind: model.ItemToolResult, Text: nil, Result: &model.Result{CallSeq: 2, OK: &ok}},
+			{Session: key, TurnSeq: 0, Seq: 2, Kind: model.ItemToolCall, Text: &args, Bytes: 2, Call: &model.Call{Name: "shell", Args: &args}},
 		},
-		ToolCalls: []model.ToolCall{{Session: key, TurnSeq: 0, ItemSeq: 2, Name: "shell", ArgSummary: &args, ResultItemSeq: &result, OK: &ok}},
 		Attachments: []model.Attachment{
 			{Session: key, TurnSeq: 0, ItemSeq: 0, Index: 0, Kind: model.AttachmentImage, MediaType: "image/png", Bytes: 3, Data: []byte("png")},
 			{Session: key, TurnSeq: 0, ItemSeq: 0, Index: 1, Kind: model.AttachmentDocument, Name: &docName, MediaType: "application/pdf", Bytes: model.MaxAttachmentBytes + 1},
@@ -343,7 +342,7 @@ func TestDesktopOutlineGivesTheFirstPromptOfEachTurnCollapsedAndCut(t *testing.T
 		{Session: key, TurnSeq: 0, Seq: 1, Kind: model.ItemAssistantMessage, Text: &queued},
 		{Session: key, TurnSeq: 0, Seq: 3, Kind: model.ItemUserMessage, Text: &queued},
 		{Session: key, TurnSeq: 1, Seq: 0, Kind: model.ItemUserMessage, Text: &long},
-		{Session: key, TurnSeq: 2, Seq: 0, Kind: model.ItemUserMessage},
+		{Session: key, TurnSeq: 2, Seq: 0, Kind: model.ItemUserMessage, Text: new("")},
 		{Session: key, TurnSeq: 3, Seq: 0, Kind: model.ItemUserMessage, Text: &spaced},
 	}
 	for i := 4; i < store.MaxPageSize+6; i++ {

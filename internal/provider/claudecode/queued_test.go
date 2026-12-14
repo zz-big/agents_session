@@ -61,8 +61,8 @@ func TestQueuedInputsAndOwnership(t *testing.T) {
 	if total != 40 {
 		t.Fatalf("total %d", total)
 	}
-	call := d.ToolCalls[0]
-	if call.TurnSeq != 0 || call.ResultItemSeq == nil || *call.ResultItemSeq != 3 || call.OK == nil || !*call.OK {
+	call := d.Calls()[0]
+	if call.TurnSeq != 0 || call.ResultSeq == nil || *call.ResultSeq != 3 || call.OK == nil || !*call.OK {
 		t.Fatalf("initial result moved to queue turn: %+v", call)
 	}
 	providertest.Golden(t, "testdata/queued.golden.json", snap)
@@ -119,7 +119,7 @@ func TestQueuedDuplicateResultKeepsContext(t *testing.T) {
 	c := providertest.FileCase{Name: "result-copy", Files: map[string]string{".claude/projects/example/session-queued.jsonl": content}}
 	providertest.RunFile(t, factory, []providertest.FileCase{c})
 	d := providertest.Parse(t, factory, c).Sessions[0]
-	if len(d.Items) != 17 || d.Items[16].TurnSeq != 6 || d.ToolCalls[0].ResultItemSeq == nil || *d.ToolCalls[0].ResultItemSeq != 3 {
+	if len(d.Items) != 17 || d.Items[16].TurnSeq != 6 || d.Calls()[0].ResultSeq == nil || *d.Calls()[0].ResultSeq != 3 {
 		t.Fatal("duplicate result changed ownership or duplicated content")
 	}
 }

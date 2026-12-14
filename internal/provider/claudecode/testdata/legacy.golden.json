@@ -53,8 +53,7 @@
           "InputTokens": null,
           "OutputTokens": 3,
           "CacheRead": null,
-          "CacheWrite": null,
-          "CostUSD": null
+          "CacheWrite": null
         },
         {
           "Session": {
@@ -66,8 +65,7 @@
           "InputTokens": null,
           "OutputTokens": 4,
           "CacheRead": null,
-          "CacheWrite": null,
-          "CostUSD": null
+          "CacheWrite": null
         }
       ],
       "Items": [
@@ -81,7 +79,9 @@
           "Kind": "user_message",
           "Text": "First legacy prompt",
           "Bytes": 19,
-          "At": null
+          "At": null,
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -93,7 +93,9 @@
           "Kind": "assistant_message",
           "Text": "Repeated words",
           "Bytes": 14,
-          "At": null
+          "At": null,
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -105,7 +107,9 @@
           "Kind": "assistant_message",
           "Text": "Repeated words",
           "Bytes": 14,
-          "At": null
+          "At": null,
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -117,7 +121,16 @@
           "Kind": "tool_call",
           "Text": "Read {}",
           "Bytes": 7,
-          "At": null
+          "At": null,
+          "Call": {
+            "NativeID": "late-call",
+            "Name": "Read",
+            "Args": "{}",
+            "ResultSeq": 4,
+            "OK": true,
+            "Duration": null
+          },
+          "Result": null
         },
         {
           "Session": {
@@ -129,7 +142,13 @@
           "Kind": "tool_result",
           "Text": "Late result",
           "Bytes": 11,
-          "At": null
+          "At": null,
+          "Call": null,
+          "Result": {
+            "CallSeq": 3,
+            "OK": true,
+            "Duration": null
+          }
         },
         {
           "Session": {
@@ -141,7 +160,9 @@
           "Kind": "assistant_message",
           "Text": "Late answer",
           "Bytes": 11,
-          "At": null
+          "At": null,
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -153,7 +174,9 @@
           "Kind": "user_message",
           "Text": "Second legacy prompt",
           "Bytes": 20,
-          "At": null
+          "At": null,
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -165,7 +188,9 @@
           "Kind": "reasoning",
           "Text": null,
           "Bytes": 4,
-          "At": null
+          "At": null,
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -177,23 +202,9 @@
           "Kind": "assistant_message",
           "Text": "B answer",
           "Bytes": 8,
-          "At": null
-        }
-      ],
-      "ToolCalls": [
-        {
-          "Session": {
-            "Agent": "claudecode",
-            "NativeID": "legacy"
-          },
-          "TurnSeq": 0,
-          "ItemSeq": 3,
-          "NativeID": "late-call",
-          "Name": "Read",
-          "ArgSummary": "{}",
-          "ResultItemSeq": 4,
-          "OK": true,
-          "Duration": null
+          "At": null,
+          "Call": null,
+          "Result": null
         }
       ],
       "Attachments": null

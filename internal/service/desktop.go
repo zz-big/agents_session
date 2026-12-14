@@ -255,12 +255,12 @@ func (d *Desktop) Items(ctx context.Context, q ItemRequest) (ItemPage, error) {
 	if err != nil {
 		return ItemPage{}, err
 	}
-	out := ItemPage{Items: make([]Item, 0, len(page.Items)), ToolCalls: make([]ToolCall, 0, len(page.ToolCalls)), Next: page.Next}
+	out := ItemPage{Items: make([]Item, 0, len(page.Items)), ToolCalls: []ToolCall{}, Next: page.Next}
 	for _, v := range page.Items {
 		out.Items = append(out.Items, Item{Session: keyOf(v.Session), TurnSeq: v.TurnSeq, Seq: v.Seq, Kind: v.Kind, Text: v.Text})
-	}
-	for _, c := range page.ToolCalls {
-		out.ToolCalls = append(out.ToolCalls, ToolCall{Session: keyOf(c.Session), TurnSeq: c.TurnSeq, ItemSeq: c.ItemSeq, Name: c.Name, ArgSummary: c.ArgSummary, ResultItemSeq: c.ResultItemSeq, OK: c.OK})
+		if c := v.Call; c != nil {
+			out.ToolCalls = append(out.ToolCalls, ToolCall{Session: keyOf(v.Session), TurnSeq: v.TurnSeq, ItemSeq: v.Seq, Name: c.Name, ArgSummary: c.Args, ResultItemSeq: c.ResultSeq, OK: c.OK})
+		}
 	}
 	out.Attachments = make([]Attachment, 0, len(page.Attachments))
 	for _, a := range page.Attachments {

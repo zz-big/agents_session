@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"asx/internal/model"
 	"asx/internal/store"
@@ -14,6 +15,7 @@ type writeTx struct {
 	ctx   context.Context
 	tx    *sql.Tx
 	stmts map[string]*sql.Stmt
+	ids   map[model.SessionKey]int64
 }
 
 func (s *database) beginWrite(ctx context.Context) (*writeTx, error) {
@@ -27,7 +29,7 @@ func (s *database) beginWrite(ctx context.Context) (*writeTx, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &writeTx{ctx: ctx, tx: tx, stmts: map[string]*sql.Stmt{}}, nil
+	return &writeTx{ctx: ctx, tx: tx, stmts: map[string]*sql.Stmt{}, ids: map[model.SessionKey]int64{}}, nil
 }
 
 func (w *writeTx) stmt(q string) (*sql.Stmt, error) {
@@ -101,7 +103,7 @@ func (w *writeTx) apply(st store.SourceState, b model.Batch) error {
 		return err
 	}
 	for _, write := range []func(int64, model.Batch) error{
-		w.sessions, w.turns, w.items, w.toolCalls, w.attachments, w.usage, w.titles, w.diagnostics,
+		w.sessions, w.turns, w.items, w.attachments, w.usage, w.titles, w.diagnostics,
 	} {
 		if err = write(src, b); err != nil {
 			return err
@@ -111,41 +113,81 @@ func (w *writeTx) apply(st store.SourceState, b model.Batch) error {
 		string(st.Fingerprint), []byte(st.Cursor), st.ParserVersion, src)
 }
 
+func (w *writeTx) sessionID(k model.SessionKey) (int64, error) {
+	if id, ok := w.ids[k]; ok {
+		return id, nil
+	}
+	var id int64
+	err := w.queryRow("SELECT id FROM sessions WHERE agent=? AND native_id=?", []any{k.Agent, k.NativeID}, &id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("sqlite: rows for session %s/%s, which is not stored", k.Agent, k.NativeID)
+	}
+	if err == nil {
+		w.ids[k] = id
+	}
+	return id, err
+}
+
 func (w *writeTx) sessions(src int64, b model.Batch) error {
 	for _, v := range b.Sessions {
-		if err := w.exec(`INSERT INTO sessions(agent,native_id,source_id,parent_id,cwd,repo,repo_id,branch,agent_version,started_at,last_active_at)
+		var id int64
+		if err := w.queryRow(`INSERT INTO sessions(agent,native_id,source_id,parent_id,cwd,repo,repo_id,branch,agent_version,started_at,last_active_at)
 			VALUES(?,?,?,?,?,?,?,?,?,?,?)
 			ON CONFLICT(agent,native_id) DO UPDATE SET source_id=excluded.source_id, parent_id=excluded.parent_id,
 			cwd=excluded.cwd, repo=excluded.repo, repo_id=excluded.repo_id, branch=excluded.branch,
-			agent_version=excluded.agent_version, started_at=excluded.started_at, last_active_at=excluded.last_active_at`,
-			v.Key.Agent, v.Key.NativeID, src, null(v.ParentID), null(v.Cwd), null(v.Repo), null(v.RepoID), null(v.Branch),
-			null(v.AgentVersion), ms(v.StartedAt), ms(v.LastActiveAt)); err != nil {
+			agent_version=excluded.agent_version, started_at=excluded.started_at, last_active_at=excluded.last_active_at RETURNING id`,
+			[]any{v.Key.Agent, v.Key.NativeID, src, null(v.ParentID), null(v.Cwd), null(v.Repo), null(v.RepoID), null(v.Branch),
+				null(v.AgentVersion), ms(v.StartedAt), ms(v.LastActiveAt)}, &id); err != nil {
 			return err
 		}
+		w.ids[v.Key] = id
 	}
 	return nil
 }
 
-func (w *writeTx) turns(src int64, b model.Batch) error {
+func (w *writeTx) turns(_ int64, b model.Batch) error {
 	for _, v := range b.Turns {
-		if err := w.exec(`INSERT INTO turns(agent,session,seq,source_id,native_id,started_at,ended_at,end_state,model)
-			VALUES(?,?,?,?,?,?,?,?,?)
-			ON CONFLICT(agent,session,seq) DO UPDATE SET source_id=excluded.source_id, native_id=excluded.native_id,
+		sid, err := w.sessionID(v.Session)
+		if err != nil {
+			return err
+		}
+		if err := w.exec(`INSERT INTO turns(session_id,seq,native_id,started_at,ended_at,end_state,model) VALUES(?,?,?,?,?,?,?)
+			ON CONFLICT(session_id,seq) DO UPDATE SET native_id=excluded.native_id,
 			started_at=excluded.started_at, ended_at=excluded.ended_at, end_state=excluded.end_state, model=excluded.model`,
-			v.Session.Agent, v.Session.NativeID, v.Seq, src, null(v.NativeID), ms(v.StartedAt), ms(v.EndedAt), string(v.End), null(v.Model)); err != nil {
+			sid, v.Seq, null(v.NativeID), ms(v.StartedAt), ms(v.EndedAt), string(v.End), null(v.Model)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (w *writeTx) items(src int64, b model.Batch) error {
+func (w *writeTx) items(_ int64, b model.Batch) error {
 	for _, v := range b.Items {
+		sid, err := w.sessionID(v.Session)
+		if err != nil {
+			return err
+		}
+		var call model.Call
+		if v.Call != nil {
+			call = *v.Call
+		}
+		var result model.Result
+		var resultSeq *int
+		if v.Result != nil {
+			result, resultSeq = *v.Result, &v.Result.CallSeq
+		}
+		var name *string
+		if v.Call != nil {
+			name = &call.Name
+		}
 		var id int64
-		if err := w.queryRow(`INSERT INTO items(agent,session,turn,seq,source_id,kind,text,bytes,at) VALUES(?,?,?,?,?,?,?,?,?)
-			ON CONFLICT(agent,session,turn,seq) DO UPDATE SET source_id=excluded.source_id, kind=excluded.kind,
-			text=excluded.text, bytes=excluded.bytes, at=excluded.at RETURNING id`,
-			[]any{v.Session.Agent, v.Session.NativeID, v.TurnSeq, v.Seq, src, string(v.Kind), null(v.Text), v.Bytes, ms(v.At)}, &id); err != nil {
+		if err := w.queryRow(`INSERT INTO items(session_id,turn,seq,kind,text,bytes,at,call_name,call_native_id,call_args,result_call_seq,result_ok,result_duration_ns)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+			ON CONFLICT(session_id,turn,seq) DO UPDATE SET kind=excluded.kind, text=excluded.text, bytes=excluded.bytes, at=excluded.at,
+			call_name=excluded.call_name, call_native_id=excluded.call_native_id, call_args=excluded.call_args,
+			result_call_seq=excluded.result_call_seq, result_ok=excluded.result_ok, result_duration_ns=excluded.result_duration_ns RETURNING id`,
+			[]any{sid, v.TurnSeq, v.Seq, string(v.Kind), null(v.Text), v.Bytes, ms(v.At), null(name), null(call.NativeID), null(call.Args),
+				null(resultSeq), null(result.OK), null(result.Duration)}, &id); err != nil {
 			return err
 		}
 		text, searchable := store.SearchableText(v)
@@ -156,42 +198,33 @@ func (w *writeTx) items(src int64, b model.Batch) error {
 	return nil
 }
 
-func (w *writeTx) toolCalls(src int64, b model.Batch) error {
-	for _, v := range b.ToolCalls {
-		if err := w.exec(`INSERT INTO tool_calls(agent,session,turn,item_seq,source_id,native_id,name,arg_summary,result_item_seq,ok,duration_ns)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?)
-			ON CONFLICT(agent,session,turn,item_seq) DO UPDATE SET source_id=excluded.source_id, native_id=excluded.native_id,
-			name=excluded.name, arg_summary=excluded.arg_summary, result_item_seq=excluded.result_item_seq, ok=excluded.ok,
-			duration_ns=excluded.duration_ns`,
-			v.Session.Agent, v.Session.NativeID, v.TurnSeq, v.ItemSeq, src, null(v.NativeID), v.Name, null(v.ArgSummary),
-			null(v.ResultItemSeq), null(v.OK), null(v.Duration)); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (w *writeTx) attachments(src int64, b model.Batch) error {
+func (w *writeTx) attachments(_ int64, b model.Batch) error {
 	for _, v := range b.Attachments {
-		if err := w.exec(`INSERT INTO attachments(agent,session,turn,item_seq,idx,source_id,kind,name,media_type,bytes,data,path)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-			ON CONFLICT(agent,session,turn,item_seq,idx) DO UPDATE SET source_id=excluded.source_id, kind=excluded.kind,
+		sid, err := w.sessionID(v.Session)
+		if err != nil {
+			return err
+		}
+		if err := w.exec(`INSERT INTO attachments(session_id,turn,item_seq,idx,kind,name,media_type,bytes,data,path)
+			VALUES(?,?,?,?,?,?,?,?,?,?)
+			ON CONFLICT(session_id,turn,item_seq,idx) DO UPDATE SET kind=excluded.kind,
 			name=excluded.name, media_type=excluded.media_type, bytes=excluded.bytes, data=excluded.data, path=excluded.path`,
-			v.Session.Agent, v.Session.NativeID, v.TurnSeq, v.ItemSeq, v.Index, src, string(v.Kind), null(v.Name), v.MediaType, v.Bytes, v.Data, null(v.Path)); err != nil {
+			sid, v.TurnSeq, v.ItemSeq, v.Index, string(v.Kind), null(v.Name), v.MediaType, v.Bytes, v.Data, null(v.Path)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (w *writeTx) usage(src int64, b model.Batch) error {
+func (w *writeTx) usage(_ int64, b model.Batch) error {
 	for _, v := range b.Usage {
-		if err := w.exec(`INSERT INTO usage(agent,session,key,turn,source_id,input,output,cache_read,cache_write,cost_usd)
-			VALUES(?,?,?,?,?,?,?,?,?,?)
-			ON CONFLICT(agent,session,key) DO UPDATE SET turn=excluded.turn, source_id=excluded.source_id, input=excluded.input,
-			output=excluded.output, cache_read=excluded.cache_read, cache_write=excluded.cache_write, cost_usd=excluded.cost_usd`,
-			v.Session.Agent, v.Session.NativeID, v.Key, v.TurnSeq, src, null(v.InputTokens), null(v.OutputTokens),
-			null(v.CacheRead), null(v.CacheWrite), null(v.CostUSD)); err != nil {
+		sid, err := w.sessionID(v.Session)
+		if err != nil {
+			return err
+		}
+		if err := w.exec(`INSERT INTO usage(session_id,key,turn,input,output,cache_read,cache_write) VALUES(?,?,?,?,?,?,?)
+			ON CONFLICT(session_id,key) DO UPDATE SET turn=excluded.turn, input=excluded.input,
+			output=excluded.output, cache_read=excluded.cache_read, cache_write=excluded.cache_write`,
+			sid, v.Key, v.TurnSeq, null(v.InputTokens), null(v.OutputTokens), null(v.CacheRead), null(v.CacheWrite)); err != nil {
 			return err
 		}
 	}
@@ -238,15 +271,10 @@ func (w *writeTx) reindex(table string, id int64, searchable bool, text string) 
 }
 
 var resetOrder = []string{
-	"DELETE FROM items_fts WHERE rowid IN (SELECT id FROM items WHERE source_id=?)",
+	"DELETE FROM items_fts WHERE rowid IN (SELECT i.id FROM items i JOIN sessions s ON s.id=i.session_id WHERE s.source_id=?)",
 	"DELETE FROM titles_fts WHERE rowid IN (SELECT id FROM titles WHERE source_id=?)",
-	"DELETE FROM items WHERE source_id=?",
 	"DELETE FROM titles WHERE source_id=?",
 	"DELETE FROM sessions WHERE source_id=?",
-	"DELETE FROM turns WHERE source_id=?",
-	"DELETE FROM tool_calls WHERE source_id=?",
-	"DELETE FROM attachments WHERE source_id=?",
-	"DELETE FROM usage WHERE source_id=?",
 	"DELETE FROM diagnostics WHERE source_id=?",
 	"DELETE FROM sources WHERE id=?",
 }

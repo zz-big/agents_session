@@ -51,8 +51,7 @@
       "InputTokens": 10,
       "OutputTokens": 3,
       "CacheRead": null,
-      "CacheWrite": null,
-      "CostUSD": null
+      "CacheWrite": null
     },
     {
       "Session": {
@@ -64,8 +63,7 @@
       "InputTokens": 20,
       "OutputTokens": 5,
       "CacheRead": null,
-      "CacheWrite": null,
-      "CostUSD": null
+      "CacheWrite": null
     }
   ],
   "Items": [
@@ -79,7 +77,9 @@
       "Kind": "user_message",
       "Text": "First prompt",
       "Bytes": 12,
-      "At": "2026-01-04T00:00:03Z"
+      "At": "2026-01-04T00:00:03Z",
+      "Call": null,
+      "Result": null
     },
     {
       "Session": {
@@ -91,7 +91,16 @@
       "Kind": "tool_call",
       "Text": "command [\"echo\",\"x\"]",
       "Bytes": 20,
-      "At": "2026-01-04T00:00:04Z"
+      "At": "2026-01-04T00:00:04Z",
+      "Call": {
+        "NativeID": "call-x",
+        "Name": "command",
+        "Args": "[\"echo\",\"x\"]",
+        "ResultSeq": 4,
+        "OK": true,
+        "Duration": null
+      },
+      "Result": null
     },
     {
       "Session": {
@@ -103,7 +112,16 @@
       "Kind": "tool_call",
       "Text": "command [\"echo\",\"y\"]",
       "Bytes": 20,
-      "At": "2026-01-04T00:00:05Z"
+      "At": "2026-01-04T00:00:05Z",
+      "Call": {
+        "NativeID": "call-y",
+        "Name": "command",
+        "Args": "[\"echo\",\"y\"]",
+        "ResultSeq": 3,
+        "OK": false,
+        "Duration": null
+      },
+      "Result": null
     },
     {
       "Session": {
@@ -115,7 +133,13 @@
       "Kind": "tool_result",
       "Text": "failure y",
       "Bytes": 9,
-      "At": "2026-01-04T00:00:09Z"
+      "At": "2026-01-04T00:00:09Z",
+      "Call": null,
+      "Result": {
+        "CallSeq": 2,
+        "OK": false,
+        "Duration": null
+      }
     },
     {
       "Session": {
@@ -127,7 +151,13 @@
       "Kind": "tool_result",
       "Text": "success x",
       "Bytes": 9,
-      "At": "2026-01-04T00:00:11Z"
+      "At": "2026-01-04T00:00:11Z",
+      "Call": null,
+      "Result": {
+        "CallSeq": 1,
+        "OK": true,
+        "Duration": null
+      }
     },
     {
       "Session": {
@@ -139,7 +169,9 @@
       "Kind": "reasoning",
       "Text": "Late thought",
       "Bytes": 16,
-      "At": "2026-01-04T00:00:14Z"
+      "At": "2026-01-04T00:00:14Z",
+      "Call": null,
+      "Result": null
     },
     {
       "Session": {
@@ -151,7 +183,9 @@
       "Kind": "user_message",
       "Text": "Second prompt",
       "Bytes": 13,
-      "At": "2026-01-04T00:00:08Z"
+      "At": "2026-01-04T00:00:08Z",
+      "Call": null,
+      "Result": null
     },
     {
       "Session": {
@@ -163,37 +197,9 @@
       "Kind": "assistant_message",
       "Text": "Second answer",
       "Bytes": 13,
-      "At": "2026-01-04T00:00:18Z"
-    }
-  ],
-  "ToolCalls": [
-    {
-      "Session": {
-        "Agent": "codex",
-        "NativeID": "session-late"
-      },
-      "TurnSeq": 0,
-      "ItemSeq": 1,
-      "NativeID": "call-x",
-      "Name": "command",
-      "ArgSummary": "[\"echo\",\"x\"]",
-      "ResultItemSeq": 4,
-      "OK": true,
-      "Duration": null
-    },
-    {
-      "Session": {
-        "Agent": "codex",
-        "NativeID": "session-late"
-      },
-      "TurnSeq": 0,
-      "ItemSeq": 2,
-      "NativeID": "call-y",
-      "Name": "command",
-      "ArgSummary": "[\"echo\",\"y\"]",
-      "ResultItemSeq": 3,
-      "OK": false,
-      "Duration": null
+      "At": "2026-01-04T00:00:18Z",
+      "Call": null,
+      "Result": null
     }
   ],
   "Attachments": null

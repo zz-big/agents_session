@@ -2,23 +2,19 @@
   "groups": [
     {
       "key": null,
-      "known_cost_usd": null,
       "known_input_tokens": 10,
       "known_output_tokens": 3,
       "sessions": 2,
       "turns": 2,
-      "unknown_cost_turns": 2,
       "unknown_input_turns": 1,
       "unknown_output_turns": 1
     },
     {
       "key": "claude-example",
-      "known_cost_usd": null,
       "known_input_tokens": 33,
       "known_output_tokens": 28,
       "sessions": 2,
       "turns": 4,
-      "unknown_cost_turns": 4,
       "unknown_input_turns": 1,
       "unknown_output_turns": 0
     }

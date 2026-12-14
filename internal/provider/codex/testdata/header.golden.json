@@ -13,7 +13,7 @@
         "Branch": null,
         "AgentVersion": null,
         "StartedAt": "2026-01-02T00:00:00Z",
-        "LastActiveAt": "2026-01-02T00:00:00Z"
+        "LastActiveAt": "2026-01-02T00:00:01Z"
       },
       "Title": null,
       "Turns": [
@@ -41,8 +41,7 @@
           "InputTokens": null,
           "OutputTokens": 0,
           "CacheRead": null,
-          "CacheWrite": null,
-          "CostUSD": null
+          "CacheWrite": null
         }
       ],
       "Items": [
@@ -56,7 +55,9 @@
           "Kind": "user_message",
           "Text": "Child prompt",
           "Bytes": 12,
-          "At": "2026-01-02T00:00:00.123Z"
+          "At": "2026-01-02T00:00:00.123Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -68,10 +69,11 @@
           "Kind": "assistant_message",
           "Text": "Child answer",
           "Bytes": 12,
-          "At": "2026-01-02T00:00:00Z"
+          "At": "2026-01-02T00:00:00Z",
+          "Call": null,
+          "Result": null
         }
       ],
-      "ToolCalls": null,
       "Attachments": null
     }
   ],

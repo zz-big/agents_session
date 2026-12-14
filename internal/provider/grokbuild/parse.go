@@ -23,43 +23,47 @@ func (t transcripts) Start(ref model.SourceRef) (*checkpoint, error) {
 	if !ok {
 		return nil, fmt.Errorf("grokbuild: invalid source %s: %w", ref.Path, provider.ErrBroken)
 	}
-	return &checkpoint{Timeline: assemble.NewTimeline(model.Session{Key: model.SessionKey{Agent: Agent, NativeID: source.id}, ParentID: source.parent})}, nil
+	c := &checkpoint{Recording: linefile.Recording{Recorder: assemble.NewRecorder(model.SessionKey{Agent: Agent, NativeID: source.id})}}
+	if source.parent != nil {
+		c.SetParent(*source.parent)
+		c.Settle()
+	}
+	return c, nil
 }
 
-func (transcripts) Resume(c *checkpoint) bool { return c.Timeline.Consistent() }
+func (transcripts) Resume(*checkpoint) bool { return true }
 
 var errRecord = errors.New("invalid Grok Build transcript record")
 
-func (t transcripts) Line(at linefile.Location, c *checkpoint, line []byte, b *model.Batch) error {
+func (transcripts) Decode(line []byte) (record, string, error) {
 	r, kind, valid := decodeRecord(line)
 	if !valid {
-		return errRecord
+		return record{}, "", errRecord
 	}
-	Catalog.Check(kind, b)
+	return r, kind, nil
+}
+
+func (t transcripts) Translate(at linefile.Location, c *checkpoint, r record) error {
 	source, _ := t.source(at.Ref)
-	c.consume(t.p, source.project, r, b)
+	switch {
+	case r.Type == "turn_ended":
+		c.ended(r.Status)
+	case r.Type != "":
+	case r.Role == "user":
+		c.user(t.p, r.Message.Content)
+	case r.Role == "assistant":
+		c.assistant(source.project, r.Message.Content)
+	}
 	return nil
 }
 
-func (c *checkpoint) consume(p *Provider, project string, r record, b *model.Batch) {
-	switch {
-	case r.Type == "turn_ended":
-		c.ended(r.Status, b)
-	case r.Type != "":
-	case r.Role == "user":
-		c.user(p, r.Message.Content, b)
-	case r.Role == "assistant":
-		c.assistant(project, r.Message.Content, b)
-	}
-}
-
-func (c *checkpoint) user(p *Provider, blocks []block, b *model.Batch) {
+func (c *checkpoint) user(p *Provider, blocks []block) {
 	in := userInput(blocks)
 	if in.context {
 		if in.at != nil {
 			c.ContextAt = in.at
 		}
-		c.unknownBlocks(blocks, b, "text")
+		c.unknownBlocks(blocks, "text")
 		return
 	}
 	text, at := in.text, in.at
@@ -67,50 +71,47 @@ func (c *checkpoint) user(p *Provider, blocks []block, b *model.Batch) {
 		at = c.ContextAt
 	}
 	c.ContextAt = nil
-	t := c.Next(at, nil, b)
-	p.images(blocks, t.Attacher(t.Add(model.ItemUserMessage, text, 0, at, b), b))
-	c.unknownBlocks(blocks, b, "text")
+	seq := c.Next(at, "")
+	p.images(blocks, c.Attacher(seq, c.Add(seq, model.ItemUserMessage, text, 0, at)))
+	c.unknownBlocks(blocks, "text")
 }
 
-func (c *checkpoint) assistant(project string, blocks []block, b *model.Batch) {
-	t := c.Open(nil, b)
+func (c *checkpoint) assistant(project string, blocks []block) {
+	seq := c.Open(nil)
 	for _, blk := range blocks {
 		switch blk.Type {
 		case "text":
-			t.Add(model.ItemAssistantMessage, blk.Text, 0, nil, b)
+			c.Add(seq, model.ItemAssistantMessage, blk.Text, 0, nil)
 		case "tool_use":
-			t.ToolCall("", blk.Name, assemble.CompactJSON(blk.Input), nil, b)
+			c.ToolCall(seq, "", blk.Name, assemble.CompactJSON(blk.Input), nil)
 		}
 	}
-	c.unknownBlocks(blocks, b, "text", "tool_use")
-	c.locate(project, blocks, b)
+	c.unknownBlocks(blocks, "text", "tool_use")
+	c.locate(project, blocks)
 }
 
-func (c *checkpoint) ended(status string, b *model.Batch) {
+func (c *checkpoint) ended(status string) {
 	if !c.Active() {
 		return
 	}
+	end := model.TurnUnknown
 	switch status {
 	case "success":
-		c.End(model.TurnCompleted, nil, b)
+		end = model.TurnCompleted
 	case "aborted":
-		c.End(model.TurnInterrupted, nil, b)
+		end = model.TurnInterrupted
 	case "error":
-		c.End(model.TurnError, nil, b)
+		end = model.TurnError
 	default:
-		linefile.Unknown(b, "turn_ended/"+status)
-		c.End(model.TurnUnknown, nil, b)
+		c.Unknown("turn_ended/" + status)
 	}
+	c.Finish(c.Current, end, nil)
 }
 
-func (c *checkpoint) unknownBlocks(blocks []block, b *model.Batch, known ...string) {
+func (c *checkpoint) unknownBlocks(blocks []block, known ...string) {
 	for _, blk := range blocks {
 		if !slices.Contains(known, blk.Type) {
-			linefile.Unknown(b, "content/"+blk.Type)
+			c.Unknown("content/" + blk.Type)
 		}
 	}
-}
-
-func (transcripts) Identity(c *checkpoint) (model.Session, bool) {
-	return c.Session, c.Session.Cwd != nil || c.Session.ParentID != nil
 }

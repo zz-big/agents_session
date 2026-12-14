@@ -42,7 +42,9 @@
           "Kind": "user_message",
           "Text": "What is in the screenshot?",
           "Bytes": 26,
-          "At": "2026-01-01T01:00:00Z"
+          "At": "2026-01-01T01:00:00Z",
+          "Call": null,
+          "Result": null
         },
         {
           "Session": {
@@ -54,7 +56,16 @@
           "Kind": "tool_call",
           "Text": "ReadMediaFile {\"path\":\"/Users/me/Library/Application Support/kimi-desktop/message-queue-assets/q1/shot.png\"}",
           "Bytes": 108,
-          "At": "2026-01-01T01:00:01Z"
+          "At": "2026-01-01T01:00:01Z",
+          "Call": {
+            "NativeID": "call-1",
+            "Name": "ReadMediaFile",
+            "Args": "{\"path\":\"/Users/me/Library/Application Support/kimi-desktop/message-queue-assets/q1/shot.png\"}",
+            "ResultSeq": 2,
+            "OK": true,
+            "Duration": null
+          },
+          "Result": null
         },
         {
           "Session": {
@@ -66,7 +77,13 @@
           "Kind": "tool_result",
           "Text": "\u003cimage path=\"/Users/me/Library/Application Support/kimi-desktop/message-queue-assets/q1/shot.png\"\u003e\n\u003c/image\u003e",
           "Bytes": 107,
-          "At": "2026-01-01T01:00:02Z"
+          "At": "2026-01-01T01:00:02Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 1,
+            "OK": true,
+            "Duration": null
+          }
         },
         {
           "Session": {
@@ -78,23 +95,9 @@
           "Kind": "assistant_message",
           "Text": "A small image.",
           "Bytes": 14,
-          "At": "2026-01-01T01:00:03Z"
-        }
-      ],
-      "ToolCalls": [
-        {
-          "Session": {
-            "Agent": "kimi",
-            "NativeID": "conv-image"
-          },
-          "TurnSeq": 0,
-          "ItemSeq": 1,
-          "NativeID": "call-1",
-          "Name": "ReadMediaFile",
-          "ArgSummary": "{\"path\":\"/Users/me/Library/Application Support/kimi-desktop/message-queue-assets/q1/shot.png\"}",
-          "ResultItemSeq": 2,
-          "OK": true,
-          "Duration": null
+          "At": "2026-01-01T01:00:03Z",
+          "Call": null,
+          "Result": null
         }
       ],
       "Attachments": [

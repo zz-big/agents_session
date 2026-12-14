@@ -103,12 +103,12 @@ func planSearch(q store.SearchQuery, match string, after *hitPos) (plan searchPl
 	}
 	var parts []string
 	if len(kinds) > 0 {
-		parts = append(parts, `SELECT i.id AS rid, i.agent AS agent, i.session AS session, i.turn AS turn, i.seq AS seq, i.kind AS kind`+rank+`
+		parts = append(parts, `SELECT i.id AS rid, i.session_id AS sid, i.turn AS turn, i.seq AS seq, i.kind AS kind`+rank+`
 			FROM items_fts f JOIN items i ON i.id=f.rowid WHERE items_fts MATCH ? AND i.kind IN (`+marks(len(kinds))+`)`)
 		plan.args = append(append(plan.args, match), kinds...)
 	}
 	if wantTitle {
-		parts = append(parts, `SELECT t.id, t.agent, t.session, -1, -1, NULL`+rank+`
+		parts = append(parts, `SELECT t.id, (SELECT id FROM sessions x WHERE x.agent=t.agent AND x.native_id=t.session), -1, -1, NULL`+rank+`
 			FROM titles_fts f JOIN titles t ON t.id=f.rowid WHERE titles_fts MATCH ?`)
 		plan.args = append(plan.args, match)
 	}
@@ -127,7 +127,7 @@ func planSearch(q store.SearchQuery, match string, after *hitPos) (plan searchPl
 		cols += ", h.rank"
 	}
 	plan.query = "WITH h AS (" + strings.Join(parts, " UNION ALL ") + ") SELECT " + cols + `
-		FROM h JOIN sessions s ON s.agent=h.agent AND s.native_id=h.session
+		FROM h JOIN sessions s ON s.id=h.sid
 		LEFT JOIN titles tt ON tt.agent=s.agent AND tt.session=s.native_id
 		WHERE ` + where + " ORDER BY " + keys + " LIMIT ?"
 	plan.args = append(plan.args, plan.limit+1)

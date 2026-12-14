@@ -42,7 +42,6 @@ type Usage struct {
 	OutputTokens *int64   `json:"output_tokens"`
 	CacheRead    *int64   `json:"cache_read"`
 	CacheWrite   *int64   `json:"cache_write"`
-	CostUSD      *float64 `json:"cost_usd"`
 }
 type Tool struct {
 	NativeID      *string `json:"native_id"`
@@ -124,30 +123,25 @@ func describe(d store.SessionDetail) Header {
 		h.Turns = append(h.Turns, Turn{Seq: v.Seq, NativeID: v.NativeID, StartedAt: UTC(v.StartedAt), EndedAt: UTC(v.EndedAt), End: end, Model: v.Model})
 	}
 	for _, v := range d.Usage {
-		h.Usage = append(h.Usage, Usage{TurnSeq: v.TurnSeq, Key: v.Key, InputTokens: v.InputTokens, OutputTokens: v.OutputTokens, CacheRead: v.CacheRead, CacheWrite: v.CacheWrite, CostUSD: v.CostUSD})
+		h.Usage = append(h.Usage, Usage{TurnSeq: v.TurnSeq, Key: v.Key, InputTokens: v.InputTokens, OutputTokens: v.OutputTokens, CacheRead: v.CacheRead, CacheWrite: v.CacheWrite})
 	}
 	return h
 }
-func entryOf(v model.Item, call *model.ToolCall) Entry {
+func entryOf(v model.Item) Entry {
 	out := Entry{TurnSeq: v.TurnSeq, Seq: v.Seq, Kind: string(v.Kind), Text: v.Text, Bytes: v.Bytes, At: UTC(v.At)}
-	if call != nil {
+	if call := v.Call; call != nil {
 		var duration *int64
 		if call.Duration != nil {
 			v := int64(*call.Duration)
 			duration = &v
 		}
-		out.ToolCall = &Tool{NativeID: call.NativeID, Name: call.Name, ArgSummary: call.ArgSummary, ResultItemSeq: call.ResultItemSeq, OK: call.OK, DurationNS: duration}
+		out.ToolCall = &Tool{NativeID: call.NativeID, Name: call.Name, ArgSummary: call.Args, ResultItemSeq: call.ResultSeq, OK: call.OK, DurationNS: duration}
 	}
 	return out
 }
 
 func Entries(page store.ItemPage) []Entry {
 	type position struct{ turn, item int }
-	calls := make(map[position]*model.ToolCall, len(page.ToolCalls))
-	for i := range page.ToolCalls {
-		v := &page.ToolCalls[i]
-		calls[position{v.TurnSeq, v.ItemSeq}] = v
-	}
 	attached := make(map[position][]Attachment, len(page.Attachments))
 	for _, a := range page.Attachments {
 		p := position{a.Key.TurnSeq, a.Key.ItemSeq}
@@ -156,7 +150,7 @@ func Entries(page store.ItemPage) []Entry {
 	out := make([]Entry, 0, len(page.Items))
 	for _, item := range page.Items {
 		p := position{item.TurnSeq, item.Seq}
-		e := entryOf(item, calls[p])
+		e := entryOf(item)
 		e.Attachments = attached[p]
 		out = append(out, e)
 	}

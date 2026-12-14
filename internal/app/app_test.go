@@ -465,7 +465,7 @@ func TestLateTurnEventsAcrossRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(before.ToolCalls) != 2 || before.ToolCalls[0].ResultItemSeq != nil || before.ToolCalls[1].ResultItemSeq != nil {
+	if len(before.Calls()) != 2 || before.Calls()[0].ResultSeq != nil || before.Calls()[1].ResultSeq != nil {
 		t.Fatal("fixture did not stop with pending calls")
 	}
 	if err = c.Stop(); err != nil {
@@ -478,11 +478,11 @@ func TestLateTurnEventsAcrossRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(after.Items) != 8 || len(after.ToolCalls) != 2 || len(after.Turns) != 2 || string(after.Turns[0].End) != "completed" || string(after.Turns[1].End) != "completed" {
+	if len(after.Items) != 8 || len(after.Calls()) != 2 || len(after.Turns) != 2 || string(after.Turns[0].End) != "completed" || string(after.Turns[1].End) != "completed" {
 		t.Fatalf("late events after restart: %+v", after)
 	}
-	for _, call := range after.ToolCalls {
-		if call.TurnSeq != 0 || call.ResultItemSeq == nil {
+	for _, call := range after.Calls() {
+		if call.TurnSeq != 0 || call.ResultSeq == nil {
 			t.Fatalf("pending call not completed: %+v", call)
 		}
 	}
@@ -511,7 +511,7 @@ func TestClaudeCaptureAcrossRestart(t *testing.T) {
 	d.Session.Key.Agent = "claudecode"
 	d.Session.Key.NativeID = "session-main"
 	first, err := storetest.ReadSession(context.Background(), c.store, d.Session.Key)
-	if err != nil || len(first.ToolCalls) != 1 || first.ToolCalls[0].ResultItemSeq != nil {
+	if err != nil || len(first.Calls()) != 1 || first.Calls()[0].ResultSeq != nil {
 		t.Fatalf("pending %+v %v", first, err)
 	}
 	if err := c.Stop(); err != nil {
@@ -526,12 +526,12 @@ func TestClaudeCaptureAcrossRestart(t *testing.T) {
 	c = start(t, cfg)
 	idle(t, c)
 	got, err := storetest.ReadSession(context.Background(), c.store, d.Session.Key)
-	if err != nil || len(got.Items) != 16 || len(got.Usage) != 4 || len(got.ToolCalls) != 3 || len(got.Turns) != 4 {
+	if err != nil || len(got.Items) != 16 || len(got.Usage) != 4 || len(got.Calls()) != 3 || len(got.Turns) != 4 {
 		t.Fatalf("restart %+v %v", got, err)
 	}
-	for _, call := range got.ToolCalls {
+	for _, call := range got.Calls() {
 		if *call.NativeID == "call-pending" {
-			if call.ResultItemSeq != nil || call.OK != nil {
+			if call.ResultSeq != nil || call.OK != nil {
 				t.Fatal("pending call completed")
 			}
 			continue
@@ -542,7 +542,7 @@ func TestClaudeCaptureAcrossRestart(t *testing.T) {
 			want = 5
 			ok = false
 		}
-		if call.ResultItemSeq == nil || *call.ResultItemSeq != want || call.OK == nil || *call.OK != ok {
+		if call.ResultSeq == nil || *call.ResultSeq != want || call.OK == nil || *call.OK != ok {
 			t.Fatalf("result %+v", call)
 		}
 	}
@@ -615,7 +615,7 @@ func TestQueuedInputAppendAndRestart(t *testing.T) {
 	c = start(t, cfg)
 	idle(t, c)
 	got, err := read()
-	if err != nil || len(got.Turns) != 7 || len(got.Items) != 16 || len(got.Usage) != 7 || len(got.ToolCalls) != 1 {
+	if err != nil || len(got.Turns) != 7 || len(got.Items) != 16 || len(got.Usage) != 7 || len(got.Calls()) != 1 {
 		t.Fatalf("queued restart: %+v %v", got, err)
 	}
 	var total int64
@@ -629,8 +629,8 @@ func TestQueuedInputAppendAndRestart(t *testing.T) {
 	if total != 40 {
 		t.Fatalf("output %d", total)
 	}
-	call := got.ToolCalls[0]
-	if call.TurnSeq != 0 || call.ResultItemSeq == nil || *call.ResultItemSeq != 3 || call.OK == nil || !*call.OK {
+	call := got.Calls()[0]
+	if call.TurnSeq != 0 || call.ResultSeq == nil || *call.ResultSeq != 3 || call.OK == nil || !*call.OK {
 		t.Fatalf("result %+v", call)
 	}
 	if err := c.Stop(); err != nil {

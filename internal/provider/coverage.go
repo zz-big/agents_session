@@ -24,7 +24,6 @@ const (
 	UsageTokens     Field = "usage.tokens"
 	UsageCacheRead  Field = "usage.cache_read"
 	UsageCacheWrite Field = "usage.cache_write"
-	UsageCost       Field = "usage.cost"
 	AttachImage     Field = "attachment.image"
 	AttachDocument  Field = "attachment.document"
 	AttachFile      Field = "attachment.file"
@@ -35,7 +34,7 @@ var Fields = []Field{
 	TurnNativeID, TurnModel, TurnEndedAt, TurnInterrupted, TurnError,
 	ItemReasoning, ItemToolCall, ItemCompaction,
 	ToolArgs, ToolResult, ToolOK, ToolDuration,
-	UsageTokens, UsageCacheRead, UsageCacheWrite, UsageCost,
+	UsageTokens, UsageCacheRead, UsageCacheWrite,
 	AttachImage, AttachDocument, AttachFile,
 }
 

@@ -32,7 +32,7 @@ func dataURL(value string) (string, []byte, error) {
 	return media, data, nil
 }
 
-func (c *checkpoint) inputImages(content json.RawMessage, offset int64, b *model.Batch) []model.Attachment {
+func (c *checkpoint) inputImages(content json.RawMessage, offset int64, report bool) []model.Attachment {
 	var parts []object
 	if json.Unmarshal(content, &parts) != nil {
 		return nil
@@ -44,37 +44,30 @@ func (c *checkpoint) inputImages(content json.RawMessage, offset int64, b *model
 		}
 		media, data, err := dataURL(str(part["image_url"]))
 		if err != nil {
-			b.Diagnostics = append(b.Diagnostics, assemble.AttachmentDiagnostic("image:"+strconv.FormatInt(offset, 10)+":"+strconv.Itoa(position), err))
+			if report {
+				c.DiagnoseAttachment("image:"+strconv.FormatInt(offset, 10)+":"+strconv.Itoa(position), err)
+			}
 			continue
 		}
-		v := assemble.Attachment(model.AttachmentImage, media, data)
-		v.Session, v.Index = c.Session.Key, len(images)
-		images = append(images, v)
+		images = append(images, assemble.Attachment(model.AttachmentImage, media, data))
 	}
 	return images
 }
 
-func (c *checkpoint) userImages(content json.RawMessage, offset int64, b *model.Batch) {
-	if images := c.inputImages(content, offset, b); len(images) > 0 {
+func (c *checkpoint) userImages(content json.RawMessage, offset int64) {
+	if images := c.inputImages(content, offset, true); len(images) > 0 {
 		c.PendingImagesAt, c.pendingImages = &offset, images
 	}
 }
 
-func (c *checkpoint) attachPending(at linefile.Location, added []model.Item, b *model.Batch) bool {
-	for _, item := range added {
-		if item.Kind != model.ItemUserMessage {
-			continue
-		}
-		for _, v := range c.takePendingImages(at, b) {
-			v.TurnSeq, v.ItemSeq = item.TurnSeq, item.Seq
-			b.Attachments = append(b.Attachments, v)
-		}
-		return true
+func (c *checkpoint) attachPending(at linefile.Location, seq, item int) {
+	attach := c.Attacher(seq, item)
+	for _, v := range c.takePendingImages(at) {
+		attach.Add("", v, nil)
 	}
-	return false
 }
 
-func (c *checkpoint) takePendingImages(at linefile.Location, b *model.Batch) []model.Attachment {
+func (c *checkpoint) takePendingImages(at linefile.Location) []model.Attachment {
 	offset := *c.PendingImagesAt
 	images := c.pendingImages
 	c.PendingImagesAt, c.pendingImages = nil, nil
@@ -87,27 +80,22 @@ func (c *checkpoint) takePendingImages(at linefile.Location, b *model.Batch) []m
 		err = errRollout
 	}
 	if err != nil {
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "image:" + strconv.FormatInt(offset, 10), Code: model.DiagnosticBadRecord, Message: "rereading the user message with images: " + err.Error()})
+		c.Diagnose("image:"+strconv.FormatInt(offset, 10), model.DiagnosticBadRecord, "rereading the user message with images: "+err.Error())
 		return nil
 	}
-	return c.inputImages(obj(r.Payload)["content"], offset, &model.Batch{})
+	return c.inputImages(obj(r.Payload)["content"], offset, false)
 }
 
 const recentResultLimit = 8
 
-func (c *checkpoint) rememberResults(calls []model.ToolCall) {
-	for _, call := range calls {
-		if call.NativeID == nil || call.ResultItemSeq == nil {
-			continue
-		}
-		c.RecentResults = append(c.RecentResults, toolResult{ID: *call.NativeID, Turn: call.TurnSeq, ItemSeq: *call.ResultItemSeq})
-		if len(c.RecentResults) > recentResultLimit {
-			c.RecentResults = c.RecentResults[len(c.RecentResults)-recentResultLimit:]
-		}
+func (c *checkpoint) rememberResult(id string, turn, item int) {
+	c.RecentResults = append(c.RecentResults, toolResult{ID: id, Turn: turn, ItemSeq: item})
+	if len(c.RecentResults) > recentResultLimit {
+		c.RecentResults = c.RecentResults[len(c.RecentResults)-recentResultLimit:]
 	}
 }
 
-func (c *checkpoint) toolImages(callID string, output json.RawMessage, offset int64, b *model.Batch) {
+func (c *checkpoint) toolImages(callID string, output json.RawMessage, offset int64) {
 	if callID == "" {
 		return
 	}
@@ -115,9 +103,9 @@ func (c *checkpoint) toolImages(callID string, output json.RawMessage, offset in
 		if result.ID != callID {
 			continue
 		}
-		for _, v := range c.inputImages(output, offset, b) {
-			v.TurnSeq, v.ItemSeq = result.Turn, result.ItemSeq
-			b.Attachments = append(b.Attachments, v)
+		attach := c.Attacher(result.Turn, result.ItemSeq)
+		for _, v := range c.inputImages(output, offset, true) {
+			attach.Add("", v, nil)
 		}
 		return
 	}

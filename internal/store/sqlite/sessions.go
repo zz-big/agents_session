@@ -82,7 +82,7 @@ func sessionWhere(f store.SessionFilter) (string, []any) {
 		conds, args = append(conds, "s.last_active_at < ?"), append(args, f.Until.UnixMilli())
 	}
 	if len(f.Models) > 0 {
-		conds = append(conds, "EXISTS (SELECT 1 FROM turns m WHERE m.agent=s.agent AND m.session=s.native_id AND m.model IN ("+marks(len(f.Models))+"))")
+		conds = append(conds, "EXISTS (SELECT 1 FROM turns m WHERE m.session_id=s.id AND m.model IN ("+marks(len(f.Models))+"))")
 		for _, m := range f.Models {
 			args = append(args, m)
 		}
@@ -119,7 +119,7 @@ func (s *database) ListSessions(ctx context.Context, q store.SessionQuery) (stor
 	}
 	limit := store.PageSize(q.Limit)
 	query := "SELECT " + sessionCols + `, t.title,
-		(SELECT count(*) FROM turns c WHERE c.agent=s.agent AND c.session=s.native_id), ` + sessionKeyCols + `
+		(SELECT count(*) FROM turns c WHERE c.session_id=s.id), ` + sessionKeyCols + `
 		FROM sessions s LEFT JOIN titles t ON t.agent=s.agent AND t.session=s.native_id
 		WHERE ` + where + " ORDER BY " + sessionKeys + " LIMIT ?"
 	var out store.SessionPage
@@ -150,8 +150,9 @@ func (s *database) GetSession(ctx context.Context, k model.SessionKey) (store.Se
 	defer tx.Rollback()
 	var d store.SessionDetail
 	var title sql.Null[string]
-	d.Session, err = scanSession(tx.QueryRowContext(ctx, "SELECT "+sessionCols+`, t.title FROM sessions s
-		LEFT JOIN titles t ON t.agent=s.agent AND t.session=s.native_id WHERE s.agent=? AND s.native_id=?`, k.Agent, k.NativeID), &title)
+	var id int64
+	d.Session, err = scanSession(tx.QueryRowContext(ctx, "SELECT "+sessionCols+`, t.title, s.id FROM sessions s
+		LEFT JOIN titles t ON t.agent=s.agent AND t.session=s.native_id WHERE s.agent=? AND s.native_id=?`, k.Agent, k.NativeID), &title, &id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return d, notFound(fmt.Sprintf("session %s/%s", k.Agent, k.NativeID))
 	}
@@ -159,12 +160,12 @@ func (s *database) GetSession(ctx context.Context, k model.SessionKey) (store.Se
 		return d, err
 	}
 	d.Title = fromNull(title)
-	key := []any{k.Agent, k.NativeID}
-	if d.Turns, err = collect(ctx, tx, "SELECT "+turnCols+" FROM turns WHERE agent=? AND session=? ORDER BY seq", key,
+	key := []any{id}
+	if d.Turns, err = collect(ctx, tx, "SELECT "+turnCols+" FROM turns WHERE session_id=? ORDER BY seq", key,
 		func(r scanner) (model.Turn, error) { return scanTurn(r, k) }); err != nil {
 		return d, err
 	}
-	if d.Usage, err = collect(ctx, tx, "SELECT "+usageCols+" FROM usage WHERE agent=? AND session=? ORDER BY turn, key", key,
+	if d.Usage, err = collect(ctx, tx, "SELECT "+usageCols+" FROM usage WHERE session_id=? ORDER BY turn, key", key,
 		func(r scanner) (model.Usage, error) { return scanUsage(r, k) }); err != nil {
 		return d, err
 	}

@@ -79,21 +79,21 @@ func TestSessionSemantics(t *testing.T) {
 	if total != 24 {
 		t.Fatalf("output %d want 24", total)
 	}
-	if len(d.ToolCalls) != 3 {
-		t.Fatalf("calls %+v", d.ToolCalls)
+	if len(d.Calls()) != 3 {
+		t.Fatalf("calls %+v", d.Calls())
 	}
-	for _, call := range d.ToolCalls {
+	for _, call := range d.Calls() {
 		switch *call.NativeID {
 		case "call-x":
-			if call.ResultItemSeq == nil || *call.ResultItemSeq != 6 || call.OK == nil || !*call.OK {
+			if call.ResultSeq == nil || *call.ResultSeq != 6 || call.OK == nil || !*call.OK {
 				t.Fatalf("x %+v", call)
 			}
 		case "call-y":
-			if call.ResultItemSeq == nil || *call.ResultItemSeq != 5 || call.OK == nil || *call.OK {
+			if call.ResultSeq == nil || *call.ResultSeq != 5 || call.OK == nil || *call.OK {
 				t.Fatalf("y %+v", call)
 			}
 		case "call-pending":
-			if call.ResultItemSeq != nil || call.OK != nil {
+			if call.ResultSeq != nil || call.OK != nil {
 				t.Fatalf("pending %+v", call)
 			}
 		default:
@@ -187,8 +187,8 @@ func TestLegacyBlocksAndLateEvents(t *testing.T) {
 	if d.Items[1].Text == nil || d.Items[2].Text == nil || *d.Items[1].Text != *d.Items[2].Text {
 		t.Fatal("equal distinct blocks dropped")
 	}
-	call := d.ToolCalls[0]
-	if call.ResultItemSeq == nil || *call.ResultItemSeq != 4 || call.TurnSeq != 0 {
+	call := d.Calls()[0]
+	if call.ResultSeq == nil || *call.ResultSeq != 4 || call.TurnSeq != 0 {
 		t.Fatalf("late link %+v", call)
 	}
 	if d.Items[7].Kind != model.ItemReasoning || d.Items[7].Text != nil || d.Items[7].Bytes != 4 {
@@ -262,11 +262,11 @@ func TestToolTextAndCursorAreBounded(t *testing.T) {
 	p := claudecode.New(home)
 	ref := p.Route(path).Refs[0]
 	res, err := p.Parse(context.Background(), ref, nil, provider.Limits{})
-	if err != nil || len(res.Batch.ToolCalls) != 1 {
+	if err != nil || len(res.Batch.Items) < 2 || res.Batch.Items[1].Call == nil {
 		t.Fatalf("call %+v %v", res, err)
 	}
 	item := res.Batch.Items[1]
-	if item.Text == nil || len(*item.Text) > 64<<10 || item.Bytes <= 64<<10 || res.Batch.ToolCalls[0].ArgSummary == nil || len(*res.Batch.ToolCalls[0].ArgSummary) > 512 {
+	if item.Text == nil || len(*item.Text) > 64<<10 || item.Bytes <= 64<<10 || item.Call.Args == nil || len(*item.Call.Args) > 512 {
 		t.Fatal("unbounded tool text")
 	}
 	if len(res.Next) > 8192 || strings.Contains(string(res.Next), value) {
@@ -282,10 +282,10 @@ func TestToolTextAndCursorAreBounded(t *testing.T) {
 		t.Fatalf("append %v %v", writeErr, closeErr)
 	}
 	done, err := p.Parse(context.Background(), ref, res.Next, provider.Limits{})
-	if err != nil || len(done.Batch.Items) != 1 || len(done.Batch.ToolCalls) != 1 {
+	if err != nil || len(done.Batch.Items) != 1 {
 		t.Fatalf("result %+v %v", done, err)
 	}
-	if done.Batch.Items[0].Bytes != int64(len(value)) || done.Batch.Items[0].Text == nil || len(*done.Batch.Items[0].Text) > 64<<10 || done.Batch.ToolCalls[0].ResultItemSeq == nil {
+	if done.Batch.Items[0].Bytes != int64(len(value)) || done.Batch.Items[0].Text == nil || len(*done.Batch.Items[0].Text) > 64<<10 || done.Batch.Items[0].Result == nil || done.Batch.Items[0].Result.CallSeq != item.Seq {
 		t.Fatal("result lost length or linkage")
 	}
 }

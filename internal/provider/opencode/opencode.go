@@ -136,7 +136,7 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cursor model.
 	if err = p.missing(ref, err); err != nil {
 		return provider.ParseResult{}, err
 	}
-	return provider.ParseResult{Batch: build(ref, rec)}, nil
+	return build(ref, rec), nil
 }
 
 func (p *Provider) check(ref model.SourceRef) error {

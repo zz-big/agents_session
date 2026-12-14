@@ -46,9 +46,10 @@ const (
 	sourceCols  = "agent, path, unit, fingerprint, cursor, parser_version, last_error"
 	sessionCols = "s.agent, s.native_id, s.parent_id, s.cwd, s.repo, s.repo_id, s.branch, s.agent_version, s.started_at, s.last_active_at"
 	turnCols    = "seq, native_id, started_at, ended_at, end_state, model"
-	itemCols    = "turn, seq, kind, text, bytes, at"
-	toolCols    = "turn, item_seq, native_id, name, arg_summary, result_item_seq, ok, duration_ns"
-	usageCols   = "turn, key, input, output, cache_read, cache_write, cost_usd"
+	itemCols    = `i.turn, i.seq, i.kind, i.text, i.bytes, i.at, i.call_name, i.call_native_id, i.call_args,
+		i.result_call_seq, i.result_ok, i.result_duration_ns, r.seq, r.result_ok, r.result_duration_ns`
+	itemFrom  = `items i LEFT JOIN items r ON i.kind='tool_call' AND r.session_id=i.session_id AND r.turn=i.turn AND r.result_call_seq=i.seq`
+	usageCols = "turn, key, input, output, cache_read, cache_write"
 )
 
 func scanSource(r scanner) (store.SourceState, error) {
@@ -99,36 +100,33 @@ func scanTurn(r scanner, k model.SessionKey) (model.Turn, error) {
 func scanItem(r scanner, k model.SessionKey) (model.Item, error) {
 	v := model.Item{Session: k}
 	var kind string
-	var text sql.Null[string]
+	var text, name, native, args sql.Null[string]
 	var at sql.NullInt64
-	if err := r.Scan(&v.TurnSeq, &v.Seq, &kind, &text, &v.Bytes, &at); err != nil {
+	var callSeq, pairedSeq sql.Null[int]
+	var ok, pairedOK sql.Null[bool]
+	var dur, pairedDur sql.Null[time.Duration]
+	if err := r.Scan(&v.TurnSeq, &v.Seq, &kind, &text, &v.Bytes, &at, &name, &native, &args,
+		&callSeq, &ok, &dur, &pairedSeq, &pairedOK, &pairedDur); err != nil {
 		return v, err
 	}
 	v.Kind, v.Text, v.At = model.ItemKind(kind), fromNull(text), fromMS(at)
-	return v, nil
-}
-
-func scanToolCall(r scanner, k model.SessionKey) (model.ToolCall, error) {
-	v := model.ToolCall{Session: k}
-	var native, args sql.Null[string]
-	var res sql.Null[int]
-	var ok sql.Null[bool]
-	var dur sql.Null[time.Duration]
-	if err := r.Scan(&v.TurnSeq, &v.ItemSeq, &native, &v.Name, &args, &res, &ok, &dur); err != nil {
-		return v, err
+	if name.Valid {
+		v.Call = &model.Call{Name: name.V, NativeID: fromNull(native), Args: fromNull(args),
+			ResultSeq: fromNull(pairedSeq), OK: fromNull(pairedOK), Duration: fromNull(pairedDur)}
 	}
-	v.NativeID, v.ArgSummary, v.ResultItemSeq, v.OK, v.Duration = fromNull(native), fromNull(args), fromNull(res), fromNull(ok), fromNull(dur)
+	if callSeq.Valid {
+		v.Result = &model.Result{CallSeq: callSeq.V, OK: fromNull(ok), Duration: fromNull(dur)}
+	}
 	return v, nil
 }
 
 func scanUsage(r scanner, k model.SessionKey) (model.Usage, error) {
 	v := model.Usage{Session: k}
 	var in, out, cr, cw sql.Null[int64]
-	var cost sql.Null[float64]
-	if err := r.Scan(&v.TurnSeq, &v.Key, &in, &out, &cr, &cw, &cost); err != nil {
+	if err := r.Scan(&v.TurnSeq, &v.Key, &in, &out, &cr, &cw); err != nil {
 		return v, err
 	}
-	v.InputTokens, v.OutputTokens, v.CacheRead, v.CacheWrite, v.CostUSD = fromNull(in), fromNull(out), fromNull(cr), fromNull(cw), fromNull(cost)
+	v.InputTokens, v.OutputTokens, v.CacheRead, v.CacheWrite = fromNull(in), fromNull(out), fromNull(cr), fromNull(cw)
 	return v, nil
 }
 

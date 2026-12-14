@@ -15,41 +15,43 @@ CREATE TABLE sources(
   cursor BLOB, parser_version INTEGER NOT NULL DEFAULT 0, last_error TEXT,
   UNIQUE(agent, path, unit));
 CREATE TABLE sessions(
-  agent TEXT NOT NULL, native_id TEXT NOT NULL, source_id INTEGER NOT NULL,
+  id INTEGER PRIMARY KEY, agent TEXT NOT NULL, native_id TEXT NOT NULL, source_id INTEGER NOT NULL,
   parent_id TEXT, cwd TEXT, repo TEXT, repo_id TEXT, branch TEXT, agent_version TEXT,
   started_at INTEGER, last_active_at INTEGER,
-  PRIMARY KEY(agent, native_id));
+  UNIQUE(agent, native_id),
+  CHECK (agent <> '' AND native_id <> ''));
 CREATE INDEX sessions_recent ON sessions(last_active_at DESC);
 CREATE INDEX sessions_source ON sessions(source_id);
 CREATE TABLE turns(
-  agent TEXT NOT NULL, session TEXT NOT NULL, seq INTEGER NOT NULL, source_id INTEGER NOT NULL,
-  native_id TEXT, started_at INTEGER, ended_at INTEGER, end_state TEXT NOT NULL, model TEXT,
-  PRIMARY KEY(agent, session, seq));
-CREATE INDEX turns_source ON turns(source_id);
+  session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, seq INTEGER NOT NULL CHECK (seq >= 0),
+  native_id TEXT, started_at INTEGER, ended_at INTEGER,
+  end_state TEXT NOT NULL CHECK (end_state IN ('open','completed','interrupted','error','unknown')), model TEXT,
+  PRIMARY KEY(session_id, seq)) WITHOUT ROWID;
 CREATE TABLE items(
-  id INTEGER PRIMARY KEY, agent TEXT NOT NULL, session TEXT NOT NULL, turn INTEGER NOT NULL,
-  seq INTEGER NOT NULL, source_id INTEGER NOT NULL, kind TEXT NOT NULL,
-  text TEXT, bytes INTEGER NOT NULL, at INTEGER,
-  UNIQUE(agent, session, turn, seq));
-CREATE INDEX items_source ON items(source_id);
-CREATE TABLE tool_calls(
-  agent TEXT NOT NULL, session TEXT NOT NULL, turn INTEGER NOT NULL, item_seq INTEGER NOT NULL,
-  source_id INTEGER NOT NULL, native_id TEXT, name TEXT NOT NULL, arg_summary TEXT,
-  result_item_seq INTEGER, ok INTEGER, duration_ns INTEGER,
-  PRIMARY KEY(agent, session, turn, item_seq));
-CREATE INDEX tool_calls_source ON tool_calls(source_id);
+  id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  turn INTEGER NOT NULL CHECK (turn >= 0), seq INTEGER NOT NULL CHECK (seq >= 0),
+  kind TEXT NOT NULL CHECK (kind IN ('user_message','assistant_message','reasoning','tool_call','tool_result','compaction')),
+  text TEXT, bytes INTEGER NOT NULL CHECK (bytes >= 0), at INTEGER,
+  call_name TEXT, call_native_id TEXT, call_args TEXT,
+  result_call_seq INTEGER, result_ok INTEGER, result_duration_ns INTEGER,
+  UNIQUE(session_id, turn, seq),
+  CHECK (kind <> 'user_message' OR text IS NOT NULL),
+  CHECK ((kind = 'tool_call') = (call_name IS NOT NULL AND call_name <> '')),
+  CHECK (kind = 'tool_call' OR (call_native_id IS NULL AND call_args IS NULL)),
+  CHECK (kind = 'tool_result' OR result_call_seq IS NULL),
+  CHECK (result_call_seq IS NOT NULL OR (result_ok IS NULL AND result_duration_ns IS NULL)));
+CREATE UNIQUE INDEX items_result ON items(session_id, turn, result_call_seq) WHERE result_call_seq IS NOT NULL;
 CREATE TABLE attachments(
-  agent TEXT NOT NULL, session TEXT NOT NULL, turn INTEGER NOT NULL, item_seq INTEGER NOT NULL, idx INTEGER NOT NULL,
-  source_id INTEGER NOT NULL, kind TEXT NOT NULL, name TEXT, media_type TEXT NOT NULL, bytes INTEGER NOT NULL, data BLOB, path TEXT,
-  PRIMARY KEY(agent, session, turn, item_seq, idx));
-CREATE INDEX attachments_source ON attachments(source_id);
+  id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  turn INTEGER NOT NULL, item_seq INTEGER NOT NULL, idx INTEGER NOT NULL CHECK (idx >= 0),
+  kind TEXT NOT NULL CHECK (kind IN ('image','document','file')), name TEXT,
+  media_type TEXT NOT NULL CHECK (media_type <> ''), bytes INTEGER NOT NULL CHECK (bytes >= 0), data BLOB, path TEXT,
+  UNIQUE(session_id, turn, item_seq, idx));
 CREATE TABLE usage(
-  agent TEXT NOT NULL, session TEXT NOT NULL, key TEXT NOT NULL, turn INTEGER NOT NULL,
-  source_id INTEGER NOT NULL, input INTEGER, output INTEGER, cache_read INTEGER,
-  cache_write INTEGER, cost_usd REAL,
-  PRIMARY KEY(agent, session, key));
-CREATE INDEX usage_turn ON usage(agent, session, turn);
-CREATE INDEX usage_source ON usage(source_id);
+  session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, key TEXT NOT NULL CHECK (key <> ''),
+  turn INTEGER NOT NULL CHECK (turn >= 0), input INTEGER, output INTEGER, cache_read INTEGER, cache_write INTEGER,
+  PRIMARY KEY(session_id, key)) WITHOUT ROWID;
+CREATE INDEX usage_turn ON usage(session_id, turn);
 CREATE TABLE titles(
   id INTEGER PRIMARY KEY, agent TEXT NOT NULL, session TEXT NOT NULL, source_id INTEGER NOT NULL,
   title TEXT NOT NULL,

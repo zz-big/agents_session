@@ -20,7 +20,6 @@ type Snapshot struct {
 type Content struct {
 	store.SessionDetail
 	Items       []model.Item
-	ToolCalls   []model.ToolCall
 	Attachments []model.Attachment
 }
 
@@ -37,7 +36,6 @@ func ReadSession(ctx context.Context, r store.Reader, key model.SessionKey) (Con
 			return Content{}, err
 		}
 		c.Items = append(c.Items, page.Items...)
-		c.ToolCalls = append(c.ToolCalls, page.ToolCalls...)
 		for _, ref := range page.Attachments {
 			v, err := r.GetAttachment(ctx, ref.Key)
 			if err != nil {
@@ -151,8 +149,8 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		b.Titles[0].Title = "changed"
 		*b.Turns[0].Model = "changed"
 		*b.Items[0].Text = "changed"
-		*b.ToolCalls[0].ArgSummary = "changed"
-		*b.ToolCalls[0].ResultItemSeq = 7
+		*b.Items[1].Call.Args = "changed"
+		b.Items[2].Result.CallSeq = 7
 		*b.Usage[0].InputTokens = 999
 		state.Cursor[0] = 'X'
 		assertStored(t, st, fullBatch("s1", srcA), stA.Cursor)
@@ -169,7 +167,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		*got.Title = "changed"
 		*got.Turns[0].Model = "changed"
 		*got.Items[0].Text = "changed"
-		*got.ToolCalls[0].ArgSummary = "changed"
+		*got.Items[1].Call.Args = "changed"
 		*got.Usage[0].InputTokens = 999
 		list, _ := ListAll(ctx, st, store.SessionFilter{})
 		*list[0].Session.Cwd = "changed"
@@ -223,7 +221,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		for i := range stale.Items {
 			stale.Items[i].Text = ptr("stale")
 		}
-		stale.ToolCalls[0].Name = "stale"
+		stale.Items[1].Call.Name = "stale"
 		stale.Usage[0].OutputTokens = ptr(int64(0))
 		stale.Titles[0].Title = "stale"
 		for i := range stale.Attachments {
@@ -234,7 +232,6 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 			Sessions:    append(stale.Sessions, final.Sessions...),
 			Turns:       append(stale.Turns, final.Turns...),
 			Items:       append(stale.Items, final.Items...),
-			ToolCalls:   append(stale.ToolCalls, final.ToolCalls...),
 			Usage:       append(stale.Usage, final.Usage...),
 			Titles:      append(stale.Titles, final.Titles...),
 			Attachments: append(stale.Attachments, final.Attachments...),
@@ -397,7 +394,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		add := func(src model.SourceRef, id string, at *time.Time, repo *string) {
 			key := model.SessionKey{Agent: src.Agent, NativeID: id}
 			mustApply(t, st, store.SourceState{Ref: src, ParserVersion: 1}, model.Batch{
-				Sessions: []model.Session{{Key: key, LastActiveAt: at, RepoID: repo}},
+				Sessions: []model.Session{{Key: key, Cwd: ptr("/w"), LastActiveAt: at, RepoID: repo}},
 			})
 		}
 		add(srcA, "old", ptr(ts(10)), ptr("r1"))
@@ -430,9 +427,9 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		k := func(id string) model.SessionKey { return model.SessionKey{Agent: "a", NativeID: id} }
 		mustApply(t, st, stA, model.Batch{
 			Sessions: []model.Session{
-				{Key: k("main"), Branch: ptr("main"), LastActiveAt: ptr(ts(3))},
+				{Key: k("main"), Cwd: ptr("/w"), Branch: ptr("main"), LastActiveAt: ptr(ts(3))},
 				{Key: k("child"), Branch: ptr("dev"), ParentID: ptr("main"), LastActiveAt: ptr(ts(2))},
-				{Key: k("bare"), LastActiveAt: ptr(ts(1))},
+				{Key: k("bare"), Cwd: ptr("/w"), LastActiveAt: ptr(ts(1))},
 			},
 			Turns: []model.Turn{
 				{Session: k("main"), Seq: 0, Model: ptr("m1"), End: model.TurnCompleted},
@@ -526,16 +523,14 @@ func fullBatch(id string, src model.SourceRef) model.Batch {
 		}},
 		Items: []model.Item{
 			{Session: key, TurnSeq: 0, Seq: 0, Kind: model.ItemUserMessage, Text: ptr("hello"), Bytes: 5, At: ptr(ts(1))},
-			{Session: key, TurnSeq: 0, Seq: 1, Kind: model.ItemToolCall, Text: ptr("read a.go"), Bytes: 9, At: ptr(ts(2))},
-			{Session: key, TurnSeq: 0, Seq: 2, Kind: model.ItemToolResult, Text: ptr("no such file"), Bytes: 12, At: ptr(ts(2))},
+			{Session: key, TurnSeq: 0, Seq: 1, Kind: model.ItemToolCall, Text: ptr("read a.go"), Bytes: 9, At: ptr(ts(2)),
+				Call: &model.Call{NativeID: ptr("call-1"), Name: "read", Args: ptr("a.go")}},
+			{Session: key, TurnSeq: 0, Seq: 2, Kind: model.ItemToolResult, Text: ptr("no such file"), Bytes: 12, At: ptr(ts(2)),
+				Result: &model.Result{CallSeq: 1, OK: ptr(false), Duration: &dur}},
 		},
-		ToolCalls: []model.ToolCall{{
-			Session: key, TurnSeq: 0, ItemSeq: 1, NativeID: ptr("call-1"), Name: "read", ArgSummary: ptr("a.go"),
-			ResultItemSeq: ptr(2), OK: ptr(false), Duration: &dur,
-		}},
 		Usage: []model.Usage{{
 			Session: key, TurnSeq: 0, Key: "m1", InputTokens: ptr(int64(3)), OutputTokens: ptr(int64(4)),
-			CacheRead: ptr(int64(5)), CacheWrite: ptr(int64(6)), CostUSD: ptr(0.25),
+			CacheRead: ptr(int64(5)), CacheWrite: ptr(int64(6)),
 		}},
 		Titles: []model.SessionTitle{{Session: key, Title: "title"}},
 		Attachments: []model.Attachment{
@@ -551,11 +546,13 @@ func fullBatch(id string, src model.SourceRef) model.Batch {
 func sparseBatch(id string, src model.SourceRef) model.Batch {
 	key := model.SessionKey{Agent: src.Agent, NativeID: id}
 	return model.Batch{
-		Sessions:  []model.Session{{Key: key}},
-		Turns:     []model.Turn{{Session: key, Seq: 0, End: model.TurnUnknown}},
-		Items:     []model.Item{{Session: key, TurnSeq: 0, Seq: 0, Kind: model.ItemReasoning, Bytes: 40}},
-		ToolCalls: []model.ToolCall{{Session: key, TurnSeq: 0, ItemSeq: 0, Name: "x"}},
-		Usage:     []model.Usage{{Session: key, TurnSeq: 0, Key: "m1"}},
+		Sessions: []model.Session{{Key: key, Cwd: ptr("/w")}},
+		Turns:    []model.Turn{{Session: key, Seq: 0, End: model.TurnUnknown}},
+		Items: []model.Item{
+			{Session: key, TurnSeq: 0, Seq: 0, Kind: model.ItemReasoning, Bytes: 40},
+			{Session: key, TurnSeq: 0, Seq: 1, Kind: model.ItemToolCall, Call: &model.Call{Name: "x"}},
+		},
+		Usage: []model.Usage{{Session: key, TurnSeq: 0, Key: "m1"}},
 	}
 }
 
@@ -591,7 +588,30 @@ func detailOf(b model.Batch) Content {
 	if len(b.Titles) > 0 {
 		d.Title = ptr(b.Titles[0].Title)
 	}
-	return Content{SessionDetail: d, Items: b.Items, ToolCalls: b.ToolCalls, Attachments: b.Attachments}
+	return Content{SessionDetail: d, Items: ReadView(b.Items), Attachments: b.Attachments}
+}
+
+func ReadView(items []model.Item) []model.Item {
+	out := make([]model.Item, len(items))
+	calls := map[[2]int]int{}
+	for i, v := range items {
+		out[i] = v
+		if v.Call != nil {
+			c := *v.Call
+			out[i].Call = &c
+			calls[[2]int{v.TurnSeq, v.Seq}] = i
+		}
+	}
+	for _, v := range items {
+		if v.Result == nil {
+			continue
+		}
+		if i, ok := calls[[2]int{v.TurnSeq, v.Result.CallSeq}]; ok {
+			c := out[i].Call
+			c.ResultSeq, c.OK, c.Duration = &v.Seq, v.Result.OK, v.Result.Duration
+		}
+	}
+	return out
 }
 
 func mustApply(t *testing.T, st store.Store, s store.SourceState, b model.Batch) {
@@ -643,3 +663,21 @@ func refOf(v model.Attachment) store.AttachmentRef {
 	key := store.AttachmentKey{Session: v.Session, TurnSeq: v.TurnSeq, ItemSeq: v.ItemSeq, Index: v.Index}
 	return store.AttachmentRef{Key: key, Kind: v.Kind, Name: v.Name, MediaType: v.MediaType, Bytes: v.Bytes, Stored: v.Data != nil, Path: v.Path}
 }
+
+type ToolCall struct {
+	TurnSeq int
+	ItemSeq int
+	model.Call
+}
+
+func CallsOf(items []model.Item) []ToolCall {
+	var out []ToolCall
+	for _, v := range ReadView(items) {
+		if v.Call != nil {
+			out = append(out, ToolCall{TurnSeq: v.TurnSeq, ItemSeq: v.Seq, Call: *v.Call})
+		}
+	}
+	return out
+}
+
+func (c Content) Calls() []ToolCall { return CallsOf(c.Items) }

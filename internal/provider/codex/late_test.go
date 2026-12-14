@@ -27,16 +27,16 @@ func TestLateTurnEvents(t *testing.T) {
 	if d.Turns[0].Model == nil || *d.Turns[0].Model != "model-a-final" || d.Turns[1].Model == nil || *d.Turns[1].Model != "model-b" {
 		t.Fatalf("models routed to wrong turns: %+v", d.Turns)
 	}
-	if len(d.Items) != 8 || len(d.ToolCalls) != 2 {
-		t.Fatalf("duplicate late events: %d items, %d calls", len(d.Items), len(d.ToolCalls))
+	if len(d.Items) != 8 || len(d.Calls()) != 2 {
+		t.Fatalf("duplicate late events: %d items, %d calls", len(d.Items), len(d.Calls()))
 	}
 	wantResults := map[string]int{"call-x": 4, "call-y": 3}
-	for _, call := range d.ToolCalls {
+	for _, call := range d.Calls() {
 		if call.NativeID == nil {
 			t.Fatal("missing call id")
 		}
 		want, ok := wantResults[*call.NativeID]
-		if !ok || call.TurnSeq != 0 || call.ResultItemSeq == nil || *call.ResultItemSeq != want || call.OK == nil || *call.OK != (*call.NativeID == "call-x") {
+		if !ok || call.TurnSeq != 0 || call.ResultSeq == nil || *call.ResultSeq != want || call.OK == nil || *call.OK != (*call.NativeID == "call-x") {
 			t.Fatalf("late result not linked: %+v", call)
 		}
 	}

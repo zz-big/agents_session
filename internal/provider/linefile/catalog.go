@@ -1,10 +1,10 @@
 package linefile
 
 import (
-	"fmt"
 	"strings"
 
 	"asx/internal/model"
+	"asx/internal/provider/assemble"
 )
 
 type Role int
@@ -38,20 +38,4 @@ func (c Catalog) Role(kind string) (Role, bool) {
 	return r, ok
 }
 
-func UnknownKey(kind string) string { return "kind:" + kind }
-
-func (c Catalog) Check(kind string, b *model.Batch) {
-	if _, known := c.Role(kind); !known {
-		Unknown(b, kind)
-	}
-}
-
-func Unknown(b *model.Batch, kind string) {
-	key := UnknownKey(kind)
-	for _, d := range b.Diagnostics {
-		if d.Key == key {
-			return
-		}
-	}
-	b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: key, Code: model.DiagnosticUnknownRecord, Message: fmt.Sprintf("record kind %q is not handled", kind)})
-}
+func UnknownKey(kind string) string { return assemble.UnknownKey(kind) }

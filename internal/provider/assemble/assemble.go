@@ -21,7 +21,7 @@ func bounded(s string, limit int) string {
 	return s
 }
 
-func CallText(name, args string) string { return name + " " + args }
+func callText(name, args string) string { return name + " " + args }
 
 func CompactJSON(raw []byte) string {
 	var out bytes.Buffer
@@ -31,7 +31,7 @@ func CompactJSON(raw []byte) string {
 	return out.String()
 }
 
-func Item(turn model.Turn, seq int, kind model.ItemKind, text string, hidden int64, at *time.Time) model.Item {
+func newItem(turn model.Turn, seq int, kind model.ItemKind, text string, hidden int64, at *time.Time) model.Item {
 	item := model.Item{Session: turn.Session, TurnSeq: turn.Seq, Seq: seq, Kind: kind, Bytes: int64(len(text)) + hidden, At: at}
 	if kind == model.ItemToolCall || kind == model.ItemToolResult {
 		text = bounded(text, ToolTextLimit)
@@ -42,59 +42,32 @@ func Item(turn model.Turn, seq int, kind model.ItemKind, text string, hidden int
 	return item
 }
 
-type Turn struct {
-	Turn     model.Turn
-	NextItem int
-	Pending  map[string]model.ToolCall
-}
-
-func NewTurn(t model.Turn) Turn { return Turn{Turn: t, Pending: map[string]model.ToolCall{}} }
-
-func (t *Turn) Add(kind model.ItemKind, text string, hidden int64, at *time.Time, b *model.Batch) int {
-	seq := t.NextItem
-	t.NextItem++
-	b.Items = append(b.Items, Item(t.Turn, seq, kind, text, hidden, at))
-	return seq
-}
-
-func (t *Turn) Call(id, name, args string, itemSeq int, b *model.Batch) model.ToolCall {
-	call := model.ToolCall{Session: t.Turn.Session, TurnSeq: t.Turn.Seq, ItemSeq: itemSeq, Name: name}
+func callOf(id, name, args string) *model.Call {
+	call := &model.Call{Name: name}
 	if args != "" {
-		summary := bounded(args, ArgSummaryLimit)
-		call.ArgSummary = &summary
+		call.Args = new(bounded(args, ArgSummaryLimit))
 	}
 	if id != "" {
 		call.NativeID = &id
-		t.Pending[id] = call
 	}
-	b.ToolCalls = append(b.ToolCalls, call)
 	return call
 }
 
-func (t *Turn) ToolCall(id, name, args string, at *time.Time, b *model.Batch) int {
-	seq := t.Add(model.ItemToolCall, CallText(name, args), 0, at, b)
-	t.Call(id, name, args, seq, b)
-	return seq
+type Turn struct {
+	Turn     model.Turn
+	NextItem int
+	Pending  map[string]int
 }
 
-func (t *Turn) Attacher(item int, b *model.Batch) *Attacher {
-	return &Attacher{Session: t.Turn.Session, TurnSeq: t.Turn.Seq, ItemSeq: item, Batch: b}
-}
+func newTurn(t model.Turn) Turn { return Turn{Turn: t, Pending: map[string]int{}} }
 
-func (t *Turn) Awaits(id string) bool { _, ok := t.Pending[id]; return ok }
-
-func (t *Turn) Result(id string, itemSeq int, ok bool, duration *time.Duration, b *model.Batch) bool {
-	call, pending := t.Pending[id]
-	if !pending {
-		return false
+func (t *Turn) await(id string, itemSeq int) {
+	if id != "" {
+		t.Pending[id] = itemSeq
 	}
-	delete(t.Pending, id)
-	call.ResultItemSeq = &itemSeq
-	call.OK = &ok
-	call.Duration = duration
-	b.ToolCalls = append(b.ToolCalls, call)
-	return true
 }
+
+func (t *Turn) awaits(id string) bool { _, ok := t.Pending[id]; return ok }
 
 func Time(s string) *time.Time {
 	t, err := time.Parse(time.RFC3339Nano, s)
@@ -102,5 +75,13 @@ func Time(s string) *time.Time {
 		return nil
 	}
 	t = t.UTC().Truncate(time.Millisecond)
+	return &t
+}
+
+func Millis(ms int64) *time.Time {
+	if ms <= 0 {
+		return nil
+	}
+	t := time.UnixMilli(ms).UTC()
 	return &t
 }

@@ -26,22 +26,29 @@ func (t transcripts) Start(ref model.SourceRef) (*checkpoint, error) {
 	if !ok {
 		return nil, fmt.Errorf("deepseek: invalid source %s: %w", ref.Path, provider.ErrBroken)
 	}
-	return &checkpoint{Timeline: assemble.NewTimeline(model.Session{Key: model.SessionKey{Agent: Agent, NativeID: id}}), Durations: map[string]int64{}}, nil
+	return &checkpoint{Recording: linefile.Recording{Recorder: assemble.NewRecorder(model.SessionKey{Agent: Agent, NativeID: id})}, Durations: map[string]int64{}}, nil
 }
 
-func (transcripts) Resume(c *checkpoint) bool { return c.consistent() }
-
-func (transcripts) Identity(c *checkpoint) (model.Session, bool) { return c.Session, c.Header }
+func (transcripts) Resume(c *checkpoint) bool { return c.Durations != nil }
 
 var errRecord = errors.New("invalid DeepSeek Harness session record")
 
-func (t transcripts) Line(_ linefile.Location, c *checkpoint, line []byte, b *model.Batch) error {
+func (transcripts) Decode(line []byte) (record, string, error) {
 	r, ok := decodeRecord(line)
 	if !ok {
-		return errRecord
+		return record{}, "", errRecord
 	}
-	Catalog.Check(r.Type, b)
-	return c.consume(t.p, r, assemble.Millis(r.Time), b)
+	return r, r.Type, nil
+}
+
+func (t transcripts) Translate(_ linefile.Location, c *checkpoint, r record) error {
+	return c.consume(t.p, r, assemble.Millis(r.Time))
+}
+
+func (c *checkpoint) end(end model.TurnEnd, at *time.Time) {
+	if c.Active() {
+		c.Finish(c.Current, end, at)
+	}
 }
 
 func with[T any](r record, use func(T)) error {
@@ -53,96 +60,90 @@ func with[T any](r record, use func(T)) error {
 	return nil
 }
 
-func (c *checkpoint) consume(p *Provider, r record, at *time.Time, b *model.Batch) error {
+func (c *checkpoint) consume(p *Provider, r record, at *time.Time) error {
 	switch r.Type {
 	case "session":
-		c.header(r, b)
+		c.header(r)
 	case "turn/start":
 		return with(r, func(d turnData) {
 			clear(c.Durations)
-			c.Next(at, new(strconv.Itoa(d.Turn)), b)
+			c.Next(at, strconv.Itoa(d.Turn))
 		})
 	case "turn/end":
-		return with(r, func(d turnData) { c.turnEnd(d, at, b) })
+		return with(r, func(d turnData) { c.turnEnd(d, at) })
 	case "user/message":
-		return with(r, func(m message) { c.user(p, m, at, b) })
+		return with(r, func(m message) { c.user(p, m, at) })
 	case "assistant/message":
-		return with(r, func(d assistantData) { c.assistant(d, at, b) })
+		return with(r, func(d assistantData) { c.assistant(d, at) })
 	case "tool/call":
-		return with(r, func(d toolCallData) { c.Open(at, b).ToolCall(d.CallID, d.Name, d.Arguments, at, b) })
+		return with(r, func(d toolCallData) { c.ToolCall(c.Open(at), d.CallID, d.Name, d.Arguments, at) })
 	case "job/settled":
 		return with(r, c.settled)
 	case "tool/result":
-		return with(r, func(d toolResultData) { c.result(d.Message, at, b) })
+		return with(r, func(d toolResultData) { c.result(d.Message, at) })
 	case "session/title":
-		return with(r, func(d titleData) { c.title(d, at, b) })
+		return with(r, func(d titleData) { c.title(d) })
 	case "request/header":
-		return with(r, func(d headerData) { c.model(d.Header.Config.Model, b) })
+		return with(r, func(d headerData) { c.model(d.Header.Config.Model) })
 	}
 	return nil
 }
 
-func (c *checkpoint) turnEnd(d turnData, at *time.Time, b *model.Batch) {
+func (c *checkpoint) turnEnd(d turnData, at *time.Time) {
 	kind := ""
 	if d.Reason != nil {
 		kind = d.Reason.Kind
 	}
 	switch kind {
 	case "completed":
-		c.End(model.TurnCompleted, at, b)
+		c.end(model.TurnCompleted, at)
 	case "error":
-		c.End(model.TurnError, at, b)
+		c.end(model.TurnError, at)
 	default:
-		linefile.Unknown(b, "turn_end/"+kind)
-		c.End(model.TurnUnknown, at, b)
+		c.Unknown("turn_end/" + kind)
+		c.end(model.TurnUnknown, at)
 	}
 }
 
 func (c *checkpoint) settled(d jobData) {
-	if c.Current != nil && c.Current.Awaits(d.ToolCall.CallID) && d.StartedAt > 0 && d.FinishedAt >= d.StartedAt {
+	if c.Current >= 0 && c.Awaits(c.Current, d.ToolCall.CallID) && d.StartedAt > 0 && d.FinishedAt >= d.StartedAt {
 		c.Durations[d.ToolCall.CallID] = d.FinishedAt - d.StartedAt
 	}
 }
 
-func (c *checkpoint) title(d titleData, at *time.Time, b *model.Batch) {
+func (c *checkpoint) title(d titleData) {
 	if title := strings.TrimSpace(d.Title); title != "" {
-		b.Titles = append(b.Titles, model.SessionTitle{Session: c.Session.Key, Title: title})
+		c.Title(title)
 	}
 }
 
-func (c *checkpoint) header(r record, b *model.Batch) {
-	if c.Header {
+func (c *checkpoint) header(r record) {
+	if c.Settled {
 		return
 	}
-	c.Header = true
+	c.Settle()
 	if r.ID != c.Session.Key.NativeID {
-		b.Diagnostics = append(b.Diagnostics, model.Diagnostic{Key: "session_id", Code: model.DiagnosticIdentityConflict, Message: fmt.Sprintf("session header names %q, directory names %q", r.ID, c.Session.Key.NativeID)})
+		c.Diagnose("session_id", model.DiagnosticIdentityConflict, fmt.Sprintf("session header names %q, directory names %q", r.ID, c.Session.Key.NativeID))
 	}
-	if r.Cwd != "" {
-		c.Session.Cwd = new(r.Cwd)
-	}
-	if at := assemble.Millis(r.CreatedAt); at != nil {
-		c.Session.StartedAt = at
-	}
-	c.Touch(assemble.Millis(r.CreatedAt), b)
+	c.SetCwd(r.Cwd)
+	c.Seen(assemble.Millis(r.CreatedAt))
 }
 
-func (c *checkpoint) user(p *Provider, m message, at *time.Time, b *model.Batch) {
+func (c *checkpoint) user(p *Provider, m message, at *time.Time) {
 	if contextSources[m.Source.Kind] {
 		return
 	}
 	if m.Source.Kind != "user" {
-		linefile.Unknown(b, "user_source/"+m.Source.Kind)
+		c.Unknown("user_source/" + m.Source.Kind)
 		return
 	}
 	for _, part := range m.Content {
 		if part.Type != "text" && part.Type != "image" {
-			linefile.Unknown(b, "input/"+part.Type)
+			c.Unknown("input/" + part.Type)
 		}
 	}
-	t := c.Open(at, b)
-	item := t.Add(model.ItemUserMessage, texts(m.Content), 0, at, b)
-	attach := t.Attacher(item, b)
+	seq := c.Open(at)
+	attach := c.Attacher(seq, c.Add(seq, model.ItemUserMessage, texts(m.Content), 0, at))
 	for position, part := range m.Content {
 		if part.Type == "image" {
 			v, err := p.image(part)
@@ -187,43 +188,39 @@ func isSHA256(s string) bool {
 	return true
 }
 
-func (c *checkpoint) assistant(d assistantData, at *time.Time, b *model.Batch) {
-	t := c.Open(at, b)
-	c.model(d.Message.Source.Model, b)
+func (c *checkpoint) assistant(d assistantData, at *time.Time) {
+	seq := c.Open(at)
+	c.model(d.Message.Source.Model)
 	for _, p := range d.Message.Content {
 		switch p.Type {
 		case "text":
-			t.Add(model.ItemAssistantMessage, p.Text, 0, at, b)
+			c.Add(seq, model.ItemAssistantMessage, p.Text, 0, at)
 		case "reasoning":
-			t.Add(model.ItemReasoning, p.Text, 0, at, b)
+			c.Add(seq, model.ItemReasoning, p.Text, 0, at)
 		case "tool-call":
 		default:
-			linefile.Unknown(b, "part/"+p.Type)
+			c.Unknown("part/" + p.Type)
 		}
 	}
 	if u := d.Usage; u != nil {
-		b.Usage = append(b.Usage, model.Usage{Session: c.Session.Key, TurnSeq: t.Turn.Seq, Key: d.Message.ID, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheRead: u.CacheReadTokens, CacheWrite: u.CacheWriteTokens})
+		c.Usage(seq, d.Message.ID, assemble.Tokens{Input: u.InputTokens, Output: u.OutputTokens, CacheRead: u.CacheReadTokens, CacheWrite: u.CacheWriteTokens})
 	}
 }
 
-func (c *checkpoint) result(m message, at *time.Time, b *model.Batch) {
-	if c.Current == nil || !c.Current.Awaits(m.ToolCallID) {
+func (c *checkpoint) result(m message, at *time.Time) {
+	if c.Current < 0 || !c.Awaits(c.Current, m.ToolCallID) {
 		return
 	}
-	c.Touch(at, b)
 	var dur *time.Duration
 	if ms, ok := c.Durations[m.ToolCallID]; ok {
 		dur = new(time.Duration(ms) * time.Millisecond)
 		delete(c.Durations, m.ToolCallID)
 	}
-	seq := c.Current.Add(model.ItemToolResult, texts(m.Content), 0, at, b)
-	c.Current.Result(m.ToolCallID, seq, !m.IsError, dur, b)
+	c.ToolResult(c.Current, m.ToolCallID, texts(m.Content), !m.IsError, dur, at)
 }
 
-func (c *checkpoint) model(name string, b *model.Batch) {
-	if name == "" || c.Current == nil || c.Ended || (c.Current.Turn.Model != nil && *c.Current.Turn.Model == name) {
-		return
+func (c *checkpoint) model(name string) {
+	if c.Active() {
+		c.SetModel(c.Current, name)
 	}
-	c.Current.Turn.Model = new(name)
-	b.Turns = append(b.Turns, c.Current.Turn)
 }
