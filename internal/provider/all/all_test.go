@@ -24,7 +24,7 @@ func TestSkillFoldersAreCleanPathsInsideTheAgentHome(t *testing.T) {
 	}
 }
 
-func TestProvidersHaveDistinctAgentsDisplayNamesAndAPositiveParserVersion(t *testing.T) {
+func TestProvidersHaveDistinctAgentsDisplayNamesAndTheInitialParserVersion(t *testing.T) {
 	seen := map[string]bool{}
 	for _, p := range Providers(Deps{Home: "/Users/me"}) {
 		info := p.Info()
@@ -38,8 +38,8 @@ func TestProvidersHaveDistinctAgentsDisplayNamesAndAPositiveParserVersion(t *tes
 		if info.DisplayName == "" {
 			t.Errorf("agent %q has no display name", info.Agent)
 		}
-		if info.ParserVersion < 1 {
-			t.Errorf("agent %q has parser version %d, want at least 1", info.Agent, info.ParserVersion)
+		if info.ParserVersion != 1 {
+			t.Errorf("agent %q has parser version %d, want the initial version 1", info.Agent, info.ParserVersion)
 		}
 	}
 }

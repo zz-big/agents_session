@@ -54,7 +54,7 @@
 
 ## 远程线上协议
 
-`store.Reader` 的读方法加 `Projects`（被查询方的已选项目目录）即线上契约，改它要考虑新旧版本互查。
+`store.Reader` 的读方法加 `Projects`（被查询方的已选项目目录）即线上契约。
 
 - 请求：`POST /v1/store/<方法名>`，体为参数 JSON；超 1 MiB 回 413，无法解析 400，未放行 403。
 - `Stats` 另带查询方时区名（`TZ`，否则 `/etc/localtime`，再否则 UTC），由被查询方分天。

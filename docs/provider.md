@@ -24,7 +24,7 @@ provider 把一个来源单元翻译成统一模型（[store.md](store.md#最小
 
 - 文件型一个文件一个单元；数据库型一个会话一个单元（`Ref.Unit` 为会话 ID）。一个会话单元只产出一个会话。
 - 单元读到的每个文件都进入指纹与路由；agent 保存的附件副本除外（写入后不变）。
-- 解析语义变化时递增解析器版本；cursor 结构变化不必，外壳自动作废旧 cursor。
+- 解析器版本保持初始值 1（`TestProvidersHaveDistinctAgentsDisplayNamesAndTheInitialParserVersion`）；解析语义或 cursor 结构变化时删库重建。
 - 归属与解析走同一条翻译路径；超限或缺失即未知，从不退回全部项目。
 
 ## 记录器
