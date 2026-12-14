@@ -3,7 +3,7 @@ MACOS_MIN ?= 11.0
 export CGO_CFLAGS += -mmacosx-version-min=$(MACOS_MIN)
 export CGO_LDFLAGS += -mmacosx-version-min=$(MACOS_MIN)
 
-.PHONY: all build app cli test vet tidy clean frontend frontend-dist go-build go-app
+.PHONY: all build cli test vet clean frontend frontend-dist go-build go-app
 
 # Build frontend before any Go embed consumer, including parallel make runs.
 NPM ?= npm
@@ -31,9 +31,6 @@ build: frontend-dist
 
 go-build: go-app cli
 
-app: frontend-dist
-	$(MAKE) go-app
-
 go-app:
 	go build -o bin/asx-app ./cmd/asx-app
 
@@ -45,9 +42,6 @@ test:
 
 vet:
 	go vet ./...
-
-tidy:
-	go mod tidy
 
 clean:
 	rm -rf bin frontend/dist frontend/build
@@ -82,7 +76,7 @@ uninstall:
 	rm -f $(HOME)/.local/bin/asx $(CLAUDE_SKILL) $(SKILL_HOME)/SKILL.md
 	-rmdir $(SKILL_HOME)
 
-.PHONY: dev dev-shell dev-asx dev-claude-audit dev-codex-audit dev-opencode-audit stack-test
+.PHONY: dev dev-shell dev-asx dev-census dev-claude-audit dev-codex-audit dev-opencode-audit stack-test
 
 dev: build
 	$(DEV_ENV) bin/asx-app
@@ -93,8 +87,7 @@ dev-shell: cli
 	@$(DEV_ENV) PATH="$(CURDIR)/bin:$$PATH" $${SHELL:-/bin/sh}
 
 # make dev-asx ARGS="list --json" [RUNNER="/usr/bin/time -l"]; the timer covers only the CLI.
-dev-asx:
-	@go build -o bin/asx ./cmd/asx
+dev-asx: cli
 	@$(DEV_ENV) $(RUNNER) bin/asx $(ARGS)
 
 # Aggregate format audit; never prints transcript text or native identities.
