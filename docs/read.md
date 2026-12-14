@@ -39,7 +39,7 @@
 | 项目与会话 | `Desktop.Projects`、`SelectProjects`、`Sessions` | 只返回已选目录；按一个项目分页，只含主会话；`SelectProjects` 返回不表示补采完成 |
 | 选文件夹 | `Folders.Choose`（`cmd/asx-app`） | 取消返回空串 |
 | 详情 | `Desktop.Session` | 概要、轮次、模型、token |
-| 正文 | `Desktop.Items` | 按 Kinds、轮次范围、双向游标；无按条目直取 |
+| 正文 | `Desktop.Items` | 按 Kinds、轮次范围、双向游标；工具调用与附件挂在所属条目上；无按条目直取 |
 | 轮次目录 | `Desktop.Outline` | 全部轮次及首条用户输入前 80 字符，正文不出服务 |
 | agent 名 | `Desktop.Agents` | provider `Info` |
 | 附件 | `Desktop.Attachment` | base64，一次读入（≤ 5 MiB） |

@@ -5,8 +5,16 @@ import { buildTimeline } from '../src/features/reader/model/timeline.ts';
 
 const session = { agent: 'example', nativeId: 'session-main' };
 const item = (seq, kind = 'assistant_message', text = 'body', turnSeq = 0) => ({ session, turnSeq, seq, kind, text });
-const call = (itemSeq, resultItemSeq = null, turnSeq = 0, ok = null) => ({ session, turnSeq, itemSeq, resultItemSeq, name: 'Read', argSummary: null, ok });
-const page = (items = [], next = '', toolCalls = [], attachments = []) => ({ items, next, toolCalls, attachments });
+const call = (itemSeq, resultItemSeq = null, turnSeq = 0, ok = null) => ({ turnSeq, itemSeq, call: { name: 'Read', argSummary: null, resultItemSeq, ok } });
+const ref = (itemSeq, index = 0, turnSeq = 0) => ({ session, turnSeq, itemSeq, index, kind: 'image', name: null, mediaType: 'image/png', bytes: 1, stored: true, path: null, openable: false });
+const at = (turnSeq, itemSeq) => v => v.turnSeq === turnSeq && v.itemSeq === itemSeq;
+function page(items = [], next = '', calls = [], attachments = []) {
+  for (const v of items) {
+    if (!('call' in v)) v.call = calls.find(at(v.turnSeq, v.seq))?.call ?? null;
+    if (!('attachments' in v)) v.attachments = attachments.filter(at(v.turnSeq, v.seq));
+  }
+  return { items, next };
+}
 function deferred() {
   let resolve, reject;
   const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
@@ -53,8 +61,8 @@ test('overlapping identities are replaced as complete records without text dedup
   await history.loadMore('tool_call');
   assert.equal(history.getSnapshot().items.length, 1);
   assert.equal(history.getSnapshot().items[0].text, 'updated');
-  assert.equal(history.getSnapshot().toolCalls[0].resultItemSeq, null);
-  assert.equal(history.getSnapshot().toolCalls[0].ok, null);
+  assert.equal(history.getSnapshot().items[0].call.resultItemSeq, null);
+  assert.equal(history.getSnapshot().items[0].call.ok, null);
 });
 
 test('load failure retains content and retries the failed cursor', async () => {
@@ -149,12 +157,14 @@ test('reader copies boundary records and exposes immutable snapshots', async () 
 
 test('pages of another kind or with foreign metadata fail before committing', async () => {
   const invalidPages = [
-    page([item(0, 'reasoning')]),
-    page([item(0, 'tool_call')], '', [{ ...call(0), session: { agent: 'other', nativeId: 'session-main' } }]),
+    [page([item(0, 'reasoning')]), 'assistant_message'],
+    [page([item(0)], '', [call(0)]), 'assistant_message'],
+    [page([item(0, 'user_message')], '', [], [{ ...ref(0), session: { agent: 'other', nativeId: 'session-main' } }]), 'user_message'],
+    [page([{ ...item(0, 'user_message'), attachments: [ref(1)] }]), 'user_message'],
   ];
-  for (const response of invalidPages) {
+  for (const [response, kind] of invalidPages) {
     const source = queued(response), history = createHistory(session, source.load);
-    await assert.rejects(history.loadMore(response.toolCalls.length ? 'tool_call' : 'assistant_message'));
+    await assert.rejects(history.loadMore(kind));
     assert.equal(history.getSnapshot().items.length, 0);
   }
   const history = createHistory(session, queued().load);
@@ -204,7 +214,6 @@ test('refresh invalidates every stream, tool link and previously complete covera
   await history.loadMore('tool_call');await history.loadMore('tool_result');
   history.refresh(3);
   assert.equal(history.getSnapshot().items.length, 0);
-  assert.equal(history.getSnapshot().toolCalls.length, 0);
   assert([...Object.values(history.getSnapshot().newer), ...Object.values(history.getSnapshot().older)].every(s => s.status === 'unloaded'));
 });
 
@@ -221,8 +230,21 @@ test('replacement without tool metadata removes a stale association', async () =
   const source = queued(page([item(0, 'tool_call')], 'next', [call(0, 2)]), page([item(0, 'tool_call')]));
   const history = createHistory(session, source.load);
   await history.loadMore('tool_call');await history.loadMore('tool_call');
-  assert.equal(history.getSnapshot().toolCalls.length, 0);
+  assert.equal(history.getSnapshot().items[0].call, null);
   assert.equal(buildTimeline(history.getSnapshot())[0].entries[0].result.status, 'unknown');
+});
+
+test('attachments travel with their item; a linked result brings its attachments to the call', async () => {
+  const source = queued(
+    page([item(0, 'tool_call')], '', [call(0, 2)], [ref(0, 1), ref(0, 0)]),
+    page([item(2, 'tool_result')], '', [], [ref(2)]),
+  );
+  const history = createHistory(session, source.load);
+  await history.loadMore('tool_call');
+  assert.deepEqual(history.getSnapshot().items[0].attachments.map(v => v.index), [0, 1]);
+  await history.loadMore('tool_result');
+  const entry = buildTimeline(history.getSnapshot())[0].entries[0];
+  assert.deepEqual(entry.attachments.map(v => [v.itemSeq, v.index]), [[0, 0], [0, 1], [2, 0]]);
 });
 
 test('superseded request completion cannot release a newer in-flight request', async () => {

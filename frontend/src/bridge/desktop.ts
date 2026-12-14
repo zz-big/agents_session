@@ -112,6 +112,14 @@ export function itemRequest(request: PageRequest) {
   return { ...base, fromTurn: 0, beforeTurn: request.anchor, backward: true };
 }
 
+function toolCall(value: unknown) {
+  const call = object(value);
+  return { name: text(call.name), argSummary: nullableText(call.argSummary), resultItemSeq: call.resultItemSeq === null ? null : sequence(call.resultItemSeq), ok: call.ok === null ? null : flag(call.ok) };
+}
+function attachmentRef(value: unknown) {
+  const ref = object(value);
+  return { session: identity(ref.session), turnSeq: sequence(ref.turnSeq), itemSeq: sequence(ref.itemSeq), index: sequence(ref.index), kind: attachmentKind(ref.kind), name: nullableText(ref.name), mediaType: text(ref.mediaType), bytes: count(ref.bytes), stored: flag(ref.stored), path: nullableText(ref.path), openable: flag(ref.openable) };
+}
 export function createDesktopClient(call: Invoke = invoke): DesktopClient {
   return {
     async agents(signal) {
@@ -154,15 +162,11 @@ export function createDesktopClient(call: Invoke = invoke): DesktopClient {
       return {
         items: list(data.items).map(value => {
           const item = object(value);
-          return { session: identity(item.session), turnSeq: sequence(item.turnSeq), seq: sequence(item.seq), kind: itemKind(item.kind), text: nullableText(item.text) };
-        }),
-        toolCalls: list(data.toolCalls).map(value => {
-          const tool = object(value);
-          return { session: identity(tool.session), turnSeq: sequence(tool.turnSeq), itemSeq: sequence(tool.itemSeq), name: text(tool.name), argSummary: nullableText(tool.argSummary), resultItemSeq: tool.resultItemSeq === null ? null : sequence(tool.resultItemSeq), ok: tool.ok === null ? null : flag(tool.ok) };
-        }),
-        attachments: list(data.attachments).map(value => {
-          const ref = object(value);
-          return { session: identity(ref.session), turnSeq: sequence(ref.turnSeq), itemSeq: sequence(ref.itemSeq), index: sequence(ref.index), kind: attachmentKind(ref.kind), name: nullableText(ref.name), mediaType: text(ref.mediaType), bytes: count(ref.bytes), stored: flag(ref.stored), path: nullableText(ref.path), openable: flag(ref.openable) };
+          return {
+            session: identity(item.session), turnSeq: sequence(item.turnSeq), seq: sequence(item.seq), kind: itemKind(item.kind), text: nullableText(item.text),
+            call: item.call === null ? null : toolCall(item.call),
+            attachments: list(item.attachments).map(attachmentRef),
+          };
         }),
         next: text(data.next),
       };

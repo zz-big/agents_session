@@ -9,17 +9,7 @@ export type HistoryLocation = Readonly<{
   session: SessionIdentity;
   position: Readonly<{ turnSeq: number; itemSeq: number }> | null;
 }>;
-export type HistoryItem = Readonly<{
-  session: SessionIdentity;
-  turnSeq: number;
-  seq: number;
-  kind: ItemKind;
-  text: string | null;
-}>;
 export type ToolCall = Readonly<{
-  session: SessionIdentity;
-  turnSeq: number;
-  itemSeq: number;
   name: string;
   argSummary: string | null;
   resultItemSeq: number | null;
@@ -40,10 +30,17 @@ export type AttachmentRef = Readonly<{
   path: string | null;
   openable: boolean;
 }>;
+export type HistoryItem = Readonly<{
+  session: SessionIdentity;
+  turnSeq: number;
+  seq: number;
+  kind: ItemKind;
+  text: string | null;
+  call: ToolCall | null;
+  attachments: readonly AttachmentRef[];
+}>;
 export type HistoryPage = Readonly<{
   items: readonly HistoryItem[];
-  toolCalls: readonly ToolCall[];
-  attachments: readonly AttachmentRef[];
   next: string;
 }>;
 export type Direction = 'older' | 'newer';

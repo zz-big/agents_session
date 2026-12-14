@@ -1,4 +1,4 @@
-import { directions, itemKey, itemKinds, type AttachmentRef, type Direction, type HistoryItem, type HistoryPage, type ItemKind, type PageRequest, type ToolCall } from '../../../domain/history.ts';
+import { directions, itemKey, itemKinds, type Direction, type HistoryItem, type HistoryPage, type ItemKind, type PageRequest } from '../../../domain/history.ts';
 import type { SessionIdentity } from '../../../domain/session.ts';
 
 
@@ -16,8 +16,6 @@ export type ActiveHistory = Readonly<{
   older: Streams;
   newer: Streams;
   items: readonly HistoryItem[];
-  toolCalls: readonly ToolCall[];
-  attachments: readonly AttachmentRef[];
 }>;
 export type HistorySnapshot = ActiveHistory | Readonly<{ status: 'disposed' }>;
 export interface History {
@@ -42,9 +40,6 @@ function sameSession(a: SessionIdentity, b: SessionIdentity): boolean {
 function order(a: { turnSeq: number; seq: number }, b: { turnSeq: number; seq: number }): number {
   return a.turnSeq - b.turnSeq || a.seq - b.seq;
 }
-function itemOrder(a: { turnSeq: number; itemSeq: number }, b: { turnSeq: number; itemSeq: number }): number {
-  return a.turnSeq - b.turnSeq || a.itemSeq - b.itemSeq;
-}
 
 function acceptPage(page: HistoryPage, request: PageRequest): HistoryPage {
   const items = page.items.map(value => {
@@ -52,28 +47,21 @@ function acceptPage(page: HistoryPage, request: PageRequest): HistoryPage {
     if (value.kind !== request.kind) throw new Error('history: item kind differs from query');
     if (request.anchor !== null && request.direction === 'newer' && value.turnSeq < request.anchor) throw new Error('history: item precedes requested position');
     if (request.anchor !== null && request.direction === 'older' && value.turnSeq >= request.anchor) throw new Error('history: item follows requested position');
-    return Object.freeze({ session: request.session, turnSeq: value.turnSeq, seq: value.seq, kind: value.kind, text: value.text });
+    if (value.call !== null && value.kind !== 'tool_call') throw new Error('history: tool metadata outside returned calls');
+    const call = value.call && Object.freeze({ name: value.call.name, argSummary: value.call.argSummary, resultItemSeq: value.call.resultItemSeq, ok: value.call.ok });
+    const attachments = Object.freeze(value.attachments.map(ref => {
+      if (!sameSession(ref.session, request.session)) throw new Error('history: attachment from another session');
+      if (ref.turnSeq !== value.turnSeq || ref.itemSeq !== value.seq) throw new Error('history: attachment outside returned items');
+      return Object.freeze({ session: request.session, turnSeq: ref.turnSeq, itemSeq: ref.itemSeq, index: ref.index, kind: ref.kind, name: ref.name, mediaType: ref.mediaType, bytes: ref.bytes, stored: ref.stored, path: ref.path, openable: ref.openable });
+    }).sort((a, b) => a.index - b.index));
+    return Object.freeze({ session: request.session, turnSeq: value.turnSeq, seq: value.seq, kind: value.kind, text: value.text, call, attachments });
   });
-  const positions = new Set(items.filter(item => item.kind === 'tool_call').map(item => itemKey(item.turnSeq, item.seq)));
-  const toolCalls = page.toolCalls.map(value => {
-    if (!sameSession(value.session, request.session)) throw new Error('history: tool from another session');
-    if (!positions.has(itemKey(value.turnSeq, value.itemSeq))) throw new Error('history: tool metadata outside returned calls');
-    return Object.freeze({ session: request.session, turnSeq: value.turnSeq, itemSeq: value.itemSeq, name: value.name, argSummary: value.argSummary, resultItemSeq: value.resultItemSeq, ok: value.ok });
-  });
-  const returned = new Set(items.map(item => itemKey(item.turnSeq, item.seq)));
-  const attachments = page.attachments.map(value => {
-    if (!sameSession(value.session, request.session)) throw new Error('history: attachment from another session');
-    if (!returned.has(itemKey(value.turnSeq, value.itemSeq))) throw new Error('history: attachment outside returned items');
-    return Object.freeze({ session: request.session, turnSeq: value.turnSeq, itemSeq: value.itemSeq, index: value.index, kind: value.kind, name: value.name, mediaType: value.mediaType, bytes: value.bytes, stored: value.stored, path: value.path, openable: value.openable });
-  });
-  return { items, toolCalls, attachments, next: page.next };
+  return { items, next: page.next };
 }
 
 export function createHistory(identity: SessionIdentity, loadPage: PageLoader): History {
   const session = copySession(identity);
   const items = new Map<string, HistoryItem>();
-  const tools = new Map<string, ToolCall>();
-  const attached = new Map<string, readonly AttachmentRef[]>();
   const streams: Record<Direction, Map<ItemKind, StreamState>> = { older: new Map(), newer: new Map() };
   const seenCursors = new Map<string, Set<string>>();
   type Pending = { controller: AbortController; promise: Promise<void> };
@@ -85,7 +73,7 @@ export function createHistory(identity: SessionIdentity, loadPage: PageLoader): 
   function reset(): void {
     generation++;
     for (const entry of pending.values()) entry.controller.abort();
-    pending.clear(); items.clear(); tools.clear(); attached.clear(); seenCursors.clear();
+    pending.clear(); items.clear(); seenCursors.clear();
     for (const direction of directions) {
       streams[direction].clear();
       for (const kind of itemKinds) {
@@ -113,8 +101,6 @@ export function createHistory(identity: SessionIdentity, loadPage: PageLoader): 
       older: Object.freeze(Object.fromEntries(streams.older)) as Streams,
       newer: Object.freeze(Object.fromEntries(streams.newer)) as Streams,
       items: Object.freeze([...items.values()].sort(order)),
-      toolCalls: Object.freeze([...tools.values()].sort(itemOrder)),
-      attachments: Object.freeze([...attached.values()].flat().sort((a, b) => itemOrder(a, b) || a.index - b.index)),
     });
   }
   async function read(request: PageRequest, epoch: number, controller: AbortController): Promise<void> {
@@ -125,17 +111,7 @@ export function createHistory(identity: SessionIdentity, loadPage: PageLoader): 
       const page = acceptPage(response, request);
       const seen = seenCursors.get(key)!;
       if (page.next && (page.next === request.cursor || seen.has(page.next))) throw new Error('history: repeated cursor');
-      for (const value of page.items) {
-        const key = itemKey(value.turnSeq, value.seq);
-        items.set(key, value);
-        tools.delete(key);
-        attached.delete(key);
-      }
-      for (const value of page.attachments) {
-        const key = itemKey(value.turnSeq, value.itemSeq);
-        attached.set(key, Object.freeze([...(attached.get(key) ?? []), value]));
-      }
-      for (const value of page.toolCalls) tools.set(itemKey(value.turnSeq, value.itemSeq), value);
+      for (const value of page.items) items.set(itemKey(value.turnSeq, value.seq), value);
       if (page.next) seen.add(page.next);
       setState(direction, kind, page.next ? { status: 'ready', cursor: page.next } : { status: 'complete' });
     } catch (cause) {

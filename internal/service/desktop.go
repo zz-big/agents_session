@@ -113,28 +113,25 @@ type ItemRequest struct {
 }
 
 type Item struct {
-	Session SessionKey     `json:"session"`
-	TurnSeq int            `json:"turnSeq"`
-	Seq     int            `json:"seq"`
-	Kind    model.ItemKind `json:"kind"`
-	Text    *string        `json:"text"`
+	Session     SessionKey     `json:"session"`
+	TurnSeq     int            `json:"turnSeq"`
+	Seq         int            `json:"seq"`
+	Kind        model.ItemKind `json:"kind"`
+	Text        *string        `json:"text"`
+	Call        *ToolCall      `json:"call"`
+	Attachments []Attachment   `json:"attachments"`
 }
 
 type ToolCall struct {
-	Session       SessionKey `json:"session"`
-	TurnSeq       int        `json:"turnSeq"`
-	ItemSeq       int        `json:"itemSeq"`
-	Name          string     `json:"name"`
-	ArgSummary    *string    `json:"argSummary"`
-	ResultItemSeq *int       `json:"resultItemSeq"`
-	OK            *bool      `json:"ok"`
+	Name          string  `json:"name"`
+	ArgSummary    *string `json:"argSummary"`
+	ResultItemSeq *int    `json:"resultItemSeq"`
+	OK            *bool   `json:"ok"`
 }
 
 type ItemPage struct {
-	Items       []Item       `json:"items"`
-	ToolCalls   []ToolCall   `json:"toolCalls"`
-	Attachments []Attachment `json:"attachments"`
-	Next        string       `json:"next"`
+	Items []Item `json:"items"`
+	Next  string `json:"next"`
 }
 
 type AttachmentKey struct {
@@ -255,17 +252,23 @@ func (d *Desktop) Items(ctx context.Context, q ItemRequest) (ItemPage, error) {
 	if err != nil {
 		return ItemPage{}, err
 	}
-	out := ItemPage{Items: make([]Item, 0, len(page.Items)), ToolCalls: []ToolCall{}, Next: page.Next}
-	for _, v := range page.Items {
-		out.Items = append(out.Items, Item{Session: keyOf(v.Session), TurnSeq: v.TurnSeq, Seq: v.Seq, Kind: v.Kind, Text: v.Text})
-		if c := v.Call; c != nil {
-			out.ToolCalls = append(out.ToolCalls, ToolCall{Session: keyOf(v.Session), TurnSeq: v.TurnSeq, ItemSeq: v.Seq, Name: c.Name, ArgSummary: c.Args, ResultItemSeq: c.ResultSeq, OK: c.OK})
-		}
-	}
-	out.Attachments = make([]Attachment, 0, len(page.Attachments))
+	type position struct{ turn, item int }
+	attached := make(map[position][]Attachment, len(page.Attachments))
 	for _, a := range page.Attachments {
 		key := AttachmentKey{Session: keyOf(a.Key.Session), TurnSeq: a.Key.TurnSeq, ItemSeq: a.Key.ItemSeq, Index: a.Key.Index}
-		out.Attachments = append(out.Attachments, Attachment{AttachmentKey: key, Kind: a.Kind, Name: a.Name, MediaType: a.MediaType, Bytes: a.Bytes, Stored: a.Stored, Path: a.Path, Openable: openable(a.Path)})
+		p := position{a.Key.TurnSeq, a.Key.ItemSeq}
+		attached[p] = append(attached[p], Attachment{AttachmentKey: key, Kind: a.Kind, Name: a.Name, MediaType: a.MediaType, Bytes: a.Bytes, Stored: a.Stored, Path: a.Path, Openable: openable(a.Path)})
+	}
+	out := ItemPage{Items: make([]Item, 0, len(page.Items)), Next: page.Next}
+	for _, v := range page.Items {
+		item := Item{Session: keyOf(v.Session), TurnSeq: v.TurnSeq, Seq: v.Seq, Kind: v.Kind, Text: v.Text, Attachments: attached[position{v.TurnSeq, v.Seq}]}
+		if item.Attachments == nil {
+			item.Attachments = []Attachment{}
+		}
+		if c := v.Call; c != nil {
+			item.Call = &ToolCall{Name: c.Name, ArgSummary: c.Args, ResultItemSeq: c.ResultSeq, OK: c.OK}
+		}
+		out.Items = append(out.Items, item)
 	}
 	return out, nil
 }

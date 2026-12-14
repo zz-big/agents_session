@@ -25,7 +25,7 @@ after(() => window.happyDOM.close());
 
 const session = { agent: 'example', nativeId: 'fixture' };
 const summary = { session, title: 'Fixture', cwd: '/work/example', project: '/work/example', branch: null, startedAt: null, lastActiveAt: null, turns: 1 };
-const emptyPage = async () => ({ items: [], toolCalls: [], attachments: [], next: '' });
+const emptyPage = async () => ({ items: [], next: '' });
 const detail = { summary, turns: [], usage: [] };
 const pane = { width: 280, min: 200, max: 420, resize() {}, commit() {}, reset() {} };
 const settle = () => React.act(() => new Promise(resolve => setTimeout(resolve, 0)));
@@ -56,7 +56,7 @@ test('the reader reload button reads the turn outline and session details again,
 });
 
 test('jumping to an unloaded turn keeps the shown turns until the target turn arrives', async () => {
-  const message = (turnSeq, kind) => ({ session, turnSeq, seq: kind === 'user_message' ? 0 : 1, kind, text: `${kind} ${turnSeq}` });
+  const message = (turnSeq, kind) => ({ session, turnSeq, seq: kind === 'user_message' ? 0 : 1, kind, text: `${kind} ${turnSeq}`, call: null, attachments: [] });
   const textKinds = new Set(['user_message', 'assistant_message']);
   let release;
   const gate = new Promise(resolve => { release = resolve; });
@@ -64,7 +64,7 @@ test('jumping to an unloaded turn keeps the shown turns until the target turn ar
     const turn = request.anchor === null ? 9 : request.anchor;
     if (request.anchor !== null) await gate;
     const items = textKinds.has(request.kind) && request.direction === (request.anchor === null ? 'older' : 'newer') ? [message(turn, request.kind)] : [];
-    return { items, toolCalls: [], attachments: [], next: '' };
+    return { items, next: '' };
   };
   const container = document.createElement('div');
   document.body.append(container);

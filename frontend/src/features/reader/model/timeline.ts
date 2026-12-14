@@ -18,18 +18,11 @@ export type TimelineTurn = Readonly<{ seq: number; entries: readonly TimelineEnt
 
 export function buildTimeline(history: ActiveHistory): readonly TimelineTurn[] {
   const items = new Map(history.items.map(item => [itemKey(item.turnSeq, item.seq), item]));
-  const calls = new Map(history.toolCalls.map(call => [itemKey(call.turnSeq, call.itemSeq), call]));
   const linked = new Set<string>();
-  const attachments = new Map<string, AttachmentRef[]>();
-  for (const value of history.attachments) {
-    const identity = itemKey(value.turnSeq, value.itemSeq);
-    attachments.set(identity, [...(attachments.get(identity) ?? []), value]);
-  }
-  const attachedTo = (...keys: string[]) => Object.freeze(keys.flatMap(identity => attachments.get(identity) ?? []));
   const resultViews = new Map<string, ResultView>();
   for (const item of history.items) {
     if (item.kind !== 'tool_call') continue;
-    const identity = itemKey(item.turnSeq, item.seq), call = calls.get(identity);
+    const identity = itemKey(item.turnSeq, item.seq), call = item.call;
     let view: ResultView = { status: 'unknown' };
     if (call && call.resultItemSeq !== null) {
       const resultKey = itemKey(item.turnSeq, call.resultItemSeq), result = items.get(resultKey);
@@ -48,11 +41,11 @@ export function buildTimeline(history: ActiveHistory): readonly TimelineTurn[] {
     let entry: TimelineEntry;
     if (item.kind === 'tool_call') {
       const result = resultViews.get(identity)!;
-      entry = { type: 'tool', item, call: calls.get(identity) ?? null, result, attachments: attachedTo(identity, ...(result.status === 'loaded' ? [itemKey(item.turnSeq, result.item.seq)] : [])) };
+      entry = { type: 'tool', item, call: item.call, result, attachments: result.status === 'loaded' ? Object.freeze([...item.attachments, ...result.item.attachments]) : item.attachments };
     } else if (item.kind === 'tool_result') {
-      entry = { type: 'result', item, relation: exhausted(history, 'tool_call') ? 'unlinked' : 'unresolved', attachments: attachedTo(identity) };
+      entry = { type: 'result', item, relation: exhausted(history, 'tool_call') ? 'unlinked' : 'unresolved', attachments: item.attachments };
     } else {
-      entry = { type: 'item', item, attachments: attachedTo(identity) };
+      entry = { type: 'item', item, attachments: item.attachments };
     }
     const entries = turns.get(item.turnSeq) ?? [];
     entries.push(Object.freeze(entry)); turns.set(item.turnSeq, entries);

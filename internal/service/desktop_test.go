@@ -97,9 +97,9 @@ func TestDesktopWireNames(t *testing.T) {
 	}
 	got := wire(t, items)
 	for _, want := range []string{
-		`{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"seq":1,"kind":"tool_result","text":null}`,
-		`"toolCalls":[{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"itemSeq":2,"name":"shell","argSummary":"ls","resultItemSeq":1,"ok":true}]`,
-		`"attachments":[{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"itemSeq":0,"index":0,"kind":"image","name":null,"mediaType":"image/png","bytes":3,"stored":true,"path":null,"openable":false},{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"itemSeq":0,"index":1,"kind":"document","name":"reports/plan.pdf","mediaType":"application/pdf","bytes":5242881,"stored":false,"path":null,"openable":false}]`,
+		`{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"seq":0,"kind":"user_message","text":"find the prompt","call":null,"attachments":[{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"itemSeq":0,"index":0,"kind":"image","name":null,"mediaType":"image/png","bytes":3,"stored":true,"path":null,"openable":false},{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"itemSeq":0,"index":1,"kind":"document","name":"reports/plan.pdf","mediaType":"application/pdf","bytes":5242881,"stored":false,"path":null,"openable":false}]}`,
+		`{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"seq":1,"kind":"tool_result","text":null,"call":null,"attachments":[]}`,
+		`{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"seq":2,"kind":"tool_call","text":"ls","call":{"name":"shell","argSummary":"ls","resultItemSeq":1,"ok":true},"attachments":[]}`,
 		`"next":""`,
 	} {
 		if !strings.Contains(got, want) {
@@ -132,7 +132,7 @@ func TestDesktopEmptyPagesAreArrays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := wire(t, items); got != `{"items":[],"toolCalls":[],"attachments":[],"next":""}` {
+	if got := wire(t, items); got != `{"items":[],"next":""}` {
 		t.Fatalf("items: %s", got)
 	}
 	hits, err := d.Search(ctx, SearchRequest{Text: "absent"})
@@ -273,10 +273,11 @@ func TestDesktopRevealsAndOpensOnlyExistingReferencedFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a := page.Attachments[2]; a.Path == nil || *a.Path != doc || a.Stored || !a.Openable {
+	attached := page.Items[0].Attachments
+	if a := attached[2]; a.Path == nil || *a.Path != doc || a.Stored || !a.Openable {
 		t.Errorf("page reference %+v", a)
 	}
-	if a := page.Attachments[3]; a.Openable {
+	if a := attached[3]; a.Openable {
 		t.Errorf("a script is listed as openable: %+v", a)
 	}
 }
