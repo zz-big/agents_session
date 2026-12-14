@@ -177,6 +177,7 @@
 - `~/.local/share/opencode/opencode.db`（SQLite WAL）。不读 `XDG_DATA_HOME`：provider 不读环境变量。`Detect` 不给版本：版本在会话行里，取它要读库快照。
 - 只读 `session_v2`、`session_message`、`session_part` 三张表；同库的 `credential`、`account` 等表**不读**。
 - 每个会话一个 `Replace` 单元，会话行消失即来源消失。指纹由会话的 `time_updated` 加消息、part 各自的行数、最大 `time_updated` 与 `time_updated - time_created` 之和组成：只看最大值时，会话行时间晚于 part 的原地更新会掩盖这次更新。行被改写却不更新 `time_updated` 时发现不了。
+- 会话的最后活动时间取消息与 part 最大的 `time_updated`（没有消息时取创建时间），不取会话行的 `time_updated`：授予插件权限等设置变化也会更新它（同时写入 `kv` 的 `plugin:…:grant:<会话ID>`），用它会把没有新对话的旧会话排到最前。指纹仍含会话行的 `time_updated`，设置变化只引起一次结果相同的重读。
 - 库文件或 `-wal` 的事件报 `Rescan`，`-shm` 与日志不触发。
 
 **只读读取方式**

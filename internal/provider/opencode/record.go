@@ -17,7 +17,7 @@ import (
 type sessionRow struct {
 	id, directory, version string
 	parent, title          sql.NullString
-	created, updated       int64
+	created, active        int64
 }
 
 type messageRow struct {
@@ -40,11 +40,15 @@ type record struct {
 	parts    []partRow
 }
 
-const sessionQuery = `SELECT id, directory, version, parent_id, title, time_created, time_updated FROM session_v2 WHERE id = ?`
+const sessionQuery = `SELECT s.id, s.directory, s.version, s.parent_id, s.title, s.time_created,
+	max(s.time_created,
+		coalesce((SELECT max(m.time_updated) FROM session_message m WHERE m.session_id = s.id), 0),
+		coalesce((SELECT max(p.time_updated) FROM session_part p WHERE p.session_id = s.id), 0))
+	FROM session_v2 s WHERE s.id = ?`
 
 func scanSession(row scanner) (sessionRow, error) {
 	var s sessionRow
-	err := row.Scan(&s.id, &s.directory, &s.version, &s.parent, &s.title, &s.created, &s.updated)
+	err := row.Scan(&s.id, &s.directory, &s.version, &s.parent, &s.title, &s.created, &s.active)
 	return s, err
 }
 

@@ -386,3 +386,26 @@ func TestWithoutAnInstallTheInventoryIsEmptyAndWithoutSnapshotsReadsFail(t *test
 		t.Fatalf("inventory without snapshots: %v", err)
 	}
 }
+
+func TestLastActivityIsTheLastConversationWriteNotASessionSettingChange(t *testing.T) {
+	f := newFixture(t)
+	f.conversation(t)
+	f.exec(t, `UPDATE session_v2 SET time_updated = 1767312000000 WHERE id = 'session-main'`)
+	p := f.provider(t)
+	res, err := p.Parse(context.Background(), ref(f, "session-main"), nil, provider.Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := res.Batch.Sessions[0].LastActiveAt
+	if want := time.UnixMilli(1767225620000).UTC(); got == nil || !got.Equal(want) {
+		t.Fatalf("LastActiveAt = %v, want the last message at %v", got, want)
+	}
+	f.exec(t, `UPDATE session_part SET time_updated = 1767225699000 WHERE message_id = 'msg-05' AND ordinal = 1`)
+	res, err = p.Parse(context.Background(), ref(f, "session-main"), nil, provider.Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := res.Batch.Sessions[0].LastActiveAt, time.UnixMilli(1767225699000).UTC(); got == nil || !got.Equal(want) {
+		t.Fatalf("LastActiveAt = %v, want the rewritten part at %v", got, want)
+	}
+}

@@ -43,7 +43,7 @@ func build(ref model.SourceRef, r record) model.Batch {
 }
 
 func (x *builder) session(s sessionRow) {
-	row := model.Session{Key: x.key, AgentVersion: nonEmpty(s.version), Cwd: nonEmpty(s.directory), StartedAt: assemble.Millis(s.created), LastActiveAt: assemble.Millis(s.updated)}
+	row := model.Session{Key: x.key, AgentVersion: nonEmpty(s.version), Cwd: nonEmpty(s.directory), StartedAt: assemble.Millis(s.created), LastActiveAt: assemble.Millis(s.active)}
 	if s.parent.Valid && s.parent.String != "" {
 		row.ParentID = &s.parent.String
 	}
