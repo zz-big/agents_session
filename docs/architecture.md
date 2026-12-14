@@ -19,7 +19,7 @@ app：组合根，唯一认识具体实现
 
 ## 包
 
-包路径省略 `internal/`；契约为空的由包内测试约束。
+包路径省略 `internal/`。契约列只写定义行为的文档或测试套件。
 
 | 包 | 负责 | 契约 |
 |---|---|---|
@@ -35,7 +35,7 @@ app：组合根，唯一认识具体实现
 | `fswatch` | 目录监听，只有 macOS 实现 | |
 | `capture` | 采集调度与写入 | [capture.md](capture.md) |
 | `projects` | 项目选择、归属目录、范围栅栏 | |
-| `service` | App 与 CLI 的唯一数据入口（[read.md](read.md#门面)） | `desktop_test.go` |
+| `service` | App 与 CLI 的唯一数据入口（[read.md](read.md#门面)） | [read.md](read.md)、`Desktop` 返回值样例 |
 | `readview` | `asx read` 的选择、预算与展示（[client.md](client.md#asx-read)） | |
 | `redact` | 凭据脱敏 | [privacy.md](privacy.md) |
 | `readmodel` | 可移植的读取视图：会话、轮次、条目、附件与按页遍历；读取方只需 `readmodel.Source`（`GetSession`、`ListItems`）（[read.md](read.md#输出格式)） | |
@@ -45,9 +45,9 @@ app：组合根，唯一认识具体实现
 | `install` | 安装 skill 与命令链接（[client.md](client.md#安装)） | |
 | `app` | 组合根、数据目录写锁、快照目录 | 集成测试 |
 | `config` | 路径与默认值 | — |
-| `cmd/asx-app`、`frontend` | 桌面应用 | 前端测试 |
+| `cmd/asx-app`、`frontend` | 桌面应用 | [desktop-ui.md](desktop-ui.md) |
 | `cmd/asx` | 命令行 | 命令 golden、`make stack-test` |
-| `cmd/asx-census` | 开发用记录类型统计（[dev.md](dev.md#命令)） | `census_test.go` |
+| `cmd/asx-census` | 开发用记录类型统计（[dev.md](dev.md#命令)） | |
 
 测试专用：`storetest`、`providertest`、`testkit`（[dev.md](dev.md#测试工具)）、`archtest`（[dev.md](dev.md#代码规则检查)）。
 
