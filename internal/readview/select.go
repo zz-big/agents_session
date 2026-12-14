@@ -7,8 +7,8 @@ import (
 	"slices"
 	"sort"
 
-	"asx/internal/export"
 	"asx/internal/model"
+	"asx/internal/readmodel"
 	"asx/internal/store"
 )
 
@@ -58,7 +58,7 @@ type collector struct {
 	turns   []model.Turn
 	next    int
 	active  *turnView
-	reply   *export.Entry
+	reply   *readmodel.Entry
 	window  turnWindow
 	omitted *Omission
 }
@@ -69,7 +69,7 @@ func newCollector(key model.SessionKey, turns []model.Turn, o Options) *collecto
 
 func (c *collector) full() bool { return c.omitted != nil }
 
-func (c *collector) add(e export.Entry) {
+func (c *collector) add(e readmodel.Entry) {
 	if c.active == nil || c.active.Seq > e.TurnSeq {
 		c.openThrough(e.TurnSeq)
 	}
@@ -119,7 +119,7 @@ func (c *collector) closeActive() {
 	c.omitted = &Omission{First: c.turns[0].Seq, Last: t.Seq, Count: activeIndex + 1, ReadCommand: olderCommand(c.key, c.window.oldest(), c.o)}
 }
 
-func (c *collector) insertItem(t *turnView, at int, e export.Entry) {
+func (c *collector) insertItem(t *turnView, at int, e readmodel.Entry) {
 	item, counts := prepareItem(e, c.key, c.o)
 	t.Items = slices.Insert(t.Items, at, item)
 	t.cost += item.cost()
@@ -147,7 +147,7 @@ func collect(ctx context.Context, r store.Reader, key model.SessionKey, o Option
 		if err != nil {
 			return selection{}, err
 		}
-		entries := export.Entries(page)
+		entries := readmodel.Entries(page)
 		for i := len(entries) - 1; i >= 0 && !c.full(); i-- {
 			if err := ctx.Err(); err != nil {
 				return selection{}, err

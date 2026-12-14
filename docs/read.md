@@ -16,13 +16,13 @@
 
 | 端 | 定义 | 脱敏 | 时间 |
 |---|---|---|---|
-| CLI 文本 / `--json` | `cmd/asx`，字段名来自 `export` | `search` 摘要 | 文本本地时区，JSON UTC |
-| `asx export` | `internal/export` | 否 | UTC |
-| `asx read` | `internal/readview`（复用 `export.Walk`） | 默认，`--raw` 关闭 | UTC |
+| CLI 文本 / `--json` | `cmd/asx`，字段名来自 `readmodel` | `search` 摘要 | 文本本地时区，JSON UTC |
+| `asx export` | `internal/export`（`readmodel` 写成 Markdown / JSON） | 否 | UTC |
+| `asx read` | `internal/readview`（复用 `readmodel.Walk`） | 默认，`--raw` 关闭 | UTC |
 | 桌面 | `service.Desktop` 传输类型 | 否 | UTC，前端格式化 |
 | 远程线上 | `store` 类型的 JSON | 由查询方 | UTC |
 
-`model`、`store` 只是存储契约，不直接给前端；可移植 JSON 字段名属于 `export`。
+`model`、`store` 只是存储契约，不直接给前端；可移植 JSON 字段名属于 `readmodel`。
 
 ## 分页与一致性
 

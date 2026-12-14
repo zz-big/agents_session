@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"asx/internal/model"
+	"asx/internal/readmodel"
 	"asx/internal/store"
 )
 
@@ -44,18 +45,18 @@ func Write(ctx context.Context, w io.Writer, r store.Reader, key model.SessionKe
 	if f == Markdown {
 		doc = &markdownDocument{w: out}
 	}
-	if err = doc.begin(describe(detail)); err != nil {
+	if err = doc.begin(readmodel.Describe(detail)); err != nil {
 		return err
 	}
-	if err = Walk(ctx, q, page, r.ListItems, out.Flush, doc.entry); err != nil {
+	if err = readmodel.Walk(ctx, q, page, r.ListItems, out.Flush, doc.entry); err != nil {
 		return err
 	}
 	return doc.end()
 }
 
 type document interface {
-	begin(Header) error
-	entry(Entry) error
+	begin(readmodel.Header) error
+	entry(readmodel.Entry) error
 	end() error
 }
 
@@ -64,7 +65,7 @@ type jsonDocument struct {
 	first bool
 }
 
-func (d *jsonDocument) begin(h Header) error {
+func (d *jsonDocument) begin(h readmodel.Header) error {
 	data, err := json.Marshal(h)
 	if err != nil {
 		return err
@@ -76,7 +77,7 @@ func (d *jsonDocument) begin(h Header) error {
 	_, err = io.WriteString(d.w, `,"items":[`)
 	return err
 }
-func (d *jsonDocument) entry(e Entry) error {
+func (d *jsonDocument) entry(e readmodel.Entry) error {
 	if !d.first {
 		if _, err := io.WriteString(d.w, ","); err != nil {
 			return err
@@ -92,7 +93,7 @@ func (d *jsonDocument) end() error {
 
 type markdownDocument struct {
 	w        io.Writer
-	h        Header
+	h        readmodel.Header
 	nextTurn int
 }
 
@@ -100,7 +101,7 @@ func printf(w io.Writer, format string, a ...any) error {
 	_, err := fmt.Fprintf(w, format, a...)
 	return err
 }
-func (d *markdownDocument) begin(h Header) error {
+func (d *markdownDocument) begin(h readmodel.Header) error {
 	d.h = h
 	title := "Untitled"
 	if h.Session.Title != nil {
@@ -120,7 +121,7 @@ func (d *markdownDocument) turnsThrough(seq int) error {
 	}
 	return nil
 }
-func (d *markdownDocument) entry(e Entry) error {
+func (d *markdownDocument) entry(e readmodel.Entry) error {
 	if err := d.turnsThrough(e.TurnSeq); err != nil {
 		return err
 	}
@@ -142,7 +143,7 @@ func (d *markdownDocument) entry(e Entry) error {
 		}
 	}
 	if c := e.ToolCall; c != nil {
-		return printf(d.w, "Tool: %s; status: %s; result item: %s\n\nNative ID: %s; arguments: %s; duration_ns: %s\n\n", c.Name, ToolState(c.OK), number(c.ResultItemSeq), value(c.NativeID), value(c.ArgSummary), number(c.DurationNS))
+		return printf(d.w, "Tool: %s; status: %s; result item: %s\n\nNative ID: %s; arguments: %s; duration_ns: %s\n\n", c.Name, readmodel.ToolState(c.OK), number(c.ResultItemSeq), value(c.NativeID), value(c.ArgSummary), number(c.DurationNS))
 	}
 	return nil
 }
@@ -160,7 +161,7 @@ func (d *markdownDocument) end() error {
 	}
 	return nil
 }
-func writeTurn(w io.Writer, t Turn) error {
+func writeTurn(w io.Writer, t readmodel.Turn) error {
 	return printf(w, "## Turn %d\n\nModel: %s; end: %s\n\nNative ID: %s; started: %s; ended: %s\n\n", t.Seq, value(t.Model), value(t.End), value(t.NativeID), instant(t.StartedAt), instant(t.EndedAt))
 }
 func instant(t *time.Time) string {
@@ -180,13 +181,4 @@ func number[T any](v *T) string {
 		return "unknown"
 	}
 	return fmt.Sprint(*v)
-}
-func ToolState(ok *bool) string {
-	if ok == nil {
-		return "pending"
-	}
-	if *ok {
-		return "OK"
-	}
-	return "failed"
 }

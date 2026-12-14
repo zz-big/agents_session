@@ -1,4 +1,4 @@
-package export
+package readmodel
 
 import (
 	"context"
@@ -36,12 +36,12 @@ type Turn struct {
 	Model     *string    `json:"model"`
 }
 type Usage struct {
-	TurnSeq      int      `json:"turn_seq"`
-	Key          string   `json:"key"`
-	InputTokens  *int64   `json:"input_tokens"`
-	OutputTokens *int64   `json:"output_tokens"`
-	CacheRead    *int64   `json:"cache_read"`
-	CacheWrite   *int64   `json:"cache_write"`
+	TurnSeq      int    `json:"turn_seq"`
+	Key          string `json:"key"`
+	InputTokens  *int64 `json:"input_tokens"`
+	OutputTokens *int64 `json:"output_tokens"`
+	CacheRead    *int64 `json:"cache_read"`
+	CacheWrite   *int64 `json:"cache_write"`
 }
 type Tool struct {
 	NativeID      *string `json:"native_id"`
@@ -112,7 +112,7 @@ func SessionOf(s model.Session, title *string) Session {
 	return Session{Agent: string(s.Key.Agent), SessionID: s.Key.NativeID, Title: title, ParentID: s.ParentID, Cwd: s.Cwd, Repo: s.Repo, RepoID: s.RepoID, Branch: s.Branch, AgentVersion: s.AgentVersion, StartedAt: UTC(s.StartedAt), LastActiveAt: UTC(s.LastActiveAt)}
 }
 
-func describe(d store.SessionDetail) Header {
+func Describe(d store.SessionDetail) Header {
 	h := Header{Session: SessionOf(d.Session, d.Title), Turns: []Turn{}, Usage: []Usage{}}
 	for _, v := range d.Turns {
 		var end *string
@@ -185,4 +185,14 @@ func Walk(ctx context.Context, q store.ItemQuery, first store.ItemPage,
 			return err
 		}
 	}
+}
+
+func ToolState(ok *bool) string {
+	if ok == nil {
+		return "pending"
+	}
+	if *ok {
+		return "OK"
+	}
+	return "failed"
 }

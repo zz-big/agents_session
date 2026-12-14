@@ -6,14 +6,14 @@ import (
 	"io"
 	"strings"
 
-	"asx/internal/export"
+	"asx/internal/readmodel"
 	"asx/internal/redact"
 	"asx/internal/service"
 	"asx/internal/store"
 )
 
 type sessionRow struct {
-	export.Session
+	readmodel.Session
 	TurnCount int `json:"turn_count"`
 }
 
@@ -24,7 +24,7 @@ func list(ctx context.Context, w io.Writer, s *service.Sessions, o options, d de
 	}
 	rows := make([]sessionRow, 0, len(page.Sessions))
 	for _, v := range page.Sessions {
-		rows = append(rows, sessionRow{Session: export.SessionOf(v.Session, v.Title), TurnCount: v.TurnCount})
+		rows = append(rows, sessionRow{Session: readmodel.SessionOf(v.Session, v.Title), TurnCount: v.TurnCount})
 	}
 	if o.json {
 		return writeJSON(w, struct {

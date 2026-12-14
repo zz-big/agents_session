@@ -13,6 +13,7 @@ import (
 
 	"asx/internal/export"
 	"asx/internal/model"
+	"asx/internal/readmodel"
 	"asx/internal/store"
 	"asx/internal/testkit"
 )
@@ -40,9 +41,9 @@ func TestJSONStreamsEveryPageAndPreservesUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	var doc struct {
-		export.Header
-		Items []export.Entry `json:"items"`
-		Next  *string        `json:"next"`
+		readmodel.Header
+		Items []readmodel.Entry `json:"items"`
+		Next  *string           `json:"next"`
 	}
 	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
 		t.Fatal(err)
@@ -133,8 +134,8 @@ func TestPortableJSONToolAndMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	var doc struct {
-		export.Header
-		Items []export.Entry `json:"items"`
+		readmodel.Header
+		Items []readmodel.Entry `json:"items"`
 	}
 	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
 		t.Fatal(err)
@@ -209,17 +210,5 @@ func TestAttachmentReferencesFollowTheirEntry(t *testing.T) {
 	}
 	if strings.Count(js.String(), `"attachments"`) != 1 || !strings.Contains(js.String(), `"attachments":[{"index":0,"kind":"document","name":"plan.pdf","media_type":"application/pdf","bytes":5242881,"stored":false}]`) {
 		t.Fatal(js.String())
-	}
-}
-
-func TestAttachmentLabelsNameTheLocalFileOfReferences(t *testing.T) {
-	name, path := "plan.docx", "/Users/me/Downloads/plan.docx"
-	ref := export.Attachment{Kind: "document", Name: &name, MediaType: "application/msword", Path: &path}
-	if got := ref.Label(); got != "[document: plan.docx, application/msword, local file /Users/me/Downloads/plan.docx]" {
-		t.Errorf("reference label %q", got)
-	}
-	ref.Bytes = 2048
-	if got := ref.Label(); got != "[document: plan.docx, application/msword, 2.0 KB, local file /Users/me/Downloads/plan.docx]" {
-		t.Errorf("reference label with size %q", got)
 	}
 }

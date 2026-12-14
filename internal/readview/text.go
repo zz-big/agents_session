@@ -6,8 +6,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"asx/internal/export"
 	"asx/internal/model"
+	"asx/internal/readmodel"
 	"asx/internal/redact"
 	"asx/internal/store"
 )
@@ -95,7 +95,7 @@ func olderCommand(key model.SessionKey, before int, o Options) *string {
 	return safeCommand(args, o.Raw)
 }
 
-func prepareItem(e export.Entry, key model.SessionKey, o Options) (Item, map[string]int) {
+func prepareItem(e readmodel.Entry, key model.SessionKey, o Options) (Item, map[string]int) {
 	text := e.Text
 	if !o.Full && e.ToolCall != nil {
 		c := e.ToolCall
@@ -103,7 +103,7 @@ func prepareItem(e export.Entry, key model.SessionKey, o Options) (Item, map[str
 		if c.ArgSummary != nil {
 			s += " " + *c.ArgSummary
 		}
-		s += " [" + export.ToolState(c.OK) + "]"
+		s += " [" + readmodel.ToolState(c.OK) + "]"
 		text = &s
 	}
 	out := Item{Seq: e.Seq, Kind: e.Kind, Bytes: e.Bytes}

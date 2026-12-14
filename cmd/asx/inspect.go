@@ -10,7 +10,7 @@ import (
 
 	"asx/internal/app"
 	"asx/internal/config"
-	"asx/internal/export"
+	"asx/internal/readmodel"
 	"asx/internal/service"
 )
 
@@ -180,7 +180,7 @@ func statusData(ctx context.Context, s *service.Sessions, cfg config.Config, o o
 		return err
 	}
 	for _, d := range diags {
-		v.Diagnostics = append(v.Diagnostics, diagnostic{Agent: string(d.Source.Agent), Path: d.Source.Path, Key: d.Key, Code: string(d.Code), Message: d.Message, At: export.UTC(&d.At)})
+		v.Diagnostics = append(v.Diagnostics, diagnostic{Agent: string(d.Source.Agent), Path: d.Source.Path, Key: d.Key, Code: string(d.Code), Message: d.Message, At: readmodel.UTC(&d.At)})
 	}
 	return nil
 }

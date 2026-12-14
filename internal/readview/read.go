@@ -7,8 +7,8 @@ import (
 	"io"
 	"reflect"
 
-	"asx/internal/export"
 	"asx/internal/model"
+	"asx/internal/readmodel"
 	"asx/internal/store"
 )
 
@@ -120,7 +120,7 @@ func stream(ctx context.Context, out *bufio.Writer, r store.Reader, key model.Se
 	if err = v.beginTurn(turn.Turn); err != nil {
 		return err
 	}
-	err = export.Walk(ctx, q, page, r.ListItems, out.Flush, func(e export.Entry) error {
+	err = readmodel.Walk(ctx, q, page, r.ListItems, out.Flush, func(e readmodel.Entry) error {
 		if e.Kind == string(model.ItemAssistantMessage) {
 			turn.NoReply = false
 		}

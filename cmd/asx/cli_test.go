@@ -22,6 +22,7 @@ import (
 	"asx/internal/config"
 	"asx/internal/export"
 	"asx/internal/model"
+	"asx/internal/readmodel"
 	"asx/internal/service"
 	"asx/internal/store"
 	"asx/internal/testkit"
@@ -434,7 +435,7 @@ func TestExportStreamsLargeSession(t *testing.T) {
 		return service.NewSessions(s), func() error { return nil }, nil
 	}
 	got := decode[struct {
-		Items []export.Entry `json:"items"`
+		Items []readmodel.Entry `json:"items"`
 	}](t, successful(t, d, "export", "example/large", "--json"))
 	if len(got.Items) != store.MaxPageSize+3 {
 		t.Fatal("export stopped at first page")
