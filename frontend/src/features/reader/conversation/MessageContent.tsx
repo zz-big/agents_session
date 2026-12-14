@@ -1,4 +1,3 @@
-// Copyright (c) 2026 AgentbaseAI Inc. See THIRD_PARTY_NOTICES.md.
 import { memo, type ComponentProps } from 'react';
 import Markdown, { type Components, type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';

@@ -4,7 +4,7 @@
 
 ## 关键决定
 
-- **React + TypeScript + Vite，消息自己渲染**：历史只读、已提交，不需要聊天 runtime；Markdown 用 react-markdown（GFM 与本地高亮插件），折叠与复制是自己的小组件。Markdown 组件覆盖与代码头改编自 assistant-ui 官方 element，来源见 `THIRD_PARTY_NOTICES.md`。不引入 Tailwind、shadcn/ui 或组件库；需要时先记下具体缺口，再决定。
+- **React + TypeScript + Vite，消息自己渲染**：历史只读、已提交，不需要聊天 runtime；Markdown 用 react-markdown（GFM 与本地高亮插件），折叠与复制是自己的小组件。不引入 Tailwind、shadcn/ui 或组件库；需要时先记下具体缺口，再决定。
 - **业务语义归 asx**：轮次、归属、未知状态、工具关联、搜索定位由 history/timeline 拥有，不用库的相邻消息合并或默认聊天状态推断。
 - **只走一个后端入口**：所有调用经 bridge 到 `service.Desktop`；前端不读 SQLite、不调用 CLI、不读 agent 文件。CLI 的 readview 是预算窗口，不是桌面全文接口。
 - **不引入全局状态库或查询缓存库**：查询状态用模块内互斥状态与 React 组合。未实现的功能不建目录、空壳或伪服务。

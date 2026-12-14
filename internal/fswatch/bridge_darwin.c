@@ -30,7 +30,7 @@ static void avFSEventsDrainCallback(void *context) {
 
 AVFSEventsQueueRef avFSEventsQueueCreate(void) {
   return dispatch_queue_create(
-      "agentsview.fsevents", DISPATCH_QUEUE_SERIAL);
+      "asx.fsevents", DISPATCH_QUEUE_SERIAL);
 }
 
 void avFSEventsQueueRetain(AVFSEventsQueueRef queue) {

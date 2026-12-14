@@ -1,4 +1,3 @@
-// Copyright (c) 2026 Kenn Software LLC, MIT License.
 package claudecode
 
 import (
