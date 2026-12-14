@@ -21,7 +21,7 @@ import { Sidebar } from './Sidebar.tsx';
 import { useNavigation } from './useNavigation.ts';
 
 const report = (cause: unknown) => { notices.push(cause); };
-export function agentList(agents: readonly AgentName[]): string {
+function agentList(agents: readonly AgentName[]): string {
   return agents.length ? agents.map(a => a.displayName).join(labels.agentSeparator) : labels.supportedAgents;
 }
 

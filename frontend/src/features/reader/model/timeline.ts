@@ -62,7 +62,7 @@ function started(history: ActiveHistory, kind: ItemKind): boolean {
 
 function loadable(state: StreamState): boolean { return state.status === 'ready' || state.status === 'unloaded'; }
 
-export type Coverage = Readonly<{ low: number; high: number; older: readonly ItemKind[]; newer: readonly ItemKind[] }>;
+type Coverage = Readonly<{ low: number; high: number; older: readonly ItemKind[]; newer: readonly ItemKind[] }>;
 
 export function coverage(history: ActiveHistory, showProcess: boolean): Coverage {
   const anchor = history.anchor ?? Number.POSITIVE_INFINITY;

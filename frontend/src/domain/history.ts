@@ -16,7 +16,7 @@ export type ToolCall = Readonly<{
   ok: boolean | null;
 }>;
 export const attachmentKinds = ['image', 'document', 'file'] as const;
-export type AttachmentKind = typeof attachmentKinds[number];
+type AttachmentKind = typeof attachmentKinds[number];
 export type AttachmentRef = Readonly<{
   session: SessionIdentity;
   turnSeq: number;

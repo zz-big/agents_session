@@ -7,7 +7,7 @@ export function plainSnippet(text: string): string {
     .replace(/\s+/g, ' ')
     .trim();
 }
-export type HighlightPart = Readonly<{ text: string; match: boolean }>;
+type HighlightPart = Readonly<{ text: string; match: boolean }>;
 export function highlight(text: string, query: string): readonly HighlightPart[] {
   if (!query) return Object.freeze([{ text, match: false }]);
   const parts: HighlightPart[] = [];

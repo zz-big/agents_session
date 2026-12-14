@@ -37,7 +37,7 @@ export interface DesktopClient {
   blockDevice(id: string, signal: AbortSignal): Promise<RemoteAccess>;
   openRemoteLogin(signal: AbortSignal): Promise<void>;
 }
-export type Invoke = (method: string, args: readonly unknown[], signal: AbortSignal) => Promise<unknown>;
+type Invoke = (method: string, args: readonly unknown[], signal: AbortSignal) => Promise<unknown>;
 type NativeCall = Promise<unknown> & { cancelOn(signal: AbortSignal): NativeCall };
 type Runtime = { Call: { ByName(method: string, ...args: readonly unknown[]): NativeCall } };
 let runtime: Promise<Runtime> | undefined;

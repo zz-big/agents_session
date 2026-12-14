@@ -20,7 +20,7 @@ function Row({ icon, name, detail, note, children }: { icon: ReactNode; name: st
   </li>;
 }
 
-export function IntegrationList({ state, onApply, onRetry }: { state: IntegrationsState; onApply: (action: IntegrationAction) => void; onRetry: () => void }) {
+function IntegrationList({ state, onApply, onRetry }: { state: IntegrationsState; onApply: (action: IntegrationAction) => void; onRetry: () => void }) {
   if (state.phase !== 'ready') return <PhaseStatus state={state} onRetry={onRetry} />;
   const { command, skills } = state.value;
   const button = (action: IntegrationAction, label: string) =>

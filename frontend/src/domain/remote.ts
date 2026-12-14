@@ -1,5 +1,5 @@
 export const remoteStates = ['off', 'starting', 'login', 'running', 'failed'] as const;
-export type RemoteState = typeof remoteStates[number];
+type RemoteState = typeof remoteStates[number];
 export const deviceStatuses = ['own', 'allowed', 'waiting', 'blocked'] as const;
 export type DeviceStatus = typeof deviceStatuses[number];
 export type RemoteDevice = Readonly<{ id: string; name: string; user: string; lastSeen: string; status: DeviceStatus }>;

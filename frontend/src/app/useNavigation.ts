@@ -3,9 +3,9 @@ import type { HistoryLocation } from '../domain/history.ts';
 import type { SessionIdentity, SessionSummary } from '../domain/session.ts';
 import { useLatestSignal } from '../lib/async.ts';
 
-export type Selection = Readonly<{ machine: string; summary: SessionSummary; position: HistoryLocation['position'] }>;
+type Selection = Readonly<{ machine: string; summary: SessionSummary; position: HistoryLocation['position'] }>;
 
-export function selectionOn(selection: Selection | null, machine: string): Selection | null {
+function selectionOn(selection: Selection | null, machine: string): Selection | null {
   return selection?.machine === machine ? selection : null;
 }
 

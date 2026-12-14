@@ -1,8 +1,8 @@
 import type { HistoryLocation } from './history.ts';
 
 export const searchFields = ['title', 'user_input', 'assistant'] as const;
-export type SearchField = typeof searchFields[number];
-export type SearchHit = Readonly<{
+type SearchField = typeof searchFields[number];
+type SearchHit = Readonly<{
   target: HistoryLocation;
   title: string | null;
   project: string;

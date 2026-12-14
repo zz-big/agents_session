@@ -11,14 +11,14 @@ const reopenSettingsKey = 'asx.reopenSettings';
 function isTheme(value: unknown): value is Theme {
   return themes.includes(value as Theme);
 }
-export function readTheme(storage: PreferenceStorage): Theme {
+function readTheme(storage: PreferenceStorage): Theme {
   const stored = storage.getItem(themeKey);
   if (stored === null) return 'system';
   if (isTheme(stored)) return stored;
   storage.removeItem(themeKey);
   return 'system';
 }
-export function applyTheme(root: Pick<HTMLElement, 'style' | 'dataset'>, theme: Theme): void {
+function applyTheme(root: Pick<HTMLElement, 'style' | 'dataset'>, theme: Theme): void {
   root.style.colorScheme = theme === 'system' ? 'light dark' : theme;
   root.dataset.theme = theme;
 }
@@ -46,14 +46,14 @@ export function takeReopenSettings(storage: PreferenceStorage): boolean {
   return reopen;
 }
 
-export type PaneSpec = { key: string; initial: number; min: number; max: number };
+type PaneSpec = { key: string; initial: number; min: number; max: number };
 export const sidebarPane: PaneSpec = { key: 'asx.sidebarWidth', initial: 268, min: 200, max: 420 };
 export const infoPane: PaneSpec = { key: 'asx.infoWidth', initial: 300, min: 240, max: 520 };
 
-export function clampWidth(spec: PaneSpec, width: number): number {
+function clampWidth(spec: PaneSpec, width: number): number {
   return Math.round(Math.min(spec.max, Math.max(spec.min, width)));
 }
-export function readPaneWidth(storage: PreferenceStorage, spec: PaneSpec): number {
+function readPaneWidth(storage: PreferenceStorage, spec: PaneSpec): number {
   const stored = storage.getItem(spec.key);
   if (stored === null) return spec.initial;
   const width = Number(stored);

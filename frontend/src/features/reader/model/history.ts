@@ -8,7 +8,7 @@ export type StreamState =
   | Readonly<{ status: 'loading' | 'ready'; cursor: string }>
   | Readonly<{ status: 'error'; cursor: string; error: Error }>
   | Readonly<{ status: 'complete' }>;
-export type Streams = Readonly<Record<ItemKind, StreamState>>;
+type Streams = Readonly<Record<ItemKind, StreamState>>;
 export type ActiveHistory = Readonly<{
   status: 'active';
   session: SessionIdentity;

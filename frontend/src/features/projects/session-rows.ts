@@ -1,8 +1,8 @@
-export const collapsedRows = 8;
+const collapsedRows = 8;
 
-export type RowAction = 'expand' | 'loadMore' | null;
+type RowAction = 'expand' | 'loadMore' | null;
 
-export interface SessionRows<T> {
+interface SessionRows<T> {
   rows: readonly T[];
   more: RowAction;
   collapse: boolean;

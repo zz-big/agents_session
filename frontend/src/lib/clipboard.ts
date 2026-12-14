@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 
-export type CopyState = 'idle' | 'copied' | 'failed';
+type CopyState = 'idle' | 'copied' | 'failed';
 
 export function useClipboard() {
   const [state, setState] = useState<CopyState>('idle');

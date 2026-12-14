@@ -1,8 +1,8 @@
 import type { FollowTarget } from './follow.ts';
 
-export const edgeDistance = 2400;
+const edgeDistance = 2400;
 
-export type HeldTimeline<T> = Readonly<{ waiting: boolean; timeline: readonly T[] }>;
+type HeldTimeline<T> = Readonly<{ waiting: boolean; timeline: readonly T[] }>;
 
 export function holdTimeline<T extends { readonly seq: number }>(
   held: readonly T[] | null,
@@ -16,7 +16,7 @@ export function holdTimeline<T extends { readonly seq: number }>(
   return { waiting, timeline: waiting ? held : loaded.turns };
 }
 
-export type EdgeState = Readonly<{
+type EdgeState = Readonly<{
   busy: boolean;
   hasOlder: boolean;
   hasNewer: boolean;

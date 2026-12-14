@@ -9,7 +9,7 @@ export type PaneWidth = {
   reset: () => void;
 };
 
-export type HandleEdge = 'start' | 'end';
+type HandleEdge = 'start' | 'end';
 
 const keyStep = 16;
 const wideKeyStep = 64;

@@ -49,7 +49,7 @@ export function SettingsPanel({ onClose, ...content }: SettingsContent & { onClo
   </section>;
 }
 
-export function SettingsSectionBody({ section, theme, onTheme, language, onLanguage, projects, integrations, remote }: SettingsContent & { section: SettingsSection }) {
+function SettingsSectionBody({ section, theme, onTheme, language, onLanguage, projects, integrations, remote }: SettingsContent & { section: SettingsSection }) {
   return <div className="settings-content">
     <h1>{sectionLabels[section]}</h1>
     {section === 'general' && <>

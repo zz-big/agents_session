@@ -45,7 +45,7 @@ function deviceActions(d: RemoteDevice, button: Button): ReactNode {
   }
 }
 
-export function RemoteAccessView({ state, now, onApply, onRetry }: { state: RemoteAccessState; now: number; onApply: (action: RemoteAction) => void; onRetry: () => void }) {
+function RemoteAccessView({ state, now, onApply, onRetry }: { state: RemoteAccessState; now: number; onApply: (action: RemoteAction) => void; onRetry: () => void }) {
   if (state.phase !== 'ready') return <PhaseStatus state={state} onRetry={onRetry} />;
   const access = state.value, line = accessLine(access), on = access.state !== 'off';
   const button: Button = (action, label, primary = false) =>
@@ -75,7 +75,7 @@ export function RemoteAccessView({ state, now, onApply, onRetry }: { state: Remo
   </>;
 }
 
-export type OutboundProps = {
+type OutboundProps = {
   hosts: Phase<readonly string[]>;
   probes: ReadonlyMap<string, Probe>;
   found: Phase<readonly string[]>;
@@ -88,7 +88,7 @@ export type OutboundProps = {
   onRemove: (host: string) => void;
 };
 
-export function OutboundView({ hosts, probes, found, discovering, name, busy, problem, onName, onAdd, onRemove }: OutboundProps) {
+function OutboundView({ hosts, probes, found, discovering, name, busy, problem, onName, onAdd, onRemove }: OutboundProps) {
   const submit = (event: FormEvent) => { event.preventDefault(); if (name.trim()) onAdd(name.trim()); };
   const row = (host: string, sub: ReactNode, online: boolean, action: ReactNode) => <li key={host} className="list-row">
     <span className={online ? 'status-dot status-dot-on' : 'status-dot'} aria-hidden="true" />

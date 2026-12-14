@@ -8,7 +8,7 @@ export type AttachmentAccess = Readonly<{
   open: ((key: AttachmentKey, signal: AbortSignal) => Promise<void>) | null;
   report: (cause: unknown) => void;
 }>;
-export type Preview = 'image' | 'pdf' | 'text' | 'none';
+type Preview = 'image' | 'pdf' | 'text' | 'none';
 
 export function attachmentId(ref: AttachmentKey): string {
   return `${ref.session.agent}/${ref.session.nativeId}/${ref.turnSeq}/${ref.itemSeq}/${ref.index}`;

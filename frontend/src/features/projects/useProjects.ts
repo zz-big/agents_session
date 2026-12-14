@@ -46,7 +46,7 @@ export function useProjects(gateway: ProjectGateway, report: (cause: unknown) =>
   };
 }
 
-export const machineRetryMs = 5000;
+const machineRetryMs = 5000;
 
 export function useMachineProjects(load: ((signal: AbortSignal) => Promise<ProjectSelection>) | null, retryMs = machineRetryMs): { state: Phase<ProjectSelection> | null; retry: () => void } {
   const [attempt, setAttempt] = useState(0);
