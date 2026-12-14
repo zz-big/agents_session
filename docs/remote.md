@@ -47,7 +47,7 @@
 - 设置页开着时每 3 秒刷新；开启 20 秒仍未连上也无登录链接时 `stalled` 为真。
 
 **访问其他电脑**
-- 入口：`Desktop.Machines`、`AddMachine`、`RemoveMachine`、`ProbeMachine`、`DiscoverMachines`；名单在 `machines.json`。打开设置页时逐台探测，显示在线与会话数，或离线、对方没开、不是同一账号。
+- 入口：`Desktop.Machines`、`AddMachine`、`RemoveMachine`、`ProbeMachine`、`DiscoverMachines`；名单在 `machines.json`。打开设置页时逐台探测，显示在线与会话数，或离线、对方没开、不是同一账号；页面开着时，没连上的电脑每 10 秒静默重探（不切回“检查中”，同一台不并发），连上后不再重探。
 - 添加前先查询一次，连不上不加，按原因（名称不对、找不到、无回应、对方没开、不是同一账号）给一句话；这些原因以 `MachineProbe.Problem` / `MachineAdd.Problem` 传给前端。
 - “可添加”只在本机节点运行时有内容，页面开着时每 10 秒重查：同一 tailnet 里在线、与本机同一 Tailscale 用户、主机名为 `asx` 或 `asx-*`、不与本机节点同名（同一台 Mac 上另一份 App 的节点）、还没加过的设备，用 Tailscale 分配的 DNS 名首段（同名设备会带 `-1` 等后缀）。节点未运行时提示打开“允许访问”，或手填名称。
 - 切换与只读行为见 [desktop-ui.md](desktop-ui.md#21-布局)。

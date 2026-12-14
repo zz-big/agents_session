@@ -92,12 +92,19 @@ function OutboundView({ hosts, probes, found, discovering, name, busy, problem, 
 }
 
 const discoveryIntervalMs = 10_000;
+const reprobeMs = 10_000;
 
 function Outbound({ machines, discovering }: { machines: Machines; discovering: boolean }) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState<string | null>(null), [problem, setProblem] = useState<string | null>(null);
   const latest = useLatestSignal();
   useEffect(() => { void machines.refresh(); }, []);
+  const offline = machines.offline.join('\n');
+  useEffect(() => {
+    if (offline === '') return;
+    const timer = setTimeout(() => machines.reprobe(offline.split('\n')), reprobeMs);
+    return () => clearTimeout(timer);
+  }, [offline, machines.probes]);
   const hosts = machines.list.phase === 'ready' ? machines.list.value : null;
   const found = useAsync(signal => discovering ? machines.discover(signal) : Promise.resolve([]), [machines.discover, hosts, discovering], discovering ? discoveryIntervalMs : null);
   async function act(key: string, action: (signal: AbortSignal) => Promise<string | null>) {
