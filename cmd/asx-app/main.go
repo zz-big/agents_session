@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"io/fs"
 	"log"
 	"path/filepath"
@@ -9,7 +10,6 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
-	"github.com/wailsapp/wails/v3/pkg/icons"
 
 	"asx/frontend"
 	"asx/internal/app"
@@ -17,6 +17,9 @@ import (
 	"asx/internal/config"
 	"asx/internal/service"
 )
+
+//go:embed tray.png
+var trayIcon []byte
 
 func main() {
 	cfg, err := config.Default()
@@ -93,7 +96,7 @@ func newWindow(wapp *application.App, dataDir string) *application.WebviewWindow
 
 func newTray(wapp *application.App, win *application.WebviewWindow, core *app.Core) {
 	tray := wapp.SystemTray.New()
-	tray.SetTemplateIcon(icons.SystrayMacTemplate)
+	tray.SetTemplateIcon(trayIcon)
 	menu := wapp.NewMenu()
 	menu.Add("Open").OnClick(func(*application.Context) { win.Show() })
 	menu.AddSeparator()

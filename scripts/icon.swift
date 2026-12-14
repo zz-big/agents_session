@@ -36,13 +36,18 @@ func drawIcon(_ ctx: CGContext, mask: CGImage) {
     ctx.restoreGState()
 }
 
-func render(_ pixels: Int, mask: CGImage, to url: URL) throws {
-    guard let ctx = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-        throw NSError(domain: "icon", code: 1)
-    }
+func drawTray(_ ctx: CGContext, mask: CGImage, pixels: Int) {
+    let side = CGFloat(pixels) * 0.9
+    let scale = side / CGFloat(max(mask.width, mask.height))
+    let width = CGFloat(mask.width) * scale, height = CGFloat(mask.height) * scale
+    let frame = CGRect(x: (CGFloat(pixels) - width) / 2, y: (CGFloat(pixels) - height) / 2, width: width, height: height)
     ctx.interpolationQuality = .high
-    ctx.scaleBy(x: CGFloat(pixels) / 1024, y: CGFloat(pixels) / 1024)
-    drawIcon(ctx, mask: mask)
+    ctx.clip(to: frame, mask: mask)
+    ctx.setFillColor(CGColor(gray: 0, alpha: 1))
+    ctx.fill(frame)
+}
+
+func write(_ ctx: CGContext, to url: URL) throws {
     guard let image = ctx.makeImage(), let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
         throw NSError(domain: "icon", code: 2)
     }
@@ -50,11 +55,26 @@ func render(_ pixels: Int, mask: CGImage, to url: URL) throws {
     guard CGImageDestinationFinalize(dest) else { throw NSError(domain: "icon", code: 3) }
 }
 
+func canvas(_ pixels: Int) throws -> CGContext {
+    guard let ctx = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+        throw NSError(domain: "icon", code: 1)
+    }
+    return ctx
+}
+
+func render(_ pixels: Int, mask: CGImage, to url: URL) throws {
+    let ctx = try canvas(pixels)
+    ctx.interpolationQuality = .high
+    ctx.scaleBy(x: CGFloat(pixels) / 1024, y: CGFloat(pixels) / 1024)
+    drawIcon(ctx, mask: mask)
+    try write(ctx, to: url)
+}
+
 let arguments = CommandLine.arguments
-guard arguments.count == 3,
+guard arguments.count == 4,
       let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: arguments[1]) as CFURL, nil),
       let mask = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-    FileHandle.standardError.write("usage: icon.swift <mask.png> <out.iconset>\n".data(using: .utf8)!)
+    FileHandle.standardError.write("usage: icon.swift <mask.png> <out.iconset> <tray.png>\n".data(using: .utf8)!)
     exit(2)
 }
 let out = URL(fileURLWithPath: arguments[2], isDirectory: true)
@@ -63,3 +83,6 @@ for points in [16, 32, 128, 256, 512] {
     try render(points, mask: mask, to: out.appendingPathComponent("icon_\(points)x\(points).png"))
     try render(points * 2, mask: mask, to: out.appendingPathComponent("icon_\(points)x\(points)@2x.png"))
 }
+let tray = try canvas(64)
+drawTray(tray, mask: mask, pixels: 64)
+try write(tray, to: URL(fileURLWithPath: arguments[3]))

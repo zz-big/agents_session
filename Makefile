@@ -103,7 +103,7 @@ app: frontend-dist
 
 icon:
 	rm -rf bin/asx.iconset
-	swift scripts/icon.swift scripts/icon-mask.png bin/asx.iconset
+	swift scripts/icon.swift scripts/icon-mask.png bin/asx.iconset cmd/asx-app/tray.png
 	iconutil -c icns bin/asx.iconset -o scripts/asx.icns
 	rm -rf bin/asx.iconset
 
