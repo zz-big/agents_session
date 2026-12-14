@@ -15,6 +15,7 @@ var privacyExts = map[string]bool{
 	".go": true, ".c": true, ".h": true, ".sql": true, ".html": true, ".css": true,
 	".js": true, ".jsx": true, ".ts": true, ".tsx": true, ".json": true, ".jsonl": true,
 	".mod": true, ".sh": true, ".yml": true, ".yaml": true, ".toml": true,
+	".md": true, ".py": true, ".swift": true, ".mjs": true, ".plist": true,
 }
 
 var (
@@ -30,9 +31,7 @@ func TestNoPersonalDataInCode(t *testing.T) {
 	root := repoRoot(t)
 	terms := readTerms(t, filepath.Join(root, privateTermsFile))
 	err := walkRepo(root, nil, func(path, rel string) error {
-		code := privacyExts[filepath.Ext(path)] || codeNames[filepath.Base(path)]
-		doc := filepath.Ext(path) == ".md"
-		if !code && !doc {
+		if !privacyExts[filepath.Ext(path)] && !codeNames[filepath.Base(path)] {
 			return nil
 		}
 		f, err := os.Open(path)
@@ -44,19 +43,17 @@ func TestNoPersonalDataInCode(t *testing.T) {
 		sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 		for n := 1; sc.Scan(); n++ {
 			line := sc.Text()
-			if code {
-				for _, m := range homePath.FindAllStringSubmatch(line, -1) {
-					if !placeholderUsers[m[1]] {
-						t.Errorf("%s:%d: real home path %q", rel, n, m[0])
-					}
+			for _, m := range homePath.FindAllStringSubmatch(line, -1) {
+				if !placeholderUsers[m[1]] {
+					t.Errorf("%s:%d: real home path %q", rel, n, m[0])
 				}
-				for _, ix := range email.FindAllStringSubmatchIndex(line, -1) {
-					if ix[0] > 0 && strings.ContainsRune(":/", rune(line[ix[0]-1])) {
-						continue
-					}
-					if ix[4] == ix[5] && !exampleDomain(line[ix[2]:ix[3]]) {
-						t.Errorf("%s:%d: email address %q", rel, n, line[ix[0]:ix[1]])
-					}
+			}
+			for _, ix := range email.FindAllStringSubmatchIndex(line, -1) {
+				if ix[0] > 0 && strings.ContainsRune(":/", rune(line[ix[0]-1])) {
+					continue
+				}
+				if ix[4] == ix[5] && !exampleDomain(line[ix[2]:ix[3]]) {
+					t.Errorf("%s:%d: email address %q", rel, n, line[ix[0]:ix[1]])
 				}
 			}
 			lower := strings.ToLower(line)
