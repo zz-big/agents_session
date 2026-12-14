@@ -126,7 +126,7 @@ func (s *database) GetAttachment(ctx context.Context, key store.AttachmentKey) (
 		WHERE agent=? AND session=? AND turn=? AND item_seq=? AND idx=?`,
 		key.Session.Agent, key.Session.NativeID, key.TurnSeq, key.ItemSeq, key.Index).Scan(&v.Kind, &name, &v.MediaType, &v.Bytes, &v.Data, &path)
 	if errors.Is(err, sql.ErrNoRows) {
-		return v, fmt.Errorf("sqlite: attachment %v: %w", key, store.ErrNotFound)
+		return v, notFound(fmt.Sprintf("attachment %v", key))
 	}
 	v.Name, v.Path = fromNull(name), fromNull(path)
 	return v, err

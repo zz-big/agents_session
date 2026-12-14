@@ -49,7 +49,7 @@ func selectedTurns(d store.SessionDetail, o Options) ([]model.Turn, error) {
 			return []model.Turn{t}, nil
 		}
 	}
-	return nil, fmt.Errorf("turn %d: %w", o.Turn, store.ErrNotFound)
+	return nil, NotFound(fmt.Sprintf("turn %d", o.Turn))
 }
 
 type collector struct {

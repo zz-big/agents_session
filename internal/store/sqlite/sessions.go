@@ -153,7 +153,7 @@ func (s *database) GetSession(ctx context.Context, k model.SessionKey) (store.Se
 	d.Session, err = scanSession(tx.QueryRowContext(ctx, "SELECT "+sessionCols+`, t.title FROM sessions s
 		LEFT JOIN titles t ON t.agent=s.agent AND t.session=s.native_id WHERE s.agent=? AND s.native_id=?`, k.Agent, k.NativeID), &title)
 	if errors.Is(err, sql.ErrNoRows) {
-		return d, fmt.Errorf("sqlite: session %v: %w", k, store.ErrNotFound)
+		return d, notFound(fmt.Sprintf("session %s/%s", k.Agent, k.NativeID))
 	}
 	if err != nil {
 		return d, err

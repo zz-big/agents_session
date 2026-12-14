@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"asx/internal/model"
+	"asx/internal/readview"
 	"asx/internal/service"
 	"asx/internal/store"
 )
@@ -51,7 +52,7 @@ func resolve(ctx context.Context, s *service.Sessions, refs []string, filter sto
 				continue
 			}
 			if n >= len(page.Sessions) {
-				return nil, fmt.Errorf("%s: %w", refs[i], store.ErrNotFound)
+				return nil, readview.NotFound("session " + refs[i])
 			}
 			keys[i] = page.Sessions[n].Session.Key
 		}
