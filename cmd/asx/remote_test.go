@@ -1,10 +1,8 @@
 package main
 
 import (
-	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 
@@ -41,9 +39,8 @@ func emptyDatabase(t *testing.T, d dependencies) {
 
 type listed struct {
 	Sessions []struct {
-		Machine   *string `json:"machine"`
-		Agent     string  `json:"agent"`
-		SessionID string  `json:"session_id"`
+		Agent     string `json:"agent"`
+		SessionID string `json:"session_id"`
 	} `json:"sessions"`
 	Next *string `json:"next"`
 }
@@ -60,9 +57,9 @@ func TestRemoteAddChecksTheMachineThenListsAndRemovesIt(t *testing.T) {
 		t.Fatalf("overview %+v", overview)
 	}
 	if code, _, _ := invoke(t, d, "list"); code != 1 {
-		t.Fatal("a plain list reached the other machine; only --machine and --all should")
+		t.Fatal("a plain list reached the other machine; only --machine should")
 	}
-	if rows := decode[listed](t, successful(t, d, "list", "--json", "--machine", otherMac)); len(rows.Sessions) == 0 || rows.Sessions[0].Machine != nil {
+	if rows := decode[listed](t, successful(t, d, "list", "--json", "--machine", otherMac)); len(rows.Sessions) == 0 {
 		t.Fatalf("--machine rows %+v", rows)
 	}
 	successful(t, d, "remote", "remove", otherMac)
@@ -74,66 +71,24 @@ func TestRemoteAddChecksTheMachineThenListsAndRemovesIt(t *testing.T) {
 	}
 }
 
-func TestListAllMergesEveryMachineMarksEachRowAndSkipsTheUnreachable(t *testing.T) {
-	cfg, _ := captured(t)
-	d := depsFor(cfg)
-	d.dial = dialing(remoteHost(t))
-	for _, host := range []string{otherMac, "asx-gone.example.ts.net"} {
-		if _, err := remote.AddMachine(cfg.DataDir, host); err != nil {
-			t.Fatal(err)
-		}
-	}
-	gone := d.dial
-	d.dial = func(host string) (service.MachineReader, error) {
-		if host == "asx-gone.example.ts.net" {
-			return dialFailing(&net.OpError{Op: "dial", Net: "tcp", Err: os.ErrDeadlineExceeded})(host)
-		}
-		return gone(host)
-	}
-	here := decode[listed](t, successful(t, d, "list", "--json"))
-	code, out, stderr := invoke(t, d, "list", "--json", "--all")
-	if code != 0 || !strings.Contains(stderr, "skipped asx-gone.example.ts.net") {
-		t.Fatalf("exit=%d stderr=%s", code, stderr)
-	}
-	all := decode[listed](t, out)
-	machines := map[string]int{}
-	for _, row := range all.Sessions {
-		if row.Machine == nil {
-			t.Fatalf("row without machine: %+v", row)
-		}
-		machines[*row.Machine]++
-	}
-	if machines["local"] != len(here.Sessions) || machines[otherMac] != len(here.Sessions) || len(machines) != 2 {
-		t.Fatalf("rows per machine %v, want %d each", machines, len(here.Sessions))
-	}
-	_, text, _ := invoke(t, d, "list", "--all", "--limit", "1")
-	if !strings.HasPrefix(string(text), "local  ") && !strings.HasPrefix(string(text), otherMac+"  ") || !strings.Contains(string(text), "--all") {
-		t.Fatalf("text page %q", text)
-	}
-	if code, _, stderr := invoke(t, d, "search", "Old", "--all", "--sort", "relevance"); code != 1 || !strings.Contains(stderr, "relevance") {
-		t.Fatalf("relevance across machines: exit=%d stderr=%s", code, stderr)
-	}
-}
-
-func TestReadFindsASessionOnAnotherMachineWhenThisOneLacksIt(t *testing.T) {
+func TestReadQueriesAnotherMachineOnlyWhenNamed(t *testing.T) {
 	cfg := settings(t)
 	d := depsFor(cfg)
 	emptyDatabase(t, d)
 	d.dial = dialing(remoteHost(t))
-	rows := decode[listed](t, successful(t, d, "list", "--json", "--machine", otherMac))
-	ref := rows.Sessions[0].Agent + "/" + rows.Sessions[0].SessionID
-	if code, _, stderr := invoke(t, d, "read", ref); code != 1 || !strings.Contains(stderr, "not found") {
-		t.Fatalf("with no machines added: exit=%d stderr=%s", code, stderr)
-	}
 	if _, err := remote.AddMachine(cfg.DataDir, otherMac); err != nil {
 		t.Fatal(err)
 	}
-	code, out, stderr := invoke(t, d, "read", ref)
-	if code != 0 || !strings.Contains(stderr, ref+" is on "+otherMac) || !strings.Contains(string(out), rows.Sessions[0].SessionID) {
-		t.Fatalf("exit=%d stderr=%s out=%s", code, stderr, out)
+	rows := decode[listed](t, successful(t, d, "list", "--json", "--machine", otherMac))
+	ref := rows.Sessions[0].Agent + "/" + rows.Sessions[0].SessionID
+	if code, _, stderr := invoke(t, d, "read", ref); code != 1 || !strings.Contains(stderr, "not found") {
+		t.Fatalf("without --machine: exit=%d stderr=%s", code, stderr)
 	}
-	if code, out, _ := invoke(t, d, "read", "latest", "--all"); code != 0 || !strings.Contains(string(out), rows.Sessions[0].SessionID) {
-		t.Fatalf("latest --all: exit=%d out=%s", code, out)
+	if out := successful(t, d, "read", ref, "--machine", otherMac); !strings.Contains(string(out), rows.Sessions[0].SessionID) {
+		t.Fatalf("with --machine: %s", out)
+	}
+	if out := successful(t, d, "read", "latest", "--machine", otherMac); !strings.Contains(string(out), rows.Sessions[0].SessionID) {
+		t.Fatalf("latest with --machine: %s", out)
 	}
 }
 

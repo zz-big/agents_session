@@ -13,7 +13,6 @@ import (
 	"asx/internal/config"
 	"asx/internal/model"
 	"asx/internal/readview"
-	"asx/internal/service"
 	"asx/internal/store"
 )
 
@@ -23,7 +22,7 @@ type readOptions struct {
 }
 
 func bindRead(fs *flag.FlagSet, o *readOptions, c *common, loc *time.Location) func() error {
-	o.query.bind(fs, "latest means the latest session under the current working directory", "latest counts across this machine and every machine from asx remote")
+	o.query.bind(fs, "latest means the latest session under the current working directory")
 	fs.BoolVar(&o.read.Raw, "raw", false, "disable redaction")
 	fs.BoolVar(&o.read.Tools, "tools", false, "include tool calls, never tool result bodies")
 	replies, before := "", -1
@@ -53,12 +52,12 @@ func bindRead(fs *flag.FlagSet, o *readOptions, c *common, loc *time.Location) f
 }
 
 func read(ctx context.Context, w io.Writer, cfg config.Config, c common, o readOptions, d dependencies) error {
-	return withMachines(cfg, o.query, d, func(m opened) error {
-		placed, err := place(ctx, m, c.args, d)
+	return withReader(cfg, o.query, d, func(r store.Reader, filter store.SessionFilter) error {
+		keys, err := place(ctx, r, filter, c.args)
 		if err != nil {
 			return err
 		}
-		return service.ReadEverywhere(ctx, w, placed.Machines, placed.Sessions, o.read)
+		return readview.Write(ctx, w, r, keys, o.read)
 	})
 }
 

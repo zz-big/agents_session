@@ -30,7 +30,7 @@ Inside an agent, `latest` is usually your own running session, so start with `la
 
 Filter by agent with `--agent codex` or `--agent claudecode`; by time with `--since 2026-01-01`.
 
-Queries read this machine. `asx remote` lists the user's other machines; `--machine <host>` queries one of them, and `--all` on `list`, `search` and `read latest~N` includes all of them, marking each row with its machine. `asx read <agent>/<id>` looks on the other machines by itself when this one lacks the session. On other machines `--here` is refused: use `--repo <remote URL>`.
+Queries read this machine. `asx remote` lists the user's other machines; `--machine <host>` makes one command query one of them instead. On other machines `--here` is refused: use `--repo <remote URL>`.
 
 ## Read in small steps
 

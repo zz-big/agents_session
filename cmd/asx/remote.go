@@ -108,7 +108,7 @@ func remoteAdd(ctx context.Context, w io.Writer, cfg config.Config, c common, pa
 	if c.json {
 		return writeJSON(w, remoteReport{Host: host, Reachable: true, Sessions: sessions})
 	}
-	_, err = fmt.Fprintf(w, "added %s (%d sessions); asx list --all includes it\n", host, sessions)
+	_, err = fmt.Fprintf(w, "added %s (%d sessions); query it with --machine %s\n", host, sessions, host)
 	return err
 }
 

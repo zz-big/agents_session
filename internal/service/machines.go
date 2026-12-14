@@ -77,24 +77,6 @@ func (m *Machines) reader(host string) (MachineReader, error) {
 	return r, nil
 }
 
-func (m *Machines) Listed() ([]Machine, []MachineError, error) {
-	hosts, err := m.List()
-	if err != nil {
-		return nil, nil, err
-	}
-	var out []Machine
-	var failed []MachineError
-	for _, host := range hosts {
-		r, err := m.reader(host)
-		if err != nil {
-			failed = append(failed, MachineError{Machine: host, Err: err})
-			continue
-		}
-		out = append(out, Machine{Name: host, Reader: r})
-	}
-	return out, failed, nil
-}
-
 func (m *Machines) Add(ctx context.Context, host string) (hosts []string, sessions int, err error) {
 	if err := remote.ValidHost(host); err != nil {
 		return nil, 0, err

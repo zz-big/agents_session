@@ -6,7 +6,7 @@
 
 | 门面 | 调用方 | 做什么 |
 |---|---|---|
-| `service.ListEverywhere` 等 | CLI 的查询命令 | CLI 每条查询都拿到一组电脑（默认只有本机），一律经这些函数：`ListEverywhere`、`SearchEverywhere` 合并多台电脑的 Reader，列表与搜索按最近活动归并，组合游标记各台位置（一台时也是这种游标）；部分电脑失败时记入 `Failed` 照常返回，全部失败才报错；`Place` 定位引用，同一命令的 `latest~N` 共用一次列表；`ReadEverywhere`、`ExportEverywhere` 按会话所在电脑分发读取，没有定位到电脑的会话报错，不回退到其他电脑（[client.md](client.md#查询别的机器)） |
+| `store.Reader`、`service.Place` | CLI 的查询命令 | 每条命令只拿一个 Reader：本机库，或 `--machine` 那台的 `remote.Client`；`Place` 把引用解析成会话键，同一命令的 `latest~N` 共用一次列表（[client.md](client.md#查询别的机器)） |
 | `service.Desktop` | WebView | 换成 camelCase 传输类型；项目会话、轮次目录、附件 |
 | `remote.Handler` | 另一台机器的 `remote.Client` | 读方法原样暴露为 HTTP，无写入、采集、设置入口 |
 

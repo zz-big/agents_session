@@ -150,27 +150,21 @@ func noArgs(c *common) error {
 }
 
 type query struct {
-	machine   string
-	all, here bool
-	filters   filterOptions
-	filter    store.SessionFilter
+	machine string
+	here    bool
+	filters filterOptions
+	filter  store.SessionFilter
 }
 
-func (q *query) bind(fs *flag.FlagSet, here, all string) {
+func (q *query) bind(fs *flag.FlagSet, here string) {
 	fs.StringVar(&q.machine, "machine", "", "query this other machine instead of this one")
 	if here != "" {
 		fs.BoolVar(&q.here, "here", false, here)
-	}
-	if all != "" {
-		fs.BoolVar(&q.all, "all", false, all)
 	}
 	q.filters.bind(fs)
 }
 
 func (q *query) parse(loc *time.Location, mainOnlyByDefault bool) error {
-	if q.all && q.machine != "" {
-		return errors.New("--all and --machine exclude each other")
-	}
 	var err error
 	if q.filter, err = q.filters.query(loc); err != nil {
 		return err

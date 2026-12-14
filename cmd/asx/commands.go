@@ -11,7 +11,7 @@ import (
 
 	"asx/internal/config"
 	"asx/internal/export"
-	"asx/internal/service"
+	"asx/internal/store"
 )
 
 type usage struct{ syntax, what string }
@@ -25,8 +25,8 @@ type command struct {
 var commands = []command{
 	define("projects", []usage{{"projects [add|remove <dir>...]", "list selected projects or change what is captured"}}, bindProjects, projectsCommand),
 	define("capture", []usage{{"capture [--watch]", "capture selected projects until idle, or keep watching"}}, bindCapture, captureCommand),
-	define("list", []usage{{"list [--all]", "list sessions, newest first"}}, bindList, list),
-	define("search", []usage{{"search <text> [--all]", "search messages"}}, bindSearch, search),
+	define("list", []usage{{"list", "list sessions, newest first"}}, bindList, list),
+	define("search", []usage{{"search <text>", "search messages"}}, bindSearch, search),
 	define("read", []usage{{"read <ref>... [--tools] [--turn N --full]", "read sessions"}}, bindRead, read),
 	define("stats", []usage{{"stats [--by agent|model|repo|day]", "aggregate known usage"}}, bindStats, stats),
 	define("export", []usage{{"export <ref> [--format markdown|json]", "export one session"}}, bindExport, exportCommand),
@@ -72,7 +72,7 @@ type exportOptions struct {
 }
 
 func bindExport(fs *flag.FlagSet, o *exportOptions, c *common, loc *time.Location) func() error {
-	o.query.bind(fs, "latest means the latest session under the current working directory", "latest counts across this machine and every machine from asx remote")
+	o.query.bind(fs, "latest means the latest session under the current working directory")
 	fs.Var(oneOf(&o.format, export.Markdown, export.Markdown, export.JSON), "format", "markdown or json")
 	return func() error {
 		if err := checkReferences(c, len(c.args) == 1); err != nil {
@@ -89,11 +89,11 @@ func bindExport(fs *flag.FlagSet, o *exportOptions, c *common, loc *time.Locatio
 }
 
 func exportCommand(ctx context.Context, w io.Writer, cfg config.Config, c common, o exportOptions, d dependencies) error {
-	return withMachines(cfg, o.query, d, func(m opened) error {
-		placed, err := place(ctx, m, c.args, d)
+	return withReader(cfg, o.query, d, func(r store.Reader, filter store.SessionFilter) error {
+		keys, err := place(ctx, r, filter, c.args)
 		if err != nil {
 			return err
 		}
-		return service.ExportEverywhere(ctx, w, placed.Machines, placed.Sessions[0], o.format)
+		return export.Write(ctx, w, r, keys[0], o.format)
 	})
 }

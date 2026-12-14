@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"asx/internal/model"
 	"asx/internal/readview"
@@ -15,83 +16,59 @@ type Ref struct {
 	Back   int
 }
 
-type Placement struct {
-	Machines []Machine
-	Sessions []Placed[model.SessionKey]
-	Failed   []MachineError
-}
-
-func Place(ctx context.Context, machines []Machine, more func() ([]Machine, []MachineError, error), refs []Ref, filter store.SessionFilter) (Placement, error) {
-	out := Placement{Machines: append([]Machine(nil), machines...), Sessions: make([]Placed[model.SessionKey], len(refs))}
-	newest, err := newestFor(ctx, machines, refs, filter, &out.Failed)
+func Place(ctx context.Context, r store.Reader, refs []Ref, filter store.SessionFilter) ([]model.SessionKey, error) {
+	newest, err := newestSessions(ctx, r, refs, filter)
 	if err != nil {
-		return out, err
+		return nil, err
 	}
-	var elsewhere []Machine
-	looked := false
+	out := make([]model.SessionKey, len(refs))
 	for i, ref := range refs {
 		if ref.Latest {
 			if ref.Back >= len(newest) {
-				return out, readview.NotFound(latestName(ref.Back))
+				return nil, readview.NotFound(latestName(ref.Back))
 			}
-			out.Sessions[i] = newest[ref.Back]
+			out[i] = newest[ref.Back]
 			continue
 		}
-		at, failed, err := Locate(ctx, machines, ref.Key)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			return out, err
-		}
-		out.Failed = append(out.Failed, failed...)
-		if err != nil && more != nil {
-			if !looked {
-				var moreFailed []MachineError
-				if elsewhere, moreFailed, err = more(); err != nil {
-					return out, err
-				}
-				out.Failed = append(out.Failed, moreFailed...)
-				looked = true
+		if _, err := r.GetSession(ctx, ref.Key); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				return nil, readview.NotFound("session " + string(ref.Key.Agent) + "/" + ref.Key.NativeID)
 			}
-			at, failed, err = Locate(ctx, elsewhere, ref.Key)
-			out.Failed = append(out.Failed, failed...)
-			if err == nil {
-				out.Machines = addMachine(out.Machines, elsewhere, at)
-			} else {
-				err = readview.NotFound("session " + string(ref.Key.Agent) + "/" + ref.Key.NativeID)
-			}
+			return nil, err
 		}
-		if err != nil {
-			return out, err
-		}
-		out.Sessions[i] = Placed[model.SessionKey]{Machine: at, Value: ref.Key}
+		out[i] = ref.Key
 	}
 	return out, nil
 }
 
-func newestFor(ctx context.Context, machines []Machine, refs []Ref, filter store.SessionFilter, failed *[]MachineError) ([]Placed[model.SessionKey], error) {
+func newestSessions(ctx context.Context, r store.Reader, refs []Ref, filter store.SessionFilter) ([]model.SessionKey, error) {
 	count := 0
 	for _, ref := range refs {
 		if ref.Latest {
 			count = max(count, ref.Back+1)
 		}
 	}
-	if count == 0 {
-		return nil, nil
+	var keys []model.SessionKey
+	q := store.SessionQuery{Filter: filter, Limit: count}
+	for len(keys) < count {
+		page, err := r.ListSessions(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range page.Sessions {
+			keys = append(keys, s.Session.Key)
+		}
+		if page.Next == "" {
+			break
+		}
+		q.Cursor, q.Limit = page.Next, count-len(keys)
 	}
-	newest, more, err := newestEverywhere(ctx, machines, filter, count)
-	*failed = append(*failed, more...)
-	return newest, err
+	return keys, nil
 }
 
-func addMachine(to, from []Machine, name string) []Machine {
-	for _, m := range to {
-		if m.Name == name {
-			return to
-		}
+func latestName(n int) string {
+	if n == 0 {
+		return "session latest"
 	}
-	for _, m := range from {
-		if m.Name == name {
-			return append(to, m)
-		}
-	}
-	return to
+	return fmt.Sprintf("session latest~%d", n)
 }
