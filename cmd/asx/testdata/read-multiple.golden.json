@@ -4,7 +4,6 @@
     {
       "agent": "codex",
       "branch": null,
-      "changed": false,
       "cwd": "/workspace/demo",
       "last_active_at": "2026-01-01T00:00:06Z",
       "omitted": null,
@@ -45,7 +44,6 @@
     {
       "agent": "claudecode",
       "branch": "main",
-      "changed": false,
       "cwd": "/Users/me/team/project",
       "last_active_at": "2026-01-01T00:00:00Z",
       "omitted": null,

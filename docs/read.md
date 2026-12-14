@@ -27,7 +27,7 @@
 ## 分页与一致性
 
 - 会话、条目、搜索按游标分页；跨页不是事务快照，采集中读到各页提交时的数据。需要静态导出时先暂停采集。
-- `export` 与 `asx read` 先读元数据，再按条目页流式输出，正文内存为一页；`read` 的窗口与重试见 [client.md](client.md#asx-read)。
+- `export` 与 `asx read` 先读元数据，再按条目页流式输出，正文内存为一页；`read` 的窗口见 [client.md](client.md#asx-read)。
 - 桌面续读失败保留已有内容并重试原游标（[desktop-ui.md](desktop-ui.md#8-全局状态刷新与键盘)）。
 
 ## 桌面端接口

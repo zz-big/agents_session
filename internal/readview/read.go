@@ -5,11 +5,9 @@ import (
 	"context"
 	"errors"
 	"io"
-	"reflect"
 
 	"asx/internal/model"
 	"asx/internal/readmodel"
-	"asx/internal/store"
 )
 
 func Write(ctx context.Context, w io.Writer, r readmodel.Source, keys []model.SessionKey, o Options) (err error) {
@@ -56,13 +54,6 @@ func Write(ctx context.Context, w io.Writer, r readmodel.Source, keys []model.Se
 			selected, err = collect(ctx, r, key, o)
 			if err != nil {
 				return err
-			}
-			if selected.changed {
-				selected, err = collect(ctx, r, key, o)
-				if err != nil {
-					return err
-				}
-				selected.changed = true
 			}
 			if err = ctx.Err(); err != nil {
 				return err
@@ -134,23 +125,8 @@ func stream(ctx context.Context, out *bufio.Writer, r readmodel.Source, key mode
 	if err != nil {
 		return err
 	}
-	changed, err := changedSince(ctx, r, key, before)
-	if err != nil {
-		return err
-	}
 	if err = v.endTurn(turn.NoReply); err != nil {
 		return err
 	}
-	return v.end(changed, counts)
-}
-
-func changedSince(ctx context.Context, r readmodel.Source, key model.SessionKey, before store.SessionDetail) (bool, error) {
-	after, err := r.GetSession(ctx, key)
-	if errors.Is(err, store.ErrNotFound) {
-		return true, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return !reflect.DeepEqual(before, after), nil
+	return v.end(counts)
 }

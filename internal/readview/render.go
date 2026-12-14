@@ -102,7 +102,7 @@ func (v *renderer) endTurn(noReply bool) error {
 	}
 	return nil
 }
-func (v *renderer) end(changed bool, counts map[string]int) error {
+func (v *renderer) end(counts map[string]int) error {
 	if v.json {
 		if _, err := io.WriteString(v.w, `],"redactions":`); err != nil {
 			return err
@@ -110,13 +110,8 @@ func (v *renderer) end(changed bool, counts map[string]int) error {
 		if err := json.NewEncoder(v.w).Encode(counts); err != nil {
 			return err
 		}
-		_, err := fmt.Fprintf(v.w, `,"changed":%v}`, changed)
+		_, err := io.WriteString(v.w, "}")
 		return err
-	}
-	if changed {
-		if _, err := io.WriteString(v.w, "session changed while reading\n"); err != nil {
-			return err
-		}
 	}
 	if _, err := io.WriteString(v.w, "redactions: "); err != nil {
 		return err
@@ -171,5 +166,5 @@ func writeWindow(ctx context.Context, w io.Writer, selected selection, o Options
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return v.end(selected.changed, counts)
+	return v.end(counts)
 }

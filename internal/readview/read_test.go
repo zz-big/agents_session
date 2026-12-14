@@ -5,5 +5,4 @@ type result struct {
 	Omitted    *Omission      `json:"omitted"`
 	Turns      []Turn         `json:"turns"`
 	Redactions map[string]int `json:"redactions"`
-	Changed    bool           `json:"changed"`
 }

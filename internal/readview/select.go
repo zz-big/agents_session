@@ -160,9 +160,5 @@ func collect(ctx context.Context, r readmodel.Source, key model.SessionKey, o Op
 		q.Cursor = page.Next
 	}
 	c.finish()
-	changed, err := changedSince(ctx, r, key, d)
-	if err != nil {
-		return selection{}, err
-	}
-	return selection{detail: d, turns: c.window.ordered(), omitted: c.omitted, changed: changed}, nil
+	return selection{detail: d, turns: c.window.ordered(), omitted: c.omitted}, nil
 }

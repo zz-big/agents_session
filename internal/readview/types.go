@@ -57,5 +57,4 @@ type selection struct {
 	detail  store.SessionDetail
 	turns   []turnView
 	omitted *Omission
-	changed bool
 }
