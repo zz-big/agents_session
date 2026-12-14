@@ -36,6 +36,8 @@ export type AttachmentRef = Readonly<{
   mediaType: string;
   bytes: number;
   stored: boolean;
+  path: string | null;
+  openable: boolean;
 }>;
 export type HistoryPage = Readonly<{
   items: readonly HistoryItem[];
@@ -112,7 +114,7 @@ function acceptPage(page: HistoryPage, request: PageRequest): HistoryPage {
   const attachments = page.attachments.map(value => {
     if (!sameSession(value.session, request.session)) throw new Error('history: attachment from another session');
     if (!returned.has(itemKey(value.turnSeq, value.itemSeq))) throw new Error('history: attachment outside returned items');
-    return Object.freeze({ session: request.session, turnSeq: value.turnSeq, itemSeq: value.itemSeq, index: value.index, kind: value.kind, name: value.name, mediaType: value.mediaType, bytes: value.bytes, stored: value.stored });
+    return Object.freeze({ session: request.session, turnSeq: value.turnSeq, itemSeq: value.itemSeq, index: value.index, kind: value.kind, name: value.name, mediaType: value.mediaType, bytes: value.bytes, stored: value.stored, path: value.path, openable: value.openable });
   });
   return { items, toolCalls, attachments, next: page.next };
 }

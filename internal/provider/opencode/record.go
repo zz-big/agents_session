@@ -105,9 +105,28 @@ type text struct {
 	Text string `json:"text"`
 }
 
+type file struct {
+	Data   string `json:"data"`
+	Mime   string `json:"mime"`
+	Name   string `json:"name"`
+	Source struct {
+		Type string `json:"type"`
+	} `json:"source"`
+}
+
+type attached struct {
+	Name string `json:"name"`
+	Mime string `json:"mime"`
+	Path string `json:"path"`
+}
+
 type messageData struct {
-	Text    *string `json:"text"`
-	Content []text  `json:"content"`
+	Text     *string `json:"text"`
+	Files    []file  `json:"files"`
+	Metadata struct {
+		Attachments []attached `json:"attachments"`
+	} `json:"metadata"`
+	Content []text `json:"content"`
 	Model   *struct {
 		ID string `json:"id"`
 	} `json:"model"`

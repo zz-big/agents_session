@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +25,11 @@ func desktopFixture(t *testing.T) *Desktop {
 }
 
 func desktopFixtureWithRoots(t *testing.T, roots []string) *Desktop {
+	t.Helper()
+	return desktopFixtureWith(t, roots, nil)
+}
+
+func desktopFixtureWith(t *testing.T, roots []string, references []model.Attachment) *Desktop {
 	t.Helper()
 	st := testkit.TempStore(t)
 	key := model.SessionKey{Agent: "codex", NativeID: "session-a"}
@@ -44,6 +51,10 @@ func desktopFixtureWithRoots(t *testing.T, roots []string) *Desktop {
 			{Session: key, TurnSeq: 0, ItemSeq: 0, Index: 0, Kind: model.AttachmentImage, MediaType: "image/png", Bytes: 3, Data: []byte("png")},
 			{Session: key, TurnSeq: 0, ItemSeq: 0, Index: 1, Kind: model.AttachmentDocument, Name: &docName, MediaType: "application/pdf", Bytes: model.MaxAttachmentBytes + 1},
 		},
+	}
+	for i, v := range references {
+		v.Session, v.TurnSeq, v.ItemSeq, v.Index = key, 0, 0, 2+i
+		batch.Attachments = append(batch.Attachments, v)
 	}
 	ref := model.SourceRef{Agent: "codex", Path: "/fake/session-a.jsonl"}
 	if err := st.Apply(context.Background(), store.SourceState{Ref: ref}, batch); err != nil {
@@ -89,7 +100,7 @@ func TestDesktopWireNames(t *testing.T) {
 	for _, want := range []string{
 		`{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"seq":1,"kind":"tool_result","text":null}`,
 		`"toolCalls":[{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"itemSeq":2,"name":"shell","argSummary":"ls","resultItemSeq":1,"ok":true}]`,
-		`"attachments":[{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"itemSeq":0,"index":0,"kind":"image","name":null,"mediaType":"image/png","bytes":3,"stored":true},{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"itemSeq":0,"index":1,"kind":"document","name":"reports/plan.pdf","mediaType":"application/pdf","bytes":5242881,"stored":false}]`,
+		`"attachments":[{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"itemSeq":0,"index":0,"kind":"image","name":null,"mediaType":"image/png","bytes":3,"stored":true,"path":null,"openable":false},{"session":{"agent":"codex","nativeId":"session-a"},"turnSeq":0,"itemSeq":0,"index":1,"kind":"document","name":"reports/plan.pdf","mediaType":"application/pdf","bytes":5242881,"stored":false,"path":null,"openable":false}]`,
 		`"next":""`,
 	} {
 		if !strings.Contains(got, want) {
@@ -207,6 +218,107 @@ func TestDesktopSaveAttachmentRefusesAgentDataAndWritesElsewhere(t *testing.T) {
 	}
 	if data, err := os.ReadFile(target); err != nil || string(data) != "png" {
 		t.Fatalf("saved %q %v", data, err)
+	}
+}
+
+func TestDesktopRevealsAndOpensOnlyExistingReferencedFiles(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(name string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	doc, script, app, gone := write("plan.docx"), write("run.command"), filepath.Join(dir, "Tool.app"), filepath.Join(dir, "gone.pdf")
+	if err := os.Mkdir(app, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var refs []model.Attachment
+	for _, path := range []string{doc, script, app, gone, "relative.pdf"} {
+		refs = append(refs, model.Attachment{Kind: model.AttachmentFile, MediaType: "application/octet-stream", Path: &path})
+	}
+	d := desktopFixtureWith(t, nil, refs)
+	ctx := context.Background()
+	key := func(index int) AttachmentKey {
+		return AttachmentKey{Session: SessionKey{Agent: "codex", NativeID: "session-a"}, Index: index}
+	}
+	var got []string
+	record := func(path string) error { got = append(got, path); return nil }
+	if err := OpenAttachment(ctx, d, key(2), record); err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range []int{3, 4} {
+		if err := OpenAttachment(ctx, d, key(i), record); !errors.Is(err, ErrAttachmentNotOpenable) {
+			t.Errorf("attachment %d opened: %v", i, err)
+		}
+		if err := RevealAttachment(ctx, d, key(i), record); err != nil {
+			t.Errorf("attachment %d not revealed: %v", i, err)
+		}
+	}
+	if err := RevealAttachment(ctx, d, key(5), record); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("missing file: %v", err)
+	}
+	for _, i := range []int{0, 6} {
+		if err := RevealAttachment(ctx, d, key(i), record); !errors.Is(err, ErrAttachmentWithoutPath) {
+			t.Errorf("attachment %d without an absolute path: %v", i, err)
+		}
+	}
+	if want := []string{doc, script, app}; !slices.Equal(got, want) {
+		t.Errorf("acted on %v, want %v", got, want)
+	}
+	page, err := d.Items(ctx, ItemRequest{Session: SessionKey{Agent: "codex", NativeID: "session-a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := page.Attachments[2]; a.Path == nil || *a.Path != doc || a.Stored || !a.Openable {
+		t.Errorf("page reference %+v", a)
+	}
+	if a := page.Attachments[3]; a.Openable {
+		t.Errorf("a script is listed as openable: %+v", a)
+	}
+}
+
+func TestDesktopOpensTheTargetOfALinkOnlyWhenTheTargetIsOpenable(t *testing.T) {
+	dir := t.TempDir()
+	script, real := filepath.Join(dir, "run.command"), filepath.Join(dir, "real.pdf")
+	disguised, linked := filepath.Join(dir, "plan.pdf"), filepath.Join(dir, "notes.pdf")
+	for _, path := range []string{script, real} {
+		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(script, disguised); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, linked); err != nil {
+		t.Fatal(err)
+	}
+	var refs []model.Attachment
+	for _, path := range []string{disguised, linked} {
+		refs = append(refs, model.Attachment{Kind: model.AttachmentDocument, MediaType: "application/pdf", Path: &path})
+	}
+	d := desktopFixtureWith(t, nil, refs)
+	key := func(index int) AttachmentKey {
+		return AttachmentKey{Session: SessionKey{Agent: "codex", NativeID: "session-a"}, Index: index}
+	}
+	var got []string
+	record := func(path string) error { got = append(got, path); return nil }
+	if err := OpenAttachment(context.Background(), d, key(2), record); !errors.Is(err, ErrAttachmentNotOpenable) {
+		t.Errorf("a pdf link to a script was opened: %v", err)
+	}
+	if err := OpenAttachment(context.Background(), d, key(3), record); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := filepath.EvalSymlinks(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{resolved}; !slices.Equal(got, want) {
+		t.Errorf("opened %v, want %v", got, want)
 	}
 }
 

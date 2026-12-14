@@ -37,22 +37,24 @@ func (transcripts) Identity(c *checkpoint) (model.Session, bool) { return c.Sess
 
 var errRecord = errors.New("invalid Kimi wire record")
 
-func (transcripts) Line(_ linefile.Location, c *checkpoint, line []byte, b *model.Batch) error {
+func (t transcripts) Line(at linefile.Location, c *checkpoint, line []byte, b *model.Batch) error {
 	r, kind, valid := decodeRecord(line)
 	if !valid {
 		return errRecord
 	}
 	Catalog.Check(kind, b)
-	c.consume(r, recordTime(r.Time), b)
+	c.consume(t.p, at, r, recordTime(r.Time), b)
 	return nil
 }
 
-func (c *checkpoint) consume(r record, at *time.Time, b *model.Batch) {
+func (c *checkpoint) consume(p *Provider, loc linefile.Location, r record, at *time.Time, b *model.Batch) {
 	switch r.Type {
 	case "turn.prompt":
-		c.prompt(r, at, b)
+		c.prompt(p, r, at, b)
 	case "turn.steer":
-		c.Open(at, b).Add(model.ItemUserMessage, c.text(r.Input, b), 0, at, b)
+		t := c.Open(at, b)
+		text, tags := withoutAttachments(c.text(r.Input, b))
+		c.promptAttachments(p, tags, t.Turn.Seq, t.Add(model.ItemUserMessage, text, 0, at, b), b)
 	case "turn.cancel":
 		c.End(model.TurnInterrupted, at, b)
 	case "turn.ended":
@@ -69,14 +71,15 @@ func (c *checkpoint) consume(r record, at *time.Time, b *model.Batch) {
 			b.Turns = append(b.Turns, c.Current.Turn)
 		}
 	case loopEvent:
-		c.loop(r.Event, at, b)
+		c.loop(p, loc, r.Event, at, b)
 	}
 }
 
-func (c *checkpoint) prompt(r record, at *time.Time, b *model.Batch) {
+func (c *checkpoint) prompt(p *Provider, r record, at *time.Time, b *model.Batch) {
 	c.Close(model.TurnUnknown, b)
 	t := c.Begin(at, b)
-	t.Add(model.ItemUserMessage, withoutMeta(c.text(r.Input, b)), 0, at, b)
+	text, tags := withoutAttachments(withoutMeta(c.text(r.Input, b)))
+	c.promptAttachments(p, tags, t.Turn.Seq, t.Add(model.ItemUserMessage, text, 0, at, b), b)
 	b.Turns = append(b.Turns, t.Turn)
 }
 
@@ -98,7 +101,7 @@ func (c *checkpoint) text(input []part, b *model.Batch) string {
 	return strings.Join(parts, "\n\n")
 }
 
-func (c *checkpoint) loop(e *event, at *time.Time, b *model.Batch) {
+func (c *checkpoint) loop(p *Provider, loc linefile.Location, e *event, at *time.Time, b *model.Batch) {
 	switch e.Type {
 	case "content.part":
 		if e.Part == nil {
@@ -130,6 +133,7 @@ func (c *checkpoint) loop(e *event, at *time.Time, b *model.Batch) {
 		c.Touch(at, b)
 		seq := c.Current.Add(model.ItemToolResult, outputText(e.Result.Output), 0, at, b)
 		c.Current.Result(e.ToolCallID, seq, !e.Result.IsError, nil, b)
+		c.resultImages(p, loc, e.Result.Output, c.Current.Turn.Seq, seq, b)
 	case "step.end":
 		t := c.Open(at, b)
 		c.adopt(e.TurnID, b)

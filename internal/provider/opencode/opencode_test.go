@@ -101,6 +101,58 @@ func TestParseBuildsTurnsFromUserAssistantAndIdleMessages(t *testing.T) {
 	}
 }
 
+func TestInlineImagesAreCopiedAndMetadataAttachmentsAreReferenced(t *testing.T) {
+	f := newFixture(t)
+	f.conversation(t)
+	b := parse(t, f.provider(t), ref(f, "session-main"))
+	if len(b.Attachments) != 3 {
+		t.Fatalf("attachments %+v", b.Attachments)
+	}
+	if r := b.Attachments[2]; r.Index != 1 || r.Kind != model.AttachmentFile || r.MediaType != "application/zip" || *r.Path != "/Users/me/Downloads/logs.zip" {
+		t.Errorf("an archive is a file reference: %+v", r)
+	}
+	if r := b.Attachments[1]; r.TurnSeq != 2 || r.ItemSeq != 0 || r.Index != 0 || r.Kind != model.AttachmentDocument || r.Data != nil || *r.Path != "/Users/me/Downloads/notes.docx" || *r.Name != "notes.docx" || r.MediaType != "application/vnd.openxmlformats-officedocument.wordprocessingml.document" {
+		t.Errorf("metadata attachment %+v", r)
+	}
+	a := b.Attachments[0]
+	if a.TurnSeq != 1 || a.ItemSeq != 0 || a.Index != 0 || a.Kind != model.AttachmentImage || a.MediaType != "image/png" || *a.Name != "plan.png" || string(a.Data) != "\x89PNG\r\n\x1a\n" || a.Bytes != 8 {
+		t.Errorf("attachment %+v", a)
+	}
+}
+
+func TestFilesThatAreNotInlineImagesBecomeDiagnostics(t *testing.T) {
+	f := newFixture(t)
+	f.session(t, "session-files", "", "/work/example", "", 1767225600000, 1767225600000)
+	f.message(t, "session-files", "msg-01", "user", 1, 1767225601000, `{"text":"look","files":[
+		{"data":"iVBORw0KGgo=","mime":"image/png","source":{"type":"blob"}},
+		{"data":"not base64!","mime":"image/png","source":{"type":"inline"}},
+		{"data":"JVBERi0=","mime":"application/pdf","source":{"type":"inline"}},
+		{"data":"iVBORw0KGgo=","mime":"image/png","source":{"type":"inline"}}],
+		"metadata":{"attachments":[{"name":"bad","mime":"text/plain","path":"relative/bad.txt"},{"name":"a.txt","mime":"text/plain","path":"/work/example/a.txt"}]}}`)
+	b := parse(t, f.provider(t), ref(f, "session-files"))
+	got := map[string]model.DiagnosticCode{}
+	for _, d := range b.Diagnostics {
+		got[d.Key] = d.Code
+	}
+	want := map[string]model.DiagnosticCode{
+		"file:msg-01/0":       model.DiagnosticUnsupportedAttachment,
+		"file:msg-01/1":       model.DiagnosticBadAttachment,
+		"file:msg-01/2":       model.DiagnosticUnsupportedAttachment,
+		"attachment:msg-01/0": model.DiagnosticUnsupportedAttachment,
+	}
+	if len(got) != len(want) {
+		t.Errorf("diagnostics %v, want %v", got, want)
+	}
+	for k, code := range want {
+		if got[k] != code {
+			t.Errorf("diagnostic %s = %q, want %q", k, got[k], code)
+		}
+	}
+	if len(b.Attachments) != 2 || b.Attachments[0].Index != 0 || b.Attachments[0].Name != nil || b.Attachments[1].Index != 1 || *b.Attachments[1].Path != "/work/example/a.txt" {
+		t.Errorf("the valid inline image and the absolute reference are kept, numbered from zero: %+v", b.Attachments)
+	}
+}
+
 func TestChildSessionsRecordTheirParent(t *testing.T) {
 	f := newFixture(t)
 	f.conversation(t)

@@ -37,23 +37,23 @@ func (t transcripts) Line(at linefile.Location, c *checkpoint, line []byte, b *m
 	}
 	Catalog.Check(kind, b)
 	source, _ := t.source(at.Ref)
-	c.consume(source.project, r, b)
+	c.consume(t.p, source.project, r, b)
 	return nil
 }
 
-func (c *checkpoint) consume(project string, r record, b *model.Batch) {
+func (c *checkpoint) consume(p *Provider, project string, r record, b *model.Batch) {
 	switch {
 	case r.Type == "turn_ended":
 		c.ended(r.Status, b)
 	case r.Type != "":
 	case r.Role == "user":
-		c.user(r.Message.Content, b)
+		c.user(p, r.Message.Content, b)
 	case r.Role == "assistant":
 		c.assistant(project, r.Message.Content, b)
 	}
 }
 
-func (c *checkpoint) user(blocks []block, b *model.Batch) {
+func (c *checkpoint) user(p *Provider, blocks []block, b *model.Batch) {
 	in := userInput(blocks)
 	if in.context {
 		if in.at != nil {
@@ -69,7 +69,7 @@ func (c *checkpoint) user(blocks []block, b *model.Batch) {
 	}
 	c.ContextAt = nil
 	t := c.Begin(at, b)
-	t.Add(model.ItemUserMessage, text, 0, at, b)
+	c.images(p, blocks, t.Turn.Seq, t.Add(model.ItemUserMessage, text, 0, at, b), b)
 	c.unknownBlocks(blocks, b, "text")
 	b.Turns = append(b.Turns, t.Turn)
 }

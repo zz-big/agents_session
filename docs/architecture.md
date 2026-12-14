@@ -10,8 +10,8 @@
 | `internal/provider` | 适配器接口：来源单元与模式、清单、事件路由、归属、解析 | — | [provider.md](provider.md#接口语义)；文件型跑 `providertest.Suite` |
 | `internal/provider/<agent>` | 发现来源，把一个单元解析为 `model.Batch` | 不写库、不监听、不写任何文件 | 同上 + golden；数据库型见 [provider.md](provider.md#opencode) |
 | `internal/provider/linefile` | 文件型续读：cursor 外壳、`Parse` 与 `Identify` 驱动、有界前缀读取、记录目录 | 不解释行内容、不定义 cursor 内容 | `read_test.go`、`parse_test.go` + 各 provider 的 `Suite` |
-| `internal/provider/filesource` | 文件型路径布局：安装检测、清单、事件路由、单元状态 | 不打开会话文件内容 | `filesource_test.go` |
-| `internal/provider/assemble` | 组装模型行的共用规则：时间、条目、工具配对、会话时间线、附件 | 不决定轮次划分与条目种类 | `assemble_test.go`、`timeline_test.go` + 各 provider 的 golden |
+| `internal/provider/filesource` | 文件型路径布局：安装检测、清单、事件路由、单元状态；按路径读取 agent 保存的附件副本（`ReadAttachment`，见 [provider.md](provider.md#附件)） | 不打开会话文件内容 | `filesource_test.go`、`attachment_test.go` |
+| `internal/provider/assemble` | 组装模型行的共用规则：时间、条目、工具配对、会话时间线；附件的种类与媒体类型、引用型附件、按条目编号与诊断（`Attacher`） | 不决定轮次划分与条目种类，不读文件 | `assemble_test.go`、`timeline_test.go`、`attachments_test.go` + 各 provider 的 golden |
 | `internal/provider/all` | 已启用的 provider 清单（依赖经 `all.Deps` 注入）；panic 保护层；记录类型统计 `Census` | — | `guard_test.go`、`census_test.go` |
 | `internal/snapshot` | 把会被原地修改的数据库文件（库与 `-wal`）复制成一致的快照 | 不打开数据库、不认识任何 agent | `snapshot_test.go` |
 | `internal/fswatch` | 报告目录变更，事件丢失时报 Overflow | 不解析、不过滤 agent | 实现自测 |

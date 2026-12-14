@@ -76,7 +76,7 @@ func metaFrom(rel string) (string, bool) {
 }
 
 func (*Provider) Info() provider.Info {
-	return provider.Info{Agent: Agent, DisplayName: "Grok Build", ParserVersion: 1, Coverage: coverage}
+	return provider.Info{Agent: Agent, DisplayName: "Grok Build", ParserVersion: 2, Coverage: coverage}
 }
 
 func descendProjects(rel string) bool {

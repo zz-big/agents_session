@@ -6,6 +6,8 @@ export type AttachmentContent = Readonly<{ fileName: string; mediaType: string; 
 export type AttachmentAccess = Readonly<{
   load: (key: AttachmentKey, signal: AbortSignal) => Promise<AttachmentContent>;
   save: (key: AttachmentKey, signal: AbortSignal) => Promise<boolean>;
+  reveal: (key: AttachmentKey, signal: AbortSignal) => Promise<void>;
+  open: (key: AttachmentKey, signal: AbortSignal) => Promise<void>;
   report: (cause: unknown) => void;
 }>;
 export type Preview = 'image' | 'pdf' | 'text' | 'none';
@@ -20,6 +22,10 @@ export function previewOf(ref: Pick<AttachmentRef, 'kind' | 'mediaType'>): Previ
   if (media === 'application/pdf') return 'pdf';
   if (media.startsWith('text/') || ['application/json', 'application/xml', 'application/x-yaml', 'application/yaml'].includes(media)) return 'text';
   return 'none';
+}
+
+export function isReference(ref: Pick<AttachmentRef, 'path' | 'stored'>): boolean {
+  return ref.path !== null && !ref.stored;
 }
 
 export function attachmentTitle(ref: Pick<AttachmentRef, 'kind' | 'name'>): string {

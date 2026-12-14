@@ -182,8 +182,8 @@
       "TurnSeq": 2,
       "Seq": 0,
       "Kind": "user_message",
-      "Text": "still there?",
-      "Bytes": 12,
+      "Text": "summarize the notes\nAttached file: `/Users/me/Downloads/notes.docx`",
+      "Bytes": 67,
       "At": "2026-01-01T00:00:20Z"
     }
   ],
@@ -283,6 +283,52 @@
       "UpdatedAt": "2026-01-01T00:01:00Z"
     }
   ],
-  "Attachments": null,
+  "Attachments": [
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 1,
+      "ItemSeq": 0,
+      "Index": 0,
+      "Kind": "image",
+      "Name": "plan.png",
+      "MediaType": "image/png",
+      "Bytes": 8,
+      "Data": "iVBORw0KGgo=",
+      "Path": null
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 2,
+      "ItemSeq": 0,
+      "Index": 0,
+      "Kind": "document",
+      "Name": "notes.docx",
+      "MediaType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "Bytes": 0,
+      "Data": null,
+      "Path": "/Users/me/Downloads/notes.docx"
+    },
+    {
+      "Session": {
+        "Agent": "opencode",
+        "NativeID": "session-main"
+      },
+      "TurnSeq": 2,
+      "ItemSeq": 0,
+      "Index": 1,
+      "Kind": "file",
+      "Name": "logs.zip",
+      "MediaType": "application/zip",
+      "Bytes": 0,
+      "Data": null,
+      "Path": "/Users/me/Downloads/logs.zip"
+    }
+  ],
   "Diagnostics": null
 }

@@ -47,9 +47,23 @@ func cases(t testing.TB) []providertest.FileCase {
 	}
 }
 
+const (
+	objects     = ".dsh/attachments/v1/objects/"
+	shotDigest  = "4c4b6a3be1314ab86138bef4314dde022e600960d8689a2c8f8631802d20dab6"
+	shotContent = "\x89PNG\r\n\x1a\n"
+)
+
+func imageCase(t testing.TB) providertest.FileCase {
+	files := session("session-image", string(frames([]byte(providertest.Fixture(t, "image")))))
+	files[objects+shotDigest[:2]+"/"+shotDigest] = shotContent
+	files[objects+"00/0000000000000000000000000000000000000000000000000000000000000000"] = "tampered"
+	return providertest.FileCase{Name: "image", Files: files}
+}
+
 func TestSuite(t *testing.T) {
 	cs := cases(t)
-	providertest.Suite{New: factory, Contract: cs, Golden: cs, Catalog: &providertest.CatalogCheck{
+	golden := append(cases(t), imageCase(t))
+	providertest.Suite{New: factory, Contract: cs, Golden: golden, Coverage: golden, Catalog: &providertest.CatalogCheck{
 		Catalog: deepseek.Catalog,
 		Applies: func(rel string) bool { return strings.HasSuffix(rel, ".jsonl.zstd") },
 		Unknown: []string{"future/thing"},
@@ -119,13 +133,45 @@ func TestUnknownRecordsAndReasonsAreDiagnosed(t *testing.T) {
 	for _, diag := range snap.Diagnostics {
 		codes[diag.Key] = diag.Code
 	}
-	for _, key := range []string{"kind:future/thing", "kind:user_source/memory-context", "kind:input/image", "kind:part/image", "kind:turn_end/aborted"} {
+	for _, key := range []string{"kind:future/thing", "kind:user_source/memory-context", "kind:part/image", "kind:turn_end/aborted"} {
 		if codes[key] != model.DiagnosticUnknownRecord {
 			t.Errorf("missing %s in %v", key, codes)
 		}
 	}
+	if codes["attachment:m-1:1"] != model.DiagnosticBadAttachment {
+		t.Errorf("an image without an attachment reference is a bad attachment: %v", codes)
+	}
 	if codes["session_id"] != model.DiagnosticIdentityConflict {
 		t.Errorf("header id mismatch not diagnosed: %v", codes)
+	}
+}
+
+func TestUserImagesAreReadFromTheContentAddressedObjectStore(t *testing.T) {
+	snap := providertest.Parse(t, factory, imageCase(t))
+	d := snap.Sessions[0]
+	if len(d.Attachments) != 1 {
+		t.Fatalf("attachments %+v", d.Attachments)
+	}
+	a := d.Attachments[0]
+	if a.TurnSeq != 0 || a.ItemSeq != 0 || a.Index != 0 || a.Kind != model.AttachmentImage || a.MediaType != "image/png" || a.Name == nil || *a.Name != "shot.png" || string(a.Data) != shotContent || a.Bytes != int64(len(shotContent)) {
+		t.Errorf("attachment %+v", a)
+	}
+	codes := map[string]model.DiagnosticCode{}
+	for _, diag := range snap.Diagnostics {
+		codes[diag.Key] = diag.Code
+	}
+	want := map[string]model.DiagnosticCode{
+		"attachment:m-1:2": model.DiagnosticBadAttachment,
+		"attachment:m-1:3": model.DiagnosticBadAttachment,
+		"attachment:m-1:4": model.DiagnosticUnsupportedAttachment,
+	}
+	if len(codes) != len(want) {
+		t.Errorf("diagnostics %v, want %v", codes, want)
+	}
+	for k, code := range want {
+		if codes[k] != code {
+			t.Errorf("diagnostic %s = %q, want %q", k, codes[k], code)
+		}
 	}
 }
 

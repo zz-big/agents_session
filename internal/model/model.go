@@ -94,6 +94,7 @@ type Attachment struct {
 	MediaType string
 	Bytes     int64
 	Data      []byte
+	Path      *string
 }
 
 type ToolCall struct {

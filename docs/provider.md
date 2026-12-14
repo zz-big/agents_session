@@ -9,7 +9,7 @@
 - 采集的单位是来源单元（`provider.Unit`）：`Ref`、模式、指纹、修改时间。
   - 文件型一个文件一个单元，`Ref.Unit` 为空；数据库型一个会话一个单元，`Path` 是库文件，`Unit` 是会话 ID。
   - 修改时间只用于补齐时最近修改优先；给不出时留零值，表示未知，排在最后，不影响正确性。
-  - 指纹不透明，只比较是否相等，只用于发现变化；内容是否被重写由 `Parse` 判断。单元读到的每个文件都要进入它的指纹与路由，否则依赖的文件变了不会重读（例子见 [Kimi](#kimi) 的标题）。
+  - 指纹不透明，只比较是否相等，只用于发现变化；内容是否被重写由 `Parse` 判断。单元读到的每个文件都要进入它的指纹与路由，否则依赖的文件变了不会重读（例子见 [Kimi](#kimi) 的标题；附件副本是例外，见[附件](#附件)）。
 - 模式决定怎么写入：
 
 | 模式 | 来源 | 写入 |
@@ -57,9 +57,12 @@
 ### 附件
 
 - 会话文件里内联的内容（base64 图片、文档）解码后写入 `model.Attachment`，挂在出现它的条目上（`TurnSeq`、`ItemSeq`、`Index`）。缺媒体类型记 `application/octet-stream`。
-- 只给出外部路径的附件不跟随读取：文件不归 asx 管，路径也可能已失效。
+- 会话只给出引用时，只读 agent 自己数据目录里保存的副本（内容寻址对象、会话媒体、项目 `assets`）：路径先映射到 provider 自己的数据目录再读（`filesource.ReadAttachment`，给了摘要时校验 sha256），不越出这些目录；引用的副本不在时记 `bad_attachment`。
+- 指向其他位置的本机文件（用户自己的文档、下载目录等）不读内容，按 agent 给的绝对路径记为引用型附件（`assemble.Reference`：`Path` 为原路径，`Data` 为空，大小取 agent 给的值，没有时为 0），由桌面应用按路径在访达中显示或打开；这些文件不归 agent 管，内容可能已变或已删除。相对路径与 URL 记 `unsupported_attachment`。
+- 种类按媒体类型（`assemble.KindOf`）：`image/*` 为 `image`；PDF、Office、`text/*` 与 JSON 为 `document`；其余为 `file`。媒体类型缺失时按扩展名推断（`assemble.MediaType`）。
+- 这些副本按名字引用、写入后不再改变，所以不进入来源单元的指纹与路由，是上文“读到的每个文件都要进入指纹”的例外。代价：引用先于副本写入、或副本在重建前被删除时，图片缺失，直到该来源下次重建；真实数据里副本都先于引用写入。
 - 单个超过 5 MiB（`model.MaxAttachmentBytes`）只记类型、名称和大小，不存内容，防止少量大文件撑大库。
-- 不能解码的记一条诊断，不中断解析。附件不进入搜索；`asx read` 与导出只输出一行引用说明。
+- 各 provider 用 `assemble.Attacher` 挂附件：按出现顺序给成功的附件编 `Index`，失败的记诊断（错误满足 `errors.ErrUnsupported` 的记 `unsupported_attachment`，用 `assemble.Unsupported` 构造，其余记 `bad_attachment`）。不能解码的记一条诊断，不中断解析。附件不进入搜索；`asx read` 与导出只输出一行引用说明。
 
 ### 文件型续读（`provider/linefile`）
 
@@ -132,9 +135,9 @@
 | `usage.cache_read` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
 | `usage.cache_write` | ✓ | ✓ | ✓ | — | ✓ | ✓ |
 | `usage.cost` | — | ○ | ○ | — | — | — |
-| `attachment.image` | ✓ | ✓ | ○ | — | ○ | ○ |
-| `attachment.document` | — | ✓ | ○ | — | ○ | ○ |
-| `attachment.file` | ○ | ○ | ○ | — | ○ | ○ |
+| `attachment.image` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `attachment.document` | — | ✓ | ✓ | — | ✓ | ○ |
+| `attachment.file` | ○ | ○ | ✓ | — | ✓ | ○ |
 
 ## 诊断分类
 
@@ -142,8 +145,8 @@
 |---|---|
 | `bad_record` | 完整的一行不能解码为该格式的记录 |
 | `unknown_record` | 记录类型不在 provider 的记录目录里（既未处理也未登记为忽略） |
-| `bad_attachment` | 附件块缺少来源或内联数据无效，未备份 |
-| `unsupported_attachment` | 附件来源不是可备份的内联数据（如外部 URL），未备份 |
+| `bad_attachment` | 附件块缺少来源、内联数据无效，或引用的副本不在、与摘要不符，未备份 |
+| `unsupported_attachment` | 附件来源既不是内联数据也不是 agent 保存的副本（如外部 URL 或路径），未备份 |
 | `identity_conflict` | 同一输入的身份字段互相矛盾，未合并 |
 
 诊断以（来源, Key）识别，存储保留首次出现的一条，见 [store.md](store.md)。
@@ -229,7 +232,8 @@
 - 未采集 `item.compaction`：会话有 `time_compacting` 列，但未见过压缩记录。
 - 未采集 `tool.duration`：part 的 `time.ran` 与 `time.completed` 的含义尚未核实。
 - 未采集 `usage.cost`：`cost` 的单位与是否逐响应计费尚未核实。
-- 未采集 `attachment.image`、`attachment.document`、`attachment.file`：`files[]` 与 `blob`/`blob_ref` 所见都为空。
+- 用户消息的 `files[]` 里 `source.type` 为 `inline` 的图片，`data` 是不带 `data:` 前缀的 base64，挂在该用户消息上。其他来源类型与非图片的媒体类型未见过，记 `unsupported_attachment`。库里另有 `blob`/`blob_ref` 表（hash、mime、data），所见为空，出现后再按引用读取。
+- 用户消息的 `metadata.attachments[]`（`name`、`mime`、`path`，正文里另有一行 `Attached file: …`）是用户从本机附上的文件，记为引用型附件。
 
 ## Grok Build
 
@@ -238,7 +242,7 @@ Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.app`），核实�
 **文件与身份**
 - 新版 `~/.grok/agent-host-daemon/projects/<编码后的目录>/agent-transcripts/<会话ID>/<会话ID>.jsonl`；改名前 `~/.cursor/projects/` 下同样结构，子 agent 在 `…/<父会话ID>/subagents/<会话ID>.jsonl`。两个目录格式相同，由同一个 provider 读取，各用一个 `filesource.Layout`：共同上级只有 home，不能用一个监听目录。
 - 改名时旧会话被复制到新目录且 ID 不变，部分被重新生成、内容与旧文件不同，所以同一主会话两边都有时只读新目录：清单去掉旧文件，旧文件 `Stat` 报不存在以移除已采集的旧来源，新文件的事件同时路由旧文件。按 ID 查另一边要列出项目目录，所以只对主会话做；子 agent 只在旧目录。
-- 不读旧版 IDE 库 `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`（可达数 GB，快照每次要复制整个库）与 cursor-agent CLI 的 `~/.cursor/chats/*/*/store.db`（格式未核实）；`session.sqlite` 不读。
+- 不读旧版 IDE 库 `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`（可达数 GB，快照每次要复制整个库）与 cursor-agent CLI 的 `~/.cursor/chats/*/*/store.db`（格式未核实）。
 - 标题取新目录的 `sessions/<会话ID>/meta.json`，是 `Annotation` 单元；因此新目录的监听点是 `~/.grok/agent-host-daemon`。迁移来的旧会话也有 `meta.json`，没迁移对话记录的旧会话同样能拿到标题。
 - 工作目录不在记录里，项目目录名是有损编码（`/a/b-c` 与 `/a/b/c` 同名）。从助手 `tool_use` 参数的绝对路径里找编码后恰好等于目录名的上级目录，同一条记录里唯一才采用；只看记录、不探测文件系统，结果不随磁盘变化。之后得出另一目录记 `identity_conflict`。找不到时归属未知（没打开文件夹的窗口、会话里没有绝对路径）。子 agent 经父会话归属。
 - `meta.json` 的 `workspacePaths` 不用作工作目录：归属要在对话记录里确定，用它要让归属读第二个文件；它与目录名偶有不同，原因未核实。
@@ -248,13 +252,16 @@ Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.app`），核实�
 - 较早的文件没有 `turn_ended`，部分文件只在部分轮次后写它，这些轮次只能记 `unknown`。
 - 正文只由 `<标签>…</标签>` 块组成、没有 `<user_query>` 的 `user` 记录是注入的上下文，不开轮次。
 - 记录里没有工具结果，调用都没有结果条目。
+- 已知缺口：被中断的轮次不写进对话记录，只在 `sessions/<会话ID>/session.sqlite`（WAL）里，所以中断的输入与已输出的部分都采集不到。这个库是键值表 `cursorDiskKV`：消息是按 sha256 寻址的 JSON 块（`role` 与 `content[]`，含推理、工具调用与结果、图片），顺序与轮次由 protobuf 结构块和 `agentHost:turns:*`、`agentHost:prompt:*` 键串起来。暂不读：要像 OpenCode 一样走库快照，并先核实 protobuf 结构块怎样给出消息顺序。改读它后对话记录可以不再读，工具结果、推理与中断轮次一并补上。
 
 **记录目录**
 - 处理 `user`、`assistant`、`turn_ended`，没有忽略的记录种类。
 
 **采集覆盖**
 - 格式里没有：`session.repo`、`session.version`、`turn.native_id`、`turn.model`、`turn.ended_at`、`item.reasoning`、`item.compaction`、`tool.result`、`tool.ok`、`tool.duration`、`usage.tokens`、`usage.cache_read`、`usage.cache_write`、`usage.cost`。
-- 格式里没有附件内容：`<image_files>` 只有外部文件路径，provider 不跟随读取，所以 `attachment.image`、`attachment.document`、`attachment.file` 都没有。
+- 用户图片：`<user_query>` 所在的输入里带 `<image_files>`，按行列出 agent 保存的副本 `projects/<项目目录>/assets/<文件>`，多数在本会话的项目目录，旧目录的 `empty-window` 会话也指向其他项目。新旧两个项目根下的这类路径都映射到 provider 自己的根读取，媒体类型按扩展名；其他路径不跟随。
+- 不在任何项目 `assets/` 下的路径记为引用型图片。
+- 格式里没有：`attachment.document`、`attachment.file`（只有图片输入；文档输入所在的轮次见上文已知缺口）。
 - 未采集 `session.branch`：`SetActiveBranch` 工具的 `branchName` 是 agent 切换的分支，未必是会话所在分支，需先核实两者关系。
 
 ## Kimi
@@ -263,7 +270,7 @@ Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.app`），核实�
 
 **文件与身份**
 - 数据目录 `~/Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/`，会话在 `sessions/<项目目录>/<会话ID>/`：`agents/main/wire.jsonl` 是只追加的事件记录，`state.json` 是会被整体重写的会话状态。会话键取对话目录名（`conv-…`）。
-- 只读 `agents/main`：未见过其他 agent 目录。`tasks/`、`logs/`、`notify/`、`presence/` 与 `session_index.jsonl`、`projects.json` 不读。
+- 只读 `agents/main`：未见过其他 agent 目录。`tasks/`、`logs/`、`notify/`、`presence/` 与 `session_index.jsonl`、`projects.json` 不读；会话的 `media/` 与 `kimi-desktop/message-queue-assets/` 只在取附件时按引用读（见下文采集覆盖）。
 - 工作目录取同一会话目录 `state.json` 的 `workDir`（旧格式 `cwd`），读不到时归属未知。不用共享索引 `session_index.jsonl`：那会让每个会话依赖另一个文件。
 - `ctitle-…` 目录是 Kimi 为对话生成标题的后台运行（`custom.runId` 等于所属对话的 `custom.conversationKey`），不是来源单元，只作为对话标题的依赖读取。
 
@@ -275,7 +282,7 @@ Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.app`），核实�
 
 **解析的坑**
 - 1.5 协议顶层记录也带 `turnId`，但它是整数计数，与循环事件里的字符串 `turnId` 不同；轮次原生 ID 取后者。
-- Kimi 桌面版在每条输入开头注入一行 `<meta awareness="…" timestamp="…" />`，不是用户写的：只去掉正文开头的这一行。
+- Kimi 桌面版在每条输入开头注入一行 `<meta awareness="…" timestamp="…" />`，在附件后追加 `<attachment>{…}</attachment>`，都不是用户写的：去掉开头的这一行与这些标签（见采集覆盖）。
 - 结果只在调用所在轮次等待，跨轮的结果丢弃。
 
 **记录目录**
@@ -288,7 +295,8 @@ Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.app`），核实�
 - 未采集 `turn.error`：只见过完成与取消。
 - 未采集 `item.compaction`：未见过压缩事件。
 - 未采集 `tool.duration`：耗时语义（排队、审批）未核实。
-- 未采集 `attachment.image`、`attachment.document`、`attachment.file`：输入只见过 `text`。
+- 用户附件：桌面版把它写进输入正文 `<attachment>{"type":"image","name","path","size"}</attachment>`，`type` 为 `image` 且 `path` 指向 `kimi-desktop/message-queue-assets/` 下的排队副本时，按其相对路径在 provider 自己的 `kimi-desktop` 目录下读取；其余图片与 `type` 为 `file` 的附件（如下载目录里的文档）记为引用型附件，大小取 `size`。排队副本旁有 `retiredAt` 标记，会被回收，回收后重建时记 `bad_attachment`。标签与开头的 `<meta …/>` 一样是桌面版注入的，从正文里去掉。
+- 工具结果图片：`ReadMediaFile` 等工具输出里的 `image_url` 是 `kimi-file://<id>`，对应会话目录的 `media/<id>.<扩展名>`，类型与名称取 `media/meta/<id>.json`。会话媒体随会话保存。
 
 ## DeepSeek Harness
 
@@ -312,4 +320,5 @@ Cursor 改名后的应用（3.34 起，安装包仍是 `Cursor.app`），核实�
 - 未采集 `session.parent`：会话头有 `delegationDepth`，所见都是 0，子会话怎样指向父会话未知。
 - 未采集 `turn.interrupted`：未见过中断的轮次，出现时按未知结束原因诊断。
 - 未采集 `item.compaction`：未见过压缩记录。
-- 未采集 `attachment.image`、`attachment.document`、`attachment.file`：输入只见过 `text`。
+- 用户图片：`user/message` 的 `content[]` 里 `type` 为 `image`，`attachment.attachmentId` 为 `sha256:<十六进制>`，内容在 `~/.dsh/attachments/v1/objects/<前两位>/<摘要>`，读取时校验摘要。同一图片也出现在 `agent/inbox/spliced` 等副本里，只从 `user/message` 取。
+- 未采集 `attachment.document`、`attachment.file`：附上的本机文件只以正文里的 `@"<路径>"` 出现，与手写的 `@` 提及无法区分。

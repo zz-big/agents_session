@@ -41,7 +41,7 @@ export function App({ client }: { client: DesktopClient }) {
   const now = useClock(60_000);
   const loadSessions = useCallback((project: string, cursor: string, signal: AbortSignal) => client.sessions(project, cursor, signal), [client]);
   const attachments = useMemo<AttachmentAccess>(() => ({
-    load: client.attachment, save: client.saveAttachment, report: cause => notices.push(failure(cause)),
+    load: client.attachment, save: client.saveAttachment, reveal: client.revealAttachment, open: client.openAttachment, report: cause => notices.push(failure(cause)),
   }), [client]);
   const loadDetail = useCallback((key: SessionSummary['session'], signal: AbortSignal) => client.summary(key, signal), [client]);
 

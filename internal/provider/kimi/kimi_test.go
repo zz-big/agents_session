@@ -60,13 +60,70 @@ func conversationsOnly(cs []providertest.FileCase) []providertest.FileCase {
 	return out
 }
 
+const (
+	queue       = "Library/Application Support/kimi-desktop/message-queue-assets/"
+	shotContent = "\x89PNG\r\n\x1a\n"
+)
+
+func imageCase(t testing.TB) providertest.FileCase {
+	files := session("conv-image", providertest.Fixture(t, "image"), workDirState)
+	files[root+"conv-image/media/f_example.png"] = shotContent
+	files[root+"conv-image/media/meta/f_example.json"] = `{"version":1,"key":"example","name":"read.png","mediaType":"image/png"}`
+	files[queue+"q1/shot.png"] = shotContent
+	return providertest.FileCase{Name: "image", Files: files}
+}
+
 func TestSuite(t *testing.T) {
 	cs := cases(t)
-	providertest.Suite{New: factory, Contract: conversationsOnly(cs), Golden: cs, Coverage: cs, Catalog: &providertest.CatalogCheck{
+	all := append(cases(t), imageCase(t))
+	providertest.Suite{New: factory, Contract: conversationsOnly(cs), Golden: all, Coverage: all, Catalog: &providertest.CatalogCheck{
 		Catalog: kimi.Catalog,
 		Applies: func(rel string) bool { return strings.HasSuffix(rel, "wire.jsonl") && !isTitleRun(rel) },
 		Unknown: []string{"future.thing", "context.append_loop_event/compaction.begin"},
 	}}.Run(t)
+}
+
+func TestQueuedImagesAreCopiedOtherAttachmentsAreReferencedAndTagsLeaveThePrompt(t *testing.T) {
+	snap := providertest.Parse(t, factory, imageCase(t))
+	d := snap.Sessions[0]
+	if len(d.Attachments) != 5 {
+		t.Fatalf("attachments %+v", d.Attachments)
+	}
+	prompt, image, doc, file, result := d.Attachments[0], d.Attachments[1], d.Attachments[2], d.Attachments[3], d.Attachments[4]
+	if image.Index != 1 || image.Kind != model.AttachmentImage || image.Data != nil || image.Path == nil || *image.Path != "/work/example/elsewhere.png" || image.Bytes != 8 {
+		t.Errorf("an image outside the queue is a reference: %+v", image)
+	}
+	if doc.Index != 2 || doc.Kind != model.AttachmentDocument || doc.Data != nil || doc.Path == nil || *doc.Path != "/Users/me/Downloads/plan.docx" || *doc.Name != "plan.docx" || doc.Bytes != 12 {
+		t.Errorf("a document file is a document reference: %+v", doc)
+	}
+	if file.Index != 3 || file.Kind != model.AttachmentFile || file.Data != nil || *file.Path != "/Users/me/Downloads/logs.zip" || file.MediaType != "application/octet-stream" {
+		t.Errorf("any other file is a file reference: %+v", file)
+	}
+	if text := d.Items[0].Text; text == nil || *text != "What is in the screenshot?" {
+		t.Errorf("attachment tags are removed from the prompt text: %q", *text)
+	}
+	if prompt.TurnSeq != 0 || prompt.ItemSeq != 0 || prompt.Index != 0 || prompt.MediaType != "image/png" || prompt.Name == nil || *prompt.Name != "shot.png" || string(prompt.Data) != shotContent {
+		t.Errorf("prompt image %+v", prompt)
+	}
+	if result.TurnSeq != 0 || result.ItemSeq != 2 || result.Index != 0 || result.MediaType != "image/png" || result.Name == nil || *result.Name != "read.png" || string(result.Data) != shotContent {
+		t.Errorf("tool result image %+v", result)
+	}
+	codes := map[string]model.DiagnosticCode{}
+	for _, diag := range snap.Diagnostics {
+		codes[diag.Key] = diag.Code
+	}
+	want := map[string]model.DiagnosticCode{
+		"attachment:0:0:1": model.DiagnosticBadAttachment,
+		"attachment:0:2:3": model.DiagnosticBadAttachment,
+	}
+	if len(codes) != len(want) {
+		t.Errorf("diagnostics %v, want %v", codes, want)
+	}
+	for k, code := range want {
+		if codes[k] != code {
+			t.Errorf("diagnostic %s = %q, want %q", k, codes[k], code)
+		}
+	}
 }
 
 func TestTurnsToolsAndUsageFollowTheWireEvents(t *testing.T) {

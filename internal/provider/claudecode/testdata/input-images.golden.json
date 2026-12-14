@@ -179,7 +179,8 @@
           "Name": null,
           "MediaType": "image/png",
           "Bytes": 8,
-          "Data": "iVBORw0KGgo="
+          "Data": "iVBORw0KGgo=",
+          "Path": null
         },
         {
           "Session": {
@@ -193,7 +194,8 @@
           "Name": null,
           "MediaType": "image/png",
           "Bytes": 8,
-          "Data": "iVBORw0KGgo="
+          "Data": "iVBORw0KGgo=",
+          "Path": null
         },
         {
           "Session": {
@@ -207,7 +209,8 @@
           "Name": null,
           "MediaType": "image/png",
           "Bytes": 8,
-          "Data": "iVBORw0KGgo="
+          "Data": "iVBORw0KGgo=",
+          "Path": null
         },
         {
           "Session": {
@@ -221,7 +224,8 @@
           "Name": null,
           "MediaType": "image/png",
           "Bytes": 8,
-          "Data": "iVBORw0KGgo="
+          "Data": "iVBORw0KGgo=",
+          "Path": null
         },
         {
           "Session": {
@@ -235,7 +239,8 @@
           "Name": null,
           "MediaType": "image/png",
           "Bytes": 8,
-          "Data": "iVBORw0KGgo="
+          "Data": "iVBORw0KGgo=",
+          "Path": null
         }
       ]
     }

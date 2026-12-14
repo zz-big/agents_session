@@ -1,0 +1,203 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "kimi",
+          "NativeID": "conv-image"
+        },
+        "ParentID": null,
+        "Cwd": "/work/example",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T01:00:00Z",
+        "LastActiveAt": "2026-01-01T01:00:04Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-image"
+          },
+          "Seq": 0,
+          "NativeID": "turn-one",
+          "StartedAt": "2026-01-01T01:00:00Z",
+          "EndedAt": "2026-01-01T01:00:04Z",
+          "End": "completed",
+          "Model": null
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-image"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "What is in the screenshot?",
+          "Bytes": 26,
+          "At": "2026-01-01T01:00:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-image"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "tool_call",
+          "Text": "ReadMediaFile {\"path\":\"/Users/me/Library/Application Support/kimi-desktop/message-queue-assets/q1/shot.png\"}",
+          "Bytes": 108,
+          "At": "2026-01-01T01:00:01Z"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-image"
+          },
+          "TurnSeq": 0,
+          "Seq": 2,
+          "Kind": "tool_result",
+          "Text": "[{\"type\":\"text\",\"text\":\"\u003cimage path=\\\"/Users/me/Library/Application Support/kimi-desktop/message-queue-assets/q1/shot.png\\\"\u003e\"},{\"type\":\"image_url\",\"imageUrl\":{\"url\":\"kimi-file://f_example\"}},{\"type\":\"text\",\"text\":\"\u003c/image\u003e\"},{\"type\":\"image_url\",\"imageUrl\":{\"url\":\"kimi-file://f_missing\"}}]",
+          "Bytes": 289,
+          "At": "2026-01-01T01:00:02Z"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-image"
+          },
+          "TurnSeq": 0,
+          "Seq": 3,
+          "Kind": "assistant_message",
+          "Text": "A small image.",
+          "Bytes": 14,
+          "At": "2026-01-01T01:00:03Z"
+        }
+      ],
+      "ToolCalls": [
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-image"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 1,
+          "NativeID": "call-1",
+          "Name": "ReadMediaFile",
+          "ArgSummary": "{\"path\":\"/Users/me/Library/Application Support/kimi-desktop/message-queue-assets/q1/shot.png\"}",
+          "ResultItemSeq": 2,
+          "OK": true,
+          "Duration": null
+        }
+      ],
+      "Attachments": [
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-image"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 0,
+          "Index": 0,
+          "Kind": "image",
+          "Name": "shot.png",
+          "MediaType": "image/png",
+          "Bytes": 8,
+          "Data": "iVBORw0KGgo=",
+          "Path": null
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-image"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 0,
+          "Index": 1,
+          "Kind": "image",
+          "Name": "elsewhere.png",
+          "MediaType": "image/png",
+          "Bytes": 8,
+          "Data": null,
+          "Path": "/work/example/elsewhere.png"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-image"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 0,
+          "Index": 2,
+          "Kind": "document",
+          "Name": "plan.docx",
+          "MediaType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "Bytes": 12,
+          "Data": null,
+          "Path": "/Users/me/Downloads/plan.docx"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-image"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 0,
+          "Index": 3,
+          "Kind": "file",
+          "Name": "logs.zip",
+          "MediaType": "application/octet-stream",
+          "Bytes": 30,
+          "Data": null,
+          "Path": "/Users/me/Downloads/logs.zip"
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-image"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 2,
+          "Index": 0,
+          "Kind": "image",
+          "Name": "read.png",
+          "MediaType": "image/png",
+          "Bytes": 8,
+          "Data": "iVBORw0KGgo=",
+          "Path": null
+        }
+      ]
+    }
+  ],
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "kimi",
+        "Path": "Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/sessions/wd_example_0000/conv-image/agents/main/wire.jsonl",
+        "Unit": ""
+      },
+      "Key": "attachment:0:0:1",
+      "Code": "bad_attachment",
+      "Message": "queued attachment was retired",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "kimi",
+        "Path": "Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/sessions/wd_example_0000/conv-image/agents/main/wire.jsonl",
+        "Unit": ""
+      },
+      "Key": "attachment:0:2:3",
+      "Code": "bad_attachment",
+      "Message": "media f_missing is missing",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

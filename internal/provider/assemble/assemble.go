@@ -107,14 +107,3 @@ func Time(s string) *time.Time {
 	t = t.UTC().Truncate(time.Millisecond)
 	return &t
 }
-
-func Attachment(kind model.AttachmentKind, mediaType string, data []byte) model.Attachment {
-	if mediaType == "" {
-		mediaType = "application/octet-stream"
-	}
-	a := model.Attachment{Kind: kind, MediaType: mediaType, Bytes: int64(len(data))}
-	if a.Bytes <= model.MaxAttachmentBytes {
-		a.Data = data
-	}
-	return a
-}

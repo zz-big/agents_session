@@ -38,13 +38,60 @@ func cases(t testing.TB) []providertest.FileCase {
 	}
 }
 
+const imageContent = "\x89PNG\r\n\x1a\n"
+
+func imageCase(t testing.TB) providertest.FileCase {
+	return providertest.FileCase{Name: "image", Files: map[string]string{
+		native + "work-example/agent-transcripts/session-image/session-image.jsonl": providertest.Fixture(t, "image"),
+		native + "work-example/assets/image-one.png":                                imageContent,
+		legacy + "other-project/assets/image-two.jpg":                               "jpeg",
+	}}
+}
+
 func TestSuite(t *testing.T) {
 	cs := cases(t)
-	providertest.Suite{New: factory, Contract: cs, Golden: cs, Catalog: &providertest.CatalogCheck{
+	all := append(cases(t), imageCase(t))
+	providertest.Suite{New: factory, Contract: cs, Golden: all, Coverage: all, Catalog: &providertest.CatalogCheck{
 		Catalog: grokbuild.Catalog,
 		Applies: func(string) bool { return true },
 		Unknown: []string{"future_marker"},
 	}}.Run(t)
+}
+
+func TestImageFilesAreCopiedFromProjectAssetsAndReferencedElsewhere(t *testing.T) {
+	snap := providertest.Parse(t, factory, imageCase(t))
+	d := snap.Sessions[0]
+	if len(d.Attachments) != 3 {
+		t.Fatalf("attachments %+v", d.Attachments)
+	}
+	if ref := d.Attachments[2]; ref.Index != 2 || ref.Data != nil || ref.Path == nil || *ref.Path != "/work/example/screenshot.png" || ref.MediaType != "image/png" {
+		t.Errorf("an image outside project assets is a reference: %+v", ref)
+	}
+	one, two := d.Attachments[0], d.Attachments[1]
+	if one.ItemSeq != 0 || one.Index != 0 || one.MediaType != "image/png" || *one.Name != "image-one.png" || string(one.Data) != imageContent {
+		t.Errorf("native asset %+v", one)
+	}
+	if two.Index != 1 || two.MediaType != "image/jpeg" || *two.Name != "image-two.jpg" || string(two.Data) != "jpeg" {
+		t.Errorf("legacy asset of another project %+v", two)
+	}
+	if *d.Items[0].Text != "What is in the screenshots?" {
+		t.Errorf("the prompt keeps only the user query: %q", *d.Items[0].Text)
+	}
+	codes := map[string]model.DiagnosticCode{}
+	for _, diag := range snap.Diagnostics {
+		codes[diag.Key] = diag.Code
+	}
+	want := map[string]model.DiagnosticCode{
+		"attachment:0:0:2": model.DiagnosticBadAttachment,
+	}
+	if len(codes) != len(want) {
+		t.Errorf("diagnostics %v, want %v", codes, want)
+	}
+	for k, code := range want {
+		if codes[k] != code {
+			t.Errorf("diagnostic %s = %q, want %q", k, codes[k], code)
+		}
+	}
 }
 
 func TestTurnsEndByStatusAndPromptsComeFromTheUserQueryNotContextRecords(t *testing.T) {

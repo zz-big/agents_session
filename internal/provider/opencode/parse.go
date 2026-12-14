@@ -1,7 +1,9 @@
 package opencode
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -63,7 +65,16 @@ func (x *builder) message(m messageRow, parts []partRow) {
 		t := assemble.NewTurn(model.Turn{Session: x.key, Seq: len(x.turns), NativeID: &id, StartedAt: at, End: model.TurnOpen})
 		x.cur, x.ended = &t, false
 		x.turns = append(x.turns, x.cur)
-		x.cur.Add(model.ItemUserMessage, deref(data.Text), 0, at, &x.b)
+		seq := x.cur.Add(model.ItemUserMessage, deref(data.Text), 0, at, &x.b)
+		attach := assemble.Attacher{Source: x.ref, Session: x.key, TurnSeq: x.cur.Turn.Seq, ItemSeq: seq, Batch: &x.b}
+		for position, f := range data.Files {
+			v, err := inlineFile(f)
+			attach.Add("file:"+m.id+"/"+strconv.Itoa(position), v, err)
+		}
+		for position, r := range data.Metadata.Attachments {
+			v, err := assemble.Reference(r.Name, r.Path, r.Mime, 0)
+			attach.Add("attachment:"+m.id+"/"+strconv.Itoa(position), v, err)
+		}
 	case "assistant":
 		t := x.open()
 		if data.Model != nil && data.Model.ID != "" {
@@ -188,6 +199,24 @@ func (x *builder) tool(t *assemble.Turn, p partRow, data partData, at *time.Time
 	if id != "" {
 		t.Result(id, result, data.State.Status == "completed", nil, &x.b)
 	}
+}
+
+func inlineFile(f file) (model.Attachment, error) {
+	if f.Source.Type != "inline" {
+		return model.Attachment{}, assemble.Unsupported("unsupported file source %q", f.Source.Type)
+	}
+	if !strings.HasPrefix(f.Mime, "image/") {
+		return model.Attachment{}, assemble.Unsupported("unverified file media type %q", f.Mime)
+	}
+	data, err := base64.StdEncoding.DecodeString(f.Data)
+	if err != nil {
+		return model.Attachment{}, errors.New("invalid base64 file data")
+	}
+	v := assemble.Attachment(model.AttachmentImage, f.Mime, data)
+	if f.Name != "" {
+		v.Name = new(f.Name)
+	}
+	return v, nil
 }
 
 func (x *builder) unknown(kind string) {

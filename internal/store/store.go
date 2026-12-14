@@ -140,6 +140,7 @@ type AttachmentRef struct {
 	MediaType string
 	Bytes     int64
 	Stored    bool
+	Path      *string
 }
 
 func KeyOf(v model.Attachment) AttachmentKey {
@@ -147,7 +148,7 @@ func KeyOf(v model.Attachment) AttachmentKey {
 }
 
 func RefOf(v model.Attachment) AttachmentRef {
-	return AttachmentRef{Key: KeyOf(v), Kind: v.Kind, Name: v.Name, MediaType: v.MediaType, Bytes: v.Bytes, Stored: v.Data != nil}
+	return AttachmentRef{Key: KeyOf(v), Kind: v.Kind, Name: v.Name, MediaType: v.MediaType, Bytes: v.Bytes, Stored: v.Data != nil, Path: v.Path}
 }
 
 type SearchField string

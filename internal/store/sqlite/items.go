@@ -104,14 +104,14 @@ func (s *database) ListItems(ctx context.Context, q store.ItemQuery) (store.Item
 	if len(out.Items) == 0 {
 		return out, tx.Commit()
 	}
-	if out.Attachments, err = collect(ctx, tx, `SELECT turn, item_seq, idx, kind, name, media_type, bytes, data IS NOT NULL FROM attachments
+	if out.Attachments, err = collect(ctx, tx, `SELECT turn, item_seq, idx, kind, name, media_type, bytes, data IS NOT NULL, path FROM attachments
 		WHERE agent=? AND session=? AND (turn, item_seq) IN (`+positions+`) ORDER BY turn, item_seq, idx`,
 		append([]any{k.Agent, k.NativeID}, positionArgs...),
 		func(r scanner) (store.AttachmentRef, error) {
 			v := store.AttachmentRef{Key: store.AttachmentKey{Session: k}}
-			var name sql.Null[string]
-			err := r.Scan(&v.Key.TurnSeq, &v.Key.ItemSeq, &v.Key.Index, &v.Kind, &name, &v.MediaType, &v.Bytes, &v.Stored)
-			v.Name = fromNull(name)
+			var name, path sql.Null[string]
+			err := r.Scan(&v.Key.TurnSeq, &v.Key.ItemSeq, &v.Key.Index, &v.Kind, &name, &v.MediaType, &v.Bytes, &v.Stored, &path)
+			v.Name, v.Path = fromNull(name), fromNull(path)
 			return v, err
 		}); err != nil {
 		return store.ItemPage{}, err
@@ -121,14 +121,14 @@ func (s *database) ListItems(ctx context.Context, q store.ItemQuery) (store.Item
 
 func (s *database) GetAttachment(ctx context.Context, key store.AttachmentKey) (model.Attachment, error) {
 	v := model.Attachment{Session: key.Session, TurnSeq: key.TurnSeq, ItemSeq: key.ItemSeq, Index: key.Index}
-	var name sql.Null[string]
-	err := s.r.QueryRowContext(ctx, `SELECT kind, name, media_type, bytes, data FROM attachments
+	var name, path sql.Null[string]
+	err := s.r.QueryRowContext(ctx, `SELECT kind, name, media_type, bytes, data, path FROM attachments
 		WHERE agent=? AND session=? AND turn=? AND item_seq=? AND idx=?`,
-		key.Session.Agent, key.Session.NativeID, key.TurnSeq, key.ItemSeq, key.Index).Scan(&v.Kind, &name, &v.MediaType, &v.Bytes, &v.Data)
+		key.Session.Agent, key.Session.NativeID, key.TurnSeq, key.ItemSeq, key.Index).Scan(&v.Kind, &name, &v.MediaType, &v.Bytes, &v.Data, &path)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, fmt.Errorf("sqlite: attachment %v: %w", key, store.ErrNotFound)
 	}
-	v.Name = fromNull(name)
+	v.Name, v.Path = fromNull(name), fromNull(path)
 	return v, err
 }
 

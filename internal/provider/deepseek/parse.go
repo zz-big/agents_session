@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"asx/internal/model"
 	"asx/internal/provider"
 	"asx/internal/provider/assemble"
+	"asx/internal/provider/filesource"
 	"asx/internal/provider/linefile"
 )
 
@@ -30,13 +33,13 @@ func (transcripts) Identity(c *checkpoint) (model.Session, bool) { return c.Sess
 
 var errRecord = errors.New("invalid DeepSeek Harness session record")
 
-func (transcripts) Line(_ linefile.Location, c *checkpoint, line []byte, b *model.Batch) error {
+func (t transcripts) Line(_ linefile.Location, c *checkpoint, line []byte, b *model.Batch) error {
 	r, ok := decodeRecord(line)
 	if !ok {
 		return errRecord
 	}
 	Catalog.Check(r.Type, b)
-	return c.consume(r, assemble.Millis(r.Time), b)
+	return c.consume(t.p, r, assemble.Millis(r.Time), b)
 }
 
 func data[T any](r record) (T, error) {
@@ -47,7 +50,7 @@ func data[T any](r record) (T, error) {
 	return v, nil
 }
 
-func (c *checkpoint) consume(r record, at *time.Time, b *model.Batch) error {
+func (c *checkpoint) consume(p *Provider, r record, at *time.Time, b *model.Batch) error {
 	switch r.Type {
 	case "session":
 		c.header(r, b)
@@ -83,7 +86,7 @@ func (c *checkpoint) consume(r record, at *time.Time, b *model.Batch) error {
 		if err != nil {
 			return err
 		}
-		c.user(m, at, b)
+		c.user(p, m, at, b)
 	case "assistant/message":
 		d, err := data[assistantData](r)
 		if err != nil {
@@ -147,7 +150,7 @@ func (c *checkpoint) header(r record, b *model.Batch) {
 	c.Touch(assemble.Millis(r.CreatedAt), b)
 }
 
-func (c *checkpoint) user(m message, at *time.Time, b *model.Batch) {
+func (c *checkpoint) user(p *Provider, m message, at *time.Time, b *model.Batch) {
 	if contextSources[m.Source.Kind] {
 		return
 	}
@@ -155,12 +158,42 @@ func (c *checkpoint) user(m message, at *time.Time, b *model.Batch) {
 		linefile.Unknown(b, "user_source/"+m.Source.Kind)
 		return
 	}
-	for _, p := range m.Content {
-		if p.Type != "text" {
-			linefile.Unknown(b, "input/"+p.Type)
+	for _, part := range m.Content {
+		if part.Type != "text" && part.Type != "image" {
+			linefile.Unknown(b, "input/"+part.Type)
 		}
 	}
-	c.Open(at, b).Add(model.ItemUserMessage, texts(m.Content), 0, at, b)
+	t := c.Open(at, b)
+	item := t.Add(model.ItemUserMessage, texts(m.Content), 0, at, b)
+	attach := assemble.Attacher{Session: c.Session.Key, TurnSeq: t.Turn.Seq, ItemSeq: item, Batch: b}
+	for position, part := range m.Content {
+		if part.Type == "image" {
+			v, err := p.image(part)
+			attach.Add(fmt.Sprintf("attachment:%s:%d", m.ID, position), v, err)
+		}
+	}
+}
+
+func (p *Provider) image(part part) (model.Attachment, error) {
+	ref := part.Attachment
+	if ref == nil {
+		return model.Attachment{}, errors.New("image without an attachment")
+	}
+	digest, ok := strings.CutPrefix(ref.ID, "sha256:")
+	if !ok || !filesource.IsSHA256(digest) {
+		return model.Attachment{}, assemble.Unsupported("attachment id %q is not a sha256 object", ref.ID)
+	}
+	a, err := filesource.ReadAttachment(filepath.Join(p.objects, digest[:2], digest), model.AttachmentImage, ref.MediaType, digest)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return model.Attachment{}, fmt.Errorf("attachment object %s is missing", ref.ID)
+	case err != nil:
+		return model.Attachment{}, fmt.Errorf("attachment object %s: %w", ref.ID, err)
+	}
+	if ref.Name != "" {
+		a.Name = new(ref.Name)
+	}
+	return a, nil
 }
 
 func (c *checkpoint) assistant(d assistantData, at *time.Time, b *model.Batch) {

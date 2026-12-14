@@ -1,0 +1,115 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "deepseek",
+          "NativeID": "session-image"
+        },
+        "ParentID": null,
+        "Cwd": "/work/example",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T01:00:00Z",
+        "LastActiveAt": "2026-01-01T01:00:02.001Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-image"
+          },
+          "Seq": 0,
+          "NativeID": "1",
+          "StartedAt": "2026-01-01T01:00:01Z",
+          "EndedAt": "2026-01-01T01:00:02.001Z",
+          "End": "completed",
+          "Model": "deepseek-example"
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-image"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "What is in the screenshot?",
+          "Bytes": 26,
+          "At": "2026-01-01T01:00:01.001Z"
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-image"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "A small image.",
+          "Bytes": 14,
+          "At": "2026-01-01T01:00:02Z"
+        }
+      ],
+      "ToolCalls": null,
+      "Attachments": [
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-image"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 0,
+          "Index": 0,
+          "Kind": "image",
+          "Name": "shot.png",
+          "MediaType": "image/png",
+          "Bytes": 8,
+          "Data": "iVBORw0KGgo=",
+          "Path": null
+        }
+      ]
+    }
+  ],
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "deepseek",
+        "Path": ".dsh/sessions/--work-example--/session-image/session.v4.jsonl.zstd",
+        "Unit": ""
+      },
+      "Key": "attachment:m-1:2",
+      "Code": "bad_attachment",
+      "Message": "attachment object sha256:d9298a10d1b0735837dc4bd85dac641b0f3cef27a47e5d53a54f2f3f5b2fcffa is missing",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "deepseek",
+        "Path": ".dsh/sessions/--work-example--/session-image/session.v4.jsonl.zstd",
+        "Unit": ""
+      },
+      "Key": "attachment:m-1:3",
+      "Code": "bad_attachment",
+      "Message": "attachment object sha256:0000000000000000000000000000000000000000000000000000000000000000: attachment content does not match its digest",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "deepseek",
+        "Path": ".dsh/sessions/--work-example--/session-image/session.v4.jsonl.zstd",
+        "Unit": ""
+      },
+      "Key": "attachment:m-1:4",
+      "Code": "unsupported_attachment",
+      "Message": "attachment id \"blob:example\" is not a sha256 object",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

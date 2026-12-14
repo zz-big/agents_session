@@ -19,3 +19,7 @@ with millisecond times; `/work/example` is the working directory.
   title), for `conv-future` (whose custom title wins) and for a stray run whose
   conversation is absent.
 - `malformed.jsonl`: one bad complete line, one real prompt and a partial suffix.
+- `image.jsonl`: a prompt with five `<attachment>` tags (a queued image the
+  test writes under `kimi-desktop/message-queue-assets/`, a retired one, an
+  image elsewhere, a document and an archive in the user's downloads) and a `ReadMediaFile` result with a `kimi-file://` image the
+  test writes under the session's `media/` and one that is absent.

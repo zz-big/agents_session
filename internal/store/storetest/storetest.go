@@ -542,6 +542,7 @@ func fullBatch(id string, src model.SourceRef) model.Batch {
 			{Session: key, TurnSeq: 0, ItemSeq: 0, Index: 0, Kind: model.AttachmentImage, MediaType: "image/png", Bytes: 4, Data: []byte{0x89, 'P', 'N', 'G'}},
 			{Session: key, TurnSeq: 0, ItemSeq: 0, Index: 1, Kind: model.AttachmentFile, Name: ptr("notes.txt"), MediaType: "text/plain", Bytes: 2, Data: []byte("hi")},
 			{Session: key, TurnSeq: 0, ItemSeq: 2, Index: 0, Kind: model.AttachmentDocument, Name: ptr("big.pdf"), MediaType: "application/pdf", Bytes: model.MaxAttachmentBytes + 1},
+			{Session: key, TurnSeq: 0, ItemSeq: 2, Index: 1, Kind: model.AttachmentFile, Name: ptr("plan.docx"), MediaType: "application/octet-stream", Path: ptr("/Users/me/Downloads/plan.docx")},
 		},
 		Diagnostics: []model.Diagnostic{{Source: src, Key: "42", Message: "bad line", At: ts(1)}},
 	}
@@ -581,7 +582,8 @@ func assertStored(t *testing.T, st store.Store, want model.Batch, cursor model.C
 
 func sameRef(a, b store.AttachmentRef) bool {
 	return a.Key == b.Key && a.Kind == b.Kind && a.MediaType == b.MediaType && a.Bytes == b.Bytes && a.Stored == b.Stored &&
-		(a.Name == nil) == (b.Name == nil) && (a.Name == nil || *a.Name == *b.Name)
+		(a.Name == nil) == (b.Name == nil) && (a.Name == nil || *a.Name == *b.Name) &&
+		(a.Path == nil) == (b.Path == nil) && (a.Path == nil || *a.Path == *b.Path)
 }
 
 func detailOf(b model.Batch) Content {

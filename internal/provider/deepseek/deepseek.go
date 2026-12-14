@@ -23,11 +23,12 @@ var _ provider.Provider = (*Provider)(nil)
 type Provider struct {
 	filesource.Layout
 	sessions string
+	objects  string
 }
 
 func New(home string) *Provider {
 	dataDir := filepath.Join(home, ".dsh")
-	p := &Provider{sessions: filepath.Join(dataDir, "sessions")}
+	p := &Provider{sessions: filepath.Join(dataDir, "sessions"), objects: filepath.Join(dataDir, "attachments", "v1", "objects")}
 	p.Layout = filesource.Layout{
 		Agent:   Agent,
 		DataDir: dataDir,
@@ -44,7 +45,7 @@ func New(home string) *Provider {
 }
 
 func (*Provider) Info() provider.Info {
-	return provider.Info{Agent: Agent, DisplayName: "DeepSeek Harness", ParserVersion: 1, Coverage: coverage}
+	return provider.Info{Agent: Agent, DisplayName: "DeepSeek Harness", ParserVersion: 2, Coverage: coverage}
 }
 
 func sessionFrom(rel string) (string, bool) {

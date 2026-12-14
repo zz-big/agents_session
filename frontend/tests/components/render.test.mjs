@@ -62,7 +62,7 @@ test('search dialog starts closed with a prompt and no results', () => {
   assert(markup.includes(labels.searchPrompt));
 });
 
-const ssrAttachments = { load: ssrOnly, save: ssrOnly, report(cause) { throw cause; } };
+const ssrAttachments = { load: ssrOnly, save: ssrOnly, reveal: ssrOnly, open: ssrOnly, report(cause) { throw cause; } };
 const messageItem = (seq, kind, text, turnSeq = 0) => ({ session, seq, kind, text, turnSeq });
 function conversation(entries, target = null) {
   const turns = new Map();
@@ -145,7 +145,7 @@ test('unknown fenced languages keep code text and a copy action', () => {
 });
 
 test('attachments render as image thumbnails and file cards; uncaptured ones say so without view or save', () => {
-  const ref = (index, kind, mediaType, name, bytes, stored) => ({ session, turnSeq: 0, itemSeq: 0, index, kind, name, mediaType, bytes, stored });
+  const ref = (index, kind, mediaType, name, bytes, stored) => ({ session, turnSeq: 0, itemSeq: 0, index, kind, name, mediaType, bytes, stored, path: null, openable: false });
   const markup = conversation([{ type: 'item', item: messageItem(0, 'user_message', 'look\n[image]'), attachments: [
     ref(0, 'image', 'image/png', null, 8, true),
     ref(1, 'document', 'text/plain', 'docs/notes.txt', 2048, true),
@@ -160,9 +160,22 @@ test('attachments render as image thumbnails and file cards; uncaptured ones say
   assert(!markup.includes('<dialog'));
 });
 
+test('referenced attachments show their local path with reveal, and open only when openable', () => {
+  const ref = (index, name, path, openable) => ({ session, turnSeq: 0, itemSeq: 0, index, kind: 'document', name, mediaType: 'application/octet-stream', bytes: 0, stored: false, path, openable });
+  const markup = conversation([{ type: 'item', item: messageItem(0, 'user_message', 'read these'), attachments: [
+    ref(0, 'plan.docx', '/Users/me/Downloads/plan.docx', true),
+    ref(1, 'run.command', '/Users/me/Downloads/run.command', false),
+  ] }]);
+  assert(markup.includes(`${labels.attachmentReference} · /Users/me/Downloads/plan.docx`));
+  assert.equal(markup.split(`>${labels.attachmentReveal}<`).length - 1, 2);
+  assert.equal(markup.split(`>${labels.attachmentOpen}<`).length - 1, 1);
+  assert(!markup.includes(labels.attachmentNotStored));
+  assert(!markup.includes(`aria-label="${labels.attachmentSave}"`));
+});
+
 test('an image-only prompt shows its attachment without an empty text line', () => {
   const markup = conversation([{ type: 'item', item: messageItem(0, 'user_message', ''), attachments: [
-    { session, turnSeq: 0, itemSeq: 0, index: 0, kind: 'image', name: null, mediaType: 'image/png', bytes: 8, stored: true },
+    { session, turnSeq: 0, itemSeq: 0, index: 0, kind: 'image', name: null, mediaType: 'image/png', bytes: 8, stored: true, path: null, openable: false },
   ] }]);
   assert(markup.includes('class="attachment-thumb"'));
   assert(!markup.includes('message-text'));

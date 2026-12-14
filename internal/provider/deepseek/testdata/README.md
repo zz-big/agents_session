@@ -14,3 +14,6 @@ as DeepSeek Harness appends them, and write the result as
   end reason.
 - `malformed.jsonl`: one bad complete line between valid ones; a test also
   cuts the last frame in half so that it is still being written.
+- `image.jsonl`: one prompt with four images: one whose sha256 object the test
+  writes under `.dsh/attachments/v1/objects/`, one whose object is absent, one
+  whose object does not match its digest, and one that is not a sha256 object.

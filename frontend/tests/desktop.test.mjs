@@ -42,10 +42,10 @@ test('the folder chooser maps a cancelled dialog to null', async () => {
 
 test('existing item service is decoded without renumbering zero sequences or unknown values', async () => {
   let query;
-  const client = createDesktopClient(async (method, args) => { assert.equal(method, 'asx/internal/service.Desktop.Items'); query = args[0]; return { items: [{ session: key, turnSeq: 0, seq: 0, kind: 'reasoning', text: null }], toolCalls: null, attachments: [{ session: key, turnSeq: 0, itemSeq: 0, index: 0, kind: 'image', name: null, mediaType: 'image/png', bytes: 3, stored: true }], next: '' }; });
+  const client = createDesktopClient(async (method, args) => { assert.equal(method, 'asx/internal/service.Desktop.Items'); query = args[0]; return { items: [{ session: key, turnSeq: 0, seq: 0, kind: 'reasoning', text: null }], toolCalls: null, attachments: [{ session: key, turnSeq: 0, itemSeq: 0, index: 0, kind: 'image', name: null, mediaType: 'image/png', bytes: 3, stored: true, path: null, openable: false }], next: '' }; });
   const page = await client.loadPage({ session: key, anchor: 0, direction: 'newer', kind: 'reasoning', cursor: '' }, new AbortController().signal);
   assert.equal(page.items[0].seq, 0); assert.equal(page.items[0].text, null); assert.deepEqual(page.toolCalls, []);
-  assert.deepEqual(page.attachments, [{ session: key, turnSeq: 0, itemSeq: 0, index: 0, kind: 'image', name: null, mediaType: 'image/png', bytes: 3, stored: true }]);
+  assert.deepEqual(page.attachments, [{ session: key, turnSeq: 0, itemSeq: 0, index: 0, kind: 'image', name: null, mediaType: 'image/png', bytes: 3, stored: true, path: null, openable: false }]);
   assert.deepEqual(query.kinds, ['reasoning']); assert.equal(query.fromTurn, 0); assert.equal(query.backward, false); assert.equal(query.beforeTurn, null); assert.deepEqual(query.session, key);
 });
 
@@ -96,6 +96,18 @@ test('notices keep the newest few, fold repeats of one message and dismiss by id
   store.dismiss(repeated);
   assert.deepEqual(store.snapshot().map(notice => notice.message), ['c']);
   assert.equal(changes, 5);
+});
+
+test('referenced attachments are revealed and opened through the native file service by key only', async () => {
+  const key = { agent: 'kimi', nativeId: 'conv-a' }, ref = { session: key, turnSeq: 0, itemSeq: 0, index: 2 };
+  const calls = [];
+  const client = createDesktopClient(async (method, args) => { calls.push([method, args]); return null; });
+  await client.revealAttachment(ref, new AbortController().signal);
+  await client.openAttachment(ref, new AbortController().signal);
+  assert.deepEqual(calls, [
+    ['main.Files.RevealAttachment', [{ session: key, turnSeq: 0, itemSeq: 0, index: 2 }]],
+    ['main.Files.OpenAttachment', [{ session: key, turnSeq: 0, itemSeq: 0, index: 2 }]],
+  ]);
 });
 
 test('attachment content is decoded from base64 and save goes through the native dialog service', async () => {

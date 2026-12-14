@@ -105,6 +105,18 @@ type Files struct {
 	desktop *service.Desktop
 }
 
+func (f *Files) RevealAttachment(ctx context.Context, key service.AttachmentKey) error {
+	return service.RevealAttachment(ctx, f.desktop, key, func(path string) error {
+		return application.Get().Env.OpenFileManager(path, true)
+	})
+}
+
+func (f *Files) OpenAttachment(ctx context.Context, key service.AttachmentKey) error {
+	return service.OpenAttachment(ctx, f.desktop, key, func(path string) error {
+		return application.Get().Browser.OpenFile(path)
+	})
+}
+
 func (f *Files) SaveAttachment(ctx context.Context, key service.AttachmentKey) (bool, error) {
 	return service.SaveAttachment(ctx, f.desktop, key, func(fileName string) (string, error) {
 		return application.Get().Dialog.SaveFile().

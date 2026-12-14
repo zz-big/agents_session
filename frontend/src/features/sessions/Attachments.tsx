@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import labels from '../../../../i18n/desktop.zh-CN.json' with { type: 'json' };
 import { Icon } from '../../components/ui/Icon.tsx';
 import type { AttachmentRef } from './history.ts';
-import { attachmentId, attachmentTitle, createContentCache, formatBytes, previewOf, type AttachmentAccess, type ContentCache, type LoadedContent } from './attachments.ts';
+import { attachmentId, attachmentTitle, createContentCache, formatBytes, isReference, previewOf, type AttachmentAccess, type ContentCache, type LoadedContent } from './attachments.ts';
 
 type Loaded = { phase: 'idle' } | { phase: 'loading' } | { phase: 'failed' } | ({ phase: 'ready' } & LoadedContent);
 
@@ -50,6 +50,19 @@ function SaveButton({ attachment, access, compact = false }: { attachment: Attac
   </button>;
 }
 
+function LocalAction({ attachment, access, action }: { attachment: AttachmentRef; access: AttachmentAccess; action: 'open' | 'reveal' }) {
+  const lifetime = useRef<AbortController | null>(null);
+  useEffect(() => () => lifetime.current?.abort(), []);
+  async function run() {
+    lifetime.current?.abort(); const controller = new AbortController(); lifetime.current = controller;
+    try { await access[action](attachment, controller.signal); }
+    catch (cause) { if (!controller.signal.aborted) access.report(cause); }
+  }
+  return <button className="attachment-action" onClick={() => { void run(); }}>
+    {action === 'open' ? labels.attachmentOpen : labels.attachmentReveal}
+  </button>;
+}
+
 function Viewer({ attachment, access, cache, onClose }: { attachment: AttachmentRef; access: AttachmentAccess; cache: ContentCache; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const state = useContent(attachment, access, cache, true), preview = previewOf(attachment);
@@ -82,12 +95,19 @@ function Thumbnail({ attachment, access, cache, onOpen }: { attachment: Attachme
 }
 
 function Card({ attachment, access, onOpen }: { attachment: AttachmentRef; access: AttachmentAccess; onOpen: () => void }) {
-  return <div className="attachment-card">
+  const reference = isReference(attachment);
+  return <div className={reference ? 'attachment-card attachment-reference' : 'attachment-card'}>
     <Icon name="file" />
     <div className="attachment-card-text">
       <span className="attachment-card-title">{attachmentTitle(attachment)}</span>
-      <small className="muted">{attachment.stored ? `${attachment.mediaType} · ${formatBytes(attachment.bytes)}` : `${labels.attachmentNotStored} · ${formatBytes(attachment.bytes)}`}</small>
+      {reference ?
+        <small className="muted attachment-card-path" title={attachment.path ?? undefined}>{labels.attachmentReference} · {attachment.path}</small> :
+        <small className="muted">{attachment.stored ? `${attachment.mediaType} · ${formatBytes(attachment.bytes)}` : `${labels.attachmentNotStored} · ${formatBytes(attachment.bytes)}`}</small>}
     </div>
+    {reference && <>
+      {attachment.openable && <LocalAction attachment={attachment} access={access} action="open" />}
+      <LocalAction attachment={attachment} access={access} action="reveal" />
+    </>}
     {attachment.stored && <>
       <button className="attachment-action" onClick={onOpen}>{labels.attachmentView}</button>
       <SaveButton attachment={attachment} access={access} compact />

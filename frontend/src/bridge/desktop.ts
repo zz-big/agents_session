@@ -16,6 +16,8 @@ export interface DesktopClient extends ProjectGateway {
   outline: OutlineLoader;
   attachment(key: AttachmentKey, signal: AbortSignal): Promise<AttachmentContent>;
   saveAttachment(key: AttachmentKey, signal: AbortSignal): Promise<boolean>;
+  revealAttachment(key: AttachmentKey, signal: AbortSignal): Promise<void>;
+  openAttachment(key: AttachmentKey, signal: AbortSignal): Promise<void>;
 }
 export type Invoke = (method: string, args: readonly unknown[], signal: AbortSignal) => Promise<unknown>;
 type NativeCall = Promise<unknown> & { cancelOn(signal: AbortSignal): NativeCall };
@@ -115,7 +117,7 @@ export function createDesktopClient(call: Invoke = invoke): DesktopClient {
         attachments: list(data.attachments).map(value => {
           const ref = object(value), kind = text(ref.kind);
           if (!attachmentKinds.includes(kind as AttachmentKind)) throw new Error('desktop: unknown attachment kind');
-          return { session: identity(ref.session), turnSeq: sequence(ref.turnSeq), itemSeq: sequence(ref.itemSeq), index: sequence(ref.index), kind: kind as AttachmentKind, name: nullableText(ref.name), mediaType: text(ref.mediaType), bytes: count(ref.bytes), stored: flag(ref.stored) };
+          return { session: identity(ref.session), turnSeq: sequence(ref.turnSeq), itemSeq: sequence(ref.itemSeq), index: sequence(ref.index), kind: kind as AttachmentKind, name: nullableText(ref.name), mediaType: text(ref.mediaType), bytes: count(ref.bytes), stored: flag(ref.stored), path: nullableText(ref.path), openable: flag(ref.openable) };
         }),
         next: text(data.next),
       };
@@ -128,5 +130,7 @@ export function createDesktopClient(call: Invoke = invoke): DesktopClient {
       return { fileName: text(data.fileName), mediaType: text(data.mediaType), data: bytesOf(data.data) };
     },
     async saveAttachment(key, signal) { return flag(await call('main.Files.SaveAttachment', [attachmentArgument(key)], signal)); },
+    async revealAttachment(key, signal) { await call('main.Files.RevealAttachment', [attachmentArgument(key)], signal); },
+    async openAttachment(key, signal) { await call('main.Files.OpenAttachment', [attachmentArgument(key)], signal); },
   };
 }

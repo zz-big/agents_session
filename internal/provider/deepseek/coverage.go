@@ -25,7 +25,7 @@ var coverage = provider.Coverage{
 	provider.UsageCacheRead:  provider.Captured,
 	provider.UsageCacheWrite: provider.Captured,
 	provider.UsageCost:       provider.Absent,
-	provider.AttachImage:     provider.Missing,
+	provider.AttachImage:     provider.Captured,
 	provider.AttachDocument:  provider.Missing,
 	provider.AttachFile:      provider.Missing,
 }

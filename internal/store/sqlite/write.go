@@ -173,11 +173,11 @@ func (w *writeTx) toolCalls(src int64, b model.Batch) error {
 
 func (w *writeTx) attachments(src int64, b model.Batch) error {
 	for _, v := range b.Attachments {
-		if err := w.exec(`INSERT INTO attachments(agent,session,turn,item_seq,idx,source_id,kind,name,media_type,bytes,data)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?)
+		if err := w.exec(`INSERT INTO attachments(agent,session,turn,item_seq,idx,source_id,kind,name,media_type,bytes,data,path)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
 			ON CONFLICT(agent,session,turn,item_seq,idx) DO UPDATE SET source_id=excluded.source_id, kind=excluded.kind,
-			name=excluded.name, media_type=excluded.media_type, bytes=excluded.bytes, data=excluded.data`,
-			v.Session.Agent, v.Session.NativeID, v.TurnSeq, v.ItemSeq, v.Index, src, string(v.Kind), null(v.Name), v.MediaType, v.Bytes, v.Data); err != nil {
+			name=excluded.name, media_type=excluded.media_type, bytes=excluded.bytes, data=excluded.data, path=excluded.path`,
+			v.Session.Agent, v.Session.NativeID, v.TurnSeq, v.ItemSeq, v.Index, src, string(v.Kind), null(v.Name), v.MediaType, v.Bytes, v.Data, null(v.Path)); err != nil {
 			return err
 		}
 	}

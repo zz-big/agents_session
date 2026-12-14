@@ -38,7 +38,7 @@
 - `GetSession` 返回的 `SessionDetail` 不含条目正文（一个会话可达几十 MB），大小只随轮次和用量行数增长。正文用 `ListItems` 读。
 - `ItemQuery` 读一个会话在 `FromTurn` ≤ 轮次 < `BeforeTurn`（为空表示到结尾）范围内的条目。默认从范围第一条往后读；`Backward` 从范围最后一条往前读，游标继续向更早处走。两个方向的页内都按 (轮次, 条目序号) 升序。方向与范围属于查询身份，换方向的游标是 `ErrInvalidCursor`。`Kinds` 在分页前过滤，空表示全部；此时 `ToolCalls` 只含以返回条目为键的调用元数据。
 - `ItemPage` 覆盖一段 (轮次, 条目序号) 位置：从游标（或范围起点）到本页最后一条，最后一页到范围另一端。`ToolCalls` 是以该段内条目为键的调用，所以任一方向翻完一个范围时，每条条目和每个调用恰好出现一次。
-- `ItemPage.Attachments` 只是本页条目上的附件引用，不含内容；内容用 `GetAttachment` 逐个读。
+- `ItemPage.Attachments` 只是本页条目上的附件引用，不含内容；内容用 `GetAttachment` 逐个读。`Stored` 表示库里有内容；`Path` 是引用型附件在本机的原路径，这类附件没有内容（见 [provider.md](provider.md#附件)）。
 
 不分页的读取：
 

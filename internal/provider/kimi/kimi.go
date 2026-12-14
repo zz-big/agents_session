@@ -24,11 +24,13 @@ var _ provider.Provider = (*Provider)(nil)
 type Provider struct {
 	filesource.Layout
 	sessions string
+	queue    string
 }
 
 func New(home string) *Provider {
-	dataDir := filepath.Join(home, "Library", "Application Support", "kimi-desktop", "daimon-share", "daimon", "runtime", "kimi-code", "home")
-	p := &Provider{sessions: filepath.Join(dataDir, "sessions")}
+	desktop := filepath.Join(home, "Library", "Application Support", "kimi-desktop")
+	dataDir := filepath.Join(desktop, "daimon-share", "daimon", "runtime", "kimi-code", "home")
+	p := &Provider{sessions: filepath.Join(dataDir, "sessions"), queue: filepath.Join(desktop, queueAssets)}
 	p.Layout = filesource.Layout{
 		Agent:   Agent,
 		DataDir: dataDir,
@@ -45,7 +47,7 @@ func New(home string) *Provider {
 }
 
 func (*Provider) Info() provider.Info {
-	return provider.Info{Agent: Agent, DisplayName: "Kimi", ParserVersion: 2, Coverage: coverage}
+	return provider.Info{Agent: Agent, DisplayName: "Kimi", ParserVersion: 4, Coverage: coverage}
 }
 
 func descend(rel string) bool {

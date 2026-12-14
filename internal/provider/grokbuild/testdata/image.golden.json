@@ -1,0 +1,123 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "grokbuild",
+          "NativeID": "session-image"
+        },
+        "ParentID": null,
+        "Cwd": null,
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T01:05:00Z",
+        "LastActiveAt": "2026-01-01T01:05:00Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-image"
+          },
+          "Seq": 0,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T01:05:00Z",
+          "EndedAt": null,
+          "End": "completed",
+          "Model": null
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-image"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "What is in the screenshots?",
+          "Bytes": 27,
+          "At": "2026-01-01T01:05:00Z"
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-image"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Two small images.",
+          "Bytes": 17,
+          "At": null
+        }
+      ],
+      "ToolCalls": null,
+      "Attachments": [
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-image"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 0,
+          "Index": 0,
+          "Kind": "image",
+          "Name": "image-one.png",
+          "MediaType": "image/png",
+          "Bytes": 8,
+          "Data": "iVBORw0KGgo=",
+          "Path": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-image"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 0,
+          "Index": 1,
+          "Kind": "image",
+          "Name": "image-two.jpg",
+          "MediaType": "image/jpeg",
+          "Bytes": 4,
+          "Data": "anBlZw==",
+          "Path": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-image"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 0,
+          "Index": 2,
+          "Kind": "image",
+          "Name": "screenshot.png",
+          "MediaType": "image/png",
+          "Bytes": 0,
+          "Data": null,
+          "Path": "/work/example/screenshot.png"
+        }
+      ]
+    }
+  ],
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "grokbuild",
+        "Path": ".grok/agent-host-daemon/projects/work-example/agent-transcripts/session-image/session-image.jsonl",
+        "Unit": ""
+      },
+      "Key": "attachment:0:0:2",
+      "Code": "bad_attachment",
+      "Message": "image image-gone.png is missing",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

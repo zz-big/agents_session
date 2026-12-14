@@ -60,6 +60,7 @@ type Attachment struct {
 	MediaType string  `json:"media_type"`
 	Bytes     int64   `json:"bytes"`
 	Stored    bool    `json:"stored"`
+	Path      *string `json:"path,omitempty"`
 }
 type Entry struct {
 	TurnSeq     int          `json:"turn_seq"`
@@ -76,6 +77,13 @@ func (a Attachment) Label() string {
 	s := "[" + a.Kind + ": "
 	if a.Name != nil {
 		s += *a.Name + ", "
+	}
+	if a.Path != nil && !a.Stored {
+		s += a.MediaType
+		if a.Bytes > 0 {
+			s += ", " + size(a.Bytes)
+		}
+		return s + ", local file " + *a.Path + "]"
 	}
 	s += a.MediaType + ", " + size(a.Bytes)
 	if !a.Stored {
@@ -144,7 +152,7 @@ func Entries(page store.ItemPage) []Entry {
 	attached := make(map[position][]Attachment, len(page.Attachments))
 	for _, a := range page.Attachments {
 		p := position{a.Key.TurnSeq, a.Key.ItemSeq}
-		attached[p] = append(attached[p], Attachment{Index: a.Key.Index, Kind: string(a.Kind), Name: a.Name, MediaType: a.MediaType, Bytes: a.Bytes, Stored: a.Stored})
+		attached[p] = append(attached[p], Attachment{Index: a.Key.Index, Kind: string(a.Kind), Name: a.Name, MediaType: a.MediaType, Bytes: a.Bytes, Stored: a.Stored, Path: a.Path})
 	}
 	out := make([]Entry, 0, len(page.Items))
 	for _, item := range page.Items {

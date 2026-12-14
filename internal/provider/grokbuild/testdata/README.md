@@ -12,6 +12,10 @@ text is included. The project directory `work-example` encodes `/work/example`.
 - `future.jsonl`: an unknown record type, unknown content blocks, an unknown
   end status, a half-hour negative offset, and one record whose tool paths
   match the project name in two places, so the project stays unknown.
+- `image.jsonl`: a prompt whose `<image_files>` lists an asset of its own
+  project, an asset of another project under the legacy directory, an absent
+  asset and an image outside any project, which stays a reference; the test
+  writes the first two.
 
 Tests place `main.jsonl` under the Grok Build directory and `child.jsonl` under
 the legacy Cursor directory; the migration test reuses `child.jsonl` as a

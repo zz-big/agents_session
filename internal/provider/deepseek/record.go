@@ -26,8 +26,13 @@ type turnData struct {
 }
 
 type part struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
+	Type       string `json:"type"`
+	Text       string `json:"text"`
+	Attachment *struct {
+		ID        string `json:"attachmentId"`
+		MediaType string `json:"mediaType"`
+		Name      string `json:"name"`
+	} `json:"attachment"`
 }
 
 type message struct {

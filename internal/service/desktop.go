@@ -152,6 +152,8 @@ type Attachment struct {
 	MediaType string               `json:"mediaType"`
 	Bytes     int64                `json:"bytes"`
 	Stored    bool                 `json:"stored"`
+	Path      *string              `json:"path"`
+	Openable  bool                 `json:"openable"`
 }
 
 type AttachmentContent struct {
@@ -265,7 +267,7 @@ func (d *Desktop) Items(ctx context.Context, q ItemRequest) (ItemPage, error) {
 	out.Attachments = make([]Attachment, 0, len(page.Attachments))
 	for _, a := range page.Attachments {
 		key := AttachmentKey{Session: keyOf(a.Key.Session), TurnSeq: a.Key.TurnSeq, ItemSeq: a.Key.ItemSeq, Index: a.Key.Index}
-		out.Attachments = append(out.Attachments, Attachment{AttachmentKey: key, Kind: a.Kind, Name: a.Name, MediaType: a.MediaType, Bytes: a.Bytes, Stored: a.Stored})
+		out.Attachments = append(out.Attachments, Attachment{AttachmentKey: key, Kind: a.Kind, Name: a.Name, MediaType: a.MediaType, Bytes: a.Bytes, Stored: a.Stored, Path: a.Path, Openable: openable(a.Path)})
 	}
 	return out, nil
 }
@@ -340,6 +342,62 @@ func (d *Desktop) Attachment(ctx context.Context, q AttachmentKey) (AttachmentCo
 }
 
 var ErrInsideAgentData = errors.New("refusing to write inside agent data")
+
+var (
+	ErrAttachmentWithoutPath = errors.New("attachment has no local path")
+	ErrAttachmentNotOpenable = errors.New("attachment is not a document or image that opens directly")
+)
+
+var openableExtensions = map[string]bool{
+	".pdf": true, ".doc": true, ".docx": true, ".xls": true, ".xlsx": true, ".ppt": true, ".pptx": true,
+	".txt": true, ".md": true, ".csv": true, ".json": true,
+	".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true,
+}
+
+func openable(path *string) bool {
+	return path != nil && openableExtensions[strings.ToLower(filepath.Ext(*path))]
+}
+
+func (d *Desktop) attachmentPath(ctx context.Context, q AttachmentKey) (string, error) {
+	v, err := d.r.GetAttachment(ctx, q.store())
+	if err != nil {
+		return "", err
+	}
+	if v.Path == nil || !filepath.IsAbs(*v.Path) {
+		return "", fmt.Errorf("desktop: %w", ErrAttachmentWithoutPath)
+	}
+	if _, err := os.Lstat(*v.Path); err != nil {
+		return "", fmt.Errorf("desktop: attachment file: %w", err)
+	}
+	return *v.Path, nil
+}
+
+func RevealAttachment(ctx context.Context, d *Desktop, q AttachmentKey, reveal func(path string) error) error {
+	path, err := d.attachmentPath(ctx, q)
+	if err != nil {
+		return err
+	}
+	return reveal(path)
+}
+
+func OpenAttachment(ctx context.Context, d *Desktop, q AttachmentKey, open func(path string) error) error {
+	path, err := d.attachmentPath(ctx, q)
+	if err != nil {
+		return err
+	}
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return fmt.Errorf("desktop: attachment file: %w", err)
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return fmt.Errorf("desktop: attachment file: %w", err)
+	}
+	if !info.Mode().IsRegular() || !openable(&target) {
+		return fmt.Errorf("desktop: %w: %s", ErrAttachmentNotOpenable, filepath.Base(path))
+	}
+	return open(target)
+}
 
 func SaveAttachment(ctx context.Context, d *Desktop, q AttachmentKey, choose func(fileName string) (string, error)) (bool, error) {
 	content, err := d.Attachment(ctx, q)

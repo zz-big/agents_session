@@ -1,0 +1,3 @@
+{"role":"user","message":{"content":[{"type":"text","text":"<image_files>\nThe following images were provided by the user and saved to disk for future use:\n1. /Users/me/.grok/agent-host-daemon/projects/work-example/assets/image-one.png\n2. /Users/me/.cursor/projects/other-project/assets/image-two.jpg\n3. /Users/me/.grok/agent-host-daemon/projects/work-example/assets/image-gone.png\n4. /work/example/screenshot.png\n\nThese files can be read with tools.\n</image_files>\n<timestamp>Thursday, Jan 1, 2026, 9:05 AM (UTC+8)</timestamp>\n<user_query>\nWhat is in the screenshots?\n</user_query>"}]}}
+{"role":"assistant","message":{"content":[{"type":"text","text":"Two small images."}]}}
+{"type":"turn_ended","status":"success"}
