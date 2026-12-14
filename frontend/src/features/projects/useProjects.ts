@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { AgentName } from '../../domain/agent.ts';
 import type { ProjectSelection } from '../../domain/project.ts';
 import { useAsync, useLifetimeSignal, type Phase } from '../../lib/async.ts';
@@ -46,8 +46,16 @@ export function useProjects(gateway: ProjectGateway, report: (cause: unknown) =>
   };
 }
 
-export function useMachineProjects(load: ((signal: AbortSignal) => Promise<ProjectSelection>) | null): { state: Phase<ProjectSelection> | null; retry: () => void } {
+export const machineRetryMs = 5000;
+
+export function useMachineProjects(load: ((signal: AbortSignal) => Promise<ProjectSelection>) | null, retryMs = machineRetryMs): { state: Phase<ProjectSelection> | null; retry: () => void } {
   const [attempt, setAttempt] = useState(0);
   const state = useAsync(signal => load ? load(signal) : Promise.resolve({ selected: [] }), [load, attempt]);
+  const failed = load !== null && state.phase === 'failed';
+  useEffect(() => {
+    if (!failed) return;
+    const timer = setTimeout(() => setAttempt(n => n + 1), retryMs);
+    return () => clearTimeout(timer);
+  }, [failed, attempt, retryMs]);
   return { state: load ? state : null, retry: () => setAttempt(n => n + 1) };
 }

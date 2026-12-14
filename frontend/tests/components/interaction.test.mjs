@@ -9,7 +9,7 @@ for (const name of ['window', 'document', 'navigator', 'HTMLElement', 'Node', 'M
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-let React, createRoot, Reader, labels;
+let React, createRoot, Reader, labels, useMachineProjects, App;
 before(async () => {
   const mode = process.env.NODE_ENV;
   await build({ configFile: false, logLevel: 'silent', build: {
@@ -19,7 +19,7 @@ before(async () => {
   if (mode === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = mode;
   React = (await import('react')).default;
   ({ createRoot } = await import('react-dom/client'));
-  ({ Reader, labels } = await import('../../build/interaction-tests/render-entry.js'));
+  ({ Reader, labels, useMachineProjects, App } = await import('../../build/interaction-tests/render-entry.js'));
 });
 after(() => window.happyDOM.close());
 
@@ -127,4 +127,51 @@ test('a handle on the start edge of a pane widens it when moved left', async () 
   await React.act(() => handle.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
   assert.equal(handle.getAttribute('aria-valuenow'), String(sidebarPane.initial + 16));
   await React.act(() => root.unmount());
+});
+
+test('another machine\'s project list tries again by itself after it fails, until it loads', async () => {
+  let calls = 0, seen = null;
+  const load = async () => { calls++; if (calls < 3) throw new Error('not up yet'); return { selected: ['/elsewhere/app'] }; };
+  function Probe() { seen = useMachineProjects(load, 1).state; return null; }
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  await React.act(() => root.render(React.createElement(Probe)));
+  for (let i = 0; i < 20 && seen?.phase !== 'ready'; i++) await React.act(() => new Promise(resolve => setTimeout(resolve, 5)));
+  assert.equal(calls, 3);
+  assert.deepEqual(seen, { phase: 'ready', value: { selected: ['/elsewhere/app'] } });
+  await React.act(() => new Promise(resolve => setTimeout(resolve, 10)));
+  assert.equal(calls, 3, 'stops retrying once loaded');
+  await React.act(() => root.unmount());
+  container.remove();
+});
+
+test('the app opens on this Mac every time, and another machine chosen in the picker is read-only', async () => {
+  const storage = { values: new Map([['asx.machine', 'asx-studio']]), getItem(k) { return this.values.get(k) ?? null; }, setItem(k, v) { this.values.set(k, v); }, removeItem(k) { this.values.delete(k); } };
+  const view = machine => ({
+    machine, projects: async () => machine === '' ? { selected: [] } : { selected: ['/elsewhere/app'] }, sessions: async () => ({ sessions: [], next: '' }),
+    search: async () => ({ hits: [], next: '' }), summary: async () => { throw new Error('unused'); },
+  });
+  const client = {
+    ...view(''), agents: async () => [], selectProjects: async () => ({ selected: [] }), chooseFolder: async () => '',
+    machines: async () => ['asx-studio'], probeMachine: async () => ({ online: true, sessions: 1, problem: '', error: '' }),
+    on(machine) { return machine === '' ? this : { ...this, ...view(machine) }; },
+  };
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const footer = () => container.querySelector('.sidebar-footer .machine-trigger span').textContent;
+  await React.act(() => root.render(React.createElement(App, { client, storage, reload() {} })));
+  await settle();
+  assert.equal(footer(), labels.thisMachine, 'starts on this Mac even with an old choice stored');
+  assert(container.textContent.includes(labels.addProject));
+  await React.act(() => container.querySelector('.machine-trigger').dispatchEvent(new window.MouseEvent('click', { bubbles: true })));
+  await settle();
+  const studio = [...container.querySelectorAll('[role="menuitemradio"]')].find(item => item.textContent.includes('asx-studio'));
+  await React.act(() => studio.dispatchEvent(new window.MouseEvent('click', { bubbles: true })));
+  await settle();
+  assert.equal(footer(), 'asx-studio');
+  assert(!container.textContent.includes(labels.addProject));
+  await React.act(() => root.unmount());
+  container.remove();
 });

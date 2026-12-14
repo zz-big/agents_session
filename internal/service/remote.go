@@ -24,7 +24,6 @@ type RemoteAccess struct {
 	LoginURL string         `json:"loginUrl"`
 	Stalled  bool           `json:"stalled"`
 	Address  string         `json:"address"`
-	Command  string         `json:"command"`
 	Error    string         `json:"error"`
 	Devices  []RemoteDevice `json:"devices"`
 }
@@ -47,9 +46,6 @@ func (d *Desktop) RemoteAccess(ctx context.Context) (RemoteAccess, error) {
 	}
 	out := RemoteAccess{State: string(st.State), LoginURL: st.LoginURL, Stalled: st.Stalled, Address: st.Address, Error: st.Error,
 		Devices: devices(st.Devices)}
-	if st.Address != "" {
-		out.Command = "asx remote add " + st.Address
-	}
 	return out, nil
 }
 

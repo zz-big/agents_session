@@ -99,7 +99,7 @@ func reportServing(w io.Writer, a service.RemoteAccess, shown map[string]bool) e
 		lines = append(lines, "sign in to Tailscale: "+a.LoginURL)
 	case a.State == string(remote.HostRunning):
 		lines = append(lines, fmt.Sprintf("serving %s (read-only); Ctrl-C stops, asx remote serve off keeps it off", a.Address),
-			"on another computer: "+a.Command)
+			"on another computer: asx remote add "+a.Address)
 	default:
 		lines = append(lines, "connecting to Tailscale…")
 	}

@@ -6,13 +6,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import zhCatalog from '../../../i18n/desktop.zh-CN.json' with { type: 'json' };
 import enCatalog from '../../../i18n/desktop.en.json' with { type: 'json' };
 
-let labels, IntegrationList, RemoteAccessView, ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList, SessionInfo, TurnNav, SettingsPanel, SettingsSectionBody, ProjectFolders, EmptyReader;
+let notices, reportUncaught, labels, IntegrationList, OutboundView, RemoteAccessView, ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList, SessionInfo, TurnNav, SettingsPanel, SettingsSectionBody, ProjectFolders, EmptyReader;
 before(async () => {
   await build({ configFile: false, logLevel: 'silent', build: {
     ssr: 'tests/render-entry.tsx', outDir: 'build/component-tests', emptyOutDir: true,
     rollupOptions: { output: { entryFileNames: 'render-entry.js' } },
   } });
-  ({ labels, IntegrationList, RemoteAccessView, ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList, SessionInfo, TurnNav, SettingsPanel, SettingsSectionBody, ProjectFolders, EmptyReader } = await import('../../build/component-tests/render-entry.js'));
+  ({ notices, reportUncaught, labels, IntegrationList, OutboundView, RemoteAccessView, ProjectSection, Reader, App, Sidebar, Conversation, SearchDialog, AgentIcon, AgentNames, agentList, SessionInfo, TurnNav, SettingsPanel, SettingsSectionBody, ProjectFolders, EmptyReader } = await import('../../build/component-tests/render-entry.js'));
 });
 const session = { agent: 'example', nativeId: 'fixture' };
 const summary = { session, title: '<img src="https://example.com/track" onerror="alert(1)">', cwd: '/work/example', project: '/work/example', branch: null, startedAt: null, lastActiveAt: null, turns: 0 };
@@ -96,20 +96,6 @@ test('application shell lays out the sidebar at its saved width with a handle to
   }, storage: memoryStorage({ 'asx.sidebarWidth': '320' }) }));
   assert(/<main class="desktop"[^>]*style="--sidebar-width:320px"/.test(markup));
   assert(new RegExp(`role="separator"[^>]*aria-label="${labels.resizeSidebar}"[^>]*aria-valuenow="320"`).test(markup));
-});
-
-test('another machine is read-only: the footer names it and nothing offers to add a project there', () => {
-  const client = {
-    agents: ssrOnly, projects: ssrOnly, selectProjects: ssrOnly, chooseFolder: ssrOnly, sessions: ssrOnly, summary: ssrOnly,
-    search: async () => ({ hits: [], next: '' }), loadPage: ssrOnly, machines: ssrOnly, machine: '', on() { return this; },
-  };
-  const elsewhere = renderToStaticMarkup(createElement(App, { client, storage: memoryStorage({ 'asx.machine': 'asx-studio' }) }));
-  const footer = elsewhere.match(/<footer class="sidebar-footer">([\s\S]*?)<\/footer>/)?.[1];
-  assert(footer?.includes('<span>asx-studio</span>'));
-  assert(!elsewhere.includes(labels.addProject));
-  const here = renderToStaticMarkup(createElement(App, { client, storage: memoryStorage({}) }));
-  assert(here.match(/<footer class="sidebar-footer">([\s\S]*?)<\/footer>/)?.[1].includes(`<span>${labels.thisMachine}</span>`));
-  assert(here.includes(labels.addProject));
 });
 
 const settingsProps = { theme: 'dark', onTheme() {}, language: 'en', onLanguage() {}, onClose() {}, projects: createElement('p', null, 'folder slot'), integrations: createElement('p', null, 'integration slot'), remote: createElement('p', null, 'remote slot') };
@@ -348,33 +334,59 @@ test('the empty reader names the add-folder action once when there are no projec
   assert(render(true).includes(`<h1>${labels.pickSession}</h1>`));
 });
 
-test('remote access shows sign-in while Tailscale waits for login, and the copyable command once running', () => {
-  const base = { loginUrl: '', stalled: false, address: '', command: '', error: '', devices: [] };
+const html = text => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll("'", '&#x27;');
+
+test('access to this Mac is one switch whose line says what it waits for, and the bare address once on', () => {
+  const base = { loginUrl: '', stalled: false, address: '', error: '', devices: [] };
   const render = value => renderToStaticMarkup(createElement(RemoteAccessView, { state: { phase: 'ready', value, busy: null, error: null }, now: 0, onApply() {}, onRetry() {} }));
   const off = render({ ...base, state: 'off' });
-  assert(off.includes(labels.remoteTurnOn) && off.includes(labels.remoteStateOff) && off.includes(labels.remoteAccessHint) && !off.includes(labels.remoteDevices) && !off.includes(labels.remoteForget));
+  assert(off.includes('role="switch" aria-checked="false"') && off.includes(labels.remoteAllowAccess) && !off.includes('<small') && !off.includes(labels.remoteForget));
   const login = render({ ...base, state: 'login', loginUrl: 'https://login.example.com/a' });
-  assert(login.includes(labels.remoteSignIn) && login.includes(labels.remoteTurnOff) && !login.includes('https://login.example.com/a') && !login.includes(labels.remoteStalled) && !login.includes(labels.remoteForget));
+  assert(login.includes(labels.remoteNeedsLogin) && login.includes(`>${labels.remoteSignIn}<`) && login.includes('aria-checked="true"') && !login.includes('https://login.example.com/a'));
   const stuck = render({ ...base, state: 'login', stalled: true });
-  assert(stuck.includes(labels.remoteStalled) && stuck.includes(labels.remoteTurnOff) && !stuck.includes(`>${labels.remoteSignIn}<`));
-  const running = render({ ...base, state: 'running', address: 'asx-mac.example.ts.net', command: 'asx remote add asx-mac.example.ts.net' });
-  assert(running.includes('<code>asx remote add asx-mac.example.ts.net</code>') && running.includes(labels.remoteStateRunning) && running.includes('<small>asx-mac.example.ts.net</small>') && running.includes(labels.remoteConnectHint) && running.includes(labels.remoteNoDevices) && running.includes(labels.remoteForget));
+  assert(stuck.includes(html(labels.remoteCannotConnect)) && !stuck.includes(`>${labels.remoteSignIn}<`));
+  const running = render({ ...base, state: 'running', address: 'asx-mac.example.ts.net' });
+  assert(running.includes('<small role="status">asx-mac.example.ts.net</small>') && running.includes(labels.remoteForget) && !running.includes('<code>'));
 });
 
-test('remote access lists every device that queried this Mac with its status, last visit and actions', () => {
+test('devices that came to this Mac sit under the switch, waiting ones first, with their account, any waiting or blocked status, visit and actions', () => {
   const now = Date.parse('2026-01-02T03:10:00Z');
   const device = (id, name, status) => ({ id, name, user: `${name}@example.com`, lastSeen: '2026-01-02T03:04:05Z', status });
-  const value = { state: 'running', loginUrl: '', stalled: false, address: 'h', command: 'asx remote add h', error: '',
+  const value = { state: 'running', loginUrl: '', stalled: false, address: 'h', error: '',
     devices: [device('n1', 'laptop', 'own'), device('n2', 'guest-box', 'waiting'), device('n3', 'work-box', 'allowed'), device('n4', 'old-box', 'blocked')] };
   const markup = renderToStaticMarkup(createElement(RemoteAccessView, { state: { phase: 'ready', value, busy: 'allow:n2', error: null }, now, onApply() {}, onRetry() {} }));
-  assert(markup.includes(labels.remoteDevices));
   const rows = markup.split('<li class="list-row remote-device ').slice(1);
   const has = (row, ...texts) => texts.every(t => row.includes(t));
   assert(has(rows[0], 'guest-box', labels.remoteStatusWaiting, 'guest-box@example.com', labels.remoteAllow, labels.remoteBlock), 'waiting devices come first');
-  assert(has(rows[1], 'laptop', labels.remoteStatusOwn, labels.remoteBlock) && !rows[1].includes('laptop@example.com') && !rows[1].includes(`>${labels.remoteAllow}<`));
-  assert(has(rows[2], 'work-box', 'work-box@example.com', labels.remoteBlock) && !rows[2].includes('remote-badge'));
+  assert(has(rows[1], 'laptop', labels.remoteBlock) && rows[1].includes('<small><time') && !rows[1].includes('laptop@example.com') && !rows[1].includes(`>${labels.remoteAllow}<`), 'own devices show only when they came');
+  assert(has(rows[2], 'work-box', '<small>work-box@example.com · <time', labels.remoteBlock), 'allowed devices show their account and when they came');
   assert(has(rows[3], 'old-box', labels.remoteStatusBlocked, labels.remoteAllow) && !rows[3].includes(`>${labels.remoteBlock}<`));
   assert(rows.every(row => row.includes(labels.time.minutes.replace('{n}', '5'))));
-  assert.equal(markup.match(/aria-busy="true"/g)?.length, 1);  const off = renderToStaticMarkup(createElement(RemoteAccessView, { state: { phase: 'ready', value: { ...value, state: 'off', address: '', command: '' }, busy: null, error: null }, now, onApply() {}, onRetry() {} }));
-  assert(off.includes(labels.remoteDevices) && off.includes('old-box') && off.includes(labels.remoteTurnOn), 'devices stay manageable while remote access is off');
+  assert.equal(markup.match(/aria-busy="true"/g)?.length, 1);
+  const off = renderToStaticMarkup(createElement(RemoteAccessView, { state: { phase: 'ready', value: { ...value, state: 'off', address: '' }, busy: null, error: null }, now, onApply() {}, onRetry() {} }));
+  assert(off.includes('old-box') && off.includes('aria-checked="false"'), 'devices stay manageable while access is off');
+});
+
+test('other computers show whether they answer, offer found ones to add, and hint at discovery while access is off', () => {
+  const props = { hosts: { phase: 'ready', value: ['asx-studio', 'asx-imac'] }, found: { phase: 'ready', value: ['asx-box'] }, discovering: true, name: '', busy: null, problem: null, onName() {}, onAdd() {}, onRemove() {},
+    probes: new Map([['asx-studio', { online: true, sessions: 1204, problem: '', error: '' }], ['asx-imac', { online: false, sessions: 0, problem: 'noAnswer', error: 'asx-imac does not answer' }]]) };
+  const markup = renderToStaticMarkup(createElement(OutboundView, props));
+  assert(markup.includes(labels.machineOnline.replace('{sessions}', (1204).toLocaleString())) && markup.includes(`>${labels.machineOffline}<`));
+  assert(markup.includes('asx-box') && markup.includes(labels.machinesFound) && !markup.includes(labels.machinesFoundHint));
+  assert.equal(markup.split(`>${labels.machineRemove}<`).length - 1, 2);
+  const quiet = renderToStaticMarkup(createElement(OutboundView, { ...props, hosts: { phase: 'ready', value: [] }, found: { phase: 'ready', value: [] }, discovering: false, problem: labels.addNotServing }));
+  assert(quiet.includes(labels.noMachines) && quiet.includes(labels.machinesFoundHint) && quiet.includes(html(labels.addNotServing)));
+});
+
+test('a call the app gave up on does not raise a notice when it fails later, while other uncaught failures do', () => {
+  const target = new EventTarget();
+  reportUncaught(target);
+  const reject = reason => { const event = new Event('unhandledrejection'); event.reason = reason; target.dispatchEvent(event); };
+  const before = notices.snapshot().length;
+  const abandoned = new Error('Unhandled rejection in cancelled promise. Reason: context canceled');
+  abandoned.name = 'CancelledRejectionError';
+  reject(abandoned);
+  assert.equal(notices.snapshot().length, before);
+  reject(new Error('desktop: list failed'));
+  assert.equal(notices.snapshot().at(-1).message, 'desktop: list failed');
 });

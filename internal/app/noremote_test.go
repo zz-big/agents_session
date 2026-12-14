@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 
 	"asx/internal/remote"
 )
@@ -25,5 +26,8 @@ func (noRemote) Forget(context.Context) error               { return errNoRemote
 func (noRemote) Allow(string) error                         { return errNoRemote }
 func (noRemote) Block(string) error                         { return errNoRemote }
 func (noRemote) Machines(context.Context) ([]string, error) { return []string{}, nil }
-func (noRemote) Resume() error                              { return nil }
-func (noRemote) Close() error                               { return nil }
+func (noRemote) DialContext(context.Context, string, string) (net.Conn, error) {
+	return nil, errNoRemote
+}
+func (noRemote) Resume() error { return nil }
+func (noRemote) Close() error  { return nil }

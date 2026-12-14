@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sessionKey, sessionRef } from '../src/domain/session.ts';
 import { historyLocation } from '../src/domain/history.ts';
+import { selectionOn } from '../src/app/useNavigation.ts';
 import { highlight, plainSnippet } from '../src/features/search/search.ts';
 import { folderName, relativeTime } from '../src/lib/format.ts';
 import { toolDetail, toolLabel } from '../src/features/reader/conversation/tools.ts';
@@ -119,4 +120,11 @@ test('scrolling back to the bottom resumes following new content', async () => {
   box.scrollTop = 4600;
   follow.observe(box);
   assert.deepEqual(follow.target, { kind: 'bottom' });
+});
+
+test('a session chosen on one machine is not shown, and so not read, once another machine is chosen', () => {
+  const chosen = { machine: 'asx-studio', summary: { session: { agent: 'codex', nativeId: 'remote-only' } }, position: null };
+  assert.equal(selectionOn(chosen, 'asx-studio'), chosen);
+  assert.equal(selectionOn(chosen, ''), null);
+  assert.equal(selectionOn(null, ''), null);
 });

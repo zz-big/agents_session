@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -27,8 +28,6 @@ type Machines struct {
 func NewMachines(dataDir string, dial func(host string) (MachineReader, error)) *Machines {
 	return &Machines{dataDir: dataDir, dial: dial, open: map[string]MachineReader{}}
 }
-
-func DialMachine(host string) (MachineReader, error) { return remote.Dial(host) }
 
 func (m *Machines) List() ([]string, error) { return remote.LoadMachines(m.dataDir) }
 
@@ -87,8 +86,34 @@ type MachineList struct {
 }
 
 type MachineProbe struct {
-	Online bool   `json:"online"`
-	Error  string `json:"error"`
+	Online   bool   `json:"online"`
+	Sessions int    `json:"sessions"`
+	Problem  string `json:"problem"`
+	Error    string `json:"error"`
+}
+
+type MachineAdd struct {
+	Machines []string `json:"machines"`
+	Problem  string   `json:"problem"`
+}
+
+const (
+	ProblemInvalidName = "invalidName"
+	ProblemNotFound    = "notFound"
+	ProblemNoAnswer    = "noAnswer"
+	ProblemNotServing  = "notServing"
+	ProblemForbidden   = "forbidden"
+)
+
+func problemOf(err error) string {
+	var u remote.Unreachable
+	switch {
+	case errors.As(err, &u):
+		return map[remote.Reason]string{remote.NotFound: ProblemNotFound, remote.NoAnswer: ProblemNoAnswer, remote.NotServing: ProblemNotServing}[u.Reason]
+	case errors.Is(err, remote.ErrForbidden):
+		return ProblemForbidden
+	}
+	return ""
 }
 
 func (d *Desktop) Machines() (MachineList, error) {
@@ -101,18 +126,25 @@ func (d *Desktop) ProbeMachine(ctx context.Context, host string) (MachineProbe, 
 	if err != nil {
 		return MachineProbe{}, err
 	}
-	if _, err := r.Counts(ctx); err != nil {
+	counts, err := r.Counts(ctx)
+	if err != nil {
 		if ctx.Err() != nil {
 			return MachineProbe{}, ctx.Err()
 		}
-		return MachineProbe{Error: err.Error()}, nil
+		return MachineProbe{Problem: problemOf(err), Error: err.Error()}, nil
 	}
-	return MachineProbe{Online: true}, nil
+	return MachineProbe{Online: true, Sessions: counts.Sessions}, nil
 }
 
-func (d *Desktop) AddMachine(ctx context.Context, host string) (MachineList, error) {
+func (d *Desktop) AddMachine(ctx context.Context, host string) (MachineAdd, error) {
+	if remote.ValidHost(host) != nil {
+		return MachineAdd{Problem: ProblemInvalidName}, nil
+	}
 	hosts, err := d.machines.Add(ctx, host)
-	return MachineList{Machines: hosts}, err
+	if problem := problemOf(err); problem != "" {
+		return MachineAdd{Problem: problem}, nil
+	}
+	return MachineAdd{Machines: hosts}, err
 }
 
 func (d *Desktop) RemoveMachine(host string) (MachineList, error) {

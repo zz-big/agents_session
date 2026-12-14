@@ -2,7 +2,7 @@ import type { AgentName } from '../domain/agent.ts';
 import { attachmentKinds, historyLocation, itemKinds, type AttachmentContent, type AttachmentKey, type HistoryPage, type OutlineTurn, type PageRequest } from '../domain/history.ts';
 import { integrationStates, type Integrations } from '../domain/integration.ts';
 import type { ProjectSelection } from '../domain/project.ts';
-import { deviceStatuses, remoteStates, type MachineProbe, type RemoteAccess, type RemoteDevice } from '../domain/remote.ts';
+import { deviceStatuses, machineProblems, remoteStates, type MachineAdd, type MachineProbe, type RemoteAccess, type RemoteDevice } from '../domain/remote.ts';
 import { searchFields, type SearchPage } from '../domain/search.ts';
 import type { SessionDetail, SessionIdentity, SessionPage, SessionSummary } from '../domain/session.ts';
 import { toError } from '../lib/errors.ts';
@@ -12,7 +12,7 @@ export interface DesktopClient {
   on(machine: string): DesktopClient;
   machines(signal: AbortSignal): Promise<readonly string[]>;
   probeMachine(host: string, signal: AbortSignal): Promise<MachineProbe>;
-  addMachine(host: string, signal: AbortSignal): Promise<readonly string[]>;
+  addMachine(host: string, signal: AbortSignal): Promise<MachineAdd>;
   removeMachine(host: string, signal: AbortSignal): Promise<readonly string[]>;
   discoverMachines(signal: AbortSignal): Promise<readonly string[]>;
   projects(signal: AbortSignal): Promise<ProjectSelection>;
@@ -73,6 +73,7 @@ function oneOf<T extends string>(values: readonly T[], what: string) {
 const state = oneOf(integrationStates, 'integration state'), searchField = oneOf(searchFields, 'search field');
 const remoteState = oneOf(remoteStates, 'remote access state');
 const deviceStatus = oneOf(deviceStatuses, 'device status');
+const machineProblem = oneOf(machineProblems, 'machine problem');
 const itemKind = oneOf(itemKinds, 'item kind'), attachmentKind = oneOf(attachmentKinds, 'attachment kind');
 function list(value: unknown): readonly unknown[] { if (value === null) return []; if (!Array.isArray(value)) throw new Error('desktop: expected array'); return value; }
 function identity(value: unknown): SessionIdentity { const key = object(value); return { agent: text(key.agent), nativeId: text(key.nativeId) }; }
@@ -100,7 +101,7 @@ function deviceOf(value: unknown): RemoteDevice {
 function remoteAccessOf(value: unknown): RemoteAccess {
   const r = object(value);
   return {
-    state: remoteState(r.state), loginUrl: text(r.loginUrl), stalled: flag(r.stalled), address: text(r.address), command: text(r.command), error: text(r.error),
+    state: remoteState(r.state), loginUrl: text(r.loginUrl), stalled: flag(r.stalled), address: text(r.address), error: text(r.error),
     devices: list(r.devices).map(deviceOf),
   };
 }
@@ -133,8 +134,8 @@ export function createDesktopClient(call: Invoke = invoke, machine = ''): Deskto
     machine,
     on(next) { return next === machine ? this : createDesktopClient(call, next); },
     async machines(signal) { return machineList(await call(method('Machines'), [], signal)); },
-    async probeMachine(host, signal) { const probe = object(await call(method('ProbeMachine'), [host], signal)); return { online: flag(probe.online), error: text(probe.error) }; },
-    async addMachine(host, signal) { return machineList(await call(method('AddMachine'), [host], signal)); },
+    async probeMachine(host, signal) { const probe = object(await call(method('ProbeMachine'), [host], signal)); return { online: flag(probe.online), sessions: count(probe.sessions), problem: machineProblem(probe.problem), error: text(probe.error) }; },
+    async addMachine(host, signal) { const added = object(await call(method('AddMachine'), [host], signal)); return { machines: list(added.machines).map(text), problem: machineProblem(added.problem) }; },
     async removeMachine(host, signal) { return machineList(await call(method('RemoveMachine'), [host], signal)); },
     async discoverMachines(signal) { return list(await call(method('DiscoverMachines'), [], signal)).map(text); },
     async agents(signal) {

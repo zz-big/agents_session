@@ -49,6 +49,7 @@ var ErrInUse = errors.New("app: data directory is in use by another asx process"
 
 type RemoteHost interface {
 	service.RemoteHost
+	remote.Dialer
 	Resume() error
 	Close() error
 }
@@ -75,7 +76,9 @@ func New(cfg config.Config, newRemote NewRemoteHost) (*Core, error) {
 	core.remote = newRemote(filepath.Join(cfg.DataDir, "tailscale"), hostname, remote.Source{Reader: core.store, Projects: core.scope.Selected}, access)
 	core.Desktop = service.NewDesktop(core.store, core.scope, core.Control, agentNames(ps), func(ctx context.Context) ([]string, error) {
 		return dataDirs(ctx, ps)
-	}, install.New(cfg.Home, skills.ASX, command, skillRoots(ps)), core.remote, service.NewMachines(cfg.DataDir, service.DialMachine))
+	}, install.New(cfg.Home, skills.ASX, command, skillRoots(ps)), core.remote, service.NewMachines(cfg.DataDir, func(host string) (service.MachineReader, error) {
+		return remote.DialVia(host, core.remote.DialContext)
+	}))
 	return core, nil
 }
 

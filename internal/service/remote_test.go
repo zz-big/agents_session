@@ -31,15 +31,15 @@ func (h *fakeHost) Allow(string) error                         { return h.fail }
 func (h *fakeHost) Block(string) error                         { return h.fail }
 func (h *fakeHost) Machines(context.Context) ([]string, error) { return h.machines, h.fail }
 
-func TestRemoteAccessOffersTheCommandOnlyOnceTheHostHasAnAddress(t *testing.T) {
+func TestRemoteAccessPassesLoginStallAddressAndDevicesThrough(t *testing.T) {
 	h := &fakeHost{status: remote.HostStatus{State: remote.HostLogin, LoginURL: "https://login.example.com/a"}}
 	d := NewDesktop(nil, nil, nil, nil, nil, nil, h, nil)
 	got, err := d.RemoteAccess(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Command != "" || got.LoginURL == "" || got.State != "login" {
-		t.Fatalf("got %+v, want a login link and no command", got)
+	if got.Address != "" || got.LoginURL == "" || got.State != "login" {
+		t.Fatalf("got %+v, want a login link and no address", got)
 	}
 	h.status = remote.HostStatus{State: remote.HostLogin, Stalled: true}
 	if got, err = d.RemoteAccess(context.Background()); err != nil || !got.Stalled {
@@ -52,7 +52,7 @@ func TestRemoteAccessOffersTheCommandOnlyOnceTheHostHasAnAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []RemoteDevice{{ID: "n2", Name: "guest", User: "friend@example.com", LastSeen: "2026-01-02T02:04:05Z", Status: "waiting"}}
-	if got.Command != "asx remote add asx-mac.example.ts.net" || !slices.Equal(got.Devices, want) {
+	if got.Address != "asx-mac.example.ts.net" || !slices.Equal(got.Devices, want) {
 		t.Fatalf("got %+v", got)
 	}
 }

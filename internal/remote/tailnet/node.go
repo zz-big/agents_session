@@ -6,6 +6,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"tailscale.com/client/local"
 	"tailscale.com/tsnet"
@@ -70,16 +71,33 @@ func (n *tailnetNode) whois(ctx context.Context, addr string) (remote.Peer, erro
 	}, nil
 }
 
-func (n *tailnetNode) peers(ctx context.Context) ([]string, error) {
+func (n *tailnetNode) peers(ctx context.Context) ([]peer, error) {
 	st, err := n.lc.Status(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]string, 0, len(st.Peer))
+	out := make([]peer, 0, len(st.Peer))
 	for _, p := range st.Peer {
-		out = append(out, strings.ToLower(p.HostName))
+		name, _, _ := strings.Cut(strings.TrimSuffix(p.DNSName, "."), ".")
+		out = append(out, peer{name: strings.ToLower(name), hostname: strings.ToLower(p.HostName), online: p.Online,
+			mine: st.Self != nil && p.UserID == st.Self.UserID})
 	}
 	return out, nil
+}
+
+func (n *tailnetNode) dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	c, err := n.srv.Dial(ctx, network, addr)
+	return c, systemDialError(err)
+}
+
+const netstackRefused = "connection was refused"
+
+func systemDialError(err error) error {
+	var op *net.OpError
+	if errors.As(err, &op) && op.Err != nil && op.Err.Error() == netstackRefused {
+		return &net.OpError{Op: op.Op, Net: op.Net, Source: op.Source, Addr: op.Addr, Err: syscall.ECONNREFUSED}
+	}
+	return err
 }
 
 func (n *tailnetNode) logout(ctx context.Context) error { return n.lc.Logout(ctx) }

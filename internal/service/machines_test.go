@@ -87,14 +87,17 @@ func TestDesktopRefusesMachinesThatAreNotListed(t *testing.T) {
 func TestDesktopAddsOnlyReachableMachinesAndProbesTheRest(t *testing.T) {
 	d := machinesFixture(t, map[string]MachineReader{"asx-studio": remoteMachine(t, nil)}, nil)
 	ctx := context.Background()
-	if _, err := d.AddMachine(ctx, "asx-imac"); !errors.Is(err, remote.ErrUnreachable) {
-		t.Fatalf("adding an unreachable machine: %v", err)
+	if got, err := d.AddMachine(ctx, "asx-imac"); err != nil || got.Problem != ProblemNoAnswer || got.Machines != nil {
+		t.Fatalf("adding an unreachable machine: %+v, %v", got, err)
+	}
+	if got, err := d.AddMachine(ctx, "bad name"); err != nil || got.Problem != ProblemInvalidName {
+		t.Fatalf("adding a malformed name: %+v, %v", got, err)
 	}
 	list, err := d.AddMachine(ctx, "asx-studio")
 	if err != nil || !slices.Equal(list.Machines, []string{"asx-studio"}) {
 		t.Fatalf("list %v, %v", list, err)
 	}
-	if probe, err := d.ProbeMachine(ctx, "asx-studio"); err != nil || !probe.Online {
+	if probe, err := d.ProbeMachine(ctx, "asx-studio"); err != nil || !probe.Online || probe.Sessions != 1 {
 		t.Fatalf("probe %+v, %v", probe, err)
 	}
 	if list, err := d.RemoveMachine("asx-studio"); err != nil || len(list.Machines) != 0 {

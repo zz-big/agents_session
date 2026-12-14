@@ -59,11 +59,11 @@ func TestRemoteServePrintsTheLoginLinkTheUseCommandAndWaitingDevicesOnceEach(t *
 		{State: "starting"},
 		{State: "login", LoginURL: "https://login.example.com/a"},
 		{State: "login", LoginURL: "https://login.example.com/a"},
-		{State: "running", Address: "asx-host.example.ts.net", Command: "asx remote use asx-host.example.ts.net"},
-		{State: "running", Address: "asx-host.example.ts.net", Command: "asx remote use asx-host.example.ts.net", Devices: []service.RemoteDevice{guest, own}},
+		{State: "running", Address: "asx-host.example.ts.net"},
+		{State: "running", Address: "asx-host.example.ts.net", Devices: []service.RemoteDevice{guest, own}},
 	}}
 	out := string(successful(t, serving(t, s), "remote", "serve"))
-	for _, want := range []string{"https://login.example.com/a", "asx remote use asx-host.example.ts.net", "asx remote allow n2"} {
+	for _, want := range []string{"https://login.example.com/a", "asx remote add asx-host.example.ts.net", "asx remote allow n2"} {
 		if strings.Count(out, want) != 1 {
 			t.Errorf("%q appears %d times in:\n%s", want, strings.Count(out, want), out)
 		}

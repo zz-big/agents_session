@@ -30,7 +30,9 @@ export class ErrorBoundary extends Component<{ fallback: (error: Error, reset: (
   }
 }
 
-export function reportUncaught(target: Window) {
+const abandoned = (reason: unknown) => reason instanceof Error && reason.name === 'CancelledRejectionError';
+
+export function reportUncaught(target: Pick<Window, 'addEventListener'>) {
   target.addEventListener('error', event => { notices.push(event.error ?? event.message); });
-  target.addEventListener('unhandledrejection', event => { notices.push(event.reason); });
+  target.addEventListener('unhandledrejection', event => { if (!abandoned(event.reason)) notices.push(event.reason); });
 }

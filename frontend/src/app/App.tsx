@@ -1,5 +1,5 @@
 import './shell.css';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { DesktopClient } from '../bridge/desktop.ts';
 import type { AgentName } from '../domain/agent.ts';
 import { useClock } from '../lib/clock.ts';
@@ -8,13 +8,13 @@ import { ProjectFolders, ProjectSection, useMachineProjects, useProjects } from 
 import { Reader, type AttachmentAccess } from '../features/reader/index.ts';
 import { SearchDialog } from '../features/search/index.ts';
 import { AgentIntegrations } from '../features/integrations/index.ts';
-import { knownMachine, MachinePicker, MachineSettings, RemoteAccessSettings, useMachines } from '../features/remote/index.ts';
+import { knownMachine, MachinePicker, RemoteSettings, useMachines } from '../features/remote/index.ts';
 import { AgentNames, agentNameMap } from '../components/ui/AgentIcon.tsx';
 import { widthVariable } from '../components/ui/ResizeHandle.tsx';
 import { EmptyReader } from './EmptyReader.tsx';
 import { ErrorBoundary } from './NoticeStack.tsx';
 import { notices } from './notices.ts';
-import { changeLanguage, infoPane, readLanguage, sidebarPane, useMachine, usePaneWidth, useTheme, type PreferenceStorage } from './preferences.ts';
+import { changeLanguage, infoPane, readLanguage, sidebarPane, usePaneWidth, useTheme, type PreferenceStorage } from './preferences.ts';
 import { SettingsPanel } from './SettingsPanel.tsx';
 import { useCommandKey } from './shortcuts.ts';
 import { Sidebar } from './Sidebar.tsx';
@@ -28,12 +28,12 @@ export function agentList(agents: readonly AgentName[]): string {
 export function App({ client, storage, reload, settingsAtStart = false }: { client: DesktopClient; storage: PreferenceStorage; reload: () => void; settingsAtStart?: boolean }) {
   const projects = useProjects(client, report);
   const machines = useMachines(client);
-  const [chosen, choose] = useMachine(storage);
+  const [chosen, choose] = useState('');
   const machine = knownMachine(machines.list.phase === 'ready' ? machines.list.value : null, chosen);
   const view = useMemo(() => client.on(machine), [client, machine]);
   const local = machine === '';
   const elsewhere = useMachineProjects(local ? null : view.projects);
-  const nav = useNavigation(view.summary, report, settingsAtStart);
+  const nav = useNavigation(machine, view.summary, report, settingsAtStart);
   useEffect(() => nav.leaveMachine(), [machine]);
   const [theme, setTheme] = useTheme(storage);
   const sidebar = usePaneWidth(storage, sidebarPane), info = usePaneWidth(storage, infoPane);
@@ -57,7 +57,7 @@ export function App({ client, storage, reload, settingsAtStart = false }: { clie
   const removeProject = (path: string) => { nav.leaveProject(path); projects.remove(path); };
   return <AgentNames.Provider value={names}><main className={classes} style={widthVariable('--sidebar-width', sidebar)}>
     <Sidebar open={nav.listOpen} pane={sidebar} onSettings={nav.openSettings} onToggle={nav.toggleSidebar} onSearch={nav.openSearch} onAddProject={addHere}
-      machine={<MachinePicker machines={machines} machine={machine} onChoose={choose} onManage={nav.openSettings} />}>
+      machine={<MachinePicker machines={machines} machine={machine} onChoose={choose} />}>
       {shown.phase === 'loading' && <p className="empty" role="status">{labels.loading}</p>}
       {shown.phase === 'failed' && <div className="empty" role="alert">{shown.error.message}<button onClick={retryShown}>{labels.retry}</button></div>}
       {shownProjects?.map(project => <ProjectSection key={`${machine}\n${project}`} project={project} load={view.sessions} now={now}
@@ -74,10 +74,7 @@ export function App({ client, storage, reload, settingsAtStart = false }: { clie
     {nav.settingsOpen && <SettingsPanel theme={theme} onTheme={setTheme} onClose={nav.closeSettings}
       language={readLanguage(storage)} onLanguage={language => changeLanguage(storage, language, reload)}
       integrations={<AgentIntegrations gateway={client} />}
-      remote={<>
-        <section className="settings-section" aria-labelledby="settings-share"><h2 id="settings-share">{labels.shareThisMachine}</h2><RemoteAccessSettings gateway={client} /></section>
-        <MachineSettings machines={machines} />
-      </>}
+      remote={<RemoteSettings gateway={client} machines={machines} />}
       projects={<ProjectFolders state={projects.state} onAdd={addProject} onRemove={removeProject} onRetry={projects.retry} />} />}
     <SearchDialog key={machine} open={nav.searchOpen} search={view.search} onOpen={target => { void nav.openHit(target); }} onClose={nav.closeSearch} />
   </main></AgentNames.Provider>;

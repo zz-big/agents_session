@@ -167,7 +167,7 @@ test('search hits with fields the desktop does not offer are rejected', async ()
 });
 
 test('remote access replies are validated and unknown states rejected', async () => {
-  const reply = { state: 'running', loginUrl: '', stalled: false, address: 'asx-mac.example.ts.net', command: 'asx remote add asx-mac.example.ts.net', error: '', devices: [{ id: 'n2', name: 'guest', user: 'friend@example.com', lastSeen: '2026-01-02T03:04:05Z', status: 'waiting' }] };
+  const reply = { state: 'running', loginUrl: '', stalled: false, address: 'asx-mac.example.ts.net', error: '', devices: [{ id: 'n2', name: 'guest', user: 'friend@example.com', lastSeen: '2026-01-02T03:04:05Z', status: 'waiting' }] };
   const calls = [];
   const client = createDesktopClient(async (method, args) => { calls.push({ method, args }); return reply; });
   const got = await client.allowDevice('n2', new AbortController().signal);
@@ -189,15 +189,16 @@ test('a machine view sends its machine with every read and keeps machine managem
   const client = createDesktopClient(async (method, args) => {
     calls.push([method.split('.').pop(), args]);
     if (method.endsWith('Projects')) return { selected: ['/elsewhere/app'] };
-    if (method.endsWith('ProbeMachine')) return { online: false, error: 'no answer' };
-    return { machines: ['asx-studio'] };
+    if (method.endsWith('ProbeMachine')) return { online: false, sessions: 0, problem: 'noAnswer', error: 'no answer' };
+    return { machines: ['asx-studio'], problem: '' };
   });
   const signal = new AbortController().signal, studio = client.on('asx-studio');
   assert.equal(client.on(''), client);
   assert.equal(studio.machine, 'asx-studio');
   assert.deepEqual(await studio.projects(signal), { selected: ['/elsewhere/app'] });
-  assert.deepEqual(await studio.probeMachine('asx-studio', signal), { online: false, error: 'no answer' });
-  assert.deepEqual(await studio.addMachine('asx-studio', signal), ['asx-studio']);
+  assert.deepEqual(await studio.probeMachine('asx-studio', signal), { online: false, sessions: 0, problem: 'noAnswer', error: 'no answer' });
+  assert.deepEqual(await studio.addMachine('asx-studio', signal), { machines: ['asx-studio'], problem: '' });
   assert.deepEqual(calls, [['Projects', ['asx-studio']], ['ProbeMachine', ['asx-studio']], ['AddMachine', ['asx-studio']]]);
-  await assert.rejects(createDesktopClient(async () => ({ online: 'yes', error: '' })).probeMachine('asx-studio', signal), /boolean/);
+  await assert.rejects(createDesktopClient(async () => ({ online: 'yes', sessions: 0, problem: '', error: '' })).probeMachine('asx-studio', signal), /boolean/);
+  await assert.rejects(createDesktopClient(async () => ({ machines: [], problem: 'sideways' })).addMachine('asx-studio', signal), /unknown machine problem/);
 });

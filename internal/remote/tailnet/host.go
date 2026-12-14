@@ -30,7 +30,8 @@ type node interface {
 	backend(ctx context.Context) (state, authURL, dnsName string, err error)
 	self(ctx context.Context) (remote.Self, bool, error)
 	whois(ctx context.Context, addr string) (remote.Peer, error)
-	peers(ctx context.Context) ([]string, error)
+	peers(ctx context.Context) ([]peer, error)
+	dial(ctx context.Context, network, addr string) (net.Conn, error)
 	logout(ctx context.Context) error
 	close() error
 }
@@ -46,6 +47,7 @@ type Host struct {
 	access  *remote.Access
 	connect connectFunc
 	now     func() time.Time
+	poll    time.Duration
 
 	op sync.Mutex
 
@@ -66,7 +68,7 @@ func New(dir, hostname string, source remote.Source, access *remote.Access) *Hos
 }
 
 func newHost(dir, hostname string, source remote.Source, access *remote.Access, connect connectFunc) *Host {
-	return &Host{dir: dir, name: NodeName(hostname), source: source, access: access, connect: connect, now: time.Now}
+	return &Host{dir: dir, name: NodeName(hostname), source: source, access: access, connect: connect, now: time.Now, poll: 200 * time.Millisecond}
 }
 
 var quietOnce sync.Once
@@ -325,13 +327,47 @@ func (h *Host) Machines(ctx context.Context) ([]string, error) {
 		return nil, fmt.Errorf("remote: list machines: %w", err)
 	}
 	out := []string{}
-	for _, name := range peers {
-		if name == "asx" || strings.HasPrefix(name, "asx-") {
-			out = append(out, name)
+	for _, p := range peers {
+		asx := p.hostname == "asx" || strings.HasPrefix(p.hostname, "asx-")
+		if asx && p.online && p.mine && p.hostname != h.name && p.name != "" {
+			out = append(out, p.name)
 		}
 	}
 	slices.Sort(out)
 	return slices.Compact(out), nil
+}
+
+type peer struct {
+	name, hostname string
+	online, mine   bool
+}
+
+func (h *Host) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	h.mu.Lock()
+	r := h.run
+	h.mu.Unlock()
+	system := &net.Dialer{Timeout: remote.ConnectTimeout}
+	if r == nil {
+		return system.DialContext(ctx, network, addr)
+	}
+	for {
+		state, authURL, _, err := r.node.backend(ctx)
+		switch {
+		case err != nil:
+			return nil, fmt.Errorf("remote: node state: %w", err)
+		case state == "Running":
+			ctx, cancel := context.WithTimeout(ctx, remote.ConnectTimeout)
+			defer cancel()
+			return r.node.dial(ctx, network, addr)
+		case state == "NeedsLogin" && authURL != "":
+			return system.DialContext(ctx, network, addr)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(h.poll):
+		}
+	}
 }
 
 func (h *Host) Allow(id string) error { return h.access.Allow(id) }

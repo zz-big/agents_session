@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
@@ -10,7 +11,7 @@ import (
 
 const (
 	requestTimeout = time.Minute
-	connectTimeout = 10 * time.Second
+	ConnectTimeout = 10 * time.Second
 )
 
 func ValidHost(host string) error {
@@ -25,11 +26,22 @@ func ValidHost(host string) error {
 	return nil
 }
 
+type DialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
+
+type Dialer interface {
+	DialContext(ctx context.Context, network, addr string) (net.Conn, error)
+}
+
 func Dial(host string) (*Client, error) {
+	return DialVia(host, (&net.Dialer{Timeout: ConnectTimeout}).DialContext)
+}
+
+func DialVia(host string, dial DialFunc) (*Client, error) {
 	if err := ValidHost(host); err != nil {
 		return nil, err
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.DialContext = (&net.Dialer{Timeout: connectTimeout}).DialContext
+	transport.Proxy = nil
+	transport.DialContext = dial
 	return NewClient("http://"+host, &http.Client{Timeout: requestTimeout, Transport: transport}), nil
 }

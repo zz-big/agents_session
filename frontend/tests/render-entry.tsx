@@ -14,4 +14,7 @@ export { labels } from '../src/lib/i18n.ts';
 export { ResizeHandle } from '../src/components/ui/ResizeHandle.tsx';
 export { usePaneWidth, sidebarPane } from '../src/app/preferences.ts';
 export { IntegrationList } from '../src/features/integrations/AgentIntegrations.tsx';
-export { RemoteAccessView } from '../src/features/remote/RemoteAccess.tsx';
+export { OutboundView, RemoteAccessView } from '../src/features/remote/RemoteAccess.tsx';
+export { reportUncaught } from '../src/app/NoticeStack.tsx';
+export { notices } from '../src/app/notices.ts';
+export { useMachineProjects } from '../src/features/projects/useProjects.ts';

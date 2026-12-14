@@ -10,7 +10,7 @@ function probeLabel(probe: Probe | undefined): string {
   return probe.online ? '' : labels.machineOffline;
 }
 
-export function MachinePicker({ machines, machine, onChoose, onManage }: { machines: Machines; machine: string; onChoose: (machine: string) => void; onManage: () => void }) {
+export function MachinePicker({ machines, machine, onChoose }: { machines: Machines; machine: string; onChoose: (machine: string) => void }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -41,8 +41,6 @@ export function MachinePicker({ machines, machine, onChoose, onManage }: { machi
         </button>;
       })}
       {machines.list.phase === 'failed' && <p className="machine-menu-note" role="alert">{machines.list.error.message}</p>}
-      <hr />
-      <button role="menuitem" onClick={() => { setOpen(false); onManage(); }}><Icon name="settings" /><span className="machine-name">{labels.manageMachines}</span></button>
     </div>}
   </div>;
 }

@@ -3,6 +3,7 @@ package tailnet
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -43,11 +45,22 @@ type fakeNode struct {
 	ln        *fakeListener
 	closed    bool
 	loggedOut bool
-	peerNames []string
+	peerList  []peer
+	state     string
+	authURL   string
+	states    []string
 }
 
 func (n *fakeNode) listen() (net.Listener, error) { return n.ln, nil }
 func (n *fakeNode) backend(context.Context) (string, string, string, error) {
+	if len(n.states) > 0 {
+		state := n.states[0]
+		n.states = n.states[1:]
+		return state, "", "", nil
+	}
+	if n.state != "" {
+		return n.state, n.authURL, "", nil
+	}
 	return "Running", "", "asx-box.example.ts.net.", nil
 }
 func (n *fakeNode) self(context.Context) (remote.Self, bool, error) {
@@ -56,14 +69,17 @@ func (n *fakeNode) self(context.Context) (remote.Self, bool, error) {
 func (n *fakeNode) whois(context.Context, string) (remote.Peer, error) {
 	return remote.Peer{}, errors.New("no peers")
 }
-func (n *fakeNode) peers(context.Context) ([]string, error) { return n.peerNames, nil }
-func (n *fakeNode) logout(context.Context) error            { n.loggedOut = true; return nil }
-func (n *fakeNode) close() error                            { n.closed = true; return nil }
+func (n *fakeNode) peers(context.Context) ([]peer, error) { return n.peerList, nil }
+func (n *fakeNode) dial(context.Context, string, string) (net.Conn, error) {
+	return nil, errors.New("dialed through the node")
+}
+func (n *fakeNode) logout(context.Context) error { n.loggedOut = true; return nil }
+func (n *fakeNode) close() error                 { n.closed = true; return nil }
 
 type fakeTailnet struct {
 	gate  *testkit.Gate
 	fail  error
-	peers []string
+	peers []peer
 	mu    sync.Mutex
 	nodes []*fakeNode
 }
@@ -75,7 +91,7 @@ func (f *fakeTailnet) connect(string, string) (node, error) {
 	if f.fail != nil {
 		return nil, f.fail
 	}
-	n := &fakeNode{ln: newFakeListener(), peerNames: f.peers}
+	n := &fakeNode{ln: newFakeListener(), peerList: f.peers}
 	f.mu.Lock()
 	f.nodes = append(f.nodes, n)
 	f.mu.Unlock()
@@ -213,13 +229,22 @@ func mustStatus(t *testing.T, h *Host) remote.HostStatus {
 	return st
 }
 
-func TestMachinesListsOnlyAsxPeersAndNothingWhileOff(t *testing.T) {
+func TestMachinesListsOnlyMyOnlineAsxPeersByTheirTailnetNameAndNeverThisMachine(t *testing.T) {
 	h, f := fakeHost(t)
 	ctx := context.Background()
 	if got, err := h.Machines(ctx); err != nil || len(got) != 0 {
 		t.Fatalf("while off: %v, %v", got, err)
 	}
-	f.peers = []string{"asx-studio", "phone", "asx-imac", "asx", "asx-studio", "asxtra"}
+	f.peers = []peer{
+		{name: "asx-studio", hostname: "asx-studio", online: true, mine: true},
+		{name: "asx-imac-1", hostname: "asx-imac", online: true, mine: true},
+		{name: "asx-box-1", hostname: "asx-box", online: true, mine: true},
+		{name: "asx-old", hostname: "asx-old", online: false, mine: true},
+		{name: "asx-guest", hostname: "asx-guest", online: true, mine: false},
+		{name: "phone", hostname: "phone", online: true, mine: true},
+		{name: "asx-box-2", hostname: "asx-box", online: true, mine: true},
+	}
+	h.name = "asx-box"
 	if err := h.SetEnabled(ctx, true); err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +252,48 @@ func TestMachinesListsOnlyAsxPeersAndNothingWhileOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"asx", "asx-imac", "asx-studio"}; !slices.Equal(got, want) {
+	if want := []string{"asx-imac-1", "asx-studio"}; !slices.Equal(got, want) {
 		t.Fatalf("machines %v, want %v", got, want)
+	}
+}
+
+func TestDialingWaitsUntilTheNodeRunsAndUsesTheSystemNetworkOnlyWithoutOneOrWhileItWaitsForSignIn(t *testing.T) {
+	h, f := fakeHost(t)
+	ctx := context.Background()
+	closed := "127.0.0.1:1"
+	if _, err := h.DialContext(ctx, "tcp", closed); err == nil || err.Error() == "dialed through the node" {
+		t.Fatalf("without a node: %v", err)
+	}
+	if err := h.SetEnabled(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	h.poll = time.Millisecond
+	f.last().states = []string{"NoState", "Starting", "NeedsLogin"}
+	if _, err := h.DialContext(ctx, "tcp", closed); err == nil || err.Error() != "dialed through the node" || len(f.last().states) != 0 {
+		t.Fatalf("after starting: %v, %d states left", err, len(f.last().states))
+	}
+	f.last().state = "Starting"
+	waiting, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := h.DialContext(waiting, "tcp", closed); !errors.Is(err, context.Canceled) {
+		t.Fatalf("while never running: %v", err)
+	}
+	f.last().state, f.last().authURL = "NeedsLogin", "https://login.example.com/a"
+	if _, err := h.DialContext(ctx, "tcp", closed); err == nil || err.Error() == "dialed through the node" {
+		t.Fatalf("while waiting for sign-in: %v", err)
+	}
+}
+
+func TestANetstackRefusalReadsAsTheSystemRefusalAndOtherErrorsPassThrough(t *testing.T) {
+	refused := &net.OpError{Op: "connect", Net: "tcp", Err: errors.New("connection was refused")}
+	if got := systemDialError(fmt.Errorf("dial: %w", refused)); !errors.Is(got, syscall.ECONNREFUSED) {
+		t.Fatalf("refusal became %v", got)
+	}
+	other := &net.OpError{Op: "connect", Net: "tcp", Err: errors.New("no route to host")}
+	if got := systemDialError(other); got != other {
+		t.Fatalf("other error became %v", got)
+	}
+	if systemDialError(nil) != nil {
+		t.Fatal("no error became an error")
 	}
 }

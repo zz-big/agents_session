@@ -48,19 +48,19 @@
 
 ## App 设置
 
-“远程访问”分两部分：让别的电脑查看本机，与本机查看的其他电脑。
+“远程访问”按方向分两块：访问这台 Mac（别的电脑查本机），访问其他电脑（本机查别的电脑）。页面不写说明段落，问题只显示在所在那一行。
 
-**让别的电脑查看本机**
+**访问这台 Mac**
+- 一个“允许访问”开关；开关下一行按状态显示正在连接、先登录 Tailscale（带登录按钮）、连不上或本机地址。来访设备列在同一张卡片里，待允许的排前；每台显示名称与上次来访时间，别人的设备加账号，待允许和已阻止再加状态。
 - 入口：`Desktop.RemoteAccess`、`SetRemoteAccess`、`AllowDevice`、`BlockDevice`、`ForgetRemoteAccess`；关闭时名单仍可管理。
 - `Links.OpenRemoteLogin` 只用系统浏览器打开节点正在等待的 https 登录链接，前端不能传网址。
 - 设置页开着时每 3 秒刷新；开启 20 秒仍未连上也无登录链接时 `stalled` 为真。
 
-**其他电脑**
-- 入口：`Desktop.Machines`、`AddMachine`、`RemoveMachine`、`ProbeMachine`、`DiscoverMachines`；名单在 `machines.json`。
-- 添加前先查询一次，连不上不加；名字按节点名校验。
-- 本机节点运行时列出同一 tailnet 里名为 `asx` 或 `asx-*`、还没加过的设备，一键添加；节点未运行时只能手填。
+**访问其他电脑**
+- 入口：`Desktop.Machines`、`AddMachine`、`RemoveMachine`、`ProbeMachine`、`DiscoverMachines`；名单在 `machines.json`。打开设置页时逐台探测，显示在线与会话数，或离线、对方没开、等对方允许。
+- 添加前先查询一次，连不上不加，按原因（名称不对、找不到、无回应、对方没开、对方没允许）给一句话；这些原因以 `MachineProbe.Problem` / `MachineAdd.Problem` 传给前端。
+- “可添加”只在本机节点运行时有内容，页面开着时每 10 秒重查：同一 tailnet 里在线、与本机同一 Tailscale 用户、主机名为 `asx` 或 `asx-*`、不与本机节点同名（同一台 Mac 上另一份 App 的节点）、还没加过的设备，用 Tailscale 分配的 DNS 名首段（同名设备会带 `-1` 等后缀）。节点未运行时提示打开“允许访问”，或手填名称。
 - 切换与只读行为见 [desktop-ui.md](desktop-ui.md#21-布局)。
-- App 查询也走系统 Tailscale，不走内嵌节点：内嵌节点只在开启远程访问时运行。要不装系统 Tailscale 也能查，需在查询时启动内嵌节点并经它拨号。
 
 ## 网络
 
@@ -70,7 +70,8 @@
 
 ## 查询的一方
 
-- 经系统 Tailscale（同一账号）访问 `http://<节点名>`，不内嵌节点（每条命令要多几秒）。Linux 也可用。
+- CLI 经系统 Tailscale（同一账号）访问 `http://<节点名>`，不内嵌节点（每条命令要多几秒）。Linux 也可用。
+- App 在本机节点存在时经它拨号（`Host.DialContext`），系统 Tailscale 没开也能查；节点还在启动时等它连上（受 1 分钟请求超时限制，连上后的 10 秒连接超时另算），只有没有节点或节点在等登录时才走系统网络。两种都不走 HTTP 代理环境变量。内嵌节点的拒绝连接是一句文本错误，`tailnet` 把它换成系统的 `ECONNREFUSED`，好让“对方没开”与“找不到”分开。
 - 10 秒连不上即放弃：对方离线时 Tailscale 不回应。按原因提示：
 
 | 现象 | 常见原因 | 提示 |
