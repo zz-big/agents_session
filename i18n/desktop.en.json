@@ -127,6 +127,7 @@
   "noMachines": "No computers yet",
   "machineOnline": "Online · {sessions} sessions",
   "machineChecking": "Checking…",
+  "machineUnreachable": "Can't reach {machine}: {reason}",
   "machineOffline": "Offline",
   "machineNotServing": "Access not allowed there",
   "machineForbidden": "Another Tailscale account",

@@ -8,8 +8,9 @@ import { ProjectFolders, ProjectSection, useMachineProjects, useProjects } from 
 import { Reader, type AttachmentAccess } from '../features/reader/index.ts';
 import { SearchDialog } from '../features/search/index.ts';
 import { AgentIntegrations } from '../features/integrations/index.ts';
-import { knownMachine, MachinePicker, RemoteSettings, useMachines } from '../features/remote/index.ts';
+import { knownMachine, machineErrorExplainer, MachinePicker, RemoteSettings, useMachines } from '../features/remote/index.ts';
 import { AgentNames, agentNameMap } from '../components/ui/AgentIcon.tsx';
+import { ErrorExplain, ErrorText, PlainError } from '../components/ui/ErrorText.tsx';
 import { widthVariable } from '../components/ui/ResizeHandle.tsx';
 import { EmptyReader } from './EmptyReader.tsx';
 import { ErrorBoundary } from './NoticeStack.tsx';
@@ -33,6 +34,7 @@ export function App({ client, storage, reload, settingsAtStart = false }: { clie
   const view = useMemo(() => client.on(machine), [client, machine]);
   const local = machine === '';
   const elsewhere = useMachineProjects(local ? null : view.projects);
+  const explain = useMemo(() => local ? PlainError : machineErrorExplainer(machine, (host, signal) => client.probeMachine(host, signal)), [client, machine, local]);
   const nav = useNavigation(machine, view.summary, report, settingsAtStart);
   useEffect(() => nav.leaveMachine(), [machine]);
   const [theme, setTheme] = useTheme(storage);
@@ -55,11 +57,11 @@ export function App({ client, storage, reload, settingsAtStart = false }: { clie
   const addProject = () => { void projects.add(); };
   const addHere = local ? addProject : null;
   const removeProject = (path: string) => { nav.leaveProject(path); projects.remove(path); };
-  return <AgentNames.Provider value={names}><main className={classes} style={widthVariable('--sidebar-width', sidebar)}>
+  return <AgentNames.Provider value={names}><ErrorExplain.Provider value={explain}><main className={classes} style={widthVariable('--sidebar-width', sidebar)}>
     <Sidebar open={nav.listOpen} pane={sidebar} onSettings={nav.openSettings} onToggle={nav.toggleSidebar} onSearch={nav.openSearch} onAddProject={addHere}
       machine={<MachinePicker machines={machines} machine={machine} onChoose={choose} />}>
       {shown.phase === 'loading' && <p className="empty" role="status">{labels.loading}</p>}
-      {shown.phase === 'failed' && <div className="empty" role="alert">{shown.error.message}<button onClick={retryShown}>{labels.retry}</button></div>}
+      {shown.phase === 'failed' && <div className="empty" role="alert"><ErrorText error={shown.error} /><button onClick={retryShown}>{labels.retry}</button></div>}
       {shownProjects?.map(project => <ProjectSection key={`${machine}\n${project}`} project={project} load={view.sessions} now={now}
         selected={selection?.summary.session ?? null} onSelect={nav.select} />)}
       {shownProjects && !hasProjects && <p className="empty">{labels.noProjects}</p>}
@@ -77,5 +79,5 @@ export function App({ client, storage, reload, settingsAtStart = false }: { clie
       remote={<RemoteSettings gateway={client} machines={machines} />}
       projects={<ProjectFolders state={projects.state} onAdd={addProject} onRemove={removeProject} onRetry={projects.retry} />} />}
     <SearchDialog key={machine} open={nav.searchOpen} search={view.search} onOpen={target => { void nav.openHit(target); }} onClose={nav.closeSearch} />
-  </main></AgentNames.Provider>;
+  </main></ErrorExplain.Provider></AgentNames.Provider>;
 }

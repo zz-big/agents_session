@@ -2,6 +2,7 @@ import './reader.css';
 import { useRef, useState } from 'react';
 import { Icon } from '../../components/ui/Icon.tsx';
 import { AgentIcon } from '../../components/ui/AgentIcon.tsx';
+import { ErrorText } from '../../components/ui/ErrorText.tsx';
 import { widthVariable, type PaneWidth } from '../../components/ui/ResizeHandle.tsx';
 import type { HistoryLocation, OutlineTurn } from '../../domain/history.ts';
 import type { SessionDetail, SessionIdentity, SessionSummary } from '../../domain/session.ts';
@@ -48,11 +49,11 @@ export function Reader({ summary, loadDetail, loadPage, loadOutline, attachments
       <div className="history-scroll" ref={pane} onScroll={onScroll}>
         <div className="conversation">
           <Conversation turns={timeline} loadResults={history.loadResults} target={target?.position ?? null} attachments={attachments} />
-          {history.errors.length > 0 && <div className="read-error" role="alert">
-            {labels.readFailure}<details><summary>{labels.errorDetails}</summary>{history.errors.map(({ kind, direction, error }) => <pre key={`${direction}:${kind}`}>{error.message}</pre>)}</details>
+          {history.errors[0] && <div className="read-error" role="alert">
+            <ErrorText error={history.errors[0].error} fallback={labels.readFailure} detailed={false} /><details><summary>{labels.errorDetails}</summary>{history.errors.map(({ kind, direction, error }) => <pre key={`${direction}:${kind}`}>{error.message}</pre>)}</details>
             <button onClick={history.retry}>{labels.retry}</button>
           </div>}
-          {outline.phase === 'failed' && <p className="muted" role="alert">{labels.outlineFailure} {outline.error.message}</p>}
+          {outline.phase === 'failed' && <p className="muted" role="alert"><ErrorText error={outline.error} fallback={`${labels.outlineFailure} ${outline.error.message}`} /></p>}
           {history.loading && <p className="muted" role="status">{labels.loading}</p>}
           {history.empty && <p className="muted">{labels.noMessages}</p>}
         </div>

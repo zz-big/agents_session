@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { labels } from '../../lib/i18n.ts';
 import { Icon } from '../../components/ui/Icon.tsx';
 import { AgentIcon } from '../../components/ui/AgentIcon.tsx';
+import { ErrorText } from '../../components/ui/ErrorText.tsx';
 import { sessionKey, type SessionIdentity, type SessionSummary } from '../../domain/session.ts';
 import { folderName, relativeTime } from '../../lib/format.ts';
 import { sessionRows } from './session-rows.ts';
@@ -37,7 +38,7 @@ export function ProjectSection({ project, load, selected, now, onSelect }: {
       </button>)}
       {state.phase === 'ready' && state.sessions.length === 0 && <p className="waiting-sessions">{labels.waitingSessions}</p>}
       {state.phase === 'loading' && state.sessions.length === 0 && <p className="waiting-sessions" role="status">{labels.loading}</p>}
-      {state.phase === 'failed' && <p className="waiting-sessions" role="alert">{state.error.message} <button onClick={retry}>{labels.retry}</button></p>}
+      {state.phase === 'failed' && <p className="waiting-sessions" role="alert"><ErrorText error={state.error} /> <button onClick={retry}>{labels.retry}</button></p>}
       {(view.more || view.collapse) && <div className="session-list-controls">
         {view.more && <button className="more-sessions" onClick={view.more === 'expand' ? () => setExpanded(true) : loadMore}>{labels.showMore}</button>}
         {view.collapse && <button className="more-sessions" onClick={collapse}>{labels.fewerSessions}</button>}

@@ -127,6 +127,7 @@
   "noMachines": "还没有电脑",
   "machineOnline": "在线 · {sessions} 个会话",
   "machineChecking": "检查中…",
+  "machineUnreachable": "连不上 {machine}：{reason}",
   "machineOffline": "离线",
   "machineNotServing": "没开“允许访问”",
   "machineForbidden": "不是同一个 Tailscale 账号",

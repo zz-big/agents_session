@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { labels } from '../../lib/i18n.ts';
 import { Icon } from '../../components/ui/Icon.tsx';
 import { AgentIcon } from '../../components/ui/AgentIcon.tsx';
+import { ErrorText } from '../../components/ui/ErrorText.tsx';
 import type { HistoryLocation } from '../../domain/history.ts';
 import type { SearchPage } from '../../domain/search.ts';
 import { toError } from '../../lib/errors.ts';
@@ -60,7 +61,7 @@ export function SearchDialog({ open, search, onOpen, onClose }: SearchDialogProp
         <span className="hit-snippet"><small className="hit-field">{labels.searchFields[hit.field]}</small>{highlight(plainSnippet(hit.text), needle).map((part, index) => part.match ? <mark key={index}>{part.text}</mark> : part.text)}</span>
       </button>)}
       {state.phase === 'loading' && <p role="status" className="empty">{labels.searching}</p>}
-      {state.phase === 'failed' && <div role="alert" className="empty">{state.error.message}<button onClick={() => { void read(state.next, request.current.signal); }}>{labels.retry}</button></div>}
+      {state.phase === 'failed' && <div role="alert" className="empty"><ErrorText error={state.error} /><button onClick={() => { void read(state.next, request.current.signal); }}>{labels.retry}</button></div>}
       {state.phase !== 'loading' && state.phase !== 'failed' && state.hits.length === 0 && <p className="empty">{needle ? labels.noMatches : labels.searchPrompt}</p>}
       {state.phase === 'ready' && state.next && <button className="load-more" onClick={() => { void read(state.next, request.current.signal); }}>{labels.showMore}</button>}
     </div>

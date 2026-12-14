@@ -1,5 +1,6 @@
 import { Icon } from '../../components/ui/Icon.tsx';
 import { useAgentName } from '../../components/ui/AgentIcon.tsx';
+import { ErrorText } from '../../components/ui/ErrorText.tsx';
 import { ResizeHandle, type PaneWidth } from '../../components/ui/ResizeHandle.tsx';
 import { sessionRef, type SessionDetail, type SessionSummary } from '../../domain/session.ts';
 import type { Phase } from '../../lib/async.ts';
@@ -32,7 +33,7 @@ export function SessionInfo({ pane, summary, detail, process, onProcess, onClose
       <header><span>{labels.info}</span><button onClick={onClose} aria-label={labels.close}><Icon name="close" /></button></header>
       <label className="process-switch"><input type="checkbox" checked={process} onChange={event => onProcess(event.target.checked)} />{labels.process}</label>
       <dl>{rows.map(([term, text]) => <div key={term}><dt>{term}</dt><dd>{text}</dd></div>)}</dl>
-      {detail.phase === 'failed' && <p className="muted" role="alert">{detail.error.message}</p>}
+      {detail.phase === 'failed' && <p className="muted" role="alert"><ErrorText error={detail.error} /></p>}
       <div className="session-command"><code>{command}</code>
         <button onClick={() => copy(command)} aria-live="polite" title={labels.copyCommand}><Icon name={copied === 'copied' ? 'check' : 'copy'} /></button></div>
       {copied === 'failed' && <p className="muted">{labels.copyFailed}</p>}
