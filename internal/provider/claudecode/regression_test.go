@@ -145,3 +145,45 @@ func TestSlashCommandEnvelopesBecomeTheCommandTheUserTyped(t *testing.T) {
 		t.Fatalf("user messages %q in %d turns", got, len(d.Turns))
 	}
 }
+
+func TestOutputSavedToTheSessionFolderReplacesItsPreview(t *testing.T) {
+	const dir = ".claude/projects/example/session-big/"
+	head := `{"sessionId":"session-big","cwd":"/Users/me/team/project","version":"2.1.0","timestamp":"2026-01-01T00:00:00Z","isSidechain":false,`
+	preview := func(path string) string {
+		return `<persisted-output>\nOutput too large (90KB). Full output saved to: ` + path + `\n\nPreview (first 2KB):\nfirst lines\n...\n</persisted-output>`
+	}
+	calls, results := "", ""
+	for i, path := range []string{
+		"/Users/me/.claude/projects/example/session-big/tool-results/full.txt",
+		"/Users/me/.claude/projects/example/session-big/tool-results/gone.txt",
+		"/Users/me/.claude/projects/other/session-x/tool-results/full.txt",
+	} {
+		id := string(rune('a' + i))
+		calls += `{"type":"tool_use","id":"call-` + id + `","name":"Bash","input":{"command":"make"}},`
+		results += head + `"type":"user","uuid":"r` + id + `","parentUuid":"a1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"call-` + id + `","content":"` + preview(path) + `"}]}}` + "\n"
+	}
+	transcript := head + `"type":"user","uuid":"u1","parentUuid":null,"message":{"role":"user","content":"build it"}}` + "\n" +
+		head + `"type":"assistant","uuid":"a1","parentUuid":"u1","message":{"id":"response-1","model":"claude-example","role":"assistant","content":[` + strings.TrimSuffix(calls, ",") + `],"stop_reason":"tool_use"}}` + "\n" + results
+	c := providertest.FileCase{Name: "persisted", Files: map[string]string{
+		dir[:len(dir)-1] + ".jsonl":                              transcript,
+		dir + "tool-results/full.txt":                            "every line of the build output",
+		".claude/projects/other/session-x/tool-results/full.txt": "another session's output",
+	}}
+	snap := providertest.Parse(t, factory, c)
+	var got []string
+	for _, it := range snap.Sessions[0].Items {
+		if it.Kind == model.ItemToolResult {
+			got = append(got, *it.Text)
+		}
+	}
+	if len(got) != 3 || got[0] != "every line of the build output" || !strings.Contains(got[1], "Preview (first 2KB)") || !strings.Contains(got[2], "Preview (first 2KB)") {
+		t.Fatalf("results %q", got)
+	}
+	var codes []string
+	for _, d := range snap.Diagnostics {
+		codes = append(codes, d.Key+"="+string(d.Code))
+	}
+	if strings.Join(codes, ",") != "persisted:call-b=bad_attachment,persisted:call-c=unsupported_attachment" {
+		t.Fatalf("diagnostics %v", codes)
+	}
+}

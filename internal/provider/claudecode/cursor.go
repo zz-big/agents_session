@@ -3,6 +3,8 @@ package claudecode
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"path/filepath"
+	"strings"
 
 	"asx/internal/model"
 	"asx/internal/provider/assemble"
@@ -18,6 +20,7 @@ type checkpoint struct {
 	AssistantRecords map[string]int
 	Blocks           map[string]blockRef
 	Inputs           map[string]int
+	ToolResults      string
 }
 type blockRef struct {
 	Turn int
@@ -34,7 +37,16 @@ func newCheckpoint(source transcriptPath) *checkpoint {
 		AssistantRecords: map[string]int{},
 		Blocks:           map[string]blockRef{},
 		Inputs:           map[string]int{},
+		ToolResults:      toolResultsDir(source),
 	}
+}
+
+func toolResultsDir(source transcriptPath) string {
+	root := strings.TrimSuffix(source.ref.Path, ".jsonl")
+	if source.parent != nil {
+		root = filepath.Dir(filepath.Dir(source.ref.Path))
+	}
+	return filepath.Join(root, "tool-results")
 }
 
 func blockHash(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:8]) }
@@ -43,7 +55,7 @@ func (c *checkpoint) consistent() bool {
 	if !c.Turns.Consistent() {
 		return false
 	}
-	if c.Anchors == nil || c.Responses == nil || c.Blocks == nil || c.Inputs == nil || c.AssistantRecords == nil {
+	if c.ToolResults == "" || c.Anchors == nil || c.Responses == nil || c.Blocks == nil || c.Inputs == nil || c.AssistantRecords == nil {
 		return false
 	}
 	for _, owners := range []map[string]int{c.AssistantRecords, c.Inputs, c.Anchors, c.Responses} {

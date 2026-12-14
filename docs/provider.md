@@ -108,8 +108,8 @@
 |---|---|
 | `bad_record` | 完整的一行不能解码为该格式的记录 |
 | `unknown_record` | 记录类型不在 provider 的记录目录里（既未处理也未登记为忽略） |
-| `bad_attachment` | 附件块缺少来源、内联数据无效，或引用的副本不在、与摘要不符，未备份 |
-| `unsupported_attachment` | 附件来源既不是内联数据也不是 agent 保存的副本（如外部 URL 或路径），未备份 |
+| `bad_attachment` | 附件块缺少来源、内联数据无效，或引用的副本不在、与摘要不符，未备份；agent 另存的工具输出不在或读不了时也用它，保留预览 |
+| `unsupported_attachment` | 附件来源既不是内联数据也不是 agent 保存的副本（如外部 URL 或路径），未备份；另存的工具输出指向本会话目录之外时也用它 |
 | `identity_conflict` | 同一输入的身份字段互相矛盾，未合并 |
 
 诊断以（来源, Key）识别，存储保留首次出现的一条，见 [store.md](store.md)。
@@ -120,6 +120,7 @@
 
 **文件与身份**
 - 主会话 `~/.claude/projects/<编码后的 cwd>/<会话ID>.jsonl`，子 agent `<父会话ID>/subagents/agent-<agentID>.jsonl`。子 agent 的标题取同目录 `agent-<agentID>.meta.json` 的 `description`（启动时给的任务描述），是 `Annotation` 单元；子会话里没有标题记录。不读 `custom-title.json`。
+- 输出过大的工具结果在对话里只有 `<persisted-output>` 预览，全文在根会话目录的 `tool-results/`（子 agent 用父会话的目录）。解析结果时按记录里的路径读这个文件替换预览：只读路径的项目目录、会话目录和 `tool-results` 三级都与本会话一致的文件，指向别处的保留预览并记 `unsupported_attachment`；文件不在、读不了或超过 4 MiB 时保留预览并记 `bad_attachment`。这些文件先于引用它的记录写入、之后不变，所以不是来源单元，也不进指纹。
 - 主会话键取文件名而不是记录的 `sessionId`：恢复的会话写到新文件时沿用原 `sessionId`，按它取键会互相覆盖。子会话键为 `<父会话ID>/agent-<agentID>`（子文件的 `sessionId` 实际是父 ID）。
 - 会话工作目录固定取第一条参与解析的记录：会话中途 `cd` 会改变记录的 `cwd`，否则归属会在采集中途变化。
 - 已知遗留：在另一目录恢复会话时，可能在新项目目录下写入同名文件，两者共用一个键而互相覆盖。未见过这种文件、无法核实副本内容，所以暂不处理；出现时先跑 `make dev-claude-audit MODE=duplicates`（[dev.md](dev.md#命令)）：新文件以旧文件全部记录开头且旧文件不再增长，就在发现阶段只留新文件，否则报归属冲突。
