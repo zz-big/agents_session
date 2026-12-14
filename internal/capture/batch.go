@@ -96,7 +96,7 @@ func (e *Engine) runBatch(ctx context.Context, j job) result {
 				res.Batch.Diagnostics[i].At = time.Now().UTC().Truncate(time.Millisecond)
 			}
 		}
-		deriveRepoIDs(res.Batch.Sessions)
+		redactReposAndDeriveIDs(res.Batch.Sessions)
 		err = e.projects.Commit(ref, func(g projects.Grant) error {
 			batch, err := granted(j.unit, g, res.Batch)
 			if err != nil {
@@ -174,11 +174,13 @@ func granted(u provider.Unit, g projects.Grant, b model.Batch) (model.Batch, err
 	return b, nil
 }
 
-func deriveRepoIDs(sessions []model.Session) {
+func redactReposAndDeriveIDs(sessions []model.Session) {
 	for i := range sessions {
 		sessions[i].RepoID = nil
 		if repo := sessions[i].Repo; repo != nil {
-			if id, ok := repoid.Canonical(*repo); ok {
+			redacted := repoid.Redact(*repo)
+			sessions[i].Repo = &redacted
+			if id, ok := repoid.Canonical(redacted); ok {
 				sessions[i].RepoID = &id
 			}
 		}

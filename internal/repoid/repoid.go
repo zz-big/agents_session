@@ -32,6 +32,18 @@ func Canonical(raw string) (string, bool) {
 	return host + "/" + path, true
 }
 
+func Redact(raw string) string {
+	if !strings.Contains(raw, "://") {
+		return raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	u.User, u.RawQuery, u.ForceQuery, u.Fragment, u.RawFragment = nil, "", false, "", ""
+	return u.String()
+}
+
 func Filter(input string) string {
 	if id, ok := Canonical(input); ok {
 		return id
