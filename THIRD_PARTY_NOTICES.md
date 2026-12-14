@@ -10,7 +10,7 @@ Code ported from other projects. One entry per ported file, added in the same ch
 | `internal/provider/claudecode/record.go` | `github.com/wesm/agentsview/internal/parser/claude.go` | `b133a6fce3d2c1f12fcc3144df61efdff6d16e70` | Copyright (c) 2026 Kenn Software LLC, MIT |
 | `internal/provider/claudecode/blocks.go` | `github.com/wesm/agentsview/internal/parser/claude.go` | `b133a6fce3d2c1f12fcc3144df61efdff6d16e70` | Copyright (c) 2026 Kenn Software LLC, MIT |
 | `internal/provider/claudecode/input.go` | `github.com/wesm/agentsview/internal/parser/claude.go` | `b133a6fce3d2c1f12fcc3144df61efdff6d16e70` | Copyright (c) 2026 Kenn Software LLC, MIT |
-| `frontend/src/features/reader/conversation/MessageContent.tsx` | `github.com/assistant-ui/assistant-ui/packages/ui/src/components/react/assistant-ui/elements/markdown-text.tsx` (Markdown composition and code header, adapted) | `38e653bf2c42793e04467171156b2610c11efc0e` | Copyright (c) 2026 AgentbaseAI Inc., MIT |
+| `frontend/src/features/reader/conversation/MessageContent.tsx` | `github.com/assistant-ui/assistant-ui/packages/ui/src/components/react/assistant-ui/elements/markdown-text.tsx` (Markdown component overrides and code header, adapted to react-markdown) | `38e653bf2c42793e04467171156b2610c11efc0e` | Copyright (c) 2026 AgentbaseAI Inc., MIT |
 
 ## agentsview
 
@@ -49,7 +49,7 @@ The official macOS app icons of the providers are bundled locally for identifica
 
 These are provider brand assets, not MIT-licensed application components. All rights in these marks remain with their respective owners. No remote asset is loaded at runtime.
 
-Desktop package versions and dependency licenses are recorded in `frontend/package-lock.json`. Message rendering uses the pinned assistant-ui React/core/Markdown packages and Radix primitives. The adapted Markdown composition/code header is listed above; no AI Elements or shadcn/ui source is bundled.
+Desktop package versions and dependency licenses are recorded in `frontend/package-lock.json`. Markdown is rendered with the pinned react-markdown, remark-gfm and rehype-highlight packages. The adapted component overrides and code header are listed above; no other assistant-ui, AI Elements or shadcn/ui source is bundled.
 
 ## assistant-ui
 

@@ -1,17 +1,10 @@
 import './conversation.css';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import {
-  ActionBarPrimitive, AssistantRuntimeProvider, MessagePartPrimitive, MessagePrimitive,
-  ThreadPrimitive, getExternalStoreMessages, useAuiState, useExternalStoreRuntime,
-} from '@assistant-ui/react';
-import { useActionBarCopy } from '@assistant-ui/core/react';
-import { Collapsible } from 'radix-ui';
 import { useClipboard } from '../../../lib/clipboard.ts';
 import { format, labels } from '../../../lib/i18n.ts';
 import { Icon } from '../../../components/ui/Icon.tsx';
 import type { HistoryLocation } from '../../../domain/history.ts';
 import { foldTurn, type TimelineEntry, type TimelineTurn, type TurnFold } from '../model/timeline.ts';
-import { assistantMessage } from './assistant-message.ts';
 import { MessageContent } from './MessageContent.tsx';
 import { toolDetail, toolLabel } from './tools.ts';
 import { Attachments } from './Attachments.tsx';
@@ -31,38 +24,28 @@ function useReading() {
   if (!reading) throw new Error('conversation: missing reading context');
   return reading;
 }
-type ReadingEntry = Readonly<{ entry: TimelineEntry; fold: TurnFold }>;
-const convertEntry = (value: ReadingEntry) => assistantMessage(value.entry);
-function useEntry() {
-  return useAuiState(state => {
-    const originals = getExternalStoreMessages<ReadingEntry>(state.message);
-    if (originals.length !== 1 || !originals[0]) throw new Error('conversation: original entry identity was lost');
-    return originals[0];
-  });
-}
-function PlainText() { return <MessagePartPrimitive.Text component="div" className="message-text" smooth={false} />; }
+const textOf = (entry: TimelineEntry) => entry.item.text ?? labels.unknownText;
+function PlainText({ text }: { text: string }) { return <div className="message-text">{text}</div>; }
 
-function Disclosure({ title, children, onOpen, resultSeq, className }: {
-  title: ReactNode; children: ReactNode; onOpen?: () => void; resultSeq?: number; className?: string;
+function Disclosure({ entry, title, children, onOpen, resultSeq, className }: {
+  entry: TimelineEntry; title: ReactNode; children: ReactNode; onOpen?: () => void; resultSeq?: number; className?: string;
 }) {
-  const { entry } = useEntry(), { target } = useReading();
+  const { target } = useReading();
   const targeted = target?.turnSeq === entry.item.turnSeq &&
     (target.itemSeq === entry.item.seq || target.itemSeq === resultSeq);
+  const [open, setOpen] = useState(targeted);
   useEffect(() => { if (targeted) onOpen?.(); }, [targeted, onOpen]);
-  return <Collapsible.Root className={'history-disclosure' + (className ? ` ${className}` : '')} defaultOpen={targeted} onOpenChange={open => { if (open) onOpen?.(); }}>
-    <Collapsible.Trigger className="history-disclosure-trigger"><Icon name="chevron" />{title}</Collapsible.Trigger>
-    <Collapsible.Content className="history-disclosure-content">{children}</Collapsible.Content>
-  </Collapsible.Root>;
+  return <div className={'history-disclosure' + (className ? ` ${className}` : '')}>
+    <button type="button" className="history-disclosure-trigger" aria-expanded={open}
+      onClick={() => { setOpen(!open); if (!open) onOpen?.(); }}><Icon name="chevron" />{title}</button>
+    {open && <div className="history-disclosure-content">{children}</div>}
+  </div>;
 }
-function Reasoning() {
-  return <Disclosure title={labels.reasoning}><MessageContent /></Disclosure>;
-}
-function HistoryTool() {
-  const { entry } = useEntry(), { loadResults, attachments } = useReading();
-  if (entry.type !== 'tool') throw new Error('conversation: tool part has no tool entry');
+function HistoryTool({ entry }: { entry: Extract<TimelineEntry, { type: 'tool' }> }) {
+  const { loadResults, attachments } = useReading();
   const result = entry.result, call = entry.call;
   const args = call?.argSummary ?? entry.item.text;
-  return <Disclosure className="tool-step" title={<><span className="tool-name">{call ? toolLabel(call.name) : labels.result}</span>
+  return <Disclosure entry={entry} className="tool-step" title={<><span className="tool-name">{call ? toolLabel(call.name) : labels.result}</span>
     <span className="tool-summary">{toolDetail(args)}</span>
     {call?.ok === false && <small className="tool-failed">{labels.failed}</small>}</>}
     resultSeq={resultSeq(entry)}
@@ -74,14 +57,13 @@ function HistoryTool() {
     <Attachments attachments={entry.attachments} access={attachments} />
   </Disclosure>;
 }
-function ReplyActions() {
-  const clipboard = useClipboard();
-  const { copy, disabled, isCopied } = useActionBarCopy({ copyToClipboard: clipboard.write });
-  return <ActionBarPrimitive.Root className="reply-actions">
-    <button className="copy-reply" disabled={disabled} onClick={copy} aria-live="polite" title={labels.copy}>
-      <Icon name={isCopied ? 'check' : 'copy'} /><span>{clipboard.state === 'failed' ? labels.copyFailed : isCopied ? labels.copied : labels.copy}</span>
+function ReplyActions({ text }: { text: string }) {
+  const { state, copy } = useClipboard();
+  return <div className="reply-actions">
+    <button className="copy-reply" onClick={() => copy(text)} aria-live="polite" title={labels.copy}>
+      <Icon name={state === 'copied' ? 'check' : 'copy'} /><span>{state === 'failed' ? labels.copyFailed : state === 'copied' ? labels.copied : labels.copy}</span>
     </button>
-  </ActionBarPrimitive.Root>;
+  </div>;
 }
 function processSummary(fold: TurnFold): string {
   const parts: string[] = [];
@@ -91,10 +73,21 @@ function processSummary(fold: TurnFold): string {
   if (fold.compactions) parts.push(labels.compaction);
   return parts.join(' · ') || labels.foldOther;
 }
-const parts = { Text: MessageContent, Reasoning, tools: { Fallback: HistoryTool } };
-const plainParts = { Text: PlainText };
-function HistoryMessage() {
-  const { entry, fold } = useEntry(), { item } = entry;
+function EntryContent({ entry }: { entry: TimelineEntry }) {
+  const { attachments } = useReading();
+  const { item } = entry;
+  if (entry.type === 'tool') return <HistoryTool entry={entry} />;
+  if (entry.type === 'result') return <Disclosure entry={entry} title={`${labels.result} · ${entry.relation === 'unresolved' ? labels.unresolved : labels.unlinked}`}>
+    <PlainText text={textOf(entry)} />
+    <Attachments attachments={entry.attachments} access={attachments} />
+  </Disclosure>;
+  if (item.kind === 'compaction') return <Disclosure entry={entry} title={labels.compaction}><MessageContent text={textOf(entry)} /></Disclosure>;
+  if (item.kind === 'reasoning') return <Disclosure entry={entry} title={labels.reasoning}><MessageContent text={textOf(entry)} /></Disclosure>;
+  if (item.kind === 'user_message') return item.text === '' && entry.attachments.length > 0 ? null : <PlainText text={textOf(entry)} />;
+  return <MessageContent text={textOf(entry)} />;
+}
+function HistoryMessage({ entry, fold }: { entry: TimelineEntry; fold: TurnFold }) {
+  const { item } = entry;
   const { expanded, toggle, attachments } = useReading();
   const user = item.kind === 'user_message';
   const inProcess = fold.process.has(item.seq);
@@ -104,25 +97,17 @@ function HistoryMessage() {
     <Icon name="chevron" /><span>{processSummary(fold)}</span>
   </button>;
   if (inProcess && !open) return <div className="process-fold" data-turn={item.turnSeq}>{toggleRow}</div>;
-  let content: ReactNode;
-  if (entry.type === 'result') content = <Disclosure title={`${labels.result} · ${entry.relation === 'unresolved' ? labels.unresolved : labels.unlinked}`}>
-    <MessagePrimitive.Parts components={plainParts} />
-    <Attachments attachments={entry.attachments} access={attachments} />
-  </Disclosure>;
-  else if (item.kind === 'compaction') content = <Disclosure title={labels.compaction}><MessagePrimitive.Parts components={parts} /></Disclosure>;
-  else if (!(user && item.text === '' && entry.attachments.length > 0)) content = <MessagePrimitive.Parts components={user ? plainParts : parts} />;
   const reply = item.seq === fold.reply;
   return <>
     {toggleRow}
-    <MessagePrimitive.Root data-turn={item.turnSeq} data-position={positionValue({ turnSeq: item.turnSeq, itemSeq: item.seq })}
+    <div data-turn={item.turnSeq} data-position={positionValue({ turnSeq: item.turnSeq, itemSeq: item.seq })}
       className={user ? turnHeadClass : reply ? 'assistant-message' : 'process-message'}>
-      {content}
+      <EntryContent entry={entry} />
       {entry.type === 'item' && <Attachments attachments={entry.attachments} access={attachments} />}
-      {reply && item.text !== null && <ReplyActions />}
-    </MessagePrimitive.Root>
+      {reply && item.text !== null && <ReplyActions text={item.text} />}
+    </div>
   </>;
 }
-const messageComponents = { Message: HistoryMessage };
 function resultSeq(entry: TimelineEntry): number | undefined {
   if (entry.type !== 'tool') return undefined;
   return entry.result.status === 'loaded' ? entry.result.item.seq : 'itemSeq' in entry.result ? entry.result.itemSeq : undefined;
@@ -132,8 +117,6 @@ function targetInProcess(turns: readonly TimelineTurn[], folds: ReadonlyMap<numb
   if (!turn || !fold) return false;
   return turn.entries.some(entry => fold.process.has(entry.item.seq) && (entry.item.seq === target.itemSeq || resultSeq(entry) === target.itemSeq));
 }
-async function rejectSend(): Promise<never> { throw new Error('conversation: history is read-only'); }
-
 export function Conversation({ turns, loadResults, target, attachments }: {
   turns: readonly TimelineTurn[]; loadResults: () => void; target: HistoryLocation['position']; attachments: AttachmentAccess;
 }) {
@@ -146,19 +129,15 @@ export function Conversation({ turns, loadResults, target, attachments }: {
     revealed.current = true;
     setExpanded(previous => new Set([...previous, target.turnSeq]));
   }, [target, folds, turns]);
-  const messages = useMemo(() => turns.flatMap(turn => {
-    const fold = folds.get(turn.seq);
-    if (!fold) throw new Error('conversation: turn has no fold');
-    return turn.entries.map((entry): ReadingEntry => ({ entry, fold }));
-  }), [turns, folds]);
-  const runtime = useExternalStoreRuntime({ messages, convertMessage: convertEntry, isRunning: false, isDisabled: true, onNew: rejectSend });
   const reading = useMemo<Reading>(() => ({
     loadResults, target, expanded, attachments,
     toggle: turn => setExpanded(previous => { const next = new Set(previous); if (next.has(turn)) next.delete(turn); else next.add(turn); return next; }),
   }), [loadResults, target, expanded, attachments]);
-  return <AssistantRuntimeProvider runtime={runtime}>
-    <ReadingContext.Provider value={reading}>
-      <ThreadPrimitive.Root><ThreadPrimitive.Messages components={messageComponents} /></ThreadPrimitive.Root>
-    </ReadingContext.Provider>
-  </AssistantRuntimeProvider>;
+  return <ReadingContext.Provider value={reading}>
+    <div className="conversation">{turns.map(turn => {
+      const fold = folds.get(turn.seq);
+      if (!fold) throw new Error('conversation: turn has no fold');
+      return turn.entries.map(entry => <HistoryMessage key={`${turn.seq}:${entry.item.seq}`} entry={entry} fold={fold} />);
+    })}</div>
+  </ReadingContext.Provider>;
 }

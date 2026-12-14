@@ -155,3 +155,9 @@ test('integration calls name the agent, and unknown states are rejected rather t
   const odd = createDesktopClient(async () => ({ command: { state: 'half', path: '' }, skills: [] }));
   await assert.rejects(odd.integrations(new AbortController().signal), /unknown integration state/);
 });
+
+test('search hits with fields the desktop does not offer are rejected', async () => {
+  const hit = { session: { agent: 'codex', nativeId: 's' }, turnSeq: 0, itemSeq: 0, title: null, project: '/work', at: null, snippet: 'x', field: 'reasoning' };
+  const client = createDesktopClient(async () => ({ hits: [hit], next: '' }));
+  await assert.rejects(client.search('x', '', new AbortController().signal), /unknown search field/);
+});

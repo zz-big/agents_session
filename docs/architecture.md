@@ -63,7 +63,7 @@
 | 入口 | 用途 | 写锁 | 打开派生库 |
 |---|---|---|---|
 | `app.New` | 桌面应用 | 要 | 读写 |
-| `app.OpenCapture` | `asx projects add/remove`、`asx capture` | 要（与 App 互斥） | 读写 |
+| `app.OpenCapture` | `asx projects add/remove`、`asx capture` | 要（与 App 互斥） | 读写；与 App 共用组装，但不链接自带命令 |
 | `app.OpenReadOnly` | 查询命令（`list`、`search`、`read`、`stats`、`export`） | 不要 | 只读，检查表结构版本，不匹配时提示由 App 或 `asx capture` 重建 |
 | `app.OpenProjects` | `asx projects`（不带子命令） | 不要 | 不打开；只读设置并刷新归属 |
 | `app.Detect` | `asx status` 的 agent 探测 | 不要 | 不打开；单个 agent 失败只留在它那一行，只有取消是全局错误 |
@@ -85,7 +85,7 @@
 
 | 门面 | 调用方 | 内容 |
 |---|---|---|
-| `Sessions` | CLI | 只读查询；只需要 `store.Reader`，不依赖 App |
+| `Sessions` | CLI | 只读查询与 `asx read` 的预算窗口（`readview`）；只需要 `store.Reader`，不依赖 App |
 | `Projects` | CLI | 只读刷新归属并读取已选范围 |
 | `Capture` | CLI | 修改项目范围，采集到空闲 |
 | `Control` | App 菜单栏 | 采集控制；只在 App 进程可用，不注册给 Wails |
@@ -102,15 +102,13 @@ Go 版本以 `go.mod` 为准；前端精确版本与解析结果以 `frontend/pa
 | github.com/wailsapp/wails/v3 | 桌面应用与菜单栏，Go 原生 |
 | modernc.org/sqlite | 纯 Go，免 cgo，含 FTS5；也用于只读打开 OpenCode 库的快照 |
 | github.com/klauspost/compress/zstd | 流式读取 Codex 与 DeepSeek Harness 的压缩会话，BSD-3-Clause |
-| @assistant-ui/react / @assistant-ui/core | 消息 runtime、parts 与复制状态；0.15.38 / 0.3.38，MIT；接现有只读历史，不启用模型或云端适配器 |
-| @assistant-ui/react-markdown | 官方 Markdown 消息 primitive，0.14.26，MIT；Markdown、代码块与表格渲染，与消息 runtime 同源 |
-| remark-gfm / rehype-highlight | 表格、列表扩展与本地代码高亮，4.0.1 / 7.0.2，MIT；不解析原始 HTML，不执行代码 |
-| radix-ui | 与 assistant-ui 一致的无障碍折叠原语，1.8.1，MIT；只用 Collapsible |
-| react / react-dom | 桌面组件与渲染，19.3.1，MIT；不引入模型运行时 |
-| typescript | 严格类型检查，7.0.2，Apache-2.0 |
-| vite | 静态产物与测试组件构建，7.3.1，MIT；使用内置 TSX 转换，不需要 Babel/React 构建插件 |
-| @types/react / @types/react-dom | 对应 React 类型，19.3.3 / 19.3.0，MIT |
-| happy-dom | 交互组件测试的 DOM，21.0.4，MIT；只是开发依赖，不进产物；带入的 entities 为 BSD-2-Clause |
+| react / react-dom | 桌面组件与渲染，MIT |
+| react-markdown | 历史消息的 Markdown 渲染，MIT；组件可逐个覆盖（链接、图片、代码头、表格），关闭原始 HTML |
+| remark-gfm / rehype-highlight | 表格、列表扩展与本地代码高亮，MIT；不解析原始 HTML，不执行代码 |
+| typescript | 严格类型检查，Apache-2.0 |
+| vite | 静态产物与测试组件构建，MIT；使用内置 TSX 转换，不需要 Babel/React 构建插件 |
+| @types/react / @types/react-dom | 对应 React 类型，MIT |
+| happy-dom | 交互组件测试的 DOM，MIT；只是开发依赖，不进产物；带入的 entities 为 BSD-2-Clause |
 
 ## 包内划分
 
@@ -138,7 +136,7 @@ Go 版本以 `go.mod` 为准；前端精确版本与解析结果以 `frontend/pa
 | `<agent>.go` | `Info`、`New`（`filesource.Layout` 的路径规则与 `Sources`）、路径解析、版本探测（读数据，不调用程序） | `func New`、`Info` |
 | `coverage.go` | 采集覆盖声明 | `var coverage` |
 | `cursor.go` | cursor 状态（内嵌 `linefile.Checkpoint`）与状态自洽检查 | `type checkpoint` |
-| `parse.go` | 主 `linefile.Machine` 的全部方法：`Start`、`Resume`、`Line`、`Identity`、`Finish` | 返回 `*checkpoint` 的 `Start` |
+| `parse.go` | 主 `linefile.Machine` 的全部方法：`Start`、`Resume`、`Line`、`Identity` | 返回 `*checkpoint` 的 `Start` |
 | `record.go` | 原始格式解码、JSON 取值小工具与记录目录 | `var Catalog` |
 | 其余文件 | 按语义命名，只放该 agent 独有的一块语义 | — |
 | `testdata/` 与测试 | 脱敏样例、golden、手写语义断言 | `providertest.Suite` |

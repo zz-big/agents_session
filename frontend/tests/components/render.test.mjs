@@ -188,14 +188,14 @@ function conversation(entries, target = null) {
   return renderToStaticMarkup(createElement(Conversation, { turns: [...turns].map(([seq, entries]) => ({ seq, entries })), loadResults() { throw new Error('unexpected SSR I/O'); }, target, attachments: ssrAttachments }));
 }
 
-test('assistant-ui renders committed Markdown, GFM and syntax highlighting', () => {
+test('history renders committed Markdown, GFM and syntax highlighting', () => {
   const markup = conversation([{ type: 'item', item: messageItem(0, 'assistant_message', '# Heading\n\n**strong** and `inline`\n\n- first\n- second\n\n| Name | Value |\n| --- | --- |\n| A | B |\n\n```js\nconst value = 42;\n```') }]);
   assert(markup.includes('<h1>Heading</h1>'));
   assert(markup.includes('<strong>strong</strong>'));
   assert(markup.includes('<li>first</li>'));
   assert(markup.includes('<table>'));
   assert(markup.includes('hljs-keyword'));
-  assert(markup.includes('aui-code-header'));
+  assert(markup.includes('class="code-header"'));
   assert(markup.includes('data-position="0:0"'));
   assert(!markup.includes('textarea'));
   assert(!markup.includes('contenteditable="true"'));
@@ -219,7 +219,7 @@ test('each turn shows user text literally and its last reply, folding the proces
   assert.equal((markup.match(/class="copy-reply"/g) ?? []).length, 2);
 });
 
-test('assistant-ui Markdown never mounts raw HTML, local images or remote trackers', () => {
+test('history Markdown never mounts raw HTML, local images or remote trackers', () => {
   const markup = conversation([{ type: 'item', item: messageItem(0, 'assistant_message', '<script>alert(1)</script>\n\n<img src="https://example.com/raw" onerror="alert(1)">\n\n![tracker](https://example.com/track)\n\n![local](file:///tmp/private.png)\n\n[bad](javascript:alert%281%29)\n\n[local](file:///tmp/private)\n\n[good](https://example.com/docs)') }]);
   assert(!markup.includes('<script'));
   assert(!markup.includes('<img'));
@@ -230,7 +230,7 @@ test('assistant-ui Markdown never mounts raw HTML, local images or remote tracke
   assert(markup.includes('rel="noopener noreferrer"'));
 });
 
-test('targeted tool result opens an accessible library disclosure without losing its original position', () => {
+test('targeted tool result opens an accessible disclosure without losing its original position', () => {
   const entry = { type: 'tool', item: messageItem(0, 'tool_call', 'stored arguments'),
     call: { session, turnSeq: 0, itemSeq: 0, name: 'read_file', argSummary: 'path', resultItemSeq: 4, ok: null },
     result: { status: 'loaded', item: messageItem(4, 'tool_result', '<img src="https://example.com/result">') } };
@@ -243,7 +243,7 @@ test('targeted tool result opens an accessible library disclosure without losing
   assert(!markup.includes(labels.failed));
 });
 
-test('reasoning and unlinked results remain distinct and searchable through expanded library disclosures', () => {
+test('reasoning and unlinked results remain distinct and searchable through expanded disclosures', () => {
   const reasoning = conversation([{ type: 'item', item: messageItem(0, 'reasoning', '**reason**') }], { turnSeq: 0, itemSeq: 0 });
   assert(reasoning.includes('aria-expanded="true"'));
   assert(reasoning.includes('<strong>reason</strong>'));

@@ -1,8 +1,8 @@
 import type { AgentName } from '../domain/agent.ts';
-import { attachmentKinds, historyLocation, itemKinds, type AttachmentContent, type AttachmentKey, type AttachmentKind, type HistoryPage, type ItemKind, type OutlineTurn, type PageRequest } from '../domain/history.ts';
-import { isIntegrationState, type IntegrationState, type Integrations } from '../domain/integration.ts';
+import { attachmentKinds, historyLocation, itemKinds, type AttachmentContent, type AttachmentKey, type HistoryPage, type OutlineTurn, type PageRequest } from '../domain/history.ts';
+import { integrationStates, type Integrations } from '../domain/integration.ts';
 import type { ProjectSelection } from '../domain/project.ts';
-import type { SearchPage } from '../domain/search.ts';
+import { searchFields, type SearchPage } from '../domain/search.ts';
 import type { SessionDetail, SessionIdentity, SessionPage, SessionSummary } from '../domain/session.ts';
 import { toError } from '../lib/errors.ts';
 
@@ -49,8 +49,15 @@ function object(value: unknown): Record<string, unknown> {
 function text(value: unknown): string { if (typeof value !== 'string') throw new Error('desktop: expected text'); return value; }
 function nullableText(value: unknown): string | null { return value === null || value === undefined ? null : text(value); }
 function flag(value: unknown): boolean { if (typeof value !== 'boolean') throw new Error('desktop: expected boolean'); return value; }
-function count(value: unknown): number { if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error('desktop: expected a count'); return value; }
-function sequence(value: unknown): number { if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error('desktop: unsafe item position'); return value; }
+function nonNegative(what: string) {
+  return (value: unknown): number => { if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error(`desktop: ${what}`); return value; };
+}
+const count = nonNegative('expected a count'), sequence = nonNegative('unsafe item position');
+function oneOf<T extends string>(values: readonly T[], what: string) {
+  return (value: unknown): T => { if (!values.includes(value as T)) throw new Error(`desktop: unknown ${what}`); return value as T; };
+}
+const state = oneOf(integrationStates, 'integration state'), searchField = oneOf(searchFields, 'search field');
+const itemKind = oneOf(itemKinds, 'item kind'), attachmentKind = oneOf(attachmentKinds, 'attachment kind');
 function list(value: unknown): readonly unknown[] { if (value === null) return []; if (!Array.isArray(value)) throw new Error('desktop: expected array'); return value; }
 function identity(value: unknown): SessionIdentity { const key = object(value); return { agent: text(key.agent), nativeId: text(key.nativeId) }; }
 function summaryOf(value: unknown): SessionSummary {
@@ -62,10 +69,6 @@ function summaryOf(value: unknown): SessionSummary {
 }
 function projectSelection(value: unknown): ProjectSelection {
   return { selected: list(object(value).selected).map(text) };
-}
-function state(value: unknown): IntegrationState {
-  if (!isIntegrationState(value)) throw new Error('desktop: unknown integration state');
-  return value;
 }
 function integrationsOf(value: unknown): Integrations {
   const data = object(value), command = object(data.command);
@@ -113,8 +116,7 @@ export function createDesktopClient(call: Invoke = invoke): DesktopClient {
     async search(query, cursor, signal) {
       const data = object(await call(method('Search'), [{ text: query, cursor, limit: 50 }], signal));
       return { hits: list(data.hits).map(value => {
-        const hit = object(value), field = text(hit.field);
-        if (field !== 'title' && field !== 'user_input' && field !== 'assistant') throw new Error('desktop: unsupported search field');
+        const hit = object(value), field = searchField(hit.field);
         return {
           target: historyLocation(identity(hit.session), hit.turnSeq === null ? null : sequence(hit.turnSeq), hit.itemSeq === null ? null : sequence(hit.itemSeq)),
           title: nullableText(hit.title), project: text(hit.project), at: nullableText(hit.at), text: text(hit.snippet), field,
@@ -125,18 +127,16 @@ export function createDesktopClient(call: Invoke = invoke): DesktopClient {
       const data = object(await call(method('Items'), [itemRequest(request)], signal));
       return {
         items: list(data.items).map(value => {
-          const item = object(value), kind = text(item.kind);
-          if (!itemKinds.includes(kind as ItemKind)) throw new Error('desktop: unknown item kind');
-          return { session: identity(item.session), turnSeq: sequence(item.turnSeq), seq: sequence(item.seq), kind: kind as ItemKind, text: nullableText(item.text) };
+          const item = object(value);
+          return { session: identity(item.session), turnSeq: sequence(item.turnSeq), seq: sequence(item.seq), kind: itemKind(item.kind), text: nullableText(item.text) };
         }),
         toolCalls: list(data.toolCalls).map(value => {
           const tool = object(value);
           return { session: identity(tool.session), turnSeq: sequence(tool.turnSeq), itemSeq: sequence(tool.itemSeq), name: text(tool.name), argSummary: nullableText(tool.argSummary), resultItemSeq: tool.resultItemSeq === null ? null : sequence(tool.resultItemSeq), ok: tool.ok === null ? null : flag(tool.ok) };
         }),
         attachments: list(data.attachments).map(value => {
-          const ref = object(value), kind = text(ref.kind);
-          if (!attachmentKinds.includes(kind as AttachmentKind)) throw new Error('desktop: unknown attachment kind');
-          return { session: identity(ref.session), turnSeq: sequence(ref.turnSeq), itemSeq: sequence(ref.itemSeq), index: sequence(ref.index), kind: kind as AttachmentKind, name: nullableText(ref.name), mediaType: text(ref.mediaType), bytes: count(ref.bytes), stored: flag(ref.stored), path: nullableText(ref.path), openable: flag(ref.openable) };
+          const ref = object(value);
+          return { session: identity(ref.session), turnSeq: sequence(ref.turnSeq), itemSeq: sequence(ref.itemSeq), index: sequence(ref.index), kind: attachmentKind(ref.kind), name: nullableText(ref.name), mediaType: text(ref.mediaType), bytes: count(ref.bytes), stored: flag(ref.stored), path: nullableText(ref.path), openable: flag(ref.openable) };
         }),
         next: text(data.next),
       };
