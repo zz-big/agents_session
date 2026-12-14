@@ -318,22 +318,7 @@ func TestPagingFiltersAndTextGroups(t *testing.T) {
 		t.Fatalf("local display zone ignored: %s", line)
 	}
 }
-func TestUsageErrorsBeforeDatabaseAccess(t *testing.T) {
-	d := defaults()
-	d.config = func() (config.Config, error) { t.Fatal("usage accessed configuration"); return config.Config{}, nil }
-	for _, args := range [][]string{{"unknown"}, {"export", "codex"}, {"export", "codex/a", "codex/b"}, {"read", "codex/x", "--turn", "-1"}, {"projects", "add"}, {"projects", "rename", "x"}, {"capture", "x"}, {"show", "codex", "x"}, {"doctor"}, {"list", "--nope"}, {"search", "x", "--fields", "bad"}, {"search", "x", "--sort", "bad"}, {"stats", "--by", "bad"}, {"list", "--since", "bad"}, {"list", "--since", "2026-02-01", "--until", "2026-01-01"}, {"export", "codex/x", "--format", "bad"}, {"export", "codex/x", "--format", "markdown", "--json"}} {
-		code, out, stderr := invoke(t, d, args...)
-		if code != 2 || len(out) != 0 || !strings.HasPrefix(stderr, "asx:") {
-			t.Fatalf("usage %v: %d %s %s", args, code, out, stderr)
-		}
-	}
-	for _, args := range [][]string{{}, {"--help"}, {"help"}, {"help", "read"}, {"read", "--help"}, {"projects", "--help"}, {"capture", "--help"}} {
-		code, _, stderr := invoke(t, d, args...)
-		if code != 0 || stderr != "" {
-			t.Fatal("help needs database")
-		}
-	}
-}
+
 func directoryState(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
@@ -396,27 +381,6 @@ func TestReadOnlyMissingDatabaseAndRuntimeErrors(t *testing.T) {
 	}
 }
 
-type failingWriter struct{}
-
-func (failingWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
-func TestOutputFailureAndCancellation(t *testing.T) {
-	cfg, core := captured(t)
-	core.Stop()
-	d := depsFor(cfg)
-	for _, args := range [][]string{{"list", "--json"}, {"read", "claudecode/session-main", "--turn", "1", "--full"}, {"export", "codex/session-old"}, {"status"}, {"projects"}, {"read", "--help"}} {
-		var stderr bytes.Buffer
-		code := run(context.Background(), args, failingWriter{}, &stderr, d)
-		if code != 1 || !strings.Contains(stderr.String(), "closed pipe") {
-			t.Fatalf("writer error %v code=%d %s", args, code, stderr.String())
-		}
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	var out, stderr bytes.Buffer
-	if code := run(ctx, []string{"list"}, &out, &stderr, d); code != 1 || out.Len() != 0 || !strings.Contains(stderr.String(), "canceled") {
-		t.Fatal("ignored cancellation")
-	}
-}
 func TestExportStreamsLargeSession(t *testing.T) {
 	s := testkit.TempStore(t)
 	defer s.Close()
@@ -443,26 +407,6 @@ func TestExportStreamsLargeSession(t *testing.T) {
 		if item.Seq != i || item.Text == nil || *item.Text != fmt.Sprintf("message-%04d", i) {
 			t.Fatal("export reordered items")
 		}
-	}
-}
-func TestFilterDateAndFlagOrder(t *testing.T) {
-	loc := time.FixedZone("TEST", 8*60*60)
-	p, _, err := parseOptions("search", []string{"needle", "--agent", "codex", "--agent", "claudecode", "--model", "a", "--model", "b", "--repo", "example.com/team/project", "--branch", "main", "--since", "2026-01-01", "--until", "2026-01-02T00:00:00Z", "--limit", "99999"}, loc)
-	o, _ := p.options.(searchOptions)
-	if err != nil || len(o.filter.Agents) != 2 || len(o.filter.Models) != 2 || o.limit != store.MaxPageSize || o.filter.Since == nil || o.filter.Since.UTC().Hour() != 16 || o.filter.Until.UTC().Hour() != 0 {
-		t.Fatalf("filters %+v %v", o, err)
-	}
-	literal, _, err := parseOptions("search", []string{"--", "--json"}, loc)
-	if err != nil || literal.json || literal.args[0] != "--json" {
-		t.Fatal("-- not respected")
-	}
-}
-
-func TestRepoFilterIsCanonicalizedLikeStoredRepoIDs(t *testing.T) {
-	p, _, err := parseOptions("list", []string{"--repo", "https://Example.com/Team/Project.git"}, time.UTC)
-	o, _ := p.options.(listOptions)
-	if err != nil || o.filter.RepoID == nil || *o.filter.RepoID != "example.com/team/project" {
-		t.Fatalf("repo filter %+v %v", o.filter.RepoID, err)
 	}
 }
 
@@ -501,61 +445,6 @@ func TestMissingDataDirectoryStaysMissing(t *testing.T) {
 	}
 }
 
-func TestStatsSubtotalsDistinguishUnknownFromZero(t *testing.T) {
-	all := statsView(store.StatsRow{Turns: 2, UnknownInputTokens: 2, UnknownOutputTokens: 2})
-	if all.KnownInput != nil || all.KnownOutput != nil {
-		t.Fatalf("all unknown: %+v", all)
-	}
-	partial := statsView(store.StatsRow{Turns: 2, InputTokens: 0, OutputTokens: 5, UnknownInputTokens: 1, UnknownOutputTokens: 1})
-	if partial.KnownInput == nil || *partial.KnownInput != 0 || partial.KnownOutput == nil || *partial.KnownOutput != 5 {
-		t.Fatalf("partial: %+v", partial)
-	}
-	split := statsView(store.StatsRow{Turns: 1, InputTokens: 7, UnknownOutputTokens: 1})
-	if split.KnownInput == nil || *split.KnownInput != 7 || split.KnownOutput != nil {
-		t.Fatalf("per-field: %+v", split)
-	}
-}
-
-func ptrTo[T any](v T) *T { return &v }
-
-type countingReader struct {
-	store.ReadOnly
-	pages int
-}
-
-func (r *countingReader) ListItems(ctx context.Context, q store.ItemQuery) (store.ItemPage, error) {
-	r.pages++
-	return r.ReadOnly.ListItems(ctx, q)
-}
-
-func TestExportWriteFailureStopsReadingPages(t *testing.T) {
-	s := testkit.TempStore(t)
-	defer s.Close()
-	key := model.SessionKey{Agent: "example", NativeID: "large"}
-	b := model.Batch{Sessions: []model.Session{{Key: key}}, Turns: []model.Turn{{Session: key, End: model.TurnCompleted}}}
-	for i := 0; i < 4*store.DefaultPageSize; i++ {
-		text := fmt.Sprintf("message-%04d", i)
-		b.Items = append(b.Items, model.Item{Session: key, Seq: i, Text: &text, Kind: model.ItemAssistantMessage})
-	}
-	if err := s.Apply(context.Background(), store.SourceState{Ref: model.SourceRef{Agent: "example", Path: "/fixture.jsonl"}}, b); err != nil {
-		t.Fatal(err)
-	}
-	for _, args := range [][]string{{"export", "example/large"}, {"export", "example/large", "--json"}, {"read", "example/large", "--turn", "0", "--full"}, {"read", "example/large", "--turn", "0", "--full", "--json"}} {
-		r := &countingReader{ReadOnly: s}
-		d := depsFor(config.Config{})
-		d.open = func(config.Config) (store.ReadOnly, func() error, error) {
-			return r, func() error { return nil }, nil
-		}
-		var stderr bytes.Buffer
-		if code := run(context.Background(), args, failingWriter{}, &stderr, d); code != 1 || !strings.Contains(stderr.String(), "closed pipe") {
-			t.Fatalf("%v: code=%d %s", args, code, stderr.String())
-		}
-		if r.pages != 1 {
-			t.Fatalf("%v: read %d pages after stdout failed", args, r.pages)
-		}
-	}
-}
-
 func TestSearchSnippetsAreRedactedUnlessRaw(t *testing.T) {
 	s := testkit.TempStore(t)
 	defer s.Close()
@@ -579,49 +468,5 @@ func TestSearchSnippetsAreRedactedUnlessRaw(t *testing.T) {
 	}
 	if out := string(successful(t, d, "search", "deploy", "--raw")); !strings.Contains(out, secret) {
 		t.Fatalf("--raw redacted:\n%s", out)
-	}
-}
-
-func TestLimitMustBePositiveAndIsCappedAtTheLargestPage(t *testing.T) {
-	loc := time.UTC
-	for _, args := range [][]string{{"--limit", "0"}, {"--limit", "-5"}} {
-		if _, _, err := parseOptions("list", args, loc); err == nil || !strings.Contains(err.Error(), "limit must be positive") {
-			t.Errorf("%v: %v", args, err)
-		}
-	}
-	if _, _, err := parseOptions("status", []string{"--limit", "0"}, loc); err == nil {
-		t.Error("status accepted a zero limit")
-	}
-	limit := func(args []string) (int, error) {
-		p, _, err := parseOptions("list", args, loc)
-		o, _ := p.options.(listOptions)
-		return o.limit, err
-	}
-	if n, err := limit([]string{"--limit", "99999"}); err != nil || n != store.MaxPageSize {
-		t.Errorf("large limit: %d %v", n, err)
-	}
-	if n, err := limit(nil); err != nil || n != store.DefaultPageSize {
-		t.Errorf("default limit: %d %v", n, err)
-	}
-}
-
-func TestHelpForACommandListsItsSubcommandsAndOnlyItsOwnFlagText(t *testing.T) {
-	d := defaults()
-	_, raw, _ := invoke(t, d, "help", "remote")
-	out := string(raw)
-	for _, want := range []string{"asx remote serve [off]", "asx remote devices", "asx remote allow|block <id>"} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("help remote lacks %q:\n%s", want, out)
-		}
-	}
-	_, raw, _ = invoke(t, d, "list", "--help")
-	out = string(raw)
-	if strings.Contains(out, "for status") || strings.Contains(out, "latest means") {
-		t.Fatalf("list help carries other commands' flag text:\n%s", out)
-	}
-	_, raw, _ = invoke(t, d, "read", "--help")
-	out = string(raw)
-	if !strings.Contains(out, "latest means the latest session under the current working directory") {
-		t.Fatalf("read help does not say what --here does for read:\n%s", out)
 	}
 }

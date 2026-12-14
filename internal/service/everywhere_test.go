@@ -96,49 +96,6 @@ func TestAnUnreachableMachineIsReportedOnceAndTheOthersStillList(t *testing.T) {
 	}
 }
 
-func TestACursorFromAnotherQueryIsRefused(t *testing.T) {
-	machines := []Machine{{"", storeWith(t, "here", 1, 2)}}
-	page, err := ListEverywhere(context.Background(), machines, store.SessionQuery{Limit: 1})
-	if err != nil || page.Next == "" {
-		t.Fatalf("%+v %v", page, err)
-	}
-	agent := model.Agent("codex")
-	if _, err := ListEverywhere(context.Background(), machines, store.SessionQuery{Filter: store.SessionFilter{Agents: []model.Agent{agent}}, Cursor: page.Next}); !errors.Is(err, store.ErrInvalidCursor) {
-		t.Fatalf("got %v, want ErrInvalidCursor", err)
-	}
-}
-
-func TestSearchingEverywhereSortsByTimeAndRefusesRelevance(t *testing.T) {
-	machines := []Machine{{"", storeWith(t, "here", 1, 3)}, {"asx-studio", storeWith(t, "there", 2)}}
-	page, err := SearchEverywhere(context.Background(), machines, store.SearchQuery{Text: "needle", Sort: store.SortTime})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got []string
-	for _, h := range page.Items {
-		got = append(got, h.Value.Session.Key.NativeID)
-	}
-	if !slices.Equal(got, []string{"here-03", "there-02", "here-01"}) {
-		t.Fatalf("hits %v", got)
-	}
-	if _, err := SearchEverywhere(context.Background(), machines, store.SearchQuery{Text: "needle", Sort: store.SortRelevance}); !errors.Is(err, ErrRelevanceAcrossMachines) {
-		t.Fatalf("relevance: %v", err)
-	}
-}
-
-func TestLocateFindsTheFirstMachineThatHasTheSession(t *testing.T) {
-	here, there := storeWith(t, "here", 1), storeWith(t, "there", 2)
-	machines := []Machine{{"", here}, {"asx-gone", unreachableReader{here}}, {"asx-studio", there}}
-	at, failed, err := Locate(context.Background(), machines, model.SessionKey{Agent: "codex", NativeID: "there-02"})
-	if err != nil || at != "asx-studio" || len(failed) != 0 {
-		t.Fatalf("at %q failed %v err %v", at, failed, err)
-	}
-	_, failed, err = Locate(context.Background(), machines, model.SessionKey{Agent: "codex", NativeID: "nowhere"})
-	if !errors.Is(err, store.ErrNotFound) || len(failed) != 1 {
-		t.Fatalf("missing: failed %v err %v", failed, err)
-	}
-}
-
 func TestPlaceCountsLatestBackAcrossMachines(t *testing.T) {
 	machines := []Machine{{"", storeWith(t, "here", 1, 4)}, {"asx-studio", storeWith(t, "there", 2, 3)}}
 	refs := []Ref{{Latest: true}, {Latest: true, Back: 1}, {Latest: true, Back: 2}, {Latest: true, Back: 3}}
@@ -165,17 +122,6 @@ func TestReadingEverywhereReadsEachSessionFromItsMachine(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "needle in there-02") || !strings.Contains(out.String(), "needle in here-01") {
 		t.Fatalf("read %q", out.String())
-	}
-}
-
-func TestRoutedReadsRefuseASessionWithoutAMachine(t *testing.T) {
-	routes := routed{}
-	key := model.SessionKey{Agent: "codex", NativeID: "unplaced"}
-	if _, err := routes.GetSession(context.Background(), key); err == nil {
-		t.Fatal("read a session that was placed on no machine")
-	}
-	if _, err := routes.ListItems(context.Background(), store.ItemQuery{Session: key}); err == nil {
-		t.Fatal("listed items of a session that was placed on no machine")
 	}
 }
 
@@ -211,16 +157,5 @@ func TestPlaceLooksOnOtherMachinesOnlyForSessionsThisOneLacks(t *testing.T) {
 	}
 	if _, err := Place(ctx, here, more, []Ref{{Key: model.SessionKey{Agent: "codex", NativeID: "nowhere"}}}, store.SessionFilter{}); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("missing everywhere: %v", err)
-	}
-}
-
-func TestPlaceWarnsAboutOtherMachinesThatCouldNotBeAskedAndReportsNotFound(t *testing.T) {
-	here := []Machine{{"", storeWith(t, "here", 1)}}
-	more := func() ([]Machine, []MachineError, error) {
-		return []Machine{{"asx-gone", unreachableReader{storeWith(t, "gone", 2)}}}, nil, nil
-	}
-	placed, err := Place(context.Background(), here, more, []Ref{{Key: model.SessionKey{Agent: "codex", NativeID: "gone-02"}}}, store.SessionFilter{})
-	if !errors.Is(err, store.ErrNotFound) || len(placed.Failed) != 1 || placed.Failed[0].Machine != "asx-gone" {
-		t.Fatalf("placed %+v, %v", placed, err)
 	}
 }

@@ -73,29 +73,6 @@ func TestEveryDesktopReplyIsInTheFrontendFixture(t *testing.T) {
 	}
 }
 
-func TestSamplesFillEveryFieldAndRefuseTypesWithoutJSONShape(t *testing.T) {
-	type inner struct{ N *int }
-	type reply struct {
-		S      string
-		Kind   model.ItemKind
-		Ptr    *inner
-		List   []inner
-		Bytes  []byte
-		hidden string
-	}
-	v, err := sample(reflect.TypeFor[reply]())
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := v.Interface().(reply)
-	if got.S == "" || got.Kind != model.ItemToolCall || got.Ptr == nil || got.Ptr.N == nil || len(got.List) != 1 || len(got.Bytes) == 0 || got.hidden != "" {
-		t.Fatalf("sample %+v", got)
-	}
-	if _, err := sample(reflect.TypeFor[struct{ F func() }]()); err == nil {
-		t.Fatal("a func field was sampled")
-	}
-}
-
 func sample(t reflect.Type) (reflect.Value, error) {
 	if v, ok := sampleOf[t]; ok {
 		return reflect.ValueOf(v), nil

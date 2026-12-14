@@ -70,21 +70,3 @@ func TestProvidersBuildModelRowsOnlyThroughTheRecorder(t *testing.T) {
 		}
 	}
 }
-
-func TestRecorderCheckerFlagsRowsBuiltOutsideTheRecorder(t *testing.T) {
-	src := `package p
-func f(b *model.Batch) {
-	_ = model.Item{Kind: "x"}
-	_ = model.Attachment{}
-	_ = model.SessionKey{Agent: "a"}
-}`
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "p.go", src, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := strings.Join(rowsOutsideRecorder(fset, file), "\n")
-	if !strings.Contains(got, "names model.Batch") || !strings.Contains(got, "builds a model.Item") || strings.Contains(got, "Attachment") || strings.Contains(got, "SessionKey") {
-		t.Fatalf("problems:\n%s", got)
-	}
-}

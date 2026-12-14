@@ -24,12 +24,6 @@ func (s *Store) SetFail(err error) { s.mu.Lock(); s.fail = err; s.mu.Unlock() }
 
 func (s *Store) SetParkAfter(n int) { s.mu.Lock(); s.parkAfter = n; s.mu.Unlock() }
 
-func (s *Store) Applies() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.commits
-}
-
 func (s *Store) Apply(ctx context.Context, st store.SourceState, b model.Batch) error {
 	s.mu.Lock()
 	if s.parkAfter > 0 && s.commits >= s.parkAfter {

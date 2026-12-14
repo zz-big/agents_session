@@ -70,7 +70,6 @@ func (r *Recorder) SetParent(id string) {
 }
 
 func (r *Recorder) SetBranch(v string)  { r.setLatest(&r.Session.Branch, v) }
-func (r *Recorder) SetRepo(v string)    { r.setLatest(&r.Session.Repo, v) }
 func (r *Recorder) SetVersion(v string) { r.setLatest(&r.Session.AgentVersion, v) }
 
 func (r *Recorder) setLatest(field **string, v string) {

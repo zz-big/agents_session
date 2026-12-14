@@ -1,8 +1,6 @@
 package main
 
 import (
-	"context"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -130,45 +128,5 @@ func TestCaptureRefusedWhileAnotherWriterRuns(t *testing.T) {
 	listing := decode[projectListing](t, successful(t, d, "projects", "--json"))
 	if listing.Projects == nil || len(listing.Issues) != 0 {
 		t.Fatal("listing needs the write lock")
-	}
-}
-
-func TestCaptureWatchStopsOnInterrupt(t *testing.T) {
-	cfg := seeded(t)
-	d := depsFor(cfg)
-	successful(t, d, "projects", "add", "/workspace/demo")
-	interrupted := false
-	d.interrupt = func(ctx context.Context) (context.Context, context.CancelFunc) {
-		interrupted = true
-		stopped, cancel := context.WithCancel(ctx)
-		cancel()
-		return stopped, cancel
-	}
-	out := string(successful(t, d, "capture", "--watch"))
-	if !interrupted || !strings.Contains(out, "watching") || !strings.Contains(out, "codex sources=1 errors=0") {
-		t.Fatalf("watch output:\n%s", out)
-	}
-	if _, err := os.Stat(filepath.Join(cfg.DataDir, "asx.lock")); err != nil {
-		t.Fatal(err)
-	}
-	successful(t, d, "capture")
-}
-
-func TestProjectsTextSummarizesChangesAndIssues(t *testing.T) {
-	cfg := seeded(t)
-	put(t, filepath.Join(cfg.Home, ".codex/sessions/2026/01/01/rollout-headerless.jsonl"), []byte("{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\"}}\n"))
-	d := depsFor(cfg)
-	listing := decode[projectListing](t, successful(t, d, "projects", "--json"))
-	if len(listing.Issues) != 1 {
-		t.Fatalf("issues %+v", listing.Issues)
-	}
-	text := string(successful(t, d, "projects"))
-	if !strings.Contains(text, "no projects selected; asx projects add <dir> selects one") || strings.Contains(text, "rollout-headerless") || !strings.Contains(text, "1 source without a known project (asx projects --json lists them)") {
-		t.Fatalf("listing text:\n%s", text)
-	}
-	text = string(successful(t, d, "projects", "add", "/Users/me/team/project"))
-	want := "/Users/me/team/project  claudecode\n1 source without a known project (asx projects --json lists them)\n"
-	if text != want {
-		t.Fatalf("add text:\n%s\nwant:\n%s", text, want)
 	}
 }

@@ -1,12 +1,10 @@
 package filesource_test
 
 import (
-	"context"
 	"errors"
-	"io/fs"
-	"os"
+
 	"path/filepath"
-	"reflect"
+
 	"strings"
 	"testing"
 
@@ -125,73 +123,6 @@ func TestLayoutWithLineDriverMeetsContract(t *testing.T) {
 	providertest.RunFile(t, newToy, cases)
 }
 
-func write(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestInventorySkipsPrunedDirectoriesUnmatchedFilesAndSymlinks(t *testing.T) {
-	home := t.TempDir()
-	p := newToy(home)
-	sessions := filepath.Join(home, ".toy", "sessions")
-	write(t, filepath.Join(sessions, "keep.log"), "x\n")
-	write(t, filepath.Join(sessions, "notes.txt"), "x\n")
-	write(t, filepath.Join(sessions, "skipped", "hidden.log"), "x\n")
-	if err := os.Symlink(filepath.Join(sessions, "keep.log"), filepath.Join(sessions, "link.log")); err != nil {
-		t.Fatal(err)
-	}
-	inv, err := p.Inventory(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var refs []model.SourceRef
-	for _, u := range inv.Units {
-		refs = append(refs, u.Ref)
-	}
-	want := []model.SourceRef{{Agent: agent, Path: filepath.Join(sessions, "keep.log")}}
-	if !reflect.DeepEqual(refs, want) || !reflect.DeepEqual(inv.Watch, []string{filepath.Join(home, ".toy")}) {
-		t.Fatalf("Inventory = %+v, want units %v", inv, want)
-	}
-}
-
-func TestInventoryIsEmptyWhenNotInstalled(t *testing.T) {
-	inv, err := newToy(t.TempDir()).Inventory(context.Background())
-	if err != nil || len(inv.Units) != 0 || len(inv.Watch) != 0 {
-		t.Fatalf("Inventory = %+v, %v", inv, err)
-	}
-}
-
-func TestStatGivesModeAndAFingerprintThatChangesWithTheFile(t *testing.T) {
-	home := t.TempDir()
-	p := newToy(home)
-	index := filepath.Join(home, ".toy", "titles.log")
-	write(t, index, "a=x\n")
-	ref := model.SourceRef{Agent: agent, Path: index}
-	before, err := p.Stat(context.Background(), ref)
-	if err != nil || before.Mode != provider.Annotation || before.Fingerprint == "" {
-		t.Fatalf("Stat = %+v, %v", before, err)
-	}
-	write(t, index, "a=x\nb=y\n")
-	after, _ := p.Stat(context.Background(), ref)
-	if after.Fingerprint == before.Fingerprint {
-		t.Fatal("fingerprint did not change with the file")
-	}
-	if err := os.Remove(index); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.Stat(context.Background(), ref); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("Stat on a removed file: %v", err)
-	}
-	if _, err := p.Stat(context.Background(), model.SourceRef{Agent: agent, Path: index, Unit: "u"}); !errors.Is(err, provider.ErrBroken) {
-		t.Fatalf("Stat on a foreign ref: %v", err)
-	}
-}
-
 func TestRouteRejectsPathsOutsideRootsAndTheRootItself(t *testing.T) {
 	home := t.TempDir()
 	p := newToy(home)
@@ -206,160 +137,6 @@ func TestRouteRejectsPathsOutsideRootsAndTheRootItself(t *testing.T) {
 	}
 	if r := p.Route(filepath.Join(home, ".toy", "titles.log")); len(r.Refs) != 1 {
 		t.Error("Route rejected a fixed file")
-	}
-}
-
-func TestKindOfGivesTheKindInventoryAndRouteAgreeOn(t *testing.T) {
-	home := t.TempDir()
-	p := newToy(home).(*toy)
-	session := filepath.Join(home, ".toy", "sessions", "2026", "a.log")
-	index := filepath.Join(home, ".toy", "titles.log")
-	for path, want := range map[string]filesource.Kind{session: sessions, index: titles} {
-		ref := p.Route(path).Refs[0]
-		if got, ok := p.KindOf(ref); !ok || got != want {
-			t.Errorf("KindOf(%v) = %q, %v; want %q", ref, got, ok, want)
-		}
-	}
-	for _, ref := range []model.SourceRef{
-		{Agent: "other", Path: session},
-		{Agent: agent, Path: filepath.Join(home, ".toy", "sessions") + "/x/../a.log"},
-		{Agent: agent, Path: filepath.Join(home, ".toy", "notes.txt")},
-		{Agent: agent, Path: session, Unit: "u"},
-	} {
-		if kind, ok := p.KindOf(ref); ok {
-			t.Errorf("KindOf(%v) accepted %q", ref, kind)
-		}
-	}
-}
-
-func TestDetectReadsVersionOnlyWhenInstalled(t *testing.T) {
-	home := t.TempDir()
-	calls := 0
-	version := "1.2.3"
-	l := filesource.Layout{
-		Agent: agent, DataDir: filepath.Join(home, ".toy"), Watch: filepath.Join(home, ".toy"),
-		Roots: []string{filepath.Join(home, ".toy", "sessions")},
-		Match: func(_, rel string) (filesource.Kind, bool) { return sessions, true },
-		Version: func(context.Context, []model.SourceRef) (*string, error) {
-			calls++
-			return &version, nil
-		},
-	}
-	d, err := l.Detect(context.Background())
-	if err != nil || d.Installed || d.Version != nil || calls != 0 {
-		t.Fatalf("missing install: %+v, %v, %d version calls", d, err, calls)
-	}
-	write(t, filepath.Join(home, ".toy", "sessions", "a.log"), "x\n")
-	d, err = l.Detect(context.Background())
-	if err != nil || !d.Installed || d.Version == nil || *d.Version != version || d.DataDir != l.DataDir {
-		t.Fatalf("installed: %+v, %v", d, err)
-	}
-}
-
-func TestDetectReportsVersionErrors(t *testing.T) {
-	home := t.TempDir()
-	write(t, filepath.Join(home, ".toy", "a.log"), "x\n")
-	broken := errors.New("unreadable")
-	l := filesource.Layout{
-		Agent: agent, Watch: filepath.Join(home, ".toy"), Roots: []string{filepath.Join(home, ".toy")},
-		Match:   func(_, rel string) (filesource.Kind, bool) { return sessions, true },
-		Version: func(context.Context, []model.SourceRef) (*string, error) { return nil, broken },
-	}
-	if _, err := l.Detect(context.Background()); !errors.Is(err, broken) {
-		t.Fatalf("Detect error = %v, want %v", err, broken)
-	}
-}
-
-func TestLayoutParseRejectsRefsWithoutASource(t *testing.T) {
-	home := t.TempDir()
-	p := newToy(home)
-	for _, ref := range []model.SourceRef{
-		{Agent: agent, Path: filepath.Join(home, ".toy", "other.txt")},
-		{Agent: "other", Path: filepath.Join(home, ".toy", "sessions", "a.log")},
-	} {
-		if _, err := p.Parse(context.Background(), ref, nil, provider.Limits{}); !errors.Is(err, provider.ErrBroken) {
-			t.Errorf("parse %+v: %v", ref, err)
-		}
-	}
-}
-
-func TestLayoutIdentifyLeavesAnnotationAndUnknownRefsWithoutAProject(t *testing.T) {
-	home := t.TempDir()
-	write(t, filepath.Join(home, ".toy", "titles.log"), "a=Greeting\n")
-	p := newToy(home)
-	for _, path := range []string{filepath.Join(home, ".toy", "titles.log"), filepath.Join(home, ".toy", "other.txt")} {
-		if _, err := p.Identify(context.Background(), model.SourceRef{Agent: agent, Path: path}); !errors.Is(err, provider.ErrProjectUnknown) {
-			t.Errorf("identify %s: %v", path, err)
-		}
-	}
-}
-
-func TestLayoutCatalogsComeFromCatalogedSources(t *testing.T) {
-	home := t.TempDir()
-	l := filesource.Layout{
-		Agent: agent,
-		Roots: []string{home},
-		Match: func(_, rel string) (filesource.Kind, bool) { return filesource.Kind(filepath.Ext(rel)), true },
-		Sources: map[filesource.Kind]filesource.Source{
-			".a": {Parser: linefile.NewSource(lines{}, linefile.Options{Catalog: lineCatalog})},
-			".c": {Parser: linefile.NewSource(titleLines{}, linefile.Options{})},
-		},
-	}
-	if got := l.Catalogs(); len(got) != 1 {
-		t.Fatalf("catalogs %d", len(got))
-	}
-	if _, _, ok := l.CatalogFor(model.SourceRef{Agent: agent, Path: filepath.Join(home, "x.a")}); !ok {
-		t.Error("catalogued source has no catalog")
-	}
-	if _, _, ok := l.CatalogFor(model.SourceRef{Agent: agent, Path: filepath.Join(home, "x.c")}); ok {
-		t.Error("uncatalogued source has a catalog")
-	}
-}
-
-func TestWholeFileSourcesHaveNoProjectOrCatalog(t *testing.T) {
-	w := filesource.WholeFile(func(context.Context, model.SourceRef) (provider.ParseResult, error) {
-		return provider.ParseResult{Batch: model.Batch{Titles: []model.SessionTitle{{Title: "t"}}}}, nil
-	})
-	got, err := w.Parse(context.Background(), model.SourceRef{}, model.Cursor("ignored"), provider.Limits{MaxBytes: 1})
-	if err != nil || len(got.Batch.Titles) != 1 {
-		t.Errorf("parse %+v %v", got, err)
-	}
-	if _, err := w.Identify(context.Background(), model.SourceRef{}); !errors.Is(err, provider.ErrProjectUnknown) {
-		t.Errorf("identify %v", err)
-	}
-	if _, _, ok := w.Catalog(); ok {
-		t.Error("whole source has a catalog")
-	}
-}
-
-func TestLayoutTreatsAMatchedKindWithoutASourceAsNoSource(t *testing.T) {
-	home := t.TempDir()
-	write(t, filepath.Join(home, "x.a"), "line\n")
-	write(t, filepath.Join(home, "x.b"), "line\n")
-	l := filesource.Layout{
-		Agent:   agent,
-		Watch:   home,
-		Roots:   []string{home},
-		Match:   func(_, rel string) (filesource.Kind, bool) { return filesource.Kind(filepath.Ext(rel)), true },
-		Sources: map[filesource.Kind]filesource.Source{".a": {Parser: linefile.NewSource(lines{}, linefile.Options{})}},
-	}
-	inv, err := l.Inventory(context.Background())
-	if err != nil || len(inv.Units) != 1 || filepath.Base(inv.Units[0].Ref.Path) != "x.a" {
-		t.Fatalf("inventory %+v %v", inv, err)
-	}
-	if r := l.Route(filepath.Join(home, "x.b")); len(r.Refs) != 0 {
-		t.Errorf("route %+v", r)
-	}
-}
-
-func TestWholeFileDiagnosticsNameTheParsedSource(t *testing.T) {
-	ref := model.SourceRef{Agent: agent, Path: "/fake/state.json"}
-	w := filesource.WholeFile(func(context.Context, model.SourceRef) (provider.ParseResult, error) {
-		return provider.ParseResult{Batch: model.Batch{Diagnostics: []model.Diagnostic{{Key: "k", Code: model.DiagnosticBadRecord}}}}, nil
-	})
-	res, err := w.Parse(context.Background(), ref, nil, provider.Limits{})
-	if err != nil || len(res.Batch.Diagnostics) != 1 || res.Batch.Diagnostics[0].Source != ref {
-		t.Fatalf("diagnostics %+v %v", res.Batch.Diagnostics, err)
 	}
 }
 

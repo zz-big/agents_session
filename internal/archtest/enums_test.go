@@ -49,49 +49,6 @@ func TestFrontendEnumsListTheGoValues(t *testing.T) {
 	}
 }
 
-func TestEnumCheckerReadsBothSidesAndRejectsDifferences(t *testing.T) {
-	dir := t.TempDir()
-	src := `package p
-
-type Kind string
-
-const (
-	KindA Kind = "a"
-	KindB Kind = "b"
-	other      = "x"
-)
-
-var Defaults = []Kind{KindB}
-`
-	if err := os.WriteFile(filepath.Join(dir, "p.go"), []byte(src), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	kinds, err := goEnumValues(dir, "Kind")
-	if err != nil || !slices.Equal(kinds, []string{"a", "b"}) {
-		t.Fatalf("type values %v %v", kinds, err)
-	}
-	defaults, err := goEnumValues(dir, "Defaults")
-	if err != nil || !slices.Equal(defaults, []string{"b"}) {
-		t.Fatalf("var values %v %v", defaults, err)
-	}
-	if _, err := goEnumValues(dir, "Missing"); err == nil {
-		t.Fatal("a missing Go name was accepted")
-	}
-	ts, err := tsEnumValues("export const kinds = [\n  'b', 'a',\n] as const;", "kinds")
-	if err != nil || !slices.Equal(ts, []string{"b", "a"}) {
-		t.Fatalf("ts values %v %v", ts, err)
-	}
-	if _, err := tsEnumValues("export const other = ['a'] as const;", "kinds"); err == nil {
-		t.Fatal("a missing TypeScript list was accepted")
-	}
-	if msg := enumMismatch(kinds, ts); msg != "" {
-		t.Fatalf("same values in another order: %s", msg)
-	}
-	if msg := enumMismatch(kinds, []string{"a", "c"}); msg != `only in Go: "b"; only in TypeScript: "c"` {
-		t.Fatalf("mismatch: %s", msg)
-	}
-}
-
 func goEnumValues(dir, name string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {

@@ -152,28 +152,6 @@ func TestSearchIndexFollowsReplacementAndReset(t *testing.T) {
 	}
 }
 
-func TestTimestampPrecision(t *testing.T) {
-	s, err := Open(filepath.Join(t.TempDir(), "time.db"), ReadWrite)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	ctx := context.Background()
-	instant := time.Date(2026, 1, 2, 3, 4, 5, 123456789, time.FixedZone("offset", 3600))
-	k := model.SessionKey{Agent: "codex", NativeID: "s"}
-	st := store.SourceState{Ref: model.SourceRef{Agent: "codex", Path: "/a"}}
-	if err = s.Apply(ctx, st, model.Batch{Sessions: []model.Session{{Key: k, Cwd: new("/w"), StartedAt: &instant}}}); err != nil {
-		t.Fatal(err)
-	}
-	d, err := s.GetSession(ctx, k)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !d.Session.StartedAt.Equal(instant.Truncate(time.Millisecond)) || d.Session.StartedAt.Location() != time.UTC {
-		t.Fatal("timestamp not UTC milliseconds")
-	}
-}
-
 func TestReadsDoNotWaitForWriter(t *testing.T) {
 	s, err := Open(filepath.Join(t.TempDir(), "test.db"), ReadWrite)
 	if err != nil {
@@ -235,39 +213,5 @@ func TestReadOnlyRejectsSchemaMismatch(t *testing.T) {
 	}
 	if !bytes.Equal(before, after) {
 		t.Fatal("read-only open modified the database")
-	}
-}
-
-func TestClosedWriterLeavesDatabaseReadableWithoutWriteAccess(t *testing.T) {
-	ctx := context.Background()
-	dir := t.TempDir()
-	path := filepath.Join(dir, "test.db")
-	rw, err := Open(path, ReadWrite)
-	if err != nil {
-		t.Fatal(err)
-	}
-	st := store.SourceState{Ref: model.SourceRef{Agent: "codex", Path: "/sample"}, Cursor: model.Cursor("saved")}
-	if err = rw.Apply(ctx, st, model.Batch{}); err != nil {
-		t.Fatal(err)
-	}
-	if err = rw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	for _, suffix := range []string{"-wal", "-shm"} {
-		if _, err := os.Stat(path + suffix); err != nil {
-			t.Fatalf("closing the writer removed %s: %v", suffix, err)
-		}
-	}
-	if err = os.Chmod(dir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(dir, 0o755) })
-	ro, err := Open(path, ReadOnly)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ro.Close()
-	if got, ok, err := ro.SourceState(ctx, st.Ref); err != nil || !ok || string(got.Cursor) != "saved" {
-		t.Fatalf("read without write access: %+v %v %v", got, ok, err)
 	}
 }

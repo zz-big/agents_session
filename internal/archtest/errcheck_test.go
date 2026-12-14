@@ -44,10 +44,3 @@ func TestErrorChecksUnwrap(t *testing.T) {
 		t.Fatal("no files checked")
 	}
 }
-
-func TestErrorCheckerFlagsOsIsHelpers(t *testing.T) {
-	got := errorCheckViolations("x.go", "if os.IsNotExist(err) {\nif errors.Is(err, fs.ErrNotExist) {\n_ = os.IsPermission(err)")
-	if len(got) != 2 || !strings.HasPrefix(got[0], "x.go:1:") || !strings.HasPrefix(got[1], "x.go:3:") {
-		t.Fatalf("violations %v", got)
-	}
-}

@@ -1,9 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"database/sql"
-	"os"
+
 	"reflect"
 	"strings"
 	"testing"
@@ -35,15 +34,5 @@ func TestSchemaMismatchIsReadOnlyAndStatusFinding(t *testing.T) {
 	}
 	if !reflect.DeepEqual(before, directoryState(t, cfg.DataDir)) {
 		t.Fatal("schema check changed database")
-	}
-}
-func TestCorruptDatabaseStatusContinuesDetection(t *testing.T) {
-	cfg := settings(t)
-	if err := os.WriteFile(cfg.DBPath, bytes.Repeat([]byte("invalid"), 100), 0600); err != nil {
-		t.Fatal(err)
-	}
-	report := decode[statusView](t, successful(t, depsFor(cfg), "status", "--json"))
-	if report.Database.Readable || report.Database.Error == nil || len(report.Agents) != 6 {
-		t.Fatal("corrupt database prevented agent detection")
 	}
 }

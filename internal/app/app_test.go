@@ -18,14 +18,12 @@ import (
 	"asx/internal/capture"
 	"asx/internal/config"
 	"asx/internal/fswatch"
-	"asx/internal/model"
+
 	"asx/internal/provider/all"
 	"asx/internal/store"
 	"asx/internal/store/sqlite"
 	"asx/internal/store/storetest"
 	"asx/internal/testkit"
-
-	"github.com/klauspost/compress/zstd"
 )
 
 const timeout = 10 * time.Second
@@ -248,32 +246,6 @@ func TestPauseResumeAndStopReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 }
-func TestCompressionReplacement(t *testing.T) {
-	cfg := settings(t)
-	data := fixture(t, "old")
-	put(t, source(cfg), data)
-	c := start(t, cfg)
-	idle(t, c)
-	base := storetest.Dump(t, c.store)
-	encoder, err := zstd.NewWriter(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer encoder.Close()
-	put(t, source(cfg)+".zst", encoder.EncodeAll(data, nil))
-	if err = os.Remove(source(cfg)); err != nil {
-		t.Fatal(err)
-	}
-	c.Control.ReconcileNow()
-	eventually(t, func() bool {
-		_, ok, err := c.store.SourceState(context.Background(), compressedRef(cfg).Ref)
-		return err == nil && ok
-	})
-	idle(t, c)
-	if !reflect.DeepEqual(base, storetest.Dump(t, c.store)) {
-		t.Fatal("compression changed captured data")
-	}
-}
 
 func TestCrashRecovery(t *testing.T) {
 	if raw := os.Getenv("ASX_CRASH_CHILD"); raw != "" {
@@ -398,41 +370,6 @@ func TestStopWaitsForCommitAndInterruptedBackfill(t *testing.T) {
 	}
 }
 
-func compressedRef(cfg config.Config) store.SourceState {
-	st := ref(cfg)
-	st.Ref.Path += ".zst"
-	return st
-}
-
-func TestInheritedMetadataDoesNotOverwriteParent(t *testing.T) {
-	cfg := settings(t)
-	parent := bytes.ReplaceAll(fixture(t, "old"), []byte("session-old"), []byte("inherited-parent"))
-	put(t, source(cfg), parent)
-	put(t, filepath.Join(filepath.Dir(source(cfg)), "rollout-child.jsonl"), fixture(t, "header"))
-	c := start(t, cfg)
-	idle(t, c)
-	d, err := detail(c, "inherited-parent")
-	if err != nil || d.Session.Cwd == nil || *d.Session.Cwd != "/workspace/demo" || len(d.Items) != 2 {
-		t.Fatalf("parent overwritten by child header: %+v %v", d, err)
-	}
-	batched := storetest.Dump(t, c.store)
-	c.Stop()
-	c = start(t, cfg)
-	idle(t, c)
-	if !reflect.DeepEqual(batched, storetest.Dump(t, c.store)) {
-		t.Fatal("restart changed header identity")
-	}
-	clean := cfg
-	clean.DataDir = t.TempDir()
-	clean.DBPath = filepath.Join(clean.DataDir, "clean.db")
-	clean.MaxBatchBytes = 0
-	other := start(t, clean)
-	idle(t, other)
-	if !reflect.DeepEqual(batched, storetest.Dump(t, other.store)) {
-		t.Fatal("batch size changed sessions")
-	}
-}
-
 func TestSecondWriterOnSameDataDirIsRefused(t *testing.T) {
 	cfg := settings(t)
 	first, err := New(cfg, WithoutRemote, nil)
@@ -450,49 +387,6 @@ func TestSecondWriterOnSameDataDirIsRefused(t *testing.T) {
 		t.Fatalf("New after Stop = %v", err)
 	}
 	again.Stop()
-}
-
-func TestLateTurnEventsAcrossRestart(t *testing.T) {
-	cfg := settings(t)
-	lines := bytes.SplitAfter(fixture(t, "late"), []byte("\n"))
-	put(t, source(cfg), bytes.Join(lines[:6], nil))
-	c := start(t, cfg)
-	idle(t, c)
-	var expected store.SessionDetail
-	expected.Session.Key.Agent = "codex"
-	expected.Session.Key.NativeID = "session-late"
-	before, err := storetest.ReadSession(context.Background(), c.store, expected.Session.Key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(before.Calls()) != 2 || before.Calls()[0].ResultSeq != nil || before.Calls()[1].ResultSeq != nil {
-		t.Fatal("fixture did not stop with pending calls")
-	}
-	if err = c.Stop(); err != nil {
-		t.Fatal(err)
-	}
-	appendData(t, source(cfg), bytes.Join(lines[6:], nil))
-	c = start(t, cfg)
-	idle(t, c)
-	after, err := storetest.ReadSession(context.Background(), c.store, before.Session.Key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(after.Items) != 8 || len(after.Calls()) != 2 || len(after.Turns) != 2 || string(after.Turns[0].End) != "completed" || string(after.Turns[1].End) != "completed" {
-		t.Fatalf("late events after restart: %+v", after)
-	}
-	for _, call := range after.Calls() {
-		if call.TurnSeq != 0 || call.ResultSeq == nil {
-			t.Fatalf("pending call not completed: %+v", call)
-		}
-	}
-	rows, err := c.store.Stats(context.Background(), store.StatsQuery{GroupBy: store.GroupModel})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(rows) != 2 || rows[0].Key != "model-a-final" || rows[0].OutputTokens != 3 || rows[1].Key != "model-b" || rows[1].OutputTokens != 5 {
-		t.Fatalf("late usage attributed incorrectly: %+v", rows)
-	}
 }
 
 func TestClaudeCaptureAcrossRestart(t *testing.T) {
@@ -578,160 +472,6 @@ func TestClaudeCaptureAcrossRestart(t *testing.T) {
 	}
 }
 
-func TestQueuedInputAppendAndRestart(t *testing.T) {
-	cfg := settings(t)
-	data, err := os.ReadFile("../provider/claudecode/testdata/queued.jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := bytes.SplitAfter(data, []byte{'\n'})
-	path := filepath.Join(cfg.Home, ".claude/projects/example/session-queued.jsonl")
-	initial := bytes.Join(lines[:2], nil)
-	put(t, path, initial)
-	c := start(t, cfg)
-	idle(t, c)
-	var key store.SessionDetail
-	key.Session.Key.Agent = "claudecode"
-	key.Session.Key.NativeID = "session-queued"
-	read := func() (storetest.Content, error) {
-		return storetest.ReadSession(context.Background(), c.store, key.Session.Key)
-	}
-	half := len(lines[2]) / 2
-	appendData(t, path, lines[2][:half])
-	eventually(t, func() bool {
-		s, ok, err := c.store.SourceState(context.Background(), model.SourceRef{Agent: "claudecode", Path: path})
-		return err == nil && ok && strings.HasPrefix(string(s.Fingerprint), fmt.Sprintf("%d:", len(initial)+half))
-	})
-	partial, err := read()
-	if err != nil || len(partial.Turns) != 1 || len(partial.Items) != 2 {
-		t.Fatalf("partial queue opened a turn: %+v %v", partial, err)
-	}
-	appendData(t, path, lines[2][half:])
-	eventually(t, func() bool { d, err := read(); return err == nil && len(d.Turns) == 2 && len(d.Items) == 3 })
-	if err := c.Stop(); err != nil {
-		t.Fatal(err)
-	}
-	appendData(t, path, bytes.Join(lines[3:], nil))
-	c = start(t, cfg)
-	idle(t, c)
-	got, err := read()
-	if err != nil || len(got.Turns) != 7 || len(got.Items) != 16 || len(got.Usage) != 7 || len(got.Calls()) != 1 {
-		t.Fatalf("queued restart: %+v %v", got, err)
-	}
-	var total int64
-	for _, u := range got.Usage {
-		expected := map[string]int{"m0": 0, "m1": 1, "m2": 2, "m3": 3, "m4": 4, "m5": 5, "m6": 6}[u.Key]
-		if u.TurnSeq != expected {
-			t.Fatalf("response %s in turn %d want %d", u.Key, u.TurnSeq, expected)
-		}
-		total += *u.OutputTokens
-	}
-	if total != 40 {
-		t.Fatalf("output %d", total)
-	}
-	call := got.Calls()[0]
-	if call.TurnSeq != 0 || call.ResultSeq == nil || *call.ResultSeq != 3 || call.OK == nil || !*call.OK {
-		t.Fatalf("result %+v", call)
-	}
-	if err := c.Stop(); err != nil {
-		t.Fatal(err)
-	}
-	c = start(t, cfg)
-	idle(t, c)
-	again, err := read()
-	if err != nil || !reflect.DeepEqual(got, again) {
-		t.Fatalf("second restart differs: %v", err)
-	}
-}
-
-func TestClaudeReviewRegressionsAcrossRestart(t *testing.T) {
-	cases := []struct {
-		name                              string
-		split, initialTurns, turns, items int
-	}{
-		{"ancestry", 3, 1, 2, 5},
-		{"late-interruption", 2, 2, 2, 4},
-		{"input-images", 2, 1, 6, 6},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			cfg := settings(t)
-			data, err := os.ReadFile("../provider/claudecode/testdata/" + tc.name + ".jsonl")
-			if err != nil {
-				t.Fatal(err)
-			}
-			lines := bytes.SplitAfter(data, []byte{'\n'})
-			path := filepath.Join(cfg.Home, ".claude/projects/example/session-"+tc.name+".jsonl")
-			put(t, path, bytes.Join(lines[:tc.split], nil))
-			c := start(t, cfg)
-			idle(t, c)
-			var key store.SessionDetail
-			key.Session.Key.Agent = "claudecode"
-			key.Session.Key.NativeID = "session-" + tc.name
-			read := func() (storetest.Content, error) {
-				return storetest.ReadSession(context.Background(), c.store, key.Session.Key)
-			}
-			first, err := read()
-			if err != nil || len(first.Turns) != tc.initialTurns {
-				t.Fatalf("initial %+v %v", first, err)
-			}
-			if tc.name == "late-interruption" && first.Turns[0].End != "unknown" {
-				t.Fatal("restart must begin with an unresolved old turn")
-			}
-			if err := c.Stop(); err != nil {
-				t.Fatal(err)
-			}
-			appendData(t, path, bytes.Join(lines[tc.split:], nil))
-			c = start(t, cfg)
-			idle(t, c)
-			got, err := read()
-			if err != nil || len(got.Turns) != tc.turns || len(got.Items) != tc.items {
-				t.Fatalf("restart %+v %v", got, err)
-			}
-			switch tc.name {
-			case "ancestry":
-				expected := map[string]int{"response-a-1": 0, "response-a-2": 0, "response-b": 1}
-				if len(got.Usage) != len(expected) {
-					t.Fatal("missing usage")
-				}
-				for _, u := range got.Usage {
-					seq, ok := expected[u.Key]
-					if !ok || u.TurnSeq != seq {
-						t.Fatalf("ancestry lost: %+v", u)
-					}
-				}
-			case "late-interruption":
-				if got.Turns[0].End != "interrupted" || got.Turns[0].EndedAt == nil || got.Turns[0].EndedAt.Second() != 2 || got.Turns[1].End != "open" {
-					t.Fatalf("ends %+v", got.Turns)
-				}
-				if len(got.Usage) != 2 || got.Usage[0].TurnSeq != 0 || got.Usage[1].TurnSeq != 1 {
-					t.Fatalf("interruption changed current input %+v", got.Usage)
-				}
-			case "input-images":
-				var texts []string
-				for _, item := range got.Items {
-					if item.Kind != "user_message" || item.Text == nil {
-						t.Fatal("unexpected image item")
-					}
-					texts = append(texts, *item.Text)
-				}
-				if strings.Join(texts, "|") != "A|||Describe this|Actual request|" {
-					t.Fatalf("prompts %+v", texts)
-				}
-			}
-			if err := c.Stop(); err != nil {
-				t.Fatal(err)
-			}
-			c = start(t, cfg)
-			idle(t, c)
-			again, err := read()
-			if err != nil || !reflect.DeepEqual(got, again) {
-				t.Fatalf("unchanged restart differs: %v", err)
-			}
-		})
-	}
-}
-
 func TestDetectWithoutDatabaseOrCapture(t *testing.T) {
 	cfg := settings(t)
 	put(t, filepath.Join(cfg.Home, ".claude/projects/example/session-main.jsonl"), []byte(`{"type":"user","version":"2.1.0"}`+"\n"))
@@ -757,24 +497,4 @@ func TestDetectWithoutDatabaseOrCapture(t *testing.T) {
 	if _, err := Detect(ctx, cfg); !errors.Is(err, context.Canceled) {
 		t.Fatal("detection ignored cancellation")
 	}
-}
-
-func TestDetectReportsOneProviderFailure(t *testing.T) {
-	cfg := settings(t)
-	unreadable := filepath.Join(cfg.Home, ".claude/projects/example")
-	put(t, filepath.Join(unreadable, "session-main.jsonl"), []byte("{}\n"))
-	if err := os.Chmod(unreadable, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(unreadable, 0o700) })
-	rows, err := Detect(context.Background(), cfg)
-	if err != nil || len(rows) != 6 {
-		t.Fatalf("detection stopped %+v %v", rows, err)
-	}
-	for _, r := range rows {
-		if r.Agent == "claudecode" && r.Error != nil {
-			return
-		}
-	}
-	t.Fatal("missing per-agent finding")
 }

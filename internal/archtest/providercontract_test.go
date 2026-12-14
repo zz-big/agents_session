@@ -101,29 +101,3 @@ func TestProviderPackagesRunTheSuiteAndPlaceDeclarations(t *testing.T) {
 		t.Fatal("no provider packages checked")
 	}
 }
-
-func TestProviderContractCheckerFlagsMissingSuitesAndMisplacedDeclarations(t *testing.T) {
-	good := map[string]string{
-		"x.go":        "type Provider struct{ filesource.Layout }\nfunc New(home string) *Provider\nfunc (*Provider) Info() provider.Info",
-		"coverage.go": "var coverage = provider.Fields{}",
-		"cursor.go":   "type checkpoint struct {",
-		"parse.go":    "func (t transcripts) Start(ref model.SourceRef) (*checkpoint, error) {",
-		"record.go":   "var Catalog = linefile.Catalog{}",
-	}
-	suite := "providertest.Suite{New: f, Contract: cs}.Run(t)"
-	if got := providerContractProblems("x", providerSources{files: good, tests: suite}); len(got) != 0 {
-		t.Fatalf("conforming provider: %v", got)
-	}
-	if got := providerContractProblems("x", providerSources{files: good, tests: "providertest.RunFile(t, f, cs)"}); len(got) != 1 {
-		t.Fatalf("missing suite: %v", got)
-	}
-	moved := maps.Clone(good)
-	moved["catalog.go"], moved["record.go"] = moved["record.go"], ""
-	if got := providerContractProblems("x", providerSources{files: moved, tests: suite}); len(got) != 1 || !strings.Contains(got[0], "catalog.go") {
-		t.Fatalf("misplaced catalog: %v", got)
-	}
-	db := map[string]string{"x.go": "func New(home string, db *sql.DB) *Provider\nfunc (*Provider) Info() provider.Info", "coverage.go": "var coverage = provider.Fields{}"}
-	if got := providerContractProblems("x", providerSources{files: db}); len(got) != 0 {
-		t.Fatalf("database provider: %v", got)
-	}
-}

@@ -70,31 +70,6 @@ func TestAgentDataIsReadOnly(t *testing.T) {
 	}
 }
 
-func TestReadOnlyCheckerRejectsWrites(t *testing.T) {
-	src := `package p
-import (
-	"os"
-	sys "os/exec"
-)
-func f(file *os.File) {
-	os.WriteFile("x", nil, 0o644)
-	_, _ = os.Open("x")
-	_ = sys.Command("agent")
-	file.Chmod(0o600)
-	var b strings.Builder
-	b.WriteString("fine")
-}`
-	got := readOnlyViolations("p.go", src)
-	want := []string{
-		`p.go:4: imports "os/exec"`,
-		`p.go:7: os.WriteFile is not an allowed read-only operation`,
-		`p.go:10: calls Chmod, which changes files`,
-	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("violations:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-}
-
 func TestOnlyTheDatabaseProviderMayImportTheDatabaseDriver(t *testing.T) {
 	src := "package p\nimport (\n\t\"database/sql\"\n\t_ \"modernc.org/sqlite\"\n\t\"os/exec\"\n)\nvar _ = sql.Open\nvar _ = exec.Command\n"
 	if got := readOnlyViolations("internal/provider/codex/p.go", src); len(got) != 3 {

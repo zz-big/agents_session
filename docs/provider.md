@@ -89,7 +89,7 @@ provider 嵌入 `filesource.Layout`，只声明路径规则、每种来源的模
 
 1. 建 `internal/provider/<agent>/`，按 [architecture.md](architecture.md#provider-包内文件) 放文件。
 2. 实现路径规则、`Decode`、`Translate`、记录目录、采集覆盖。
-3. 放脱敏样例，跑 `providertest.Suite`，写语义断言，`-update` 生成 golden。
+3. 放脱敏样例（格式里的特殊情况也写进样例），跑 `providertest.Suite`，`-update` 生成 golden。
 4. 在 `provider/all` 登记，`go test ./internal/provider/all -update`。
 5. 写 `docs/agents/<agent>.md`，章节同现有各篇：来源与身份、解析要点、记录目录、采集覆盖。
 6. `make dev-census` 核对真实数据里的 `unknown_record`。

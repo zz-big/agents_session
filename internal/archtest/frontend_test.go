@@ -29,51 +29,10 @@ func TestFrontendLayering(t *testing.T) {
 	}
 }
 
-func TestFrontendLayeringRejectsViolations(t *testing.T) {
-	got := frontendLayerViolations(map[string]string{
-		"bridge/desktop.ts":                "import { x } from '../features/reader/index.ts';",
-		"features/reader/Reader.tsx":       "import { y } from '../projects/index.ts';\nimport { z } from '../../app/notices.ts';",
-		"features/search/SearchDialog.tsx": "import { w } from './search.ts';\nimport 'react';",
-		"app/App.tsx":                      "import { Reader } from '../features/reader/Reader.tsx';\nimport { SearchDialog } from '../features/search/index.ts';",
-		"domain/session.ts":                "import messages from '../../../i18n/desktop.zh-CN.json' with { type: 'json' };",
-		"lib/i18n.ts":                      "import messages from '../../../i18n/desktop.zh-CN.json' with { type: 'json' };",
-		"extra/thing.ts":                   "export const a = 1;",
-	})
-	want := []string{
-		"app/App.tsx: imports features/reader/Reader.tsx instead of the feature's index.ts",
-		"bridge/desktop.ts: bridge must not import features/reader/index.ts",
-		"domain/session.ts: imports ../../../i18n/desktop.zh-CN.json outside frontend/src",
-		"extra/thing.ts: not in a known frontend layer",
-		"features/reader/Reader.tsx: features/reader must not import app/notices.ts",
-		"features/reader/Reader.tsx: features/reader must not import features/projects/index.ts",
-	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("violations:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-}
-
 func TestFrontendColorsComeFromTokens(t *testing.T) {
 	files := frontendSources(t, map[string]bool{".css": true})
 	for _, v := range frontendColorViolations(files) {
 		t.Error(v)
-	}
-}
-
-func TestFrontendColorCheckerRejectsLiterals(t *testing.T) {
-	got := frontendColorViolations(map[string]string{
-		"components/ui/tokens.css":   ":root{--fg:light-dark(#000,#fff)}",
-		"app/shell.css":              "#app-sidebar{color:var(--fg)}.a{background:#faf9f5}",
-		"features/reader/reader.css": "@media(max-width:600px){.b{color:rgb(0 0 0)}}.c{box-shadow:0 1px 2px light-dark(#0001,#0004)}",
-	})
-	want := []string{
-		"app/shell.css: color literal #faf9f5 outside components/ui/tokens.css",
-		"features/reader/reader.css: color literal #0001 outside components/ui/tokens.css",
-		"features/reader/reader.css: color literal #0004 outside components/ui/tokens.css",
-		"features/reader/reader.css: color literal light-dark( outside components/ui/tokens.css",
-		"features/reader/reader.css: color literal rgb( outside components/ui/tokens.css",
-	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("violations:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
 

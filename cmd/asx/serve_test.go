@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"asx/internal/app"
 	"asx/internal/config"
 	"asx/internal/remote"
 	"asx/internal/service"
@@ -50,46 +49,6 @@ func serving(t *testing.T, s *scriptedServer) dependencies {
 		return ctx, cancel
 	}
 	return d
-}
-
-func TestRemoteServePrintsTheLoginLinkTheUseCommandAndWaitingDevicesOnceEach(t *testing.T) {
-	guest := service.RemoteDevice{ID: "n2", Name: "guest-box", User: "friend@example.com", Status: "waiting"}
-	own := service.RemoteDevice{ID: "n1", Name: "laptop", User: "me@example.com", Status: "own"}
-	s := &scriptedServer{steps: []service.RemoteAccess{
-		{State: "starting"},
-		{State: "login", LoginURL: "https://login.example.com/a"},
-		{State: "login", LoginURL: "https://login.example.com/a"},
-		{State: "running", Address: "asx-host.example.ts.net"},
-		{State: "running", Address: "asx-host.example.ts.net", Devices: []service.RemoteDevice{guest, own}},
-	}}
-	out := string(successful(t, serving(t, s), "remote", "serve"))
-	for _, want := range []string{"https://login.example.com/a", "asx remote add asx-host.example.ts.net", "asx remote allow n2"} {
-		if strings.Count(out, want) != 1 {
-			t.Errorf("%q appears %d times in:\n%s", want, strings.Count(out, want), out)
-		}
-	}
-	if !s.enabled || !s.started || !s.stopped {
-		t.Fatalf("enabled=%v started=%v stopped=%v", s.enabled, s.started, s.stopped)
-	}
-}
-
-func TestRemoteServeStopsWithTheHostError(t *testing.T) {
-	s := &scriptedServer{steps: []service.RemoteAccess{{State: "failed", Error: "listen: boom"}}}
-	code, _, stderr := invoke(t, serving(t, s), "remote", "serve")
-	if code != 1 || !strings.Contains(stderr, "listen: boom") || !s.stopped {
-		t.Fatalf("exit=%d stderr=%s stopped=%v", code, stderr, s.stopped)
-	}
-}
-
-func TestRemoteServeExplainsWhenTheAppAlreadyOwnsTheDataDirectory(t *testing.T) {
-	d := depsFor(settings(t))
-	d.openServer = func(config.Config) (remoteServer, error) { return nil, app.ErrInUse }
-	if code, _, stderr := invoke(t, d, "remote", "serve"); code != 1 || !strings.Contains(stderr, "settings") {
-		t.Fatalf("exit=%d stderr=%s", code, stderr)
-	}
-	if code, _, _ := invoke(t, d, "remote", "serve", "--json"); code != 2 {
-		t.Fatalf("serve --json: exit=%d, want 2", code)
-	}
 }
 
 func TestDevicesThatQueriedThisMachineAreListedAllowedAndBlockedFromTheCommandLine(t *testing.T) {
@@ -141,47 +100,4 @@ func deviceLine(out, id string) []string {
 		}
 	}
 	return nil
-}
-
-func TestRemoteServeOffSavesTheSwitchOffWithoutStartingTheNode(t *testing.T) {
-	s := &scriptedServer{steps: []service.RemoteAccess{{State: "off"}}, enabled: true}
-	out := string(successful(t, serving(t, s), "remote", "serve", "off"))
-	if s.enabled || s.started || !s.stopped || !strings.Contains(out, "remote access is off") {
-		t.Fatalf("enabled=%v started=%v stopped=%v out=%q", s.enabled, s.started, s.stopped, out)
-	}
-	d := depsFor(settings(t))
-	d.openServer = func(config.Config) (remoteServer, error) { return nil, app.ErrInUse }
-	if code, _, stderr := invoke(t, d, "remote", "serve", "off"); code != 1 || !strings.Contains(stderr, "asx app settings") {
-		t.Fatalf("serve off while in use: exit=%d stderr=%s", code, stderr)
-	}
-}
-
-func TestRemoteCommandsWithoutJSONOutputRefuseTheFlag(t *testing.T) {
-	d := depsFor(settings(t))
-	for _, args := range [][]string{{"remote", "serve", "off", "--json"}, {"remote", "allow", "n1", "--json"}, {"remote", "block", "n1", "--json"}} {
-		if code, _, stderr := invoke(t, d, args...); code != 2 || !strings.Contains(stderr, "no --json") {
-			t.Fatalf("%v: exit=%d stderr=%s", args, code, stderr)
-		}
-	}
-}
-
-func TestRemoteAndStatusSayWhetherThisMachineIsServing(t *testing.T) {
-	cfg := settings(t)
-	d := depsFor(cfg)
-	if out := string(successful(t, d, "remote")); strings.Contains(out, "is on") {
-		t.Fatalf("remote on a fresh machine: %q", out)
-	}
-	access, err := remote.OpenAccess(remote.AccessFile(cfg.DataDir), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := access.SetEnabled(true); err != nil {
-		t.Fatal(err)
-	}
-	if out := string(successful(t, d, "remote")); !strings.Contains(out, "remote access to this machine is on; asx remote serve off") {
-		t.Fatalf("remote while serving: %q", out)
-	}
-	if out := string(successful(t, d, "status")); !strings.Contains(out, "remote machines=none serving=true") {
-		t.Fatalf("status while serving: %q", out)
-	}
 }

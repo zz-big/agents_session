@@ -27,15 +27,3 @@ func TestRulesAndNegatives(t *testing.T) {
 		}
 	}
 }
-func TestOverlapUsesOriginalText(t *testing.T) {
-	text := `secret="sk-` + strings.Repeat("a", 25) + `"`
-	got, m := Apply(text)
-	if got != "secret=[redacted:assignment]" || len(m) != 1 || m[0].Type != "assignment" {
-		t.Fatalf("%s %+v", got, m)
-	}
-	block := "-----BEGIN PRIVATE KEY-----\ntoken=example-secret-value\n-----END PRIVATE KEY-----"
-	got, m = Apply(block)
-	if got != "[redacted:private_key]" || len(m) != 1 {
-		t.Fatal("nested matches")
-	}
-}

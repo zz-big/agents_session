@@ -53,7 +53,7 @@ func ReadSession(ctx context.Context, r store.Reader, key model.SessionKey) (Con
 	}
 }
 
-func ListAll(ctx context.Context, r store.Reader, f store.SessionFilter) ([]store.SessionSummary, error) {
+func listAll(ctx context.Context, r store.Reader, f store.SessionFilter) ([]store.SessionSummary, error) {
 	var out []store.SessionSummary
 	q := store.SessionQuery{Filter: f, Limit: store.MaxPageSize}
 	for {
@@ -72,7 +72,7 @@ func ListAll(ctx context.Context, r store.Reader, f store.SessionFilter) ([]stor
 func Dump(t testing.TB, r store.ReadOnly) Snapshot {
 	t.Helper()
 	ctx := context.Background()
-	list, err := ListAll(ctx, r, store.SessionFilter{})
+	list, err := listAll(ctx, r, store.SessionFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		*got.Items[0].Text = "changed"
 		*got.Items[1].Call.Args = "changed"
 		*got.Usage[0].InputTokens = 999
-		list, _ := ListAll(ctx, st, store.SessionFilter{})
+		list, _ := listAll(ctx, st, store.SessionFilter{})
 		*list[0].Session.Cwd = "changed"
 		*list[0].Title = "changed"
 		gs, _, _ := st.SourceState(ctx, srcA)
@@ -405,7 +405,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 
 		list := func(f store.SessionFilter) []string {
 			t.Helper()
-			got, err := ListAll(ctx, st, f)
+			got, err := listAll(ctx, st, f)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -440,7 +440,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		})
 		ids := func(f store.SessionFilter) []string {
 			t.Helper()
-			got, err := ListAll(ctx, st, f)
+			got, err := listAll(ctx, st, f)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -470,7 +470,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			list, _ := ListAll(ctx, st, store.SessionFilter{})
+			list, _ := listAll(ctx, st, store.SessionFilter{})
 			if (d.Title == nil) != (list[0].Title == nil) || (d.Title != nil && *d.Title != *list[0].Title) {
 				t.Fatalf("detail title %v and summary title %v differ", d.Title, list[0].Title)
 			}
@@ -500,7 +500,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		b := fullBatch("s1", srcA)
 		b.Turns = append(b.Turns, model.Turn{Session: b.Sessions[0].Key, Seq: 1, End: model.TurnOpen})
 		mustApply(t, st, stA, b)
-		got, err := ListAll(ctx, st, store.SessionFilter{})
+		got, err := listAll(ctx, st, store.SessionFilter{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -564,7 +564,7 @@ func assertStored(t *testing.T, st store.Store, want model.Batch, cursor model.C
 		t.Fatal(err)
 	}
 	equal(t, normTimes(got), normTimes(detailOf(want)))
-	list, err := ListAll(ctx, st, store.SessionFilter{})
+	list, err := listAll(ctx, st, store.SessionFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -588,10 +588,10 @@ func detailOf(b model.Batch) Content {
 	if len(b.Titles) > 0 {
 		d.Title = ptr(b.Titles[0].Title)
 	}
-	return Content{SessionDetail: d, Items: ReadView(b.Items), Attachments: b.Attachments}
+	return Content{SessionDetail: d, Items: readView(b.Items), Attachments: b.Attachments}
 }
 
-func ReadView(items []model.Item) []model.Item {
+func readView(items []model.Item) []model.Item {
 	out := make([]model.Item, len(items))
 	calls := map[[2]int]int{}
 	for i, v := range items {
@@ -672,7 +672,7 @@ type ToolCall struct {
 
 func CallsOf(items []model.Item) []ToolCall {
 	var out []ToolCall
-	for _, v := range ReadView(items) {
+	for _, v := range readView(items) {
 		if v.Call != nil {
 			out = append(out, ToolCall{TurnSeq: v.TurnSeq, ItemSeq: v.Seq, Call: *v.Call})
 		}

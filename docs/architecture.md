@@ -93,4 +93,3 @@ app：组合根，唯一认识具体实现
 | react-markdown、remark-gfm、rehype-highlight | Markdown 与代码高亮，MIT；不解析原始 HTML |
 | typescript、@types/react、@types/react-dom | 类型检查，Apache-2.0 / MIT |
 | vite | 构建，MIT；内置 TSX 转换 |
-| happy-dom | 组件测试 DOM，MIT；只用于开发 |

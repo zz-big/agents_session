@@ -70,21 +70,6 @@ func TestSkillInstallsIntoEachAgentFolderAndRemovesCleanly(t *testing.T) {
 	}
 }
 
-func TestSkillFromAnOlderAsxIsOutdatedAndInstallReplacesIt(t *testing.T) {
-	i, home := setup(t)
-	path := filepath.Join(home, ".claude/skills/asx/SKILL.md")
-	write(t, path, "---\nname: asx\ndescription: old\n---\n")
-	if got := state(t, i, "claudecode"); got != Outdated {
-		t.Fatalf("got %s", got)
-	}
-	if err := i.InstallSkill("claudecode"); err != nil {
-		t.Fatal(err)
-	}
-	if got := state(t, i, "claudecode"); got != Installed {
-		t.Fatalf("got %s", got)
-	}
-}
-
 func TestSkillFolderAsxDidNotWriteIsLeftAlone(t *testing.T) {
 	cases := map[string]func(home string){
 		"other skill named asx": func(home string) {
@@ -125,41 +110,6 @@ func TestSkillFolderAsxDidNotWriteIsLeftAlone(t *testing.T) {
 	}
 }
 
-func TestSkillLinkedByMakeInstallCountsAsAsxAndIsRemovedAsALink(t *testing.T) {
-	i, home := setup(t)
-	shared := filepath.Join(home, ".agents/skills/asx")
-	write(t, filepath.Join(shared, "SKILL.md"), string(skill))
-	link := filepath.Join(home, ".claude/skills/asx")
-	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(shared, link); err != nil {
-		t.Fatal(err)
-	}
-	if got := state(t, i, "claudecode"); got != Installed {
-		t.Fatalf("got %s", got)
-	}
-	if err := i.RemoveSkill("claudecode"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Lstat(link); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("link left: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(shared, "SKILL.md")); err != nil {
-		t.Fatalf("shared skill removed with the link: %v", err)
-	}
-}
-
-func TestAgentsDeclaringNoSkillFolderAreUnsupported(t *testing.T) {
-	i, _ := setup(t)
-	if got := state(t, i, "toy"); got != Unsupported {
-		t.Fatalf("got %s", got)
-	}
-	if err := i.InstallSkill("toy"); !errors.Is(err, errors.ErrUnsupported) {
-		t.Fatalf("got %v", err)
-	}
-}
-
 func TestCommandLinksToTheBundledBinaryAndLeavesAnExistingCommandAlone(t *testing.T) {
 	i, _ := setup(t)
 	if s, err := i.CLIState(); err != nil || s != Absent {
@@ -184,30 +134,4 @@ func TestCommandLinksToTheBundledBinaryAndLeavesAnExistingCommandAlone(t *testin
 	}
 }
 
-func TestCommandIsUnsupportedWithoutABundledBinary(t *testing.T) {
-	i := New(t.TempDir(), skill, "", roots)
-	if s, _ := i.CLIState(); s != Unsupported {
-		t.Fatalf("got %s", s)
-	}
-	if err := i.InstallCLI(); !errors.Is(err, errors.ErrUnsupported) {
-		t.Fatalf("got %v", err)
-	}
-}
-
 func modelAgent(name string) model.Agent { return model.Agent(name) }
-
-func TestAgentsDeclaringTheSameFolderShareOneInstall(t *testing.T) {
-	i, _ := setup(t)
-	if err := i.InstallSkill("kimi"); err != nil {
-		t.Fatal(err)
-	}
-	if got := state(t, i, "codex"); got != Installed {
-		t.Fatalf("codex after installing for kimi: %s", got)
-	}
-	if err := i.RemoveSkill("codex"); err != nil {
-		t.Fatal(err)
-	}
-	if got := state(t, i, "kimi"); got != Absent {
-		t.Fatalf("kimi after removing for codex: %s", got)
-	}
-}

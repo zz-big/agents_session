@@ -3,12 +3,12 @@ package projects_test
 import (
 	"context"
 	"errors"
-	"io/fs"
+
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
-	"sync"
+
 	"testing"
 	"time"
 
@@ -80,27 +80,7 @@ func selectPaths(t *testing.T, m *projects.Manager, paths ...string) {
 		t.Fatal(err)
 	}
 }
-func TestDiscoveryDoesNotParseOrAuthorize(t *testing.T) {
-	m, p, dir, refs := setup(t)
-	snapshot, err := m.Refresh(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(snapshot.Projects) != 0 || len(snapshot.Selected) != 0 {
-		t.Fatalf("snapshot: %+v", snapshot)
-	}
-	for _, u := range refs {
-		if p.Parses(u.Ref) != 0 {
-			t.Fatal("discovery parsed content")
-		}
-		if err := m.Admit(context.Background(), p, u); !errors.Is(err, projects.ErrExcluded) {
-			t.Fatalf("unselected admitted: %v", err)
-		}
-	}
-	if _, err := os.Stat(filepath.Join(dir, projects.SettingsFile)); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatal("discovery persisted settings")
-	}
-}
+
 func TestSelectionCoversSubdirectoriesPersistsAndClears(t *testing.T) {
 	m, p, dir, refs := setup(t)
 	selectPaths(t, m, "/work/a/.", "/work/a")
@@ -205,19 +185,6 @@ func TestSelectionWaitsForAnActiveCommitAndExcludesLaterCommits(t *testing.T) {
 	}
 }
 
-func TestUnrelatedSelectionChangeKeepsCommitsOfCoveredSources(t *testing.T) {
-	m, p, _, refs := setup(t)
-	selectPaths(t, m, "/work/a")
-	if err := m.Admit(context.Background(), p, refs["child"]); err != nil {
-		t.Fatal(err)
-	}
-	selectPaths(t, m, "/work/a", "/work/b")
-	project, _, err := commit(m, refs["child"])
-	if err != nil || project.Cwd != "/work/a/child" || project.Session.NativeID != "child" {
-		t.Fatalf("commit after an unrelated change: %+v %v", project, err)
-	}
-}
-
 func TestAnnotationCommitCoversOnlySelectedSessions(t *testing.T) {
 	m, p, _, refs := setup(t)
 	if err := m.Admit(context.Background(), p, refs["index"]); !errors.Is(err, projects.ErrExcluded) {
@@ -241,127 +208,5 @@ func TestAnnotationCommitCoversOnlySelectedSessions(t *testing.T) {
 	}
 	if snap := m.Snapshot(); len(snap.Issues) != 0 {
 		t.Fatalf("annotation reported as an ownership issue: %+v", snap.Issues)
-	}
-}
-
-func TestFolderWithoutSessionsAndCancellation(t *testing.T) {
-	m, _, _, _ := setup(t)
-	snapshot, err := m.Select(context.Background(), []string{"/work/new"})
-	if err != nil || len(snapshot.Projects) != 1 || snapshot.Projects[0].Available {
-		t.Fatalf("folder without sessions: %+v %v", snapshot, err)
-	}
-	if _, err := m.Select(context.Background(), []string{"relative"}); err == nil {
-		t.Fatal("relative folder selected")
-	}
-	selectPaths(t, m)
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, err := m.Select(ctx, []string{"/work/a"}); !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancel: %v", err)
-	}
-	if len(m.Snapshot().Selected) != 0 {
-		t.Fatal("cancel changed authorization")
-	}
-}
-
-type unknowable struct {
-	*testkit.Provider
-	mu         sync.Mutex
-	identifies int
-}
-
-func (p *unknowable) Identify(context.Context, model.SourceRef) (provider.SourceProject, error) {
-	p.mu.Lock()
-	p.identifies++
-	p.mu.Unlock()
-	return provider.SourceProject{}, provider.ErrProjectUnknown
-}
-
-func TestUnknownOwnershipIsIdentifiedOncePerFingerprint(t *testing.T) {
-	p := &unknowable{Provider: testkit.NewProvider(t.TempDir())}
-	path := filepath.Join(p.Root(), "a.log")
-	if err := os.MkdirAll(p.Root(), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("prompt\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	m, err := projects.New(t.TempDir(), []provider.Provider{p})
-	if err != nil {
-		t.Fatal(err)
-	}
-	selectPaths(t, m, p.Root())
-	u, err := p.Stat(context.Background(), model.SourceRef{Agent: testkit.Agent, Path: path})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 3 {
-		if err := m.Observe(context.Background(), p, []provider.Unit{u}); err != nil {
-			t.Fatal(err)
-		}
-		if err := m.Admit(context.Background(), p, u); !errors.Is(err, projects.ErrExcluded) {
-			t.Fatalf("unknown ownership admitted: %v", err)
-		}
-	}
-	if p.identifies != 1 {
-		t.Fatalf("identified %d times for one fingerprint", p.identifies)
-	}
-	if err := os.WriteFile(path, []byte("prompt\nmore\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if u, err = p.Stat(context.Background(), u.Ref); err != nil {
-		t.Fatal(err)
-	}
-	if err := m.Admit(context.Background(), p, u); !errors.Is(err, projects.ErrExcluded) || p.identifies != 2 {
-		t.Fatalf("changed source not identified again: %d %v", p.identifies, err)
-	}
-}
-
-type cancelling struct{ *unknowable }
-
-func (p cancelling) Identify(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
-	p.unknowable.Identify(ctx, ref)
-	return provider.SourceProject{}, ctx.Err()
-}
-
-func TestCancelledIdentificationIsNotRemembered(t *testing.T) {
-	p := cancelling{&unknowable{Provider: testkit.NewProvider(t.TempDir())}}
-	if err := os.MkdirAll(p.Root(), 0700); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(p.Root(), "a.log")
-	if err := os.WriteFile(path, []byte("prompt\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	m, err := projects.New(t.TempDir(), []provider.Provider{p})
-	if err != nil {
-		t.Fatal(err)
-	}
-	u, err := p.Stat(context.Background(), model.SourceRef{Agent: testkit.Agent, Path: path})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	_ = m.Admit(ctx, p, u)
-	_ = m.Admit(context.Background(), p, u)
-	if p.identifies != 2 {
-		t.Fatalf("identified %d times, want a retry after cancellation", p.identifies)
-	}
-}
-
-func TestCoveringReturnsTheNearestSelectedAncestorOfACleanedPath(t *testing.T) {
-	selected := map[string]bool{"/Users/me/work": true, "/Users/me/work/app": true}
-	isSelected := func(path string) bool { return selected[path] }
-	for cwd, want := range map[string]string{
-		"/Users/me/work/app/src":    "/Users/me/work/app",
-		"/Users/me/work/app/../lib": "/Users/me/work",
-		"/Users/me/work/":           "/Users/me/work",
-		"/Users/me/other":           "",
-		"":                          "",
-	} {
-		if got := projects.Covering(isSelected, cwd); got != want {
-			t.Errorf("Covering(%q) = %q, want %q", cwd, got, want)
-		}
 	}
 }

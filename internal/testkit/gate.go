@@ -84,19 +84,3 @@ func Recv[T any](t testing.TB, ch <-chan T, d time.Duration) T {
 		return zero
 	}
 }
-
-func Closed[T any](t testing.TB, ch <-chan T, d time.Duration) {
-	t.Helper()
-	timeout := time.After(d)
-	for {
-		select {
-		case _, ok := <-ch:
-			if !ok {
-				return
-			}
-		case <-timeout:
-			t.Fatalf("channel not closed after %v", d)
-			return
-		}
-	}
-}

@@ -32,16 +32,6 @@ func TestEveryCatalogHasTheSameKeysAndPlaceholders(t *testing.T) {
 	}
 }
 
-func TestCatalogComparisonReportsMissingKeysAndPlaceholders(t *testing.T) {
-	a := catalogShape("", map[string]any{"one": "{n} items", "nested": map[string]any{"x": "x"}, "only": "a"})
-	b := catalogShape("", map[string]any{"one": "items", "nested": map[string]any{"x": "x"}})
-	got := catalogDifferences("a.json", a, "b.json", b)
-	want := []string{`b.json: "one" has placeholders [], a.json has [n]`, `b.json: missing "only"`}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-}
-
 var placeholder = regexp.MustCompile(`\{(\w+)\}`)
 
 func catalogShape(prefix string, catalog map[string]any) map[string][]string {

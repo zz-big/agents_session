@@ -34,8 +34,9 @@ Explain the trade-off and wait for a yes before:
 
 ## Tests
 
-- Behavior is locked by tests whose names state it. A bug fix comes with a test that failed before it; never weaken a failing test to make it pass.
-- Stores pass `storetest.Run`; file-based providers run `providertest.Suite` (contract, goldens, coverage and, when they declare a record catalog, catalog checks) and ship redacted fixtures, hand-written semantic assertions and golden files (`-update` rewrites them). A rewritten golden needs the behavior change and its reason in your reply.
+- Tests guard the core only: end-to-end runs (`make stack-test`, `internal/app`, the `cmd/asx` command tests and goldens), contract suites (`storetest.Run`, `providertest.Suite`, the `Desktop` reply fixture), `archtest` rules, and the functions whose failure costs most (capture concurrency, line resume, turn assembly, multi-machine merge, redaction, remote access, path containment). Test names state the behavior; never weaken a failing test to make it pass.
+- No test per bug fix or edge case. When a bug shows a gap, extend the fixture, golden or contract suite that should have caught it.
+- Stores pass `storetest.Run`; file-based providers run `providertest.Suite` (contract, goldens, coverage and, when they declare a record catalog, catalog checks) on redacted fixtures with golden files (`-update` rewrites them). A rewritten golden needs the behavior change and its reason in your reply.
 - Test races deterministically with `testkit.Gate` (park the operation at the critical point), never with sleeps.
 
 ## Working

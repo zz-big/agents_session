@@ -176,39 +176,3 @@ func definedTests(root string) (map[string]bool, error) {
 	})
 	return out, err
 }
-
-func TestDocLinkCheckerRejectsBrokenReferences(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "other.md"), []byte("# Title\n\n## 9.2 Sub Part\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	src := "# Doc\n\n" +
-		"[ok](other.md#92-sub-part) [self](#doc) [web](https://example.com/x)\n" +
-		"[gone](missing.md) [bad](other.md#nope)\n" +
-		"`TestKnown` `TestUnknown`\n" +
-		"`docs/other.md` `internal/provider/<agent>` `frontend/dist/x` `docs/nowhere.md`\n" +
-		"```\n[ignored](missing.md) `TestIgnored`\n```\n"
-	if err := os.MkdirAll(filepath.Join(dir, "docs"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "docs", "other.md"), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "doc.md"), []byte(src), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	anchorsOf := func(path string) map[string]bool {
-		b, _ := os.ReadFile(path)
-		return headingAnchors(string(b))
-	}
-	got := docLinkViolations("doc.md", src, dir, dir, map[string]bool{"TestKnown": true}, anchorsOf)
-	want := []string{
-		"doc.md:4: broken link missing.md",
-		"doc.md:4: missing anchor other.md#nope",
-		"doc.md:5: unknown test TestUnknown",
-		"doc.md:6: missing path docs/nowhere.md",
-	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("violations:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-}

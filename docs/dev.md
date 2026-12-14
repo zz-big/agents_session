@@ -34,7 +34,7 @@
 
 ## 代码规则检查
 
-`internal/archtest` 每个检查器有反向测试；清单见 `AGENTS.md`，豁免以源码为准。不显然的理由：
+`internal/archtest` 的检查清单见 `AGENTS.md`，豁免以源码为准。不显然的理由：
 
 - agent 数据只读也禁止运行程序：agent 的 CLI 会改自身状态。
 - 只读检查是 `os` 标识符白名单加禁止名单；`Truncate` 不禁（`time.Time` 同名，只读文件上本就失败），`Chmod`、`Chown` 禁（只读描述符上也能成功）；`providertest` 不链接进 App，豁免。
@@ -50,6 +50,6 @@
 |---|---|
 | `make frontend` | 锁文件安装（仅锁文件变化时）→ 类型检查 → 测试 → 重建 `frontend/dist` |
 | `make build` / `make run` / `make dev` | 只重建 `frontend/dist`，不跑前端检查 |
-| `npm --prefix frontend test` | 单独跑前端测试（happy-dom），不监听端口 |
+| `npm --prefix frontend test` | 单独跑前端测试，不监听端口 |
 
 坑：应用内置的签名 Node 可能加载不了 Rollup 原生模块，改用普通 Node，不改签名。

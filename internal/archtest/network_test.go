@@ -46,11 +46,3 @@ func TestOnlyRemoteAccessUsesTheNetwork(t *testing.T) {
 		t.Fatal("no files checked")
 	}
 }
-
-func TestNetworkImportsIncludeTailscaleButNotURLParsing(t *testing.T) {
-	for path, want := range map[string]bool{"net/http": true, "net": true, "tailscale.com/tsnet": true, "golang.org/x/net/http2": true, "net/url": false, "encoding/json": false} {
-		if networkImport(path) != want {
-			t.Errorf("networkImport(%q) = %v, want %v", path, !want, want)
-		}
-	}
-}

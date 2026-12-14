@@ -92,25 +92,7 @@ func TestProjectSelectionDefaultEmptyAndSharedTitleBackfill(t *testing.T) {
 	c.Start()
 	idle(t, c)
 }
-func TestProjectUnknownSourceNeverFallsBackToCapture(t *testing.T) {
-	cfg := settings(t)
-	put(t, source(cfg), []byte("{\"type\":\"session_meta\",\"payload\":{\"id\":\"unknown\"}}\n"))
-	c, err := New(cfg, WithoutRemote, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.Stop()
-	c.Start()
-	idle(t, c)
-	snapshot, err := c.scope.Refresh(context.Background())
-	if err != nil || len(snapshot.Issues) == 0 || len(snapshot.Projects) != 0 {
-		t.Fatalf("unknown: %+v %v", snapshot, err)
-	}
-	counts, _ := c.store.Counts(context.Background())
-	if counts.Sources != 0 || counts.Sessions != 0 {
-		t.Fatal("unknown source captured")
-	}
-}
+
 func TestProjectSettingsCorruptionFailsStartupWithoutRebuildingHistory(t *testing.T) {
 	cfg := settings(t)
 	put(t, filepath.Join(cfg.DataDir, "projects.json"), []byte("invalid"))

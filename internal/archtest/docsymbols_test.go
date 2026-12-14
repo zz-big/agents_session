@@ -146,15 +146,3 @@ func TestDocSymbolsExistInCode(t *testing.T) {
 		}
 	}
 }
-
-func TestDocSymbolCheckerRejectsMissingSymbols(t *testing.T) {
-	symbols := goSymbols{}
-	symbols.add("store", "Reader")
-	symbols.add("store", "Reader.Search")
-	src := "`store.Reader` `store.Reader.Search()` `store.Gone` `store.Reader.Gone` `errors.Is` `Desktop.Search`\n```\n`store.Fenced`\n```\n"
-	got := symbolViolations("d.md", src, symbols)
-	want := []string{"d.md:1: unknown symbol store.Gone", "d.md:1: unknown symbol store.Reader.Gone"}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("violations:\n%s", strings.Join(got, "\n"))
-	}
-}

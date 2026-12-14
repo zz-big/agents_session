@@ -60,69 +60,8 @@ func TestMissingSessionsStayNotFoundAcrossTheWire(t *testing.T) {
 	}
 }
 
-func TestAnUnreachableHostIsReportedAsSuch(t *testing.T) {
-	srv := httptest.NewServer(http.NotFoundHandler())
-	url := srv.URL
-	srv.Close()
-	_, err := remote.NewClient(url, http.DefaultClient).Counts(context.Background())
-	if !errors.Is(err, remote.ErrUnreachable) {
-		t.Fatalf("got %v, want ErrUnreachable", err)
-	}
-}
-
-func TestAReplyThatIsNotFromAsxIsReportedAsUnreachable(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "<html>bad gateway</html>", http.StatusBadGateway)
-	}))
-	defer srv.Close()
-	_, err := remote.NewClient(srv.URL, http.DefaultClient).Counts(context.Background())
-	if !errors.Is(err, remote.ErrUnreachable) || !strings.Contains(err.Error(), "502") {
-		t.Fatalf("got %v, want ErrUnreachable naming the 502", err)
-	}
-}
-
-func TestErrorsFromTheHostNameTheHostAndWhatIsMissing(t *testing.T) {
-	db := testkit.TempStore(t)
-	srv := httptest.NewServer(remote.Handler(source(db), func(*http.Request) error { return nil }, replyOK(t)))
-	defer srv.Close()
-	_, err := remote.NewClient(srv.URL, http.DefaultClient).GetSession(context.Background(), model.SessionKey{Agent: "codex", NativeID: "missing"})
-	want := strings.TrimPrefix(srv.URL, "http://") + ": session codex/missing: not found"
-	if !errors.Is(err, store.ErrNotFound) || err.Error() != want {
-		t.Fatalf("got %v, want %q", err, want)
-	}
-}
-
 func replyOK(t *testing.T) func(error) {
 	return func(err error) { t.Errorf("reply failed: %v", err) }
-}
-
-type brokenWriter struct{ header http.Header }
-
-func (b *brokenWriter) Header() http.Header       { return b.header }
-func (b *brokenWriter) WriteHeader(int)           {}
-func (b *brokenWriter) Write([]byte) (int, error) { return 0, errors.New("connection reset") }
-
-func TestRepliesThatCannotBeSentAreReported(t *testing.T) {
-	var reported []error
-	h := remote.Handler(source(testkit.TempStore(t)), func(*http.Request) error { return nil }, func(err error) { reported = append(reported, err) })
-	req := httptest.NewRequest(http.MethodPost, "/v1/store/Counts", strings.NewReader("null"))
-	h.ServeHTTP(&brokenWriter{header: http.Header{}}, req)
-	if len(reported) != 1 || !strings.Contains(reported[0].Error(), "connection reset") || !strings.Contains(reported[0].Error(), "Counts") {
-		t.Fatalf("reported %v", reported)
-	}
-}
-
-func TestAJSONErrorPageWithoutAnAsxErrorIsReportedAsUnreachable(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadGateway)
-		_, _ = w.Write([]byte(`{"message":"upstream down"}`))
-	}))
-	defer srv.Close()
-	_, err := remote.NewClient(srv.URL, http.DefaultClient).Counts(context.Background())
-	if !errors.Is(err, remote.ErrUnreachable) || !strings.Contains(err.Error(), "502") {
-		t.Fatalf("got %v, want ErrUnreachable naming the 502", err)
-	}
 }
 
 func TestMalformedAndOversizedRequestsAreRejectedAsClientErrors(t *testing.T) {

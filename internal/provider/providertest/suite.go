@@ -58,18 +58,3 @@ func Fixture(t testing.TB, name string) string {
 	}
 	return string(data)
 }
-
-func WriteHome(t testing.TB, files map[string]string) string {
-	t.Helper()
-	home := t.TempDir()
-	for name, data := range files {
-		path := filepath.Join(home, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return home
-}

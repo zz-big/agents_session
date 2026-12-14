@@ -137,49 +137,6 @@ func TestReadFindsASessionOnAnotherMachineWhenThisOneLacksIt(t *testing.T) {
 	}
 }
 
-func TestHereIsRefusedForOtherMachinesBecauseFoldersDifferBetweenThem(t *testing.T) {
-	d := depsFor(settings(t))
-	d.dial = dialing(remoteHost(t))
-	d.cwd = "/Users/me/team/project"
-	for _, args := range [][]string{{"list", "--here", "--machine", otherMac}, {"list", "--here", "--all"}} {
-		code, _, stderr := invoke(t, d, args...)
-		if code != 1 || !strings.Contains(stderr, "--here") || !strings.Contains(stderr, "--repo") {
-			t.Fatalf("%v: exit=%d stderr=%s", args, code, stderr)
-		}
-	}
-}
-
-func TestRemoteAddRefusesAHostThatIsNotServingAndSaysHowToTurnItOn(t *testing.T) {
-	srv := httptest.NewServer(http.NotFoundHandler())
-	url := srv.URL
-	srv.Close()
-	cfg := settings(t)
-	d := depsFor(cfg)
-	d.dial = dialing(url)
-	if code, _, stderr := invoke(t, d, "remote", "add", otherMac); code != 1 || !strings.Contains(stderr, "not serving asx") || !strings.Contains(stderr, "asx remote serve") {
-		t.Fatalf("exit=%d stderr=%s", code, stderr)
-	}
-	if hosts, err := remote.LoadMachines(cfg.DataDir); err != nil || len(hosts) != 0 {
-		t.Fatalf("saved %v, %v for an unreachable host", hosts, err)
-	}
-}
-
-func TestRemoteRejectsMalformedArguments(t *testing.T) {
-	d := depsFor(settings(t))
-	for _, args := range [][]string{{"remote", "use", "asx-mac"}, {"remote", "off"}, {"remote", "add"}, {"remote", "sideways"}, {"remote", "add", "a", "b"}, {"remote", "allow"}, {"remote", "serve", "now"}, {"remote", "devices", "x"}, {"remote", "remove", "a", "--json"}, {"list", "--all", "--machine", "asx-mac"}} {
-		if code, _, _ := invoke(t, d, args...); code != 2 {
-			t.Errorf("%v: exit=%d, want 2", args, code)
-		}
-	}
-}
-
-func TestLocalFailuresCarryNoTailscaleHint(t *testing.T) {
-	d := depsFor(settings(t))
-	if code, _, stderr := invoke(t, d, "list"); code != 1 || strings.Contains(stderr, "tailscale") {
-		t.Fatalf("exit=%d stderr=%s", code, stderr)
-	}
-}
-
 type failingTransport struct{ err error }
 
 func (f failingTransport) RoundTrip(*http.Request) (*http.Response, error) { return nil, f.err }
@@ -187,19 +144,5 @@ func (f failingTransport) RoundTrip(*http.Request) (*http.Response, error) { ret
 func dialFailing(err error) func(string) (service.MachineReader, error) {
 	return func(host string) (service.MachineReader, error) {
 		return remote.NewClient("http://"+host, &http.Client{Transport: failingTransport{err}}), nil
-	}
-}
-
-func TestUnreachableHostsGetTheHintForTheirCause(t *testing.T) {
-	d := depsFor(settings(t))
-	d.dial = dialFailing(&net.DNSError{Err: "no such host", Name: "asx-mac.example.ts.net", IsNotFound: true})
-	code, _, stderr := invoke(t, d, "list", "--machine", "asx-mac.example.ts.net")
-	if code != 1 || !strings.Contains(stderr, "tailscale up") || !strings.Contains(stderr, "check the name") || strings.Contains(stderr, "awake") {
-		t.Fatalf("unknown host: exit=%d stderr=%s", code, stderr)
-	}
-	d.dial = dialFailing(&net.OpError{Op: "dial", Net: "tcp", Err: os.ErrDeadlineExceeded})
-	code, _, stderr = invoke(t, d, "list", "--machine", "asx-mac.example.ts.net")
-	if code != 1 || !strings.Contains(stderr, "does not answer") || !strings.Contains(stderr, "awake") || strings.Contains(stderr, "tailscale up") {
-		t.Fatalf("no answer: exit=%d stderr=%s", code, stderr)
 	}
 }

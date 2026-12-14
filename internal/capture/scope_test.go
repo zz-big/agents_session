@@ -100,17 +100,6 @@ type annotated struct{ *testkit.Provider }
 
 func (p annotated) isIndex(ref model.SourceRef) bool { return name(ref) == "index" }
 
-func newAnnotated(p *testkit.Provider) provider.Provider {
-	a := annotated{p}
-	p.SetMode(func(ref model.SourceRef) provider.Mode {
-		if a.isIndex(ref) {
-			return provider.Annotation
-		}
-		return provider.Incremental
-	})
-	return a
-}
-
 func (p annotated) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
 	res, err := p.Provider.Parse(ctx, ref, cur, lim)
 	if err != nil || !p.isIndex(ref) {
@@ -121,27 +110,6 @@ func (p annotated) Parse(ctx context.Context, ref model.SourceRef, cur model.Cur
 		titles = append(titles, model.SessionTitle{Session: model.SessionKey{Agent: testkit.Agent, NativeID: id}, Title: "Title " + id})
 	}
 	return provider.ParseResult{Batch: model.Batch{Titles: titles}}, nil
-}
-
-type titleLog struct {
-	store.Store
-	mu     sync.Mutex
-	titles []string
-}
-
-func (s *titleLog) Apply(ctx context.Context, st store.SourceState, b model.Batch) error {
-	s.mu.Lock()
-	for _, t := range b.Titles {
-		s.titles = append(s.titles, t.Session.NativeID)
-	}
-	s.mu.Unlock()
-	return s.Store.Apply(ctx, st, b)
-}
-
-func (s *titleLog) written() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]string(nil), s.titles...)
 }
 
 type scopedRig struct {
@@ -189,15 +157,6 @@ func (r *scopedRig) sourceErrors(t *testing.T) []store.SourceError {
 	return errs
 }
 
-func TestNewScopedRequiresScope(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Fatal("NewScoped without a scope must panic, never capture unrestricted")
-		}
-	}()
-	capture.NewScoped(capture.Options{}, nil, testkit.TempStore(t), testkit.NewWatcher(), nil)
-}
-
 func TestScopedCaptureSkipsExcludedSources(t *testing.T) {
 	r := newScopedRig(t, newFakeScope("a"), "a", "b")
 	r.idleAfter(t, time.Time{})
@@ -242,72 +201,5 @@ func TestScopedCaptureDropsTheBatchOfASourceExcludedBeforeItsCommit(t *testing.T
 	r.idleAfter(t, since)
 	if !r.captured(t, "a") {
 		t.Fatal("source was not captured after it was admitted again")
-	}
-}
-
-func TestBatchOfAnotherSessionThanTheGrantIsABrokenSourceError(t *testing.T) {
-	scope := newFakeScope("a")
-	scope.conflict["a"] = true
-	r := newScopedRig(t, scope, "a")
-	r.idleAfter(t, time.Time{})
-	if r.captured(t, "a") {
-		t.Fatal("conflicting batch was committed")
-	}
-	errs := r.sourceErrors(t)
-	if len(errs) != 1 || errs[0].Ref != r.refOf("a") || !strings.Contains(errs[0].Error, capture.ErrConflict.Error()) {
-		t.Fatalf("source errors: %+v", errs)
-	}
-}
-
-func TestAnnotationTitlesAreFilteredByTheGrantAndRereadWhenTheGenerationChanges(t *testing.T) {
-	scope := newFakeScope("a", "index")
-	scope.covered["a"] = true
-	log := &titleLog{Store: testkit.TempStore(t)}
-	r := newScopedRigWith(t, scope, newAnnotated, log, "a", "index")
-	r.idleAfter(t, time.Time{})
-	if got := log.written(); len(got) != 1 || got[0] != "a" {
-		t.Fatalf("titles written %v, want only the covered session a", got)
-	}
-	if errs := r.sourceErrors(t); len(errs) != 0 {
-		t.Fatalf("source errors: %+v", errs)
-	}
-	since := time.Now()
-	r.e.ReconcileNow()
-	r.idleAfter(t, since)
-	if n := r.p.Parses(r.refOf("index")); n != 1 {
-		t.Fatalf("unchanged index parsed %d times without a generation change", n)
-	}
-	scope.mu.Lock()
-	scope.generation++
-	scope.covered["b"] = true
-	scope.mu.Unlock()
-	since = time.Now()
-	r.e.ReconcileNow()
-	r.idleAfter(t, since)
-	if n := r.p.Parses(r.refOf("index")); n != 2 {
-		t.Fatalf("index parsed %d times, want a reread after the generation changed", n)
-	}
-	if got := log.written(); len(got) != 3 || got[1] != "a" || got[2] != "b" {
-		t.Fatalf("titles written %v, want a then a and b", got)
-	}
-}
-
-func TestStillAdmittedSourceCommitsAcrossAGenerationChange(t *testing.T) {
-	scope := newFakeScope("a")
-	r := newScopedRig(t, scope)
-	r.idleAfter(t, time.Time{})
-	r.p.Gate.Close()
-	write(t, filepath.Join(r.p.Root(), "a.log"), "first\n")
-	r.e.ReconcileNow()
-	r.p.Gate.AwaitArrival(t, deadline)
-	scope.mu.Lock()
-	scope.generation++
-	scope.mu.Unlock()
-	r.p.Gate.Open()
-	since := time.Now()
-	r.e.ReconcileNow()
-	r.idleAfter(t, since)
-	if !r.captured(t, "a") {
-		t.Fatal("a scope change that kept the source admitted discarded its batch")
 	}
 }

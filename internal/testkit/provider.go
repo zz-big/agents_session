@@ -24,7 +24,6 @@ type Provider struct {
 
 	mu          sync.Mutex
 	version     int
-	installed   bool
 	fail        func(model.SourceRef) error
 	mode        func(model.SourceRef) provider.Mode
 	parses      map[model.SourceRef]int
@@ -46,20 +45,17 @@ func NewProvider(home string) *Provider {
 			},
 			Sources: map[filesource.Kind]filesource.Source{"log": {Parser: linefile.NewSource(logs{}, linefile.Options{})}},
 		},
-		root:      root,
-		Gate:      NewGate(),
-		version:   1,
-		installed: true,
-		parses:    map[model.SourceRef]int{},
-		inflight:  map[model.SourceRef]int{},
+		root:     root,
+		Gate:     NewGate(),
+		version:  1,
+		parses:   map[model.SourceRef]int{},
+		inflight: map[model.SourceRef]int{},
 	}
 }
 
 func (p *Provider) Root() string { return p.root }
 
 func (p *Provider) SetVersion(v int) { p.mu.Lock(); p.version = v; p.mu.Unlock() }
-
-func (p *Provider) SetInstalled(ok bool) { p.mu.Lock(); p.installed = ok; p.mu.Unlock() }
 
 func (p *Provider) SetFail(f func(model.SourceRef) error) { p.mu.Lock(); p.fail = f; p.mu.Unlock() }
 
@@ -96,7 +92,7 @@ func (p *Provider) Info() provider.Info {
 func (p *Provider) Detect(context.Context) (provider.Detection, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return provider.Detection{Installed: p.installed, DataDir: p.root}, nil
+	return provider.Detection{Installed: true, DataDir: p.root}, nil
 }
 
 func (p *Provider) moded(u provider.Unit) provider.Unit {

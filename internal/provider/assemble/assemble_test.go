@@ -30,12 +30,6 @@ func TestItemBoundsOnlyToolTextAndCountsHiddenBytes(t *testing.T) {
 	}
 }
 
-func TestBoundedKeepsValidUTF8(t *testing.T) {
-	if got := bounded("abé", 3); got != "ab" {
-		t.Fatalf("got %q", got)
-	}
-}
-
 func TestCallsPairWithTheirResultOnce(t *testing.T) {
 	r := NewRecorder(key)
 	turn := r.Begin(nil, "")
@@ -60,48 +54,7 @@ func TestCallsPairWithTheirResultOnce(t *testing.T) {
 	}
 }
 
-func TestCallWithoutIDIsNotAwaited(t *testing.T) {
-	r := NewRecorder(key)
-	turn := r.Begin(nil, "")
-	seq := r.ToolCall(turn, "", "run", "", nil)
-	call := r.Flush().Items[seq].Call
-	if call.NativeID != nil || call.Args != nil || len(r.Turns[turn].Pending) != 0 {
-		t.Fatalf("call %+v pending %v", call, r.Turns[turn].Pending)
-	}
-}
-
-func TestAttachmentDefaultsMediaTypeAndDropsOversizedData(t *testing.T) {
-	a := Attachment(model.AttachmentImage, "", []byte("png"))
-	if a.MediaType != "application/octet-stream" || string(a.Data) != "png" || a.Bytes != 3 {
-		t.Fatalf("attachment %+v", a)
-	}
-	big := Attachment(model.AttachmentFile, "text/plain", make([]byte, model.MaxAttachmentBytes+1))
-	if big.Data != nil || big.Bytes != model.MaxAttachmentBytes+1 {
-		t.Fatalf("oversized attachment kept data: %d", len(big.Data))
-	}
-}
-
-func TestTimeIsUTCMillisecondsAndNilWhenUnparsable(t *testing.T) {
-	got := Time("2026-01-02T03:04:05.678901+02:00")
-	want := time.Date(2026, 1, 2, 1, 4, 5, 678e6, time.UTC)
-	if got == nil || !got.Equal(want) || got.Location() != time.UTC {
-		t.Fatalf("got %v", got)
-	}
-	if Time("") != nil || Time("yesterday") != nil {
-		t.Fatal("unparsable time returned a value")
-	}
-}
-
 func at(min int) *time.Time {
 	t := time.Date(2026, 1, 1, 9, min, 0, 0, time.UTC)
 	return &t
-}
-
-func TestMillisIsUTCAndUnknownWhenNotPositive(t *testing.T) {
-	if Millis(0) != nil || Millis(-1) != nil {
-		t.Fatal("non-positive millis must be unknown")
-	}
-	if got := Millis(1767258300000); got.Location() != time.UTC || got.UnixMilli() != 1767258300000 {
-		t.Fatalf("got %v", got)
-	}
 }

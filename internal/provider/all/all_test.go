@@ -12,18 +12,6 @@ import (
 	"asx/internal/provider/linefile"
 )
 
-func TestSkillFoldersAreCleanPathsInsideTheAgentHome(t *testing.T) {
-	for _, p := range Providers(Deps{Home: "/Users/me"}) {
-		dir := p.Info().SkillDir
-		if dir == "" {
-			continue
-		}
-		if !filepath.IsLocal(dir) || filepath.Clean(dir) != dir {
-			t.Errorf("agent %q declares skill folder %q, want a clean path inside the home", p.Info().Agent, dir)
-		}
-	}
-}
-
 func TestProvidersHaveDistinctAgentsDisplayNamesAndTheInitialParserVersion(t *testing.T) {
 	seen := map[string]bool{}
 	for _, p := range Providers(Deps{Home: "/Users/me"}) {
@@ -135,18 +123,6 @@ func TestRegisteredCoverageDeclaresEveryFieldAndDocumentsUncapturedOnes(t *testi
 			if (s == provider.Missing || s == provider.Absent) && !strings.Contains(section, "`"+string(f)+"`") {
 				t.Errorf("%s declares %s %s, but docs/agents/%s.md does not explain it", info.Agent, f, supportName[s], info.Agent)
 			}
-		}
-	}
-}
-
-func TestProvidersOfferBothCatalogMethodsOrNeither(t *testing.T) {
-	for _, p := range registered(Deps{Home: "/Users/me"}) {
-		_, list := p.(interface{ Catalogs() []linefile.Catalog })
-		_, per := p.(interface {
-			CatalogFor(model.SourceRef) (linefile.Catalog, linefile.Decoder, bool)
-		})
-		if list != per {
-			t.Errorf("%s implements only one of Catalogs and CatalogFor", p.Info().Agent)
 		}
 	}
 }

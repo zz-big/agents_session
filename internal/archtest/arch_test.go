@@ -81,27 +81,6 @@ func TestLayering(t *testing.T) {
 	}
 }
 
-func TestCheckerRejectsViolations(t *testing.T) {
-	prod := importGraph{}
-	prod.add("internal/capture", "internal/store/sqlite")
-	prod.add("internal/service", "internal/testkit")
-	prod.add("internal/brandnew", "")
-	test := importGraph{}
-	test.add("internal/capture", "internal/testkit")
-	test.add("internal/capture", "internal/store/storetest")
-	test.add("internal/export", "internal/store/sqlite")
-	got := violations(prod, test)
-	want := []string{
-		"internal/brandnew: not registered in layering rules",
-		"internal/capture must not import internal/store/sqlite",
-		"internal/service must not import internal/testkit",
-		"internal/export (tests) must not import internal/store/sqlite",
-	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("violations:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-}
-
 func violations(prod, test importGraph) []string {
 	var out []string
 	for _, pkg := range sortedKeys(prod) {

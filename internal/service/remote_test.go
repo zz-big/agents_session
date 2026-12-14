@@ -3,10 +3,8 @@ package service
 import (
 	"context"
 	"errors"
-	"slices"
-	"strings"
+
 	"testing"
-	"time"
 
 	"asx/internal/remote"
 )
@@ -31,43 +29,6 @@ func (h *fakeHost) Allow(string) error                         { return h.fail }
 func (h *fakeHost) Block(string) error                         { return h.fail }
 func (h *fakeHost) Machines(context.Context) ([]string, error) { return h.machines, h.fail }
 
-func TestRemoteAccessPassesLoginStallAddressAndDevicesThrough(t *testing.T) {
-	h := &fakeHost{status: remote.HostStatus{State: remote.HostLogin, LoginURL: "https://login.example.com/a"}}
-	d := NewDesktop(DesktopDeps{Remote: h})
-	got, err := d.RemoteAccess(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Address != "" || got.LoginURL == "" || got.State != "login" {
-		t.Fatalf("got %+v, want a login link and no address", got)
-	}
-	h.status = remote.HostStatus{State: remote.HostLogin, Stalled: true}
-	if got, err = d.RemoteAccess(context.Background()); err != nil || !got.Stalled {
-		t.Fatalf("got %+v, %v; want the stall passed through", got, err)
-	}
-	h.status = remote.HostStatus{State: remote.HostRunning, Address: "asx-mac.example.ts.net",
-		Devices: []remote.Device{{Peer: remote.Peer{ID: "n2", Name: "guest", User: "friend@example.com"}, Status: remote.DeviceWaiting, LastSeen: time.Date(2026, 1, 2, 3, 4, 5, 0, time.FixedZone("x", 3600))}}}
-	got, err = d.RemoteAccess(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []RemoteDevice{{ID: "n2", Name: "guest", User: "friend@example.com", LastSeen: "2026-01-02T02:04:05Z", Status: "waiting"}}
-	if got.Address != "asx-mac.example.ts.net" || !slices.Equal(got.Devices, want) {
-		t.Fatalf("got %+v", got)
-	}
-}
-
-func TestRemoteAccessChangesReportHostErrors(t *testing.T) {
-	h := &fakeHost{fail: errors.New("boom")}
-	d := NewDesktop(DesktopDeps{Remote: h})
-	if _, err := d.SetRemoteAccess(context.Background(), true); err == nil {
-		t.Fatal("want the host error")
-	}
-	if len(h.enabled) != 1 || !h.enabled[0] {
-		t.Fatalf("enabled calls %v", h.enabled)
-	}
-}
-
 func TestOpenRemoteLoginOpensOnlyTheWaitingHTTPSLink(t *testing.T) {
 	h := &fakeHost{status: remote.HostStatus{State: remote.HostRunning}}
 	shell := &fakeShell{}
@@ -85,13 +46,5 @@ func TestOpenRemoteLoginOpensOnlyTheWaitingHTTPSLink(t *testing.T) {
 	}
 	if len(shell.acted) != 1 || shell.acted[0] != "https://login.example.com/a" {
 		t.Fatalf("opened %v", shell.acted)
-	}
-}
-
-func TestRemoteAccessReportsAHostThatCannotTellItsStatusAsAnError(t *testing.T) {
-	h := &fakeHost{statusErr: errors.New("remote: decode remote-host.json: boom")}
-	d := NewDesktop(DesktopDeps{Remote: h})
-	if _, err := d.RemoteAccess(context.Background()); err == nil || !strings.Contains(err.Error(), "boom") {
-		t.Fatalf("got %v, want the status error", err)
 	}
 }

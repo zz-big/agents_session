@@ -38,23 +38,6 @@ func TestOnlyProvidersDeclareSkillFoldersAndOnlyTheInstallPackageNamesThemOtherw
 	}
 }
 
-func TestInstallPathCheckerRejectsSkillAndCommandFolders(t *testing.T) {
-	src := "package p\nimport \"path/filepath\"\nvar a = filepath.Join(\".claude\", \"skills\")\nvar b = \"/Users/me/.agents/skills/asx\"\nvar c = filepath.Join(\".local\", \"bin\")\nvar d = filepath.Join(\".local\", \"share\")\ntype T struct{ S []string `json:\"skills\"` }\n"
-	got := installPathViolations("p.go", src)
-	const rule = "; only providers declare skill folders and only internal/install names skill or command folders"
-	want := []string{
-		`p.go:3: names "skills"` + rule,
-		`p.go:4: names "/Users/me/.agents/skills/asx"` + rule,
-		`p.go:5: names "bin"` + rule,
-	}
-	if declared := installPathViolations("internal/provider/codex/p.go", src); len(declared) != 1 || !strings.Contains(declared[0], `"bin"`) {
-		t.Fatalf("provider violations: %v", declared)
-	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("violations:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-}
-
 func installPathViolations(name, src string) []string {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, name, src, 0)

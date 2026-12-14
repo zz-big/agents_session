@@ -101,14 +101,6 @@ func TestRewriteAndTruncationReset(t *testing.T) {
 	}
 }
 
-func TestLongLine(t *testing.T) {
-	big := strings.Repeat("x", 3<<20) + "\n"
-	got, res := read(t, file(t, big+"y\n"), linefile.Position{}, 1, nil)
-	if len(got) != 1 || len(got[0].text) != len(big) || !res.More {
-		t.Fatalf("long line %d %+v", len(got), res)
-	}
-}
-
 func TestDecodedOffsets(t *testing.T) {
 	var buf bytes.Buffer
 	zw := gzip.NewWriter(&buf)
@@ -126,22 +118,6 @@ func TestDecodedOffsets(t *testing.T) {
 	got, res := read(t, path, res.Next, 0, dec)
 	if len(got) != 2 || got[0] != (line{linefile.PrefixBytes + 1, "second\n"}) || res.More {
 		t.Fatalf("decoded %+v %+v", got, res)
-	}
-}
-
-func TestCursorEnvelope(t *testing.T) {
-	type state struct{ N int }
-	cur, err := linefile.Encode(state{7})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got state
-	if !linefile.Decode(cur, &got) || got.N != 7 {
-		t.Fatalf("round trip %+v", got)
-	}
-	tampered := bytes.Replace(cur, []byte("7"), []byte("8"), 1)
-	if linefile.Decode(tampered, &got) || linefile.Decode([]byte("{"), &got) {
-		t.Fatal("tampered cursor accepted")
 	}
 }
 

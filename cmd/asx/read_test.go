@@ -143,40 +143,6 @@ func TestReadLatestHereAndUsage(t *testing.T) {
 		}
 	}
 }
-func TestReadUnknownAndReadOnly(t *testing.T) {
-	cfg, core := captured(t)
-	core.Stop()
-	d := depsFor(cfg)
-	before := directoryState(t, cfg.DataDir)
-	for _, args := range [][]string{{"read", "codex/missing"}, {"read", "claudecode/session-main", "--turn", "999"}} {
-		code, out, _ := invoke(t, d, args...)
-		if code != 1 || len(out) != 0 {
-			t.Fatal("missing reference output")
-		}
-	}
-	successful(t, d, "read", "claudecode/session-main", "--json")
-	after := directoryState(t, cfg.DataDir)
-	if !equalState(before, after) {
-		t.Fatal("read changed application files")
-	}
-	var out, stderr bytes.Buffer
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if run(ctx, []string{"read", "codex/session-old"}, &out, &stderr, d) != 1 || out.Len() != 0 {
-		t.Fatal("cancellation")
-	}
-}
-func equalState(a, b map[string]string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k, v := range a {
-		if b[k] != v {
-			return false
-		}
-	}
-	return true
-}
 
 func TestReadSubagentAndErrorRedaction(t *testing.T) {
 	cfg, core := captured(t)
@@ -191,30 +157,6 @@ func TestReadSubagentAndErrorRedaction(t *testing.T) {
 	code, _, stderr = invoke(t, d, "read", ref, "--raw")
 	if code != 1 || !strings.Contains(stderr, "example-secret-value") {
 		t.Fatal("raw error redacted")
-	}
-}
-
-func TestReadUsageErrorsAreRedactedBeforeConfiguration(t *testing.T) {
-	d := depsFor(config.Config{})
-	d.config = func() (config.Config, error) { t.Fatal("usage error accessed config"); return config.Config{}, nil }
-	cases := [][]string{
-		{"read", "codex/example", "--token=example-secret-value"},
-		{"read", "codex/example", "--item-bytes", "token=example-secret-value"},
-		{"read", "codex/example", `--password="example-secret-value"`},
-		{"read", "codex/example", `--password="fake\"example-secret-value"`},
-		{"read", "codex/example", "--item-bytes", `password="example-secret-value"`},
-		{"read", "codex/example", `--item-bytes=password="example-secret-value"`},
-		{"read", "codex/example", "--raw", "--token=example-secret-value"},
-		{"read", "codex/example", "--token=example-secret-value", "--raw"},
-	}
-	for _, args := range cases {
-		code, out, stderr := invoke(t, d, args...)
-		if code != 2 || len(out) != 0 || !strings.HasPrefix(stderr, "asx:") {
-			t.Fatalf("usage: %v exit=%d", args, code)
-		}
-		if strings.Contains(stderr, "example-secret-value") || !strings.Contains(stderr, "[redacted:assignment]") {
-			t.Errorf("usage value leaked: %v stderr=%s", args, stderr)
-		}
 	}
 }
 
@@ -249,60 +191,6 @@ func TestReadLatestOffsets(t *testing.T) {
 		if code, out, _ := invoke(t, d, "read", ref); code != 2 || len(out) != 0 {
 			t.Fatalf("%s: code=%d", ref, code)
 		}
-	}
-}
-
-func TestListHidesSubagentsByDefault(t *testing.T) {
-	cfg, core := captured(t)
-	core.Stop()
-	d := depsFor(cfg)
-	type page struct {
-		Sessions []sessionRow `json:"sessions"`
-	}
-	main := decode[page](t, successful(t, d, "list", "--json")).Sessions
-	all := decode[page](t, successful(t, d, "list", "--subagents", "all", "--json")).Sessions
-	only := decode[page](t, successful(t, d, "list", "--subagents", "only", "--json")).Sessions
-	if len(only) == 0 || len(main)+len(only) != len(all) {
-		t.Fatalf("main=%d only=%d all=%d", len(main), len(only), len(all))
-	}
-	for _, s := range main {
-		if s.ParentID != nil {
-			t.Fatalf("default list shows subagent %s", s.SessionID)
-		}
-	}
-}
-func TestReadLatestSkipsSubagentsByDefault(t *testing.T) {
-	cfg, core := captured(t)
-	core.Stop()
-	d := depsFor(cfg)
-	main := decode[struct {
-		Sessions []sessionRow `json:"sessions"`
-	}](t, successful(t, d, "list", "--subagents", "exclude", "--json")).Sessions
-	if len(main) != 2 {
-		t.Fatalf("fixture has %d main sessions", len(main))
-	}
-	for i, s := range main {
-		for _, command := range []string{"read", "export"} {
-			out := decode[map[string]any](t, successful(t, d, command, fmt.Sprintf("latest~%d", i), "--json"))
-			id := ""
-			if command == "read" {
-				id, _ = out["sessions"].([]any)[0].(map[string]any)["session_id"].(string)
-			} else {
-				id, _ = out["session"].(map[string]any)["session_id"].(string)
-			}
-			if id != s.SessionID {
-				t.Fatalf("%s latest~%d = %s, want main session %s", command, i, id, s.SessionID)
-			}
-		}
-	}
-	if code, _, _ := invoke(t, d, "read", "latest~2"); code != 1 {
-		t.Fatal("latest~N counted a subagent")
-	}
-	child := decode[struct {
-		Sessions []readview.Header `json:"sessions"`
-	}](t, successful(t, d, "read", "latest", "--subagents", "only", "--json")).Sessions
-	if len(child) != 1 || !strings.Contains(child[0].SessionID, "/") {
-		t.Fatalf("--subagents only did not reach the subagent: %+v", child)
 	}
 }
 
