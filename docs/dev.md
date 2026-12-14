@@ -15,6 +15,7 @@
 | `make dev-shell` | 进入子 shell，`asx` 即 `bin/asx`、用开发库 |
 | `make dev-asx ARGS="..." [RUNNER="/usr/bin/time -l"]` | 对开发库跑一条 `asx` 命令 |
 | `make app` | 组装 `bin/app.noindex/asx.app`（`.noindex` 让 Spotlight 不收录这份构建产物）：arm64 与 x86_64 合并，`asx` 放在 `Contents/MacOS` 供 App 链接，临时签名（ad-hoc），未公证，只供本机 |
+| `make icon` | 由 `scripts/icon-mask.png`（松鼠剪影蒙版，白为填充）经 `scripts/icon.swift` 重画各尺寸，再用 `iconutil` 生成提交在库里的 `scripts/asx.icns`；`make app` 只复制这份 icns，构建不需要 Swift |
 | `make install-app` / `make uninstall-app` | 把 `asx.app` 装到 `~/Applications` 或移除；App 运行时拒绝；移除时只删指向它的 `~/.local/bin/asx` 链接 |
 | `make install` / `make uninstall` | 见 [client.md](client.md#安装) |
 | `make dev-census` | 统计全部来源（不限项目）的记录类型；`unknown` 待核实登记 |

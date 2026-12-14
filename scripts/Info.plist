@@ -6,6 +6,8 @@
 	<string>asx</string>
 	<key>CFBundleDisplayName</key>
 	<string>asx</string>
+	<key>CFBundleIconFile</key>
+	<string>asx</string>
 	<key>CFBundleExecutable</key>
 	<string>asx-app</string>
 	<key>CFBundleIdentifier</key>

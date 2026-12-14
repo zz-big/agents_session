@@ -84,14 +84,15 @@ APP := bin/app.noindex/asx.app
 INSTALLED_APP := $(HOME)/Applications/asx.app
 ARCHS := arm64 amd64
 APP_RUNNING = pgrep -qf '$(INSTALLED_APP)/Contents/MacOS/asx-app'
-.PHONY: app install-app uninstall-app
+.PHONY: app install-app uninstall-app icon
 app: frontend-dist
 	rm -rf bin/app.noindex bin/arch
 	for arch in $(ARCHS); do \
 		GOARCH=$$arch CGO_ENABLED=1 go build -o bin/arch/$$arch/asx-app ./cmd/asx-app || exit 1; \
 		GOARCH=$$arch go build -o bin/arch/$$arch/asx ./cmd/asx || exit 1; \
 	done
-	install -d $(APP)/Contents/MacOS
+	install -d $(APP)/Contents/MacOS $(APP)/Contents/Resources
+	cp scripts/asx.icns $(APP)/Contents/Resources/asx.icns
 	lipo -create -output $(APP)/Contents/MacOS/asx-app $(foreach a,$(ARCHS),bin/arch/$(a)/asx-app)
 	lipo -create -output $(APP)/Contents/MacOS/asx $(foreach a,$(ARCHS),bin/arch/$(a)/asx)
 	sed -e 's/@BUNDLE_ID@/$(BUNDLE_ID)/' -e 's/@VERSION@/$(VERSION)/' -e "s/@BUILD@/$$(git rev-list --count HEAD)/" \
@@ -99,6 +100,12 @@ app: frontend-dist
 	codesign --force --sign - $(APP)/Contents/MacOS/asx
 	codesign --force --sign - --identifier $(BUNDLE_ID) $(APP)
 	rm -rf bin/arch
+
+icon:
+	rm -rf bin/asx.iconset
+	swift scripts/icon.swift scripts/icon-mask.png bin/asx.iconset
+	iconutil -c icns bin/asx.iconset -o scripts/asx.icns
+	rm -rf bin/asx.iconset
 
 install-app: app
 	@if $(APP_RUNNING); then echo "asx is running; quit it from the menu bar first"; exit 1; fi
