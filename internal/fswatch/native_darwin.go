@@ -23,11 +23,12 @@ const (
 	callbackMaxEvents    = 8192
 	callbackMaxPathBytes = 2 << 20
 
-	eventFlagMustScanSubDirs EventFlags = 0x00000001
-	eventFlagUserDropped     EventFlags = 0x00000002
-	eventFlagKernelDropped   EventFlags = 0x00000004
-	eventFlagEventIDsWrapped EventFlags = 0x00000008
-	eventFlagItemCreated     EventFlags = 0x00000100
+	eventFlagMustScanSubDirs eventFlags = 0x00000001
+	eventFlagUserDropped     eventFlags = 0x00000002
+	eventFlagKernelDropped   eventFlags = 0x00000004
+	eventFlagEventIDsWrapped eventFlags = 0x00000008
+	eventFlagRootChanged     eventFlags = 0x00000020
+	eventFlagItemCreated     eventFlags = 0x00000100
 )
 
 var (
@@ -38,21 +39,21 @@ var (
 type nativeEvent struct {
 	Path  string
 	ID    uint64
-	Flags EventFlags
+	Flags eventFlags
 }
 
-type EventFlags uint32
+type eventFlags uint32
 
-type Queue struct {
+type eventQueue struct {
 	mu     sync.Mutex
 	native C.AVFSEventsQueueRef
 	refs   uint64
 }
 
-type Stream struct {
+type eventStream struct {
 	mu     sync.Mutex
 	native C.AVFSEventsStreamRef
-	queue  *Queue
+	queue  *eventQueue
 	handle cgo.Handle
 	sink   func([]nativeEvent)
 
@@ -61,17 +62,17 @@ type Stream struct {
 	closeOnce sync.Once
 }
 
-func NewQueue() (*Queue, error) {
+func newEventQueue() (*eventQueue, error) {
 	native := C.avFSEventsQueueCreate()
 	if native == nil {
 		return nil, errors.New("create FSEvents dispatch queue")
 	}
-	queue := &Queue{native: native, refs: 1}
+	queue := &eventQueue{native: native, refs: 1}
 	runtime.SetFinalizer(queue, finalizeQueue)
 	return queue, nil
 }
 
-func NewStream(q *Queue, root string, latency time.Duration, sink func([]nativeEvent)) (*Stream, error) {
+func newEventStream(q *eventQueue, root string, latency time.Duration, sink func([]nativeEvent)) (*eventStream, error) {
 	if q == nil {
 		return nil, errors.New("fsevents queue is nil")
 	}
@@ -89,7 +90,7 @@ func NewStream(q *Queue, root string, latency time.Duration, sink func([]nativeE
 	if err != nil {
 		return nil, err
 	}
-	stream := &Stream{queue: q, sink: sink}
+	stream := &eventStream{queue: q, sink: sink}
 	stream.handle = cgo.NewHandle(stream)
 
 	cRoot := C.CString(root)
@@ -108,7 +109,7 @@ func NewStream(q *Queue, root string, latency time.Duration, sink func([]nativeE
 	return stream, nil
 }
 
-func (s *Stream) Start() error {
+func (s *eventStream) Start() error {
 	if s == nil {
 		return errStreamClosed
 	}
@@ -127,9 +128,9 @@ func (s *Stream) Start() error {
 	return nil
 }
 
-func (s *Stream) Close() error {
+func (s *eventStream) Close() {
 	if s == nil {
-		return nil
+		return
 	}
 	s.closeOnce.Do(func() {
 		s.stopping.Store(true)
@@ -159,10 +160,9 @@ func (s *Stream) Close() error {
 		s.handle = 0
 		s.mu.Unlock()
 	})
-	return nil
 }
 
-func (q *Queue) retain() (C.AVFSEventsQueueRef, error) {
+func (q *eventQueue) retain() (C.AVFSEventsQueueRef, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.native == nil {
@@ -173,7 +173,7 @@ func (q *Queue) retain() (C.AVFSEventsQueueRef, error) {
 	return q.native, nil
 }
 
-func (q *Queue) release() {
+func (q *eventQueue) release() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.native == nil || q.refs <= 1 {
@@ -183,7 +183,7 @@ func (q *Queue) release() {
 	q.refs--
 }
 
-func (q *Queue) drain() {
+func (q *eventQueue) drain() {
 	q.mu.Lock()
 	native := q.native
 	q.mu.Unlock()
@@ -192,7 +192,7 @@ func (q *Queue) drain() {
 	}
 }
 
-func finalizeQueue(q *Queue) {
+func finalizeQueue(q *eventQueue) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.native == nil {
@@ -211,7 +211,7 @@ func goFSEventsCallback(
 	flags *C.uint32_t,
 	ids *C.uint64_t,
 ) {
-	stream := cgo.Handle(handle).Value().(*Stream)
+	stream := cgo.Handle(handle).Value().(*eventStream)
 	if stream.stopping.Load() || count == 0 {
 		return
 	}
@@ -232,7 +232,7 @@ func goFSEventsCallback(
 	events := make([]nativeEvent, 0, n)
 	copiedBytes := 0
 	for i := range n {
-		eventFlags := EventFlags(flagValues[i])
+		eventFlags := eventFlags(flagValues[i])
 		if eventFlags&(eventFlagMustScanSubDirs|
 			eventFlagUserDropped|
 			eventFlagKernelDropped|
@@ -266,7 +266,7 @@ func goFSEventsCallback(
 	stream.deliverCallback(events)
 }
 
-func (s *Stream) deliverCallback(events []nativeEvent) {
+func (s *eventStream) deliverCallback(events []nativeEvent) {
 	if s.stopping.Load() {
 		return
 	}

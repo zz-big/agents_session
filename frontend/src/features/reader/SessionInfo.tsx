@@ -1,20 +1,16 @@
-import { useState } from 'react';
 import { Icon } from '../../components/ui/Icon.tsx';
 import { useAgentName } from '../../components/ui/AgentIcon.tsx';
 import { sessionRef, type SessionDetail, type SessionSummary } from '../../domain/session.ts';
 import type { Phase } from '../../lib/async.ts';
+import { useClipboard } from '../../lib/clipboard.ts';
 import { formatTokens, fullTime } from '../../lib/format.ts';
 import { labels } from '../../lib/i18n.ts';
 
 export function SessionInfo({ summary, detail, process, onProcess, onClose }: {
   summary: SessionSummary; detail: Phase<SessionDetail>; process: boolean; onProcess: (value: boolean) => void; onClose: () => void;
 }) {
-  const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const { state: copied, copy } = useClipboard();
   const command = `asx read ${sessionRef(summary.session)}`;
-  async function copy() {
-    try { await navigator.clipboard.writeText(command); setCopied('copied'); }
-    catch { setCopied('failed'); }
-  }
   const value = detail.phase === 'ready' ? detail.value : null;
   const agentName = useAgentName(summary.session.agent);
   const rows: [string, string][] = [
@@ -35,7 +31,7 @@ export function SessionInfo({ summary, detail, process, onProcess, onClose }: {
     <dl>{rows.map(([term, text]) => <div key={term}><dt>{term}</dt><dd>{text}</dd></div>)}</dl>
     {detail.phase === 'failed' && <p className="muted" role="alert">{detail.error.message}</p>}
     <div className="session-command"><code>{command}</code>
-      <button onClick={() => { void copy(); }} aria-live="polite" title={labels.copyCommand}><Icon name={copied === 'copied' ? 'check' : 'copy'} /></button></div>
+      <button onClick={() => copy(command)} aria-live="polite" title={labels.copyCommand}><Icon name={copied === 'copied' ? 'check' : 'copy'} /></button></div>
     {copied === 'failed' && <p className="muted">{labels.copyFailed}</p>}
   </aside>;
 }

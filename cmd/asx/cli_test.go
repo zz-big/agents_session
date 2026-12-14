@@ -575,3 +575,22 @@ func TestSearchSnippetsAreRedactedUnlessRaw(t *testing.T) {
 		t.Fatalf("--raw redacted:\n%s", out)
 	}
 }
+
+func TestLimitMustBePositiveAndIsCappedAtTheLargestPage(t *testing.T) {
+	loc := time.UTC
+	for _, args := range [][]string{{"--limit", "0"}, {"--limit", "-5"}} {
+		if _, _, err := parseOptions("list", args, loc); err == nil || !strings.Contains(err.Error(), "limit must be positive") {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	if _, _, err := parseOptions("status", []string{"--limit", "0"}, loc); err == nil {
+		t.Error("status accepted a zero limit")
+	}
+	o, _, err := parseOptions("list", []string{"--limit", "99999"}, loc)
+	if err != nil || o.limit != store.MaxPageSize {
+		t.Errorf("large limit: %d %v", o.limit, err)
+	}
+	if o, _, err := parseOptions("list", nil, loc); err != nil || o.limit != store.DefaultPageSize {
+		t.Errorf("default limit: %d %v", o.limit, err)
+	}
+}

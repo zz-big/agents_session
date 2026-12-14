@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"time"
 
 	"asx/internal/export"
 	"asx/internal/redact"
@@ -18,7 +17,7 @@ type sessionRow struct {
 	TurnCount int `json:"turn_count"`
 }
 
-func list(ctx context.Context, w io.Writer, s *service.Sessions, o options, loc *time.Location) error {
+func list(ctx context.Context, w io.Writer, s *service.Sessions, o options, d dependencies) error {
 	page, err := s.List(ctx, store.SessionQuery{Filter: o.filter, Limit: o.limit, Cursor: o.cursor})
 	if err != nil {
 		return err
@@ -42,7 +41,7 @@ func list(ctx context.Context, w io.Writer, s *service.Sessions, o options, loc 
 		if v.ParentID != nil {
 			child = " subagent"
 		}
-		fmt.Fprintf(w, "%s/%s  %s  %s  repo=%s branch=%s%s\n", v.Agent, v.SessionID, localTime(v.LastActiveAt, loc), clipLine(title, 80), clipLine(display(v.RepoID), 60), clipLine(display(v.Branch), 40), child)
+		fmt.Fprintf(w, "%s/%s  %s  %s  repo=%s branch=%s%s\n", v.Agent, v.SessionID, localTime(v.LastActiveAt, d.location), clipLine(title, 80), clipLine(display(v.RepoID), 60), clipLine(display(v.Branch), 40), child)
 	}
 	nextCommand(w, o, page.Next)
 	return nil
@@ -57,7 +56,7 @@ type hitRow struct {
 	Snippet   string `json:"snippet"`
 }
 
-func search(ctx context.Context, w io.Writer, s *service.Sessions, o options) error {
+func search(ctx context.Context, w io.Writer, s *service.Sessions, o options, _ dependencies) error {
 	page, err := s.Search(ctx, store.SearchQuery{Text: strings.Join(o.args, " "), Fields: o.fields, Filter: o.filter, Sort: o.sort, Limit: o.limit, Cursor: o.cursor})
 	if err != nil {
 		return err
@@ -132,8 +131,8 @@ func statsView(v store.StatsRow) statsRow {
 		UnknownInput: v.UnknownInputTokens, UnknownOutput: v.UnknownOutputTokens, UnknownCost: v.UnknownCost}
 }
 
-func stats(ctx context.Context, w io.Writer, s *service.Sessions, o options, loc *time.Location) error {
-	values, err := s.Stats(ctx, store.StatsQuery{GroupBy: o.group, Filter: o.filter, Location: loc})
+func stats(ctx context.Context, w io.Writer, s *service.Sessions, o options, d dependencies) error {
+	values, err := s.Stats(ctx, store.StatsQuery{GroupBy: o.group, Filter: o.filter, Location: d.location})
 	if err != nil {
 		return err
 	}

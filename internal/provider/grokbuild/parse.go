@@ -62,16 +62,14 @@ func (c *checkpoint) user(p *Provider, blocks []block, b *model.Batch) {
 		c.unknownBlocks(blocks, b, "text")
 		return
 	}
-	c.Close(model.TurnUnknown, b)
 	text, at := in.text, in.at
 	if at == nil {
 		at = c.ContextAt
 	}
 	c.ContextAt = nil
-	t := c.Begin(at, b)
-	c.images(p, blocks, t.Turn.Seq, t.Add(model.ItemUserMessage, text, 0, at, b), b)
+	t := c.Next(at, nil, b)
+	p.images(blocks, t.Attacher(t.Add(model.ItemUserMessage, text, 0, at, b), b))
 	c.unknownBlocks(blocks, b, "text")
-	b.Turns = append(b.Turns, t.Turn)
 }
 
 func (c *checkpoint) assistant(project string, blocks []block, b *model.Batch) {
@@ -81,12 +79,7 @@ func (c *checkpoint) assistant(project string, blocks []block, b *model.Batch) {
 		case "text":
 			t.Add(model.ItemAssistantMessage, blk.Text, 0, nil, b)
 		case "tool_use":
-			args := ""
-			if len(blk.Input) > 0 {
-				args = assemble.CompactJSON(blk.Input)
-			}
-			seq := t.Add(model.ItemToolCall, assemble.CallText(blk.Name, args), 0, nil, b)
-			t.Call("", blk.Name, args, seq, b)
+			t.ToolCall("", blk.Name, assemble.CompactJSON(blk.Input), nil, b)
 		}
 	}
 	c.unknownBlocks(blocks, b, "text", "tool_use")

@@ -1,19 +1,16 @@
 // Copyright (c) 2026 AgentbaseAI Inc. See THIRD_PARTY_NOTICES.md.
-import { memo, useState } from 'react';
+import { memo } from 'react';
 import { MarkdownTextPrimitive, memoizeMarkdownComponents, type CodeHeaderProps } from '@assistant-ui/react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
+import { useClipboard } from '../../../lib/clipboard.ts';
 import { labels } from '../../../lib/i18n.ts';
 
 function CodeHeader({ language, code }: CodeHeaderProps) {
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  async function copy() {
-    try { await navigator.clipboard.writeText(code); setState('copied'); }
-    catch { setState('failed'); }
-  }
+  const { state, copy } = useClipboard();
   return <div className="aui-code-header">
     <span>{language || labels.code}</span>
-    <button type="button" onClick={() => { void copy(); }} aria-live="polite">
+    <button type="button" onClick={() => copy(code)} aria-live="polite">
       {state === 'copied' ? labels.copied : state === 'failed' ? labels.copyFailed : labels.copy}
     </button>
   </div>;

@@ -6,6 +6,7 @@ import {
 } from '@assistant-ui/react';
 import { useActionBarCopy } from '@assistant-ui/core/react';
 import { Collapsible } from 'radix-ui';
+import { useClipboard } from '../../../lib/clipboard.ts';
 import { format, labels } from '../../../lib/i18n.ts';
 import { Icon } from '../../../components/ui/Icon.tsx';
 import type { HistoryLocation } from '../../../domain/history.ts';
@@ -74,14 +75,11 @@ function HistoryTool() {
   </Disclosure>;
 }
 function ReplyActions() {
-  const [failed, setFailed] = useState(false);
-  const { copy, disabled, isCopied } = useActionBarCopy({ copyToClipboard: async text => {
-    try { await navigator.clipboard.writeText(text); setFailed(false); }
-    catch (cause) { setFailed(true); throw cause; }
-  } });
+  const clipboard = useClipboard();
+  const { copy, disabled, isCopied } = useActionBarCopy({ copyToClipboard: clipboard.write });
   return <ActionBarPrimitive.Root className="reply-actions">
     <button className="copy-reply" disabled={disabled} onClick={copy} aria-live="polite" title={labels.copy}>
-      <Icon name={isCopied ? 'check' : 'copy'} /><span>{failed ? labels.copyFailed : isCopied ? labels.copied : labels.copy}</span>
+      <Icon name={isCopied ? 'check' : 'copy'} /><span>{clipboard.state === 'failed' ? labels.copyFailed : isCopied ? labels.copied : labels.copy}</span>
     </button>
   </ActionBarPrimitive.Root>;
 }

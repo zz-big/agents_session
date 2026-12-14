@@ -97,7 +97,7 @@ func tool(c *assemble.Turn, o object, typ, id string, t *time.Time, b *model.Bat
 		if typ == "FileChange" {
 			args = assemble.CompactJSON(o["changes"])
 		}
-		c.Call(id, name, args, c.Add(model.ItemToolCall, assemble.CallText(name, args), 0, t, b), b)
+		c.ToolCall(id, name, args, t, b)
 	}
 	status := strings.ToLower(str(o["status"]))
 	finished := status == "completed" || status == "success" || status == "failed" || status == "error" || status == "declined"

@@ -56,6 +56,9 @@ export type PageRequest = Readonly<{
   cursor: string;
 }>;
 export type HistoryPosition = NonNullable<HistoryLocation['position']>;
+export function itemKey(turnSeq: number, seq: number): string {
+  return `${turnSeq}:${seq}`;
+}
 export type OutlineTurn = Readonly<{ seq: number; prompt: string }>;
 export type AttachmentKey = Pick<AttachmentRef, 'session' | 'turnSeq' | 'itemSeq' | 'index'>;
 export type AttachmentContent = Readonly<{ fileName: string; mediaType: string; data: Uint8Array }>;

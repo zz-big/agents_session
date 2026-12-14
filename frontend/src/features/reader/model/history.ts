@@ -1,4 +1,4 @@
-import { directions, itemKinds, type AttachmentRef, type Direction, type HistoryItem, type HistoryPage, type ItemKind, type PageRequest, type ToolCall } from '../../../domain/history.ts';
+import { directions, itemKey, itemKinds, type AttachmentRef, type Direction, type HistoryItem, type HistoryPage, type ItemKind, type PageRequest, type ToolCall } from '../../../domain/history.ts';
 import type { SessionIdentity } from '../../../domain/session.ts';
 
 
@@ -39,9 +39,11 @@ function copySession(value: SessionIdentity): SessionIdentity {
 function sameSession(a: SessionIdentity, b: SessionIdentity): boolean {
   return a.agent === b.agent && a.nativeId === b.nativeId;
 }
-function itemKey(turn: number, seq: number): string { return `${turn}:${seq}`; }
 function order(a: { turnSeq: number; seq: number }, b: { turnSeq: number; seq: number }): number {
   return a.turnSeq - b.turnSeq || a.seq - b.seq;
+}
+function itemOrder(a: { turnSeq: number; itemSeq: number }, b: { turnSeq: number; itemSeq: number }): number {
+  return a.turnSeq - b.turnSeq || a.itemSeq - b.itemSeq;
 }
 
 function acceptPage(page: HistoryPage, request: PageRequest): HistoryPage {
@@ -111,8 +113,8 @@ export function createHistory(identity: SessionIdentity, loadPage: PageLoader): 
       older: Object.freeze(Object.fromEntries(streams.older)) as Streams,
       newer: Object.freeze(Object.fromEntries(streams.newer)) as Streams,
       items: Object.freeze([...items.values()].sort(order)),
-      toolCalls: Object.freeze([...tools.values()].sort((a, b) => a.turnSeq - b.turnSeq || a.itemSeq - b.itemSeq)),
-      attachments: Object.freeze([...attached.values()].flat().sort((a, b) => a.turnSeq - b.turnSeq || a.itemSeq - b.itemSeq || a.index - b.index)),
+      toolCalls: Object.freeze([...tools.values()].sort(itemOrder)),
+      attachments: Object.freeze([...attached.values()].flat().sort((a, b) => itemOrder(a, b) || a.index - b.index)),
     });
   }
   async function read(request: PageRequest, epoch: number, controller: AbortController): Promise<void> {

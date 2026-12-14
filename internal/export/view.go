@@ -2,7 +2,6 @@ package export
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -164,8 +163,6 @@ func Entries(page store.ItemPage) []Entry {
 	return out
 }
 
-var Stop = errors.New("export: stop")
-
 func Walk(ctx context.Context, q store.ItemQuery, first store.ItemPage,
 	next func(context.Context, store.ItemQuery) (store.ItemPage, error),
 	flush func() error, fn func(Entry) error) error {
@@ -176,9 +173,6 @@ func Walk(ctx context.Context, q store.ItemQuery, first store.ItemPage,
 				return err
 			}
 			if err := fn(e); err != nil {
-				if errors.Is(err, Stop) {
-					return nil
-				}
 				return err
 			}
 		}

@@ -15,6 +15,8 @@ import (
 
 var ErrNoProjects = errors.New("service: no projects selected")
 
+type ProjectSnapshot = projects.Snapshot
+
 type Projects struct {
 	scope *projects.Manager
 }

@@ -54,7 +54,7 @@ func (c *checkpoint) consume(p *Provider, loc linefile.Location, r record, at *t
 	case "turn.steer":
 		t := c.Open(at, b)
 		text, tags := withoutAttachments(c.text(r.Input, b))
-		c.promptAttachments(p, tags, t.Turn.Seq, t.Add(model.ItemUserMessage, text, 0, at, b), b)
+		p.promptAttachments(tags, t.Attacher(t.Add(model.ItemUserMessage, text, 0, at, b), b))
 	case "turn.cancel":
 		c.End(model.TurnInterrupted, at, b)
 	case "turn.ended":
@@ -76,11 +76,9 @@ func (c *checkpoint) consume(p *Provider, loc linefile.Location, r record, at *t
 }
 
 func (c *checkpoint) prompt(p *Provider, r record, at *time.Time, b *model.Batch) {
-	c.Close(model.TurnUnknown, b)
-	t := c.Begin(at, b)
+	t := c.Next(at, nil, b)
 	text, tags := withoutAttachments(withoutMeta(c.text(r.Input, b)))
-	c.promptAttachments(p, tags, t.Turn.Seq, t.Add(model.ItemUserMessage, text, 0, at, b), b)
-	b.Turns = append(b.Turns, t.Turn)
+	p.promptAttachments(tags, t.Attacher(t.Add(model.ItemUserMessage, text, 0, at, b), b))
 }
 
 var injectedMeta = regexp.MustCompile(`\A<meta\s[^<>\n]*/>\n`)
@@ -120,12 +118,7 @@ func (c *checkpoint) loop(p *Provider, loc linefile.Location, e *event, at *time
 	case "tool.call":
 		t := c.Open(at, b)
 		c.adopt(e.TurnID, b)
-		args := ""
-		if len(e.Args) > 0 {
-			args = assemble.CompactJSON(e.Args)
-		}
-		seq := t.Add(model.ItemToolCall, assemble.CallText(e.Name, args), 0, at, b)
-		t.Call(e.ToolCallID, e.Name, args, seq, b)
+		t.ToolCall(e.ToolCallID, e.Name, assemble.CompactJSON(e.Args), at, b)
 	case "tool.result":
 		if c.Current == nil || e.Result == nil || !c.Current.Awaits(e.ToolCallID) {
 			return
@@ -133,7 +126,7 @@ func (c *checkpoint) loop(p *Provider, loc linefile.Location, e *event, at *time
 		c.Touch(at, b)
 		seq := c.Current.Add(model.ItemToolResult, outputText(e.Result.Output), 0, at, b)
 		c.Current.Result(e.ToolCallID, seq, !e.Result.IsError, nil, b)
-		c.resultImages(p, loc, e.Result.Output, c.Current.Turn.Seq, seq, b)
+		p.resultImages(loc, e.Result.Output, c.Current.Attacher(seq, b))
 	case "step.end":
 		t := c.Open(at, b)
 		c.adopt(e.TurnID, b)

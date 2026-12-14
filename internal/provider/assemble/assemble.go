@@ -84,6 +84,16 @@ func (t *Turn) Call(id, name, args string, itemSeq int, b *model.Batch) model.To
 	return call
 }
 
+func (t *Turn) ToolCall(id, name, args string, at *time.Time, b *model.Batch) int {
+	seq := t.Add(model.ItemToolCall, CallText(name, args), 0, at, b)
+	t.Call(id, name, args, seq, b)
+	return seq
+}
+
+func (t *Turn) Attacher(item int, b *model.Batch) *Attacher {
+	return &Attacher{Session: t.Turn.Session, TurnSeq: t.Turn.Seq, ItemSeq: item, Batch: b}
+}
+
 func (t *Turn) Awaits(id string) bool { _, ok := t.Pending[id]; return ok }
 
 func (t *Turn) Result(id string, itemSeq int, ok bool, duration *time.Duration, b *model.Batch) bool {

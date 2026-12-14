@@ -13,7 +13,7 @@ import (
 	"asx/internal/store"
 )
 
-func read(ctx context.Context, w io.Writer, s *service.Sessions, o options) error {
+func read(ctx context.Context, w io.Writer, s *service.Sessions, o options, _ dependencies) error {
 	keys, err := resolve(ctx, s, o.args, o.filter)
 	if err != nil {
 		return err

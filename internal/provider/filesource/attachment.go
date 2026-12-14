@@ -24,7 +24,7 @@ func IsSHA256(s string) bool {
 	return true
 }
 
-func ReadAttachment(path string, kind model.AttachmentKind, mediaType, digest string) (model.Attachment, error) {
+func ReadAttachment(path, name string, kind model.AttachmentKind, mediaType, digest string) (model.Attachment, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return model.Attachment{}, err
@@ -38,6 +38,9 @@ func ReadAttachment(path string, kind model.AttachmentKind, mediaType, digest st
 		mediaType = "application/octet-stream"
 	}
 	a := model.Attachment{Kind: kind, MediaType: mediaType, Bytes: info.Size()}
+	if name != "" {
+		a.Name = &name
+	}
 	if a.Bytes > model.MaxAttachmentBytes {
 		return a, nil
 	}

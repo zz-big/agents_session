@@ -1,9 +1,9 @@
-import type { HistoryPosition } from '../../domain/history.ts';
+import { itemKey, type HistoryPosition } from '../../domain/history.ts';
 
 export const turnHeadClass = 'user-message';
 
 export function positionValue(position: HistoryPosition): string {
-  return `${position.turnSeq}:${position.itemSeq}`;
+  return itemKey(position.turnSeq, position.itemSeq);
 }
 export function itemElement(root: ParentNode, position: HistoryPosition): HTMLElement | null {
   return root.querySelector<HTMLElement>(`[data-position="${positionValue(position)}"]`);

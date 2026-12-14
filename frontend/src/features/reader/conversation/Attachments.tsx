@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLatestSignal } from '../../../lib/async.ts';
 import { labels } from '../../../lib/i18n.ts';
 import { Icon } from '../../../components/ui/Icon.tsx';
 import type { AttachmentRef } from '../../../domain/history.ts';
@@ -39,12 +40,11 @@ function useVisible<T extends Element>(): [React.RefObject<T | null>, boolean] {
 }
 
 function SaveButton({ attachment, access, compact = false }: { attachment: AttachmentRef; access: AttachmentAccess; compact?: boolean }) {
-  const [saved, setSaved] = useState(false), lifetime = useRef<AbortController | null>(null);
-  useEffect(() => () => lifetime.current?.abort(), []);
+  const [saved, setSaved] = useState(false), latest = useLatestSignal();
   async function save() {
-    lifetime.current?.abort(); const controller = new AbortController(); lifetime.current = controller;
-    try { const done = await access.save(attachment, controller.signal); if (!controller.signal.aborted) setSaved(done); }
-    catch (cause) { if (!controller.signal.aborted) access.report(cause); }
+    const signal = latest.next();
+    try { const done = await access.save(attachment, signal); if (!signal.aborted) setSaved(done); }
+    catch (cause) { if (!signal.aborted) access.report(cause); }
   }
   return <button className="attachment-action" onClick={() => { void save(); }} aria-live="polite" title={labels.attachmentSave} aria-label={compact ? (saved ? labels.attachmentSaved : labels.attachmentSave) : undefined}>
     <Icon name={saved ? 'check' : 'download'} />{!compact && <span>{saved ? labels.attachmentSaved : labels.attachmentSave}</span>}
@@ -52,12 +52,11 @@ function SaveButton({ attachment, access, compact = false }: { attachment: Attac
 }
 
 function LocalAction({ attachment, access, action }: { attachment: AttachmentRef; access: AttachmentAccess; action: 'open' | 'reveal' }) {
-  const lifetime = useRef<AbortController | null>(null);
-  useEffect(() => () => lifetime.current?.abort(), []);
+  const latest = useLatestSignal();
   async function run() {
-    lifetime.current?.abort(); const controller = new AbortController(); lifetime.current = controller;
-    try { await access[action](attachment, controller.signal); }
-    catch (cause) { if (!controller.signal.aborted) access.report(cause); }
+    const signal = latest.next();
+    try { await access[action](attachment, signal); }
+    catch (cause) { if (!signal.aborted) access.report(cause); }
   }
   return <button className="attachment-action" onClick={() => { void run(); }}>
     {action === 'open' ? labels.attachmentOpen : labels.attachmentReveal}

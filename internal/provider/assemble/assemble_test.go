@@ -104,3 +104,22 @@ func TestTimeIsUTCMillisecondsAndNilWhenUnparsable(t *testing.T) {
 		t.Fatal("unparsable time returned a value")
 	}
 }
+
+func TestToolCallAddsTheCallItemAndAwaitsItsResult(t *testing.T) {
+	var b model.Batch
+	turn := NewTurn(model.Turn{Session: key, Seq: 1})
+	turn.Add(model.ItemUserMessage, "go", 0, nil, &b)
+	seq := turn.ToolCall("c1", "run", `{"a":1}`, nil, &b)
+	if seq != 1 || *b.Items[1].Text != `run {"a":1}` || b.Items[1].Kind != model.ItemToolCall || !turn.Awaits("c1") || b.ToolCalls[0].ItemSeq != 1 {
+		t.Fatalf("seq %d batch %+v", seq, b)
+	}
+}
+
+func TestTurnAttacherNumbersAttachmentsOfTheTurnItem(t *testing.T) {
+	var b model.Batch
+	turn := NewTurn(model.Turn{Session: key, Seq: 2})
+	turn.Attacher(3, &b).Add("a:0", Attachment(model.AttachmentImage, "image/png", []byte("png")), nil)
+	if a := b.Attachments[0]; a.Session != key || a.TurnSeq != 2 || a.ItemSeq != 3 || a.Index != 0 {
+		t.Fatalf("attachment %+v", a)
+	}
+}

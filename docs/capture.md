@@ -48,7 +48,7 @@
 
 ## 状态与变化通知
 
-- `Engine.Status` 是本次运行的内存快照；`Failures` 只列当前仍失败的来源（成功、移出范围或消失后离开）。跨进程持久的来源错误以存储的 `SourceErrors` 为准。`AgentStatus.Errors` 是累计计数，不等于当前失败来源数。
+- `Engine.Status` 是本次运行的内存快照；`Failures` 只列当前仍失败的来源（成功、移出范围或消失后离开）。跨进程持久的来源错误以存储的 `SourceErrors` 为准。`AgentStatus.Errors` 是从最近一次对账开始累计的错误数（检测、清单与解析失败），每次对账从零重算，不等于当前失败来源数。
 - `Engine.Changes(ctx)` 给每个调用者一个容量为 1 的信号通道，状态变化时发出，来不及读的合并为一个：信号只表示“再读一次 `Status`”。通道在 `ctx` 结束后不再收信号但不关闭，读取方同时等待自己的 `ctx`。`service.Control.Changes` 原样转发；`service.Capture.UntilIdle` 先订阅再启动引擎，按信号复查状态，不轮询。
 
 ## 本地库

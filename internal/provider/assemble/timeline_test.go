@@ -86,3 +86,17 @@ func TestMillisIsUTCAndUnknownWhenNotPositive(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestTimelineNextClosesTheActiveTurnAsUnknownAndRecordsTheNewOne(t *testing.T) {
+	l := NewTimeline(model.Session{Key: key})
+	var b model.Batch
+	l.Next(at(1), nil, &b)
+	id := "t2"
+	next := l.Next(at(2), &id, &b)
+	if next.Turn.Seq != 1 || *next.Turn.NativeID != "t2" || !next.Turn.StartedAt.Equal(*at(2)) || len(b.Turns) != 3 {
+		t.Fatalf("next %+v, batch turns %d", next.Turn, len(b.Turns))
+	}
+	if b.Turns[1].Seq != 0 || b.Turns[1].End != model.TurnUnknown || b.Turns[2].NativeID == nil || b.Turns[2].End != model.TurnOpen {
+		t.Fatalf("batch turns %+v", b.Turns)
+	}
+}

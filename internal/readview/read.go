@@ -134,13 +134,23 @@ func stream(ctx context.Context, out *bufio.Writer, r Reader, key model.SessionK
 	if err != nil {
 		return err
 	}
-	after, err := r.Get(ctx, key)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
+	changed, err := changedSince(ctx, r, key, before)
+	if err != nil {
 		return err
 	}
-	changed := errors.Is(err, store.ErrNotFound) || !reflect.DeepEqual(before, after)
 	if err = v.endTurn(turn.NoReply); err != nil {
 		return err
 	}
 	return v.end(changed, counts)
+}
+
+func changedSince(ctx context.Context, r Reader, key model.SessionKey, before store.SessionDetail) (bool, error) {
+	after, err := r.Get(ctx, key)
+	if errors.Is(err, store.ErrNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !reflect.DeepEqual(before, after), nil
 }

@@ -46,10 +46,10 @@
 
 - **时间**：RFC 3339 转 UTC 截到毫秒（`assemble.Time`），解析失败为未知；毫秒整数用 `assemble.Millis`，不大于 0 为未知。
 - **正文**：工具调用与结果截断到 64 KiB（`ToolTextLimit`），其他完整保存；工具参数摘要截断到 512 字节（`ArgSummaryLimit`）。`Bytes` 是截断前长度加只计长度的隐藏内容（加密推理、`redacted_thinking`）。空正文只有用户消息留空串。
-- **工具配对**：调用登记在所在轮次的 `assemble.Turn`，结果到达时写入 `ResultItemSeq`、`OK` 与可选耗时。
+- **工具配对**：调用登记在所在轮次的 `assemble.Turn`（`ToolCall` 同时加调用条目并登记），结果到达时写入 `ResultItemSeq`、`OK` 与可选耗时。
 - **轮次表**（`assemble.Turns`）：保留全部轮次，供晚到的记录回到旧轮次（Claude Code 的父链、Codex 的轮次 ID）。`Begin` 按顺序编号并设为当前；`Ensure` 按原生 ID 找到或新建；`Active`、`At`、`Find` 返回的指针在下一次 `Begin` 前有效；`Consistent` 检查编号、当前轮次与索引。
 - **时间线**（`assemble.Timeline`，内嵌在 cursor 状态里，只留当前轮次）：
-  - `Begin` 开新轮次并放宽会话开始时间；`Open` 在没有进行中的轮次时开一个起点未知的轮次。
+  - `Begin` 开新轮次并放宽会话开始时间；`Next` 在开始记录到来时先把未结束的轮次记为 `unknown`，再开新轮次（可带原生 ID）并放进批次；`Open` 在没有进行中的轮次时开一个起点未知的轮次。
   - `End` 设置终态与结束时间，先到的为准；`Close` 在新输入到来时把未结束的轮次记为给定状态，结束时间保持未知。
   - 每次推进最后活跃时间，并把会话最新状态放进批次。`Consistent` 检查轮次计数与当前轮次一致。
 - 轮次如何划分、哪条记录成为哪种条目由各 provider 决定。
@@ -57,12 +57,12 @@
 ### 附件
 
 - 会话文件里内联的内容（base64 图片、文档）解码后写入 `model.Attachment`，挂在出现它的条目上（`TurnSeq`、`ItemSeq`、`Index`）。缺媒体类型记 `application/octet-stream`。
-- 会话只给出引用时，只读 agent 自己数据目录里保存的副本（内容寻址对象、会话媒体、项目 `assets`）：路径先映射到 provider 自己的数据目录再读（`filesource.ReadAttachment`，给了摘要时校验 sha256），不越出这些目录；引用的副本不在时记 `bad_attachment`。
+- 会话只给出引用时，只读 agent 自己数据目录里保存的副本（内容寻址对象、会话媒体、项目 `assets`）：路径先映射到 provider 自己的数据目录再读（`filesource.ReadAttachment`，给了摘要时校验 sha256，给了名字时填入 `Name`），不越出这些目录；引用的副本不在时记 `bad_attachment`。
 - 指向其他位置的本机文件（用户自己的文档、下载目录等）不读内容，按 agent 给的绝对路径记为引用型附件（`assemble.Reference`：`Path` 为原路径，`Data` 为空，大小取 agent 给的值，没有时为 0），由桌面应用按路径在访达中显示或打开；这些文件不归 agent 管，内容可能已变或已删除。相对路径与 URL 记 `unsupported_attachment`。
 - 种类按媒体类型（`assemble.KindOf`）：`image/*` 为 `image`；PDF、Office、`text/*` 与 JSON 为 `document`；其余为 `file`。媒体类型缺失时按扩展名推断（`assemble.MediaType`）。
 - 这些副本按名字引用、写入后不再改变，所以不进入来源单元的指纹与路由，是上文“读到的每个文件都要进入指纹”的例外。代价：引用先于副本写入、或副本在重建前被删除时，图片缺失，直到该来源下次重建；真实数据里副本都先于引用写入。
 - 单个超过 5 MiB（`model.MaxAttachmentBytes`）只记类型、名称和大小，不存内容，防止少量大文件撑大库。
-- 各 provider 用 `assemble.Attacher` 挂附件：按出现顺序给成功的附件编 `Index`，失败的记诊断（错误满足 `errors.ErrUnsupported` 的记 `unsupported_attachment`，用 `assemble.Unsupported` 构造，其余记 `bad_attachment`）。不能解码的记一条诊断，不中断解析。附件不进入搜索；`asx read` 与导出只输出一行引用说明。
+- 各 provider 用 `assemble.Attacher`（由所属轮次的 `Turn.Attacher` 按条目构造）挂附件：按出现顺序给成功的附件编 `Index`，失败的记诊断（错误满足 `errors.ErrUnsupported` 的记 `unsupported_attachment`，用 `assemble.Unsupported` 构造，其余记 `bad_attachment`；Codex 的输入图片要等所属条目出现才挂，不经 `Attacher`，诊断同样用 `assemble.AttachmentDiagnostic` 选代码）。不能解码的记一条诊断，不中断解析。附件不进入搜索；`asx read` 与导出只输出一行引用说明。
 
 ### 文件型续读（`provider/linefile`）
 

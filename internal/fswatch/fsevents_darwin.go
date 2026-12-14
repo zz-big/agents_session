@@ -16,11 +16,11 @@ func (*fsevents) Watch(ctx context.Context, roots []string) (<-chan Event, error
 		return nil, err
 	}
 	out := make(chan Event, 256)
-	q, err := NewQueue()
+	q, err := newEventQueue()
 	if err != nil {
 		return nil, err
 	}
-	var streams []*Stream
+	var streams []*eventStream
 	closeStreams := func() {
 		for _, s := range streams {
 			s.Close()
@@ -28,7 +28,7 @@ func (*fsevents) Watch(ctx context.Context, roots []string) (<-chan Event, error
 		finalizeQueue(q)
 	}
 	for _, root := range roots {
-		s, err := NewStream(q, root, 200*time.Millisecond, func(events []nativeEvent) {
+		s, err := newEventStream(q, root, 200*time.Millisecond, func(events []nativeEvent) {
 			for _, ev := range events {
 				deliver(out, Event{Path: ev.Path, Overflow: needsScan(ev.Flags)})
 			}
@@ -63,6 +63,6 @@ func deliver(out chan Event, ev Event) {
 	}
 }
 
-func needsScan(flags EventFlags) bool {
-	return flags&(eventFlagMustScanSubDirs|eventFlagUserDropped|eventFlagKernelDropped|eventFlagEventIDsWrapped|0x20) != 0
+func needsScan(flags eventFlags) bool {
+	return flags&(eventFlagMustScanSubDirs|eventFlagUserDropped|eventFlagKernelDropped|eventFlagEventIDsWrapped|eventFlagRootChanged) != 0
 }

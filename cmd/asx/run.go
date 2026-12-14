@@ -35,22 +35,6 @@ func defaults() dependencies {
 		detect: app.Detect, stat: os.Stat, interrupt: context.WithCancel, location: time.Local}
 }
 
-const helpText = `usage: asx <command> [flags]
-  projects   projects [add|remove <dir>...]  list selected projects or change what is captured
-  capture    capture [--watch]               capture selected projects until idle, or keep watching
-  list       list sessions
-  search     search <text>
-  read       read <ref>... [--tools] [--turn N --full]
-  stats      aggregate known usage [--by agent|model|repo|day]
-  export     export <ref> [--format markdown|json]
-  status     agents, database, selected projects and capture errors
-A <ref> is agent/ID as printed by list and search, or latest, latest~N (N-th before latest among main
-sessions matching the filters). list and latest skip subagent sessions unless --subagents all or only.
-Inside an agent, latest is usually its own session; latest~1 is the one before.
-Start with: asx projects add . && asx capture && asx list --here
-Use asx <command> --help for flags. Flags may follow positional arguments.
-`
-
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, deps dependencies) int {
 	redactErrors := len(args) > 0 && args[0] == "read"
 	fail := func(code int, err error) int {
@@ -62,7 +46,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, deps depe
 		return code
 	}
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		if _, err := io.WriteString(stdout, helpText); err != nil {
+		if _, err := io.WriteString(stdout, helpText()); err != nil {
 			return fail(1, err)
 		}
 		return 0
@@ -112,24 +96,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, deps depe
 		return fail(1, err)
 	}
 	out := bufio.NewWriter(stdout)
-	var closeFn func() error
-	switch options.command {
-	case "status":
-		err = status(ctx, out, cfg, options, deps)
-	case "projects":
-		err = projectsCommand(ctx, out, cfg, options, deps)
-	case "capture":
-		err = captureCommand(ctx, out, cfg, options, deps)
-	default:
-		var sessions *service.Sessions
-		sessions, closeFn, err = deps.open(cfg)
-		if err == nil {
-			err = execute(ctx, out, sessions, options, deps)
-		}
-	}
-	if closeFn != nil {
-		err = errors.Join(err, closeFn())
-	}
+	err = options.run(ctx, out, cfg, options, deps)
 	err = errors.Join(err, out.Flush())
 	err = errors.Join(err, ctx.Err())
 	if err != nil {
@@ -146,24 +113,4 @@ func workingDirectory(d dependencies) (string, error) {
 		return "", errors.New("working directory is unavailable")
 	}
 	return filepath.Clean(d.cwd), nil
-}
-
-func execute(ctx context.Context, w io.Writer, s *service.Sessions, o options, d dependencies) error {
-	switch o.command {
-	case "read":
-		return read(ctx, w, s, o)
-	case "list":
-		return list(ctx, w, s, o, d.location)
-	case "search":
-		return search(ctx, w, s, o)
-	case "stats":
-		return stats(ctx, w, s, o, d.location)
-	case "export":
-		keys, err := resolve(ctx, s, o.args, o.filter)
-		if err != nil {
-			return err
-		}
-		return s.Export(ctx, w, keys[0], o.format)
-	}
-	return errors.New("unknown command")
 }

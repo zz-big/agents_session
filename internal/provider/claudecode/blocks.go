@@ -85,7 +85,7 @@ func (c *checkpoint) result(r record, part block, at *time.Time, b *model.Batch)
 	}
 	parts := contentBlocks(part.Content)
 	itemSeq := c.Turns.List[seq].Add(model.ItemToolResult, blocksText(parts), 0, at, b)
-	c.attachments(parts, seq, itemSeq, b)
+	attachments(parts, c.Turns.List[seq].Attacher(itemSeq, b))
 	c.Blocks[key] = blockRef{Turn: seq, Item: itemSeq}
 	if linked {
 		c.Turns.List[seq].Result(part.ToolUseID, itemSeq, !part.IsError, nil, b)

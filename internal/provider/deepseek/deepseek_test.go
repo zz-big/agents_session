@@ -2,6 +2,7 @@ package deepseek_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -186,6 +187,34 @@ func TestAFrameStillBeingWrittenIsLeftForLater(t *testing.T) {
 	full := providertest.Parse(t, factory, providertest.FileCase{Name: "full", Files: session("session-partial", string(whole))}).Sessions[0]
 	if len(full.Items) != 1 {
 		t.Errorf("complete frames give items %+v", full.Items)
+	}
+}
+
+func TestToolDurationsWhoseResultNeverArrivesAreNotCarriedIntoLaterTurns(t *testing.T) {
+	log := strings.Join([]string{
+		`{"type":"session","version":4,"id":"session-lost","createdAt":1767229200000,"cwd":"/work/example"}`,
+		`{"type":"turn/start","seq":1,"time":1767229201000,"data":{"turn":1}}`,
+		`{"type":"tool/call","seq":2,"time":1767229201001,"data":{"turn":1,"step":1,"callId":"call-1","name":"bash","arguments":"{}"}}`,
+		`{"type":"job/settled","seq":3,"time":1767229201020,"data":{"jobId":"bash-1","kind":"bash","startedAt":1767229201002,"finishedAt":1767229201018,"status":"completed","toolCall":{"callId":"call-1","rootCallId":"call-1"}}}`,
+		`{"type":"job/settled","seq":4,"time":1767229201021,"data":{"jobId":"bash-2","kind":"bash","startedAt":1767229201002,"finishedAt":1767229201019,"status":"completed","toolCall":{"callId":"call-other","rootCallId":"call-other"}}}`,
+		`{"type":"turn/end","seq":5,"time":1767229202000,"data":{"turn":1,"reason":{"kind":"completed"}}}`,
+		`{"type":"turn/start","seq":6,"time":1767229203000,"data":{"turn":2}}`,
+		``,
+	}, "\n")
+	home := providertest.WriteHome(t, session("session-lost", string(frames([]byte(log)))))
+	ref := model.SourceRef{Agent: deepseek.Agent, Path: filepath.Join(home, root+"session-lost/session.v4.jsonl.zstd")}
+	res, err := deepseek.New(home).Parse(context.Background(), ref, nil, provider.Limits{MaxBytes: 1 << 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var envelope struct {
+		State struct{ Durations map[string]int64 }
+	}
+	if err := json.Unmarshal(res.Next, &envelope); err != nil {
+		t.Fatal(err)
+	}
+	if len(envelope.State.Durations) != 0 {
+		t.Errorf("durations kept in the cursor: %v", envelope.State.Durations)
 	}
 }
 

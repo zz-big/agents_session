@@ -33,11 +33,10 @@ func imagePaths(blocks []block) []string {
 	return paths
 }
 
-func (c *checkpoint) images(p *Provider, blocks []block, turn, item int, b *model.Batch) {
-	attach := assemble.Attacher{Session: c.Session.Key, TurnSeq: turn, ItemSeq: item, Batch: b}
+func (p *Provider) images(blocks []block, attach *assemble.Attacher) {
 	for position, path := range imagePaths(blocks) {
 		v, err := p.projectAsset(path)
-		attach.Add(fmt.Sprintf("attachment:%d:%d:%d", turn, item, position), v, err)
+		attach.Add(fmt.Sprintf("attachment:%d:%d:%d", attach.TurnSeq, attach.ItemSeq, position), v, err)
 	}
 }
 
@@ -55,15 +54,11 @@ func (p *Provider) projectAsset(path string) (model.Attachment, error) {
 		if len(parts) != 3 || parts[0] == "" || parts[1] != "assets" || !filepath.IsLocal(rel) {
 			break
 		}
-		a, err := filesource.ReadAttachment(filepath.Join(root.dir, filepath.FromSlash(rel)), model.AttachmentImage, assemble.MediaType(name), "")
+		a, err := filesource.ReadAttachment(filepath.Join(root.dir, filepath.FromSlash(rel)), name, model.AttachmentImage, assemble.MediaType(name), "")
 		if errors.Is(err, fs.ErrNotExist) {
 			return model.Attachment{}, fmt.Errorf("image %s is missing", name)
 		}
-		if err != nil {
-			return model.Attachment{}, err
-		}
-		a.Name = &name
-		return a, nil
+		return a, err
 	}
 	return assemble.Reference(name, path, "", 0)
 }

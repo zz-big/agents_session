@@ -2,10 +2,8 @@ package readview
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
-	"reflect"
 	"slices"
 	"sort"
 
@@ -54,6 +52,85 @@ func selectedTurns(d store.SessionDetail, o Options) ([]model.Turn, error) {
 	return nil, fmt.Errorf("turn %d: %w", o.Turn, store.ErrNotFound)
 }
 
+type collector struct {
+	key     model.SessionKey
+	o       Options
+	turns   []model.Turn
+	next    int
+	active  *turnView
+	reply   *export.Entry
+	window  turnWindow
+	omitted *Omission
+}
+
+func newCollector(key model.SessionKey, turns []model.Turn, o Options) *collector {
+	return &collector{key: key, o: o, turns: turns, next: len(turns) - 1, window: turnWindow{budget: o.SessionBytes}}
+}
+
+func (c *collector) full() bool { return c.omitted != nil }
+
+func (c *collector) add(e export.Entry) {
+	if c.active == nil || c.active.Seq > e.TurnSeq {
+		c.openThrough(e.TurnSeq)
+	}
+	if c.full() || c.active == nil || c.active.Seq != e.TurnSeq {
+		return
+	}
+	if e.Kind == string(model.ItemAssistantMessage) {
+		c.active.NoReply = false
+		if !c.o.AllReplies {
+			if c.reply == nil {
+				c.reply = &e
+			}
+			return
+		}
+	}
+	c.insertItem(c.active, len(c.active.Items), e)
+}
+
+func (c *collector) openThrough(seq int) {
+	for !c.full() && c.next >= 0 && c.turns[c.next].Seq >= seq {
+		c.closeActive()
+		if c.full() {
+			return
+		}
+		t := prepareTurn(c.turns[c.next], c.o)
+		c.active = &t
+		c.next--
+	}
+}
+
+func (c *collector) closeActive() {
+	t := c.active
+	if t == nil {
+		return
+	}
+	c.active = nil
+	slices.Reverse(t.Items)
+	if c.reply != nil {
+		at := sort.Search(len(t.Items), func(i int) bool { return t.Items[i].Seq > c.reply.Seq })
+		c.insertItem(t, at, *c.reply)
+		c.reply = nil
+	}
+	if c.window.add(*t) {
+		return
+	}
+	activeIndex := c.next + 1
+	c.omitted = &Omission{First: c.turns[0].Seq, Last: t.Seq, Count: activeIndex + 1, ReadCommand: olderCommand(c.key, c.window.oldest(), c.o)}
+}
+
+func (c *collector) insertItem(t *turnView, at int, e export.Entry) {
+	item, counts := prepareItem(e, c.key, c.o)
+	t.Items = slices.Insert(t.Items, at, item)
+	t.cost += item.cost()
+	merge(t.counts, counts)
+}
+
+func (c *collector) finish() {
+	c.openThrough(math.MinInt)
+	c.closeActive()
+}
+
 func collect(ctx context.Context, r Reader, key model.SessionKey, o Options) (selection, error) {
 	d, err := r.Get(ctx, key)
 	if err != nil {
@@ -63,92 +140,29 @@ func collect(ctx context.Context, r Reader, key model.SessionKey, o Options) (se
 	if err != nil {
 		return selection{}, err
 	}
-	out := selection{detail: d}
-	window := turnWindow{budget: o.SessionBytes}
-	next := len(turns) - 1
-	var active *turnView
-	var reply *export.Entry
-	full := false
-	finish := func() {
-		if active == nil {
-			return
-		}
-		slices.Reverse(active.Items)
-		if reply != nil {
-			item, c := prepareItem(*reply, key, o)
-			at := sort.Search(len(active.Items), func(i int) bool { return active.Items[i].Seq > item.Seq })
-			active.Items = slices.Insert(active.Items, at, item)
-			active.cost += item.cost()
-			merge(active.counts, c)
-			reply = nil
-		}
-		if !window.add(*active) {
-			full = true
-			out.omitted = &Omission{First: turns[0].Seq, Last: active.Seq, Count: next + 2}
-			out.omitted.ReadCommand = olderCommand(key, window.oldest(), o)
-		}
-		active = nil
-	}
-	reach := func(seq int) {
-		for !full && next >= 0 && turns[next].Seq >= seq {
-			finish()
-			if full {
-				return
-			}
-			t := prepareTurn(turns[next], o)
-			active = &t
-			next--
-		}
-	}
+	c := newCollector(key, turns, o)
 	q := query(key, o)
-	for !full {
+	for !c.full() {
 		page, err := r.Items(ctx, q)
 		if err != nil {
 			return selection{}, err
 		}
 		entries := export.Entries(page)
-		for i := len(entries) - 1; i >= 0 && !full; i-- {
+		for i := len(entries) - 1; i >= 0 && !c.full(); i-- {
 			if err := ctx.Err(); err != nil {
 				return selection{}, err
 			}
-			e := entries[i]
-			if active == nil || active.Seq > e.TurnSeq {
-				reach(e.TurnSeq)
-			}
-			if full || active == nil || active.Seq != e.TurnSeq {
-				continue
-			}
-			if e.Kind == string(model.ItemAssistantMessage) {
-				active.NoReply = false
-				if !o.AllReplies {
-					if reply == nil {
-						v := e
-						reply = &v
-					}
-					continue
-				}
-			}
-			item, c := prepareItem(e, key, o)
-			active.Items = append(active.Items, item)
-			active.cost += item.cost()
-			merge(active.counts, c)
+			c.add(entries[i])
 		}
 		if page.Next == "" {
 			break
 		}
 		q.Cursor = page.Next
 	}
-	reach(math.MinInt)
-	finish()
-	out.turns = window.ordered()
-	after, err := r.Get(ctx, key)
-	if errors.Is(err, store.ErrNotFound) {
-		out.changed = true
-		return out, nil
-	}
+	c.finish()
+	changed, err := changedSince(ctx, r, key, d)
 	if err != nil {
 		return selection{}, err
 	}
-	out.changed = !reflect.DeepEqual(d, after)
-	return out, nil
+	return selection{detail: d, turns: c.window.ordered(), omitted: c.omitted, changed: changed}, nil
 }

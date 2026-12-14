@@ -53,11 +53,10 @@ func withoutAttachments(text string) (string, []string) {
 	return strings.TrimRight(queuedAttachment.ReplaceAllString(text, ""), " \n"), tags
 }
 
-func (c *checkpoint) promptAttachments(p *Provider, tags []string, turn, item int, b *model.Batch) {
-	attach := assemble.Attacher{Session: c.Session.Key, TurnSeq: turn, ItemSeq: item, Batch: b}
+func (p *Provider) promptAttachments(tags []string, attach *assemble.Attacher) {
 	for position, tag := range tags {
 		v, err := p.queuedAttachment(tag)
-		attach.Add(fmt.Sprintf("attachment:%d:%d:%d", turn, item, position), v, err)
+		attach.Add(fmt.Sprintf("attachment:%d:%d:%d", attach.TurnSeq, attach.ItemSeq, position), v, err)
 	}
 }
 
@@ -73,20 +72,14 @@ func (p *Provider) queuedAttachment(raw string) (model.Attachment, error) {
 	if q.Type != "image" || !queuedCopy || !filepath.IsLocal(rel) {
 		return assemble.Reference(q.Name, q.Path, "", q.Size)
 	}
-	a, err := filesource.ReadAttachment(filepath.Join(p.queue, filepath.FromSlash(rel)), model.AttachmentImage, assemble.MediaType(q.Name), "")
+	a, err := filesource.ReadAttachment(filepath.Join(p.queue, filepath.FromSlash(rel)), q.Name, model.AttachmentImage, assemble.MediaType(q.Name), "")
 	if errors.Is(err, fs.ErrNotExist) {
 		return model.Attachment{}, errors.New("queued attachment was retired")
 	}
-	if err != nil {
-		return model.Attachment{}, err
-	}
-	if q.Name != "" {
-		a.Name = new(q.Name)
-	}
-	return a, nil
+	return a, err
 }
 
-func (c *checkpoint) resultImages(p *Provider, at linefile.Location, raw json.RawMessage, turn, item int, b *model.Batch) {
+func (p *Provider) resultImages(at linefile.Location, raw json.RawMessage, attach *assemble.Attacher) {
 	var parts []outputPart
 	if json.Unmarshal(raw, &parts) != nil {
 		return
@@ -95,12 +88,11 @@ func (c *checkpoint) resultImages(p *Provider, at linefile.Location, raw json.Ra
 	if !ok {
 		return
 	}
-	attach := assemble.Attacher{Session: c.Session.Key, TurnSeq: turn, ItemSeq: item, Batch: b}
 	for position, part := range parts {
 		if part.Type != "image_url" {
 			continue
 		}
-		key := fmt.Sprintf("attachment:%d:%d:%d", turn, item, position)
+		key := fmt.Sprintf("attachment:%d:%d:%d", attach.TurnSeq, attach.ItemSeq, position)
 		if part.ImageURL == nil {
 			attach.Add(key, model.Attachment{}, errors.New("image without a URL"))
 			continue
@@ -129,14 +121,7 @@ func sessionMedia(dir, url string) (model.Attachment, error) {
 	}
 	for _, e := range entries {
 		if e.Type().IsRegular() && strings.HasPrefix(e.Name(), id+".") {
-			a, err := filesource.ReadAttachment(filepath.Join(dir, e.Name()), model.AttachmentImage, meta.MediaType, "")
-			if err != nil {
-				return model.Attachment{}, err
-			}
-			if meta.Name != "" {
-				a.Name = new(meta.Name)
-			}
-			return a, nil
+			return filesource.ReadAttachment(filepath.Join(dir, e.Name()), meta.Name, model.AttachmentImage, meta.MediaType, "")
 		}
 	}
 	return model.Attachment{}, fmt.Errorf("media %s is missing", id)

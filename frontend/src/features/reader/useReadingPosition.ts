@@ -4,10 +4,10 @@ import type { SessionIdentity } from '../../domain/session.ts';
 import { itemElement, turnElements, turnHead, turnHeads, turnOf, turnStart } from './dom.ts';
 import { createFollow, turnMargin, type ScrollBox } from './model/follow.ts';
 import type { PageLoader } from './model/history.ts';
+import { edgeToLoad, holdTimeline } from './model/jump.ts';
 import type { TimelineTurn } from './model/timeline.ts';
 import { useHistory } from './useHistory.ts';
 
-const edgeDistance = 2400;
 const turnMarkerReach = 120;
 const bottomReach = 4;
 
@@ -41,11 +41,8 @@ export function useReadingPosition(session: SessionIdentity, loadPage: PageLoade
   const follow = useRef(createFollow(target?.position ? null : { kind: 'bottom' }));
   const pane = useRef<HTMLDivElement>(null);
   const positioned = useRef(false);
-  const pending = useRef(false), shown = useRef<readonly TimelineTurn[]>([]);
-  const holdFor = () => { const followed = follow.current.target; return followed?.kind === 'turn' ? followed.seq : shown.current[0]?.seq ?? null; };
-  const waiting = pending.current && (history.anchor !== start || !history.turns.some(turn => turn.seq === holdFor()));
-  const timeline = waiting ? shown.current : history.turns;
-  shown.current = timeline;
+  const [held, setHeld] = useState<readonly TimelineTurn[] | null>(null);
+  const { waiting, timeline } = holdTimeline(held, history, start, follow.current.target);
 
   function box(): ScrollBox | null { return pane.current ? scrollBox(pane.current) : null; }
   function scrollTo(element: HTMLElement, behavior: ScrollBehavior = 'auto') {
@@ -63,12 +60,16 @@ export function useReadingPosition(session: SessionIdentity, loadPage: PageLoade
   }
   function loadNearEdges() {
     const root = pane.current;
-    if (!root || history.loading || history.errors.length > 0) return;
-    if (history.hasNewer && (waiting || follow.current.target?.kind === 'bottom' || root.scrollHeight - root.scrollTop - root.clientHeight < edgeDistance)) { history.loadNewer(); return; }
-    if (!waiting && history.hasOlder && root.scrollTop < edgeDistance) history.loadOlder();
+    if (!root) return;
+    const edge = edgeToLoad({
+      busy: history.loading || history.errors.length > 0, hasOlder: history.hasOlder, hasNewer: history.hasNewer, waiting,
+      followingBottom: follow.current.target?.kind === 'bottom', above: root.scrollTop, below: root.scrollHeight - root.scrollTop - root.clientHeight,
+    });
+    if (edge === 'newer') history.loadNewer();
+    else if (edge === 'older') history.loadOlder();
   }
   const edges = useRef(loadNearEdges);
-  edges.current = loadNearEdges;
+  useLayoutEffect(() => { edges.current = loadNearEdges; });
 
   useEffect(() => {
     const position = target?.position, root = pane.current;
@@ -84,7 +85,7 @@ export function useReadingPosition(session: SessionIdentity, loadPage: PageLoade
     return () => observer.disconnect();
   }, [target]);
   useLayoutEffect(() => {
-    if (pending.current && !waiting) pending.current = false;
+    if (held && !waiting) setHeld(null);
     const current = box();
     if (current) follow.current.apply(current);
     updateTurnMarker();
@@ -106,7 +107,7 @@ export function useReadingPosition(session: SessionIdentity, loadPage: PageLoade
       setActiveTurn(seq);
       const element = pane.current ? turnStart(pane.current, seq) : null;
       if (element) { scrollTo(element, 'smooth'); return; }
-      follow.current.set({ kind: 'turn', seq, offset: turnMargin }); pending.current = true; positioned.current = true;
+      follow.current.set({ kind: 'turn', seq, offset: turnMargin }); setHeld(timeline); positioned.current = true;
       setStart(seq);
     },
     onScroll() {

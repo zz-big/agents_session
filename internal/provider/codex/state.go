@@ -43,37 +43,7 @@ func (c *checkpoint) consume(at linefile.Location, r record, o object, b *model.
 	}
 	switch r.Type {
 	case "event_msg":
-		switch str(o["type"]) {
-		case "task_started":
-			c.ensureTurn(turnID, timestamp(o, "started_at", time.Second, t), b)
-		case "task_complete", "turn_aborted":
-			if turn := c.resolveTurn(turnID); turn != nil && turn.Turn.End == model.TurnOpen {
-				turn.Turn.End = model.TurnCompleted
-				if str(o["type"]) == "turn_aborted" {
-					turn.Turn.End = model.TurnInterrupted
-				}
-				if len(o["error"]) > 0 && string(o["error"]) != "null" {
-					turn.Turn.End = model.TurnError
-				}
-				turn.Turn.EndedAt = timestamp(o, "completed_at", time.Second, t)
-				b.Turns = append(b.Turns, turn.Turn)
-			}
-		case "item_completed":
-			turn := c.resolveTurn(turnID)
-			if turn == nil {
-				turn = c.ensureTurn(turnID, t, b)
-			}
-			added, calls := len(b.Items), len(b.ToolCalls)
-			c.LastReasoning = item(turn, obj(o["item"]), timestamp(o, "completed_at_ms", time.Millisecond, t), b)
-			c.rememberResults(b.ToolCalls[calls:])
-			if c.PendingImagesAt != nil && !c.attachPending(at, b.Items[added:], b) {
-				c.PendingImagesAt, c.pendingImages = nil, nil
-			}
-		case "token_count":
-			if !c.PerResponseUsage {
-				c.tokenCount(obj(o["info"]), r.Ordinal, c.resolveTurn(turnID), b)
-			}
-		}
+		c.event(at, r, o, t, b)
 	case "turn_context":
 		if turn := c.resolveTurn(turnID); turn != nil {
 			turn.Turn.Model = optional(o["model"])
@@ -87,27 +57,66 @@ func (c *checkpoint) consume(at linefile.Location, r record, o object, b *model.
 		}
 		emitUsage(readTokens(obj(o["usage"])), key, c.resolveTurn(turnID), b)
 	case "response_item":
-		switch str(o["type"]) {
-		case "message":
-			if str(o["role"]) == "user" {
-				c.userImages(o["content"], at.Offset, b)
-			}
-		case "function_call_output", "custom_tool_call_output":
-			c.toolImages(str(o["call_id"]), o["output"], at.Offset, b)
-		}
-		if str(o["type"]) == "reasoning" && c.LastReasoning != nil {
-			item := *c.LastReasoning
-			encrypted := int64(len(str(o["encrypted_content"])))
-			item.Bytes = encrypted
-			if item.Text != nil {
-				item.Bytes += int64(len(*item.Text))
-			}
-			b.Items = append(b.Items, item)
-			c.LastReasoning = nil
-		}
+		c.responseItem(at, o, b)
 	}
 	if len(c.Turns.List) > 0 {
 		b.Sessions = []model.Session{c.Session}
+	}
+}
+
+func (c *checkpoint) event(at linefile.Location, r record, o object, t *time.Time, b *model.Batch) {
+	turnID := str(o["turn_id"])
+	switch str(o["type"]) {
+	case "task_started":
+		c.ensureTurn(turnID, timestamp(o, "started_at", time.Second, t), b)
+	case "task_complete", "turn_aborted":
+		if turn := c.resolveTurn(turnID); turn != nil && turn.Turn.End == model.TurnOpen {
+			turn.Turn.End = model.TurnCompleted
+			if str(o["type"]) == "turn_aborted" {
+				turn.Turn.End = model.TurnInterrupted
+			}
+			if len(o["error"]) > 0 && string(o["error"]) != "null" {
+				turn.Turn.End = model.TurnError
+			}
+			turn.Turn.EndedAt = timestamp(o, "completed_at", time.Second, t)
+			b.Turns = append(b.Turns, turn.Turn)
+		}
+	case "item_completed":
+		turn := c.resolveTurn(turnID)
+		if turn == nil {
+			turn = c.ensureTurn(turnID, t, b)
+		}
+		added, calls := len(b.Items), len(b.ToolCalls)
+		c.LastReasoning = item(turn, obj(o["item"]), timestamp(o, "completed_at_ms", time.Millisecond, t), b)
+		c.rememberResults(b.ToolCalls[calls:])
+		if c.PendingImagesAt != nil && !c.attachPending(at, b.Items[added:], b) {
+			c.PendingImagesAt, c.pendingImages = nil, nil
+		}
+	case "token_count":
+		if !c.PerResponseUsage {
+			c.tokenCount(obj(o["info"]), r.Ordinal, c.resolveTurn(turnID), b)
+		}
+	}
+}
+
+func (c *checkpoint) responseItem(at linefile.Location, o object, b *model.Batch) {
+	switch str(o["type"]) {
+	case "message":
+		if str(o["role"]) == "user" {
+			c.userImages(o["content"], at.Offset, b)
+		}
+	case "function_call_output", "custom_tool_call_output":
+		c.toolImages(str(o["call_id"]), o["output"], at.Offset, b)
+	}
+	if str(o["type"]) == "reasoning" && c.LastReasoning != nil {
+		item := *c.LastReasoning
+		encrypted := int64(len(str(o["encrypted_content"])))
+		item.Bytes = encrypted
+		if item.Text != nil {
+			item.Bytes += int64(len(*item.Text))
+		}
+		b.Items = append(b.Items, item)
+		c.LastReasoning = nil
 	}
 }
 

@@ -36,6 +36,14 @@ func (l *Timeline) Begin(at *time.Time, b *model.Batch) *Turn {
 	return l.Current
 }
 
+func (l *Timeline) Next(at *time.Time, nativeID *string, b *model.Batch) *Turn {
+	l.Close(model.TurnUnknown, b)
+	t := l.Begin(at, b)
+	t.Turn.NativeID = nativeID
+	b.Turns = append(b.Turns, t.Turn)
+	return t
+}
+
 func (l *Timeline) Open(at *time.Time, b *model.Batch) *Turn {
 	if l.Current == nil || l.Ended {
 		l.Begin(nil, b)

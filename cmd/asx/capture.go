@@ -9,7 +9,6 @@ import (
 
 	"asx/internal/app"
 	"asx/internal/config"
-	"asx/internal/model"
 	"asx/internal/service"
 )
 
@@ -32,32 +31,15 @@ func writableError(err error) error {
 }
 
 func projectsCommand(ctx context.Context, w io.Writer, cfg config.Config, o options, d dependencies) error {
-	var rows []projectRow
-	var issues []projectIssue
-	add := func(cwd string, agents []model.Agent, available bool) {
-		names := make([]string, 0, len(agents))
-		for _, a := range agents {
-			names = append(names, string(a))
-		}
-		rows = append(rows, projectRow{Cwd: cwd, Agents: names, Available: available})
-	}
-	issue := func(agent model.Agent, path, message string) {
-		issues = append(issues, projectIssue{Agent: string(agent), Path: path, Message: message})
-	}
+	var snapshot service.ProjectSnapshot
 	if len(o.args) == 0 {
 		p, closeFn, err := d.openProjects(cfg)
 		if err != nil {
 			return err
 		}
-		snapshot, err := p.Discover(ctx)
+		snapshot, err = p.Discover(ctx)
 		if err = errors.Join(err, closeFn()); err != nil {
 			return err
-		}
-		for _, v := range snapshot.Projects {
-			add(v.Cwd, v.Agents, v.Available)
-		}
-		for _, v := range snapshot.Issues {
-			issue(v.Agent, v.Path, v.Message)
 		}
 	} else {
 		c, closeFn, err := d.openCapture(cfg)
@@ -68,16 +50,22 @@ func projectsCommand(ctx context.Context, w io.Writer, cfg config.Config, o opti
 		if o.args[0] == "remove" {
 			change = c.Exclude
 		}
-		snapshot, err := change(ctx, o.args[1:])
+		snapshot, err = change(ctx, o.args[1:])
 		if err = errors.Join(err, closeFn()); err != nil {
 			return err
 		}
-		for _, v := range snapshot.Projects {
-			add(v.Cwd, v.Agents, v.Available)
+	}
+	var rows []projectRow
+	for _, v := range snapshot.Projects {
+		names := make([]string, 0, len(v.Agents))
+		for _, a := range v.Agents {
+			names = append(names, string(a))
 		}
-		for _, v := range snapshot.Issues {
-			issue(v.Agent, v.Path, v.Message)
-		}
+		rows = append(rows, projectRow{Cwd: v.Cwd, Agents: names, Available: v.Available})
+	}
+	var issues []projectIssue
+	for _, v := range snapshot.Issues {
+		issues = append(issues, projectIssue{Agent: string(v.Agent), Path: v.Path, Message: v.Message})
 	}
 	if o.json {
 		return writeJSON(w, struct {

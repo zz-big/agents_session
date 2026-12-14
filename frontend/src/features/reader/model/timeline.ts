@@ -1,7 +1,7 @@
-import { directions, itemKinds, type AttachmentRef, type Direction, type HistoryItem, type ItemKind, type ToolCall } from '../../../domain/history.ts';
+import { directions, itemKey, itemKinds, type AttachmentRef, type Direction, type HistoryItem, type ItemKind, type ToolCall } from '../../../domain/history.ts';
 import type { ActiveHistory, StreamState } from './history.ts';
 
-export function exhausted(history: ActiveHistory, kind: ItemKind): boolean {
+function exhausted(history: ActiveHistory, kind: ItemKind): boolean {
   return history.older[kind].status === 'complete' && history.newer[kind].status === 'complete';
 }
 
@@ -17,23 +17,22 @@ export type TimelineEntry = Attached & (
 export type TimelineTurn = Readonly<{ seq: number; entries: readonly TimelineEntry[] }>;
 
 export function buildTimeline(history: ActiveHistory): readonly TimelineTurn[] {
-  const key = (turn: number, seq: number) => `${turn}:${seq}`;
-  const items = new Map(history.items.map(item => [key(item.turnSeq, item.seq), item]));
-  const calls = new Map(history.toolCalls.map(call => [key(call.turnSeq, call.itemSeq), call]));
+  const items = new Map(history.items.map(item => [itemKey(item.turnSeq, item.seq), item]));
+  const calls = new Map(history.toolCalls.map(call => [itemKey(call.turnSeq, call.itemSeq), call]));
   const linked = new Set<string>();
   const attachments = new Map<string, AttachmentRef[]>();
   for (const value of history.attachments) {
-    const identity = key(value.turnSeq, value.itemSeq);
+    const identity = itemKey(value.turnSeq, value.itemSeq);
     attachments.set(identity, [...(attachments.get(identity) ?? []), value]);
   }
   const attachedTo = (...keys: string[]) => Object.freeze(keys.flatMap(identity => attachments.get(identity) ?? []));
   const resultViews = new Map<string, ResultView>();
   for (const item of history.items) {
     if (item.kind !== 'tool_call') continue;
-    const identity = key(item.turnSeq, item.seq), call = calls.get(identity);
+    const identity = itemKey(item.turnSeq, item.seq), call = calls.get(identity);
     let view: ResultView = { status: 'unknown' };
     if (call && call.resultItemSeq !== null) {
-      const resultKey = key(item.turnSeq, call.resultItemSeq), result = items.get(resultKey);
+      const resultKey = itemKey(item.turnSeq, call.resultItemSeq), result = items.get(resultKey);
       if (result?.kind === 'tool_result') {
         view = { status: 'loaded', item: result }; linked.add(resultKey);
       } else {
@@ -44,12 +43,12 @@ export function buildTimeline(history: ActiveHistory): readonly TimelineTurn[] {
   }
   const turns = new Map<number, TimelineEntry[]>();
   for (const item of history.items) {
-    const identity = key(item.turnSeq, item.seq);
+    const identity = itemKey(item.turnSeq, item.seq);
     if (item.kind === 'tool_result' && linked.has(identity)) continue;
     let entry: TimelineEntry;
     if (item.kind === 'tool_call') {
       const result = resultViews.get(identity)!;
-      entry = { type: 'tool', item, call: calls.get(identity) ?? null, result, attachments: attachedTo(identity, ...(result.status === 'loaded' ? [key(item.turnSeq, result.item.seq)] : [])) };
+      entry = { type: 'tool', item, call: calls.get(identity) ?? null, result, attachments: attachedTo(identity, ...(result.status === 'loaded' ? [itemKey(item.turnSeq, result.item.seq)] : [])) };
     } else if (item.kind === 'tool_result') {
       entry = { type: 'result', item, relation: exhausted(history, 'tool_call') ? 'unlinked' : 'unresolved', attachments: attachedTo(identity) };
     } else {

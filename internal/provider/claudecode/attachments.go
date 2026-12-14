@@ -19,12 +19,11 @@ func attachmentKind(part block) (model.AttachmentKind, bool) {
 	return "", false
 }
 
-func (c *checkpoint) attachments(blocks []block, turn, item int, b *model.Batch) {
-	attach := assemble.Attacher{Session: c.Session.Key, TurnSeq: turn, ItemSeq: item, Batch: b}
+func attachments(blocks []block, attach *assemble.Attacher) {
 	for position, part := range blocks {
 		if kind, ok := attachmentKind(part); ok {
 			v, err := inline(kind, part)
-			attach.Add(fmt.Sprintf("attachment:%d:%d:%d", turn, item, position), v, err)
+			attach.Add(fmt.Sprintf("attachment:%d:%d:%d", attach.TurnSeq, attach.ItemSeq, position), v, err)
 		}
 	}
 }

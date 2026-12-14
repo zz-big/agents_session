@@ -68,7 +68,7 @@ func (c *checkpoint) user(r record, offset int64, at *time.Time, b *model.Batch)
 		return
 	}
 	if seq, item, created := c.startInput(r, offset, value, at, b); created {
-		c.attachments(blocks, seq, item, b)
+		attachments(blocks, c.Turns.List[seq].Attacher(item, b))
 	}
 }
 

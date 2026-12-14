@@ -20,12 +20,12 @@
 | `features/search` | 查询、命中分页与返回位置 | 输出有类型的定位意图，不访问 reader 的缓存 |
 | `bridge` | Wails 调用、传输值校验与转换、可替换的假边界 | 只依赖 `domain`；不拥有 feature 缓存，不改原始 Seq 或归属 |
 | `domain` | 后端交来的数据类型（会话、历史条目、附件、搜索命中、项目、agent 名）及其身份与构造校验 | 只有类型与纯函数，不依赖任何其他模块 |
-| `lib` | 与业务无关的通用件：错误归一、一次性异步读取的三态、翻页游标检查与合并、时间/字节/token/路径格式化、文案入口与占位符填充 | 不认识 feature，不调用 bridge |
+| `lib` | 与业务无关的通用件：错误归一、一次性异步读取的三态、取消信号的归属（`useLatestSignal` 新操作取消上一个，`useLifetimeSignal` 随一次挂载）、剪贴板复制状态、翻页游标检查与合并、时间/字节/token/路径格式化、文案入口与占位符填充 | 不认识 feature，不调用 bridge |
 | `components/ui` | 无业务依赖的基础控件 | 不调用 bridge，不认识会话数据 |
 
 依赖方向：app → feature 公开入口（各自的 `index.ts`）→ `lib`、`components/ui` → `domain`；`bridge` 只依赖 `domain`，Wails 适配由 app 注入。feature 之间不互相导入，跨 feature 的数据（如搜索命中跳到阅读器）只经 app 传递；不用全局事件总线绕过组合边界。
 
-- 文案只经 `lib/i18n.ts` 读取，占位符用 `format` 填充，缺值即报错，不留原样 `{name}`。
+- 文案只经 `lib/i18n.ts` 读取，占位符用 `format` 填充，缺值即报错，不留原样 `{name}`。`lib/i18n.ts` 在加载时按保存的语言选定文案（跟随系统时，首选语言是中文用 `desktop.zh-CN.json`，否则用 `desktop.en.json`）；`main.tsx` 再按选定的语言给 `<html>` 设 `lang`。各语言文件的键与占位符必须一致，由 `TestEveryCatalogHasTheSameKeysAndPlaceholders` 检查。
 - 失败统一经 `toError` 变成 `Error`；一次性读取用 `useAsync`，换依赖或卸载即中止，被取代的结果不写回。
 - 后端分页游标若原样返回即报错，不循环请求。
 
@@ -48,7 +48,7 @@
 - **时间线**是纯转换，不做 I/O：只按同轮显式结果身份关联，未到的结果与未加载的类型分别保留未知，未关联结果不丢弃。条目逐条交给 assistant-ui，相邻回复与跨轮结果不由 UI runtime 合并。
 - 历史是已提交文本：关闭流式动画。assistant-ui 在提交后才发布外部快照，所以阅读器观察渲染后的位置，不假设数据到达与 DOM 到达同时发生。
 - 换会话时丢弃全部已读内容。每个项目只拥有自己已读的会话页及其不透明 cursor，不扫描全库。
-- **阅读位置**由 `useReadingPosition` 独占：历史窗口锚点、跟随目标、搜索定位、当前轮次与边缘预加载都在这里，`Reader` 只做布局，`SessionInfo`、`TurnNav` 只渲染传入的值。
+- **阅读位置**由 `useReadingPosition` 独占：历史窗口锚点、跟随目标、搜索定位、当前轮次与边缘预加载都在这里，`Reader` 只做布局，`SessionInfo`、`TurnNav` 只渲染传入的值。跳转期间是否保留原时间线、该向哪端预加载由 `model/jump.ts` 的纯函数决定；预加载在滚动、历史状态变化与内容 DOM 变化三处检查，因为 assistant-ui 在提交后才渲染消息，状态变化时 DOM 可能尚未到达，而读完一页也可能不改 DOM。
 - 消息 DOM 与阅读位置之间的约定（轮次头、`data-turn`、`data-position`）只在 `dom.ts` 定义，`Conversation` 写、`useReadingPosition` 读，两边都不另写选择器。
 
 ## 外部边界（bridge）

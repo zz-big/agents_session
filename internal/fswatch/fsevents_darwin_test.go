@@ -117,7 +117,7 @@ func TestOutsideRoot(t *testing.T) {
 }
 
 func TestNativeOverflowFlags(t *testing.T) {
-	for _, flag := range []EventFlags{1, 2, 4, 8, 0x20} {
+	for _, flag := range []eventFlags{1, 2, 4, 8, 0x20} {
 		if !needsScan(flag) {
 			t.Fatalf("flag %#x must reconcile", flag)
 		}

@@ -23,5 +23,4 @@ export function createNotices(limit = 4) {
     },
   };
 }
-export type Notices = ReturnType<typeof createNotices>;
 export const notices = createNotices();

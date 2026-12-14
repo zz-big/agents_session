@@ -66,7 +66,8 @@ func (x *builder) message(m messageRow, parts []partRow) {
 		x.cur, x.ended = &t, false
 		x.turns = append(x.turns, x.cur)
 		seq := x.cur.Add(model.ItemUserMessage, deref(data.Text), 0, at, &x.b)
-		attach := assemble.Attacher{Source: x.ref, Session: x.key, TurnSeq: x.cur.Turn.Seq, ItemSeq: seq, Batch: &x.b}
+		attach := x.cur.Attacher(seq, &x.b)
+		attach.Source = x.ref
 		for position, f := range data.Files {
 			v, err := inlineFile(f)
 			attach.Add("file:"+m.id+"/"+strconv.Itoa(position), v, err)
@@ -171,11 +172,10 @@ func (x *builder) tool(t *assemble.Turn, p partRow, data partData, at *time.Time
 		id = p.callID.String
 	}
 	var args string
-	if data.State != nil && len(data.State.Input) > 0 {
+	if data.State != nil {
 		args = assemble.CompactJSON(data.State.Input)
 	}
-	seq := t.Add(model.ItemToolCall, assemble.CallText(data.Name, args), 0, at, &x.b)
-	t.Call(id, data.Name, args, seq, &x.b)
+	t.ToolCall(id, data.Name, args, at, &x.b)
 	if data.State == nil {
 		return
 	}
