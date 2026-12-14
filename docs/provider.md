@@ -119,7 +119,7 @@
 字段映射、轮次划分与条目分类以 `internal/provider/claudecode/` 的实现、语义断言与 golden 为准；本节只记读哪些文件、身份规则、坑与缺口。
 
 **文件与身份**
-- 主会话 `~/.claude/projects/<编码后的 cwd>/<会话ID>.jsonl`，子 agent `<父会话ID>/subagents/agent-<agentID>.jsonl`；只发现这两种路径，不读 `.meta.json` 与 `custom-title.json`。
+- 主会话 `~/.claude/projects/<编码后的 cwd>/<会话ID>.jsonl`，子 agent `<父会话ID>/subagents/agent-<agentID>.jsonl`。子 agent 的标题取同目录 `agent-<agentID>.meta.json` 的 `description`（启动时给的任务描述），是 `Annotation` 单元；子会话里没有标题记录。不读 `custom-title.json`。
 - 主会话键取文件名而不是记录的 `sessionId`：恢复的会话写到新文件时沿用原 `sessionId`，按它取键会互相覆盖。子会话键为 `<父会话ID>/agent-<agentID>`（子文件的 `sessionId` 实际是父 ID）。
 - 会话工作目录固定取第一条参与解析的记录：会话中途 `cd` 会改变记录的 `cwd`，否则归属会在采集中途变化。
 - 已知遗留：在另一目录恢复会话时，可能在新项目目录下写入同名文件，两者共用一个键而互相覆盖。未见过这种文件、无法核实副本内容，所以暂不处理；出现时先跑 `make dev-claude-audit MODE=duplicates`（[dev.md](dev.md#命令)）：新文件以旧文件全部记录开头且旧文件不再增长，就在发现阶段只留新文件，否则报归属冲突。

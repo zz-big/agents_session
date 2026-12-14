@@ -364,3 +364,27 @@ func TestUnusableAttachmentBlocksKeepTheTurnAndEachGetADiagnostic(t *testing.T) 
 		t.Fatalf("diagnostics %+v", snap.Diagnostics)
 	}
 }
+
+func TestSubagentsAreTitledWithTheDescriptionTheyWereLaunchedWith(t *testing.T) {
+	meta := strings.TrimSuffix(childPath, ".jsonl") + ".meta.json"
+	c := providertest.FileCase{Name: "titled-child", Files: map[string]string{
+		mainPath:  providertest.Fixture(t, "main"),
+		childPath: providertest.Fixture(t, "child"),
+		meta:      `{"agentType":"Explore","description":"  Map the parser layout  ","toolUseId":"toolu_fake"}`,
+	}}
+	providertest.RunFile(t, factory, []providertest.FileCase{c})
+	snap := providertest.Parse(t, factory, c)
+	titles := map[string]string{}
+	for _, d := range snap.Sessions {
+		if d.Title != nil {
+			titles[d.Session.Key.NativeID] = *d.Title
+		}
+	}
+	if titles["session-main/agent-worker"] != "Map the parser layout" || titles["session-main"] != "Claude final name" {
+		t.Fatalf("titles %v", titles)
+	}
+	bad := providertest.FileCase{Name: "bad-meta", Files: map[string]string{mainPath: providertest.Fixture(t, "main"), childPath: providertest.Fixture(t, "child"), meta: `{broken`}}
+	if diags := providertest.Parse(t, factory, bad).Diagnostics; len(diags) != 1 || diags[0].Code != model.DiagnosticBadRecord {
+		t.Fatalf("diagnostics %+v", diags)
+	}
+}

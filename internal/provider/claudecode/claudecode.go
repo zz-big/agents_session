@@ -16,7 +16,10 @@ import (
 
 const Agent model.Agent = "claudecode"
 
-const transcriptSource filesource.Kind = "transcript"
+const (
+	transcriptSource filesource.Kind = "transcript"
+	metaSource       filesource.Kind = "meta"
+)
 
 var _ provider.Provider = (*Provider)(nil)
 
@@ -34,9 +37,12 @@ func New(home string) *Provider {
 		Watch:   root,
 		Roots:   []string{root},
 		Descend: descendProjects,
-		Match:   func(_, rel string) (filesource.Kind, bool) { _, ok := transcriptFrom(rel); return transcriptSource, ok },
+		Match:   matchSource,
 		Version: firstRecordedVersion,
-		Sources: map[filesource.Kind]filesource.Source{transcriptSource: {Parser: linefile.NewSource(transcripts{p}, linefile.Options{Catalog: Catalog})}},
+		Sources: map[filesource.Kind]filesource.Source{
+			transcriptSource: {Parser: linefile.NewSource(transcripts{p}, linefile.Options{Catalog: Catalog})},
+			metaSource:       {Mode: provider.Annotation, Parser: filesource.WholeFile(p.parseMeta)},
+		},
 	}
 	return p
 }
@@ -49,6 +55,22 @@ func (*Provider) Info() provider.Info {
 		Coverage:      coverage,
 		SkillDir:      filepath.Join(".claude", "skills"),
 	}
+}
+
+func matchSource(_, rel string) (filesource.Kind, bool) {
+	if _, ok := metaFrom(rel); ok {
+		return metaSource, true
+	}
+	_, ok := transcriptFrom(rel)
+	return transcriptSource, ok
+}
+
+func metaFrom(rel string) (string, bool) {
+	parts := strings.Split(rel, string(filepath.Separator))
+	if len(parts) != 4 || parts[2] != "subagents" || !strings.HasPrefix(parts[3], "agent-") || !strings.HasSuffix(parts[3], ".meta.json") || parts[3] == "agent-.meta.json" {
+		return "", false
+	}
+	return parts[1] + "/" + strings.TrimSuffix(parts[3], ".meta.json"), true
 }
 
 func descendProjects(_, rel string) bool {
