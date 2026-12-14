@@ -27,6 +27,7 @@ const session = { agent: 'example', nativeId: 'fixture' };
 const summary = { session, title: 'Fixture', cwd: '/work/example', project: '/work/example', branch: null, startedAt: null, lastActiveAt: null, turns: 1 };
 const emptyPage = async () => ({ items: [], toolCalls: [], attachments: [], next: '' });
 const detail = { summary, turns: [], usage: [] };
+const pane = { width: 280, min: 200, max: 420, resize() {}, commit() {}, reset() {} };
 const settle = () => React.act(() => new Promise(resolve => setTimeout(resolve, 0)));
 
 test('the reader reload button reads the turn outline and session details again, not only the messages', async () => {
@@ -41,6 +42,7 @@ test('the reader reload button reads the turn outline and session details again,
     loadPage: (...args) => { calls.pages++; return emptyPage(...args); },
     attachments: { load: emptyPage, save: emptyPage, reveal: emptyPage, open: emptyPage, report() {} },
     target: null,
+    infoPane: pane,
   })));
   await settle();
   assert.deepEqual([calls.detail, calls.outline], [1, 1]);
@@ -74,6 +76,7 @@ test('jumping to an unloaded turn keeps the shown turns until the target turn ar
     loadPage,
     attachments: { load: emptyPage, save: emptyPage, reveal: emptyPage, open: emptyPage, report() {} },
     target: null,
+    infoPane: pane,
   })));
   await settle();
   const shownTurns = () => [...new Set([...container.querySelectorAll('[data-turn]')].map(element => element.dataset.turn))];
@@ -85,5 +88,43 @@ test('jumping to an unloaded turn keeps the shown turns until the target turn ar
   await React.act(async () => { release(); });
   await settle();
   assert.deepEqual(shownTurns(), ['2']);
+  await React.act(() => root.unmount());
+});
+
+test('the resize handle widens its pane by keyboard, saves the width, and a double click restores the default', async () => {
+  const { ResizeHandle, usePaneWidth, sidebarPane } = await import('../../build/interaction-tests/render-entry.js');
+  const values = new Map();
+  const store = { getItem: key => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value); }, removeItem: key => { values.delete(key); } };
+  const Harness = () => React.createElement(ResizeHandle, { pane: usePaneWidth(store, sidebarPane), edge: 'end', label: 'Resize' });
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  await React.act(() => root.render(React.createElement(Harness)));
+  const handle = () => container.querySelector('[role="separator"]');
+  const key = async (name, shiftKey = false) => React.act(() => handle().dispatchEvent(new window.KeyboardEvent('keydown', { key: name, shiftKey, bubbles: true })));
+  await key('ArrowRight');
+  assert.equal(handle().getAttribute('aria-valuenow'), String(sidebarPane.initial + 16));
+  assert.equal(values.get(sidebarPane.key), String(sidebarPane.initial + 16));
+  await key('End');
+  assert.equal(handle().getAttribute('aria-valuenow'), String(sidebarPane.max));
+  await key('ArrowRight', true);
+  assert.equal(handle().getAttribute('aria-valuenow'), String(sidebarPane.max));
+  await React.act(() => handle().dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true })));
+  assert.equal(handle().getAttribute('aria-valuenow'), String(sidebarPane.initial));
+  assert.equal(values.has(sidebarPane.key), false);
+  await React.act(() => root.unmount());
+});
+
+test('a handle on the start edge of a pane widens it when moved left', async () => {
+  const { ResizeHandle, usePaneWidth, sidebarPane } = await import('../../build/interaction-tests/render-entry.js');
+  const store = { getItem: () => null, setItem() {}, removeItem() {} };
+  const Harness = () => React.createElement(ResizeHandle, { pane: usePaneWidth(store, sidebarPane), edge: 'start', label: 'Resize' });
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  await React.act(() => root.render(React.createElement(Harness)));
+  const handle = container.querySelector('[role="separator"]');
+  await React.act(() => handle.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+  assert.equal(handle.getAttribute('aria-valuenow'), String(sidebarPane.initial + 16));
   await React.act(() => root.unmount());
 });

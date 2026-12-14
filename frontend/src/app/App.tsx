@@ -10,10 +10,11 @@ import { SearchDialog } from '../features/search/index.ts';
 import { AgentIntegrations } from '../features/integrations/index.ts';
 import { RemoteAccessSettings } from '../features/remote/index.ts';
 import { AgentNames, agentNameMap } from '../components/ui/AgentIcon.tsx';
+import { widthVariable } from '../components/ui/ResizeHandle.tsx';
 import { EmptyReader } from './EmptyReader.tsx';
 import { ErrorBoundary } from './NoticeStack.tsx';
 import { notices } from './notices.ts';
-import { changeLanguage, readLanguage, useTheme, type PreferenceStorage } from './preferences.ts';
+import { changeLanguage, infoPane, readLanguage, sidebarPane, usePaneWidth, useTheme, type PreferenceStorage } from './preferences.ts';
 import { SettingsPanel } from './SettingsPanel.tsx';
 import { useCommandKey } from './shortcuts.ts';
 import { Sidebar } from './Sidebar.tsx';
@@ -28,6 +29,7 @@ export function App({ client, storage, reload, settingsAtStart = false }: { clie
   const projects = useProjects(client, report);
   const nav = useNavigation(client.summary, report, settingsAtStart);
   const [theme, setTheme] = useTheme(storage);
+  const sidebar = usePaneWidth(storage, sidebarPane), info = usePaneWidth(storage, infoPane);
   const now = useClock(60_000);
   useCommandKey('k', nav.openSearch);
   const ready = projects.state.phase === 'ready' ? projects.state : null;
@@ -42,8 +44,8 @@ export function App({ client, storage, reload, settingsAtStart = false }: { clie
   const classes = 'desktop' + (!nav.listOpen ? ' list-closed' : '') + (nav.settingsOpen ? ' settings-open' : '');
   const addProject = () => { void projects.add(); };
   const removeProject = (path: string) => { nav.leaveProject(path); projects.remove(path); };
-  return <AgentNames.Provider value={names}><main className={classes}>
-    <Sidebar open={nav.listOpen} onSettings={nav.openSettings} onToggle={nav.toggleSidebar} onSearch={nav.openSearch} onAddProject={addProject}>
+  return <AgentNames.Provider value={names}><main className={classes} style={widthVariable('--sidebar-width', sidebar)}>
+    <Sidebar open={nav.listOpen} pane={sidebar} onSettings={nav.openSettings} onToggle={nav.toggleSidebar} onSearch={nav.openSearch} onAddProject={addProject}>
       {projects.state.phase === 'loading' && <p className="empty" role="status">{labels.loading}</p>}
       {projects.state.phase === 'failed' && <div className="empty" role="alert">{projects.state.error.message}<button onClick={projects.retry}>{labels.retry}</button></div>}
       {ready?.selection.selected.map(project => <ProjectSection key={project} project={project} load={client.sessions} now={now}
@@ -53,7 +55,7 @@ export function App({ client, storage, reload, settingsAtStart = false }: { clie
     {selection ? <ErrorBoundary key={JSON.stringify([selection.summary.session, selection.position])} fallback={(error, reset) => <section className="reader empty-reader" role="alert">
         <h1>{labels.readerFailed}</h1><p className="muted">{error.message}</p><button className="primary-button" onClick={reset}>{labels.retry}</button>
       </section>}>
-      <Reader summary={selection.summary} loadDetail={client.summary} loadPage={client.loadPage} loadOutline={client.outline} attachments={attachments}
+      <Reader summary={selection.summary} loadDetail={client.summary} loadPage={client.loadPage} loadOutline={client.outline} attachments={attachments} infoPane={info}
         target={{ session: selection.summary.session, position: selection.position }} />
     </ErrorBoundary> :
       <EmptyReader ready={ready !== null} hasProjects={hasProjects} agentText={agentText} onSearch={nav.openSearch} onAddProject={addProject} />}

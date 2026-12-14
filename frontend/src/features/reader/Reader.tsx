@@ -2,6 +2,7 @@ import './reader.css';
 import { useRef, useState } from 'react';
 import { Icon } from '../../components/ui/Icon.tsx';
 import { AgentIcon } from '../../components/ui/AgentIcon.tsx';
+import { widthVariable, type PaneWidth } from '../../components/ui/ResizeHandle.tsx';
 import type { HistoryLocation, OutlineTurn } from '../../domain/history.ts';
 import type { SessionDetail, SessionIdentity, SessionSummary } from '../../domain/session.ts';
 import { useAsync } from '../../lib/async.ts';
@@ -21,9 +22,10 @@ type ReaderProps = {
   loadOutline: OutlineLoader;
   attachments: AttachmentAccess;
   target: HistoryLocation | null;
+  infoPane: PaneWidth;
 };
 
-export function Reader({ summary, loadDetail, loadPage, loadOutline, attachments, target }: ReaderProps) {
+export function Reader({ summary, loadDetail, loadPage, loadOutline, attachments, target, infoPane }: ReaderProps) {
   const [info, setInfo] = useState(false), [process, setProcess] = useState(false), [reloads, setReloads] = useState(0);
   const detail = useAsync(signal => loadDetail(summary.session, signal), [summary.session.agent, summary.session.nativeId, loadDetail, reloads]);
   const outline = useAsync(signal => loadOutline(summary.session, signal), [summary.session.agent, summary.session.nativeId, loadOutline, reloads]);
@@ -42,7 +44,7 @@ export function Reader({ summary, loadDetail, loadPage, loadOutline, attachments
         <button aria-label={labels.info} title={labels.info} aria-controls="session-info" aria-expanded={info} onClick={() => setInfo(!info)}><Icon name="info" /></button>
       </div>
     </header>
-    <div className={'reader-body' + (info ? ' info-open' : '')} ref={body}>
+    <div className={'reader-body' + (info ? ' info-open' : '')} ref={body} style={widthVariable('--info-width', infoPane)}>
       <div className="history-scroll" ref={pane} onScroll={onScroll}>
         <div className="conversation">
           <Conversation turns={timeline} loadResults={history.loadResults} target={target?.position ?? null} attachments={attachments} />
@@ -56,7 +58,7 @@ export function Reader({ summary, loadDetail, loadPage, loadOutline, attachments
         </div>
       </div>
       <TurnNav turns={outlineTurns} active={activeTurn} frame={body} scroller={pane} onJump={jumpTo} />
-      {info && <SessionInfo summary={summary} detail={detail} process={process} onProcess={setProcess} onClose={() => setInfo(false)} />}
+      {info && <SessionInfo pane={infoPane} summary={summary} detail={detail} process={process} onProcess={setProcess} onClose={() => setInfo(false)} />}
     </div>
   </article>;
 }

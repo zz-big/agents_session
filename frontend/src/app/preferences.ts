@@ -1,4 +1,5 @@
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { PaneWidth } from '../components/ui/ResizeHandle.tsx';
 import { isLanguage, languageKey, type Language } from '../lib/i18n.ts';
 
 export const themes = ['system', 'light', 'dark'] as const;
@@ -43,4 +44,34 @@ export function takeReopenSettings(storage: PreferenceStorage): boolean {
   const reopen = storage.getItem(reopenSettingsKey) !== null;
   storage.removeItem(reopenSettingsKey);
   return reopen;
+}
+
+export type PaneSpec = { key: string; initial: number; min: number; max: number };
+export const sidebarPane: PaneSpec = { key: 'asx.sidebarWidth', initial: 268, min: 200, max: 420 };
+export const infoPane: PaneSpec = { key: 'asx.infoWidth', initial: 300, min: 240, max: 520 };
+
+export function clampWidth(spec: PaneSpec, width: number): number {
+  return Math.round(Math.min(spec.max, Math.max(spec.min, width)));
+}
+export function readPaneWidth(storage: PreferenceStorage, spec: PaneSpec): number {
+  const stored = storage.getItem(spec.key);
+  if (stored === null) return spec.initial;
+  const width = Number(stored);
+  if (Number.isInteger(width) && width >= spec.min && width <= spec.max) return width;
+  storage.removeItem(spec.key);
+  return spec.initial;
+}
+export function usePaneWidth(storage: PreferenceStorage, spec: PaneSpec): PaneWidth {
+  const [width, setWidth] = useState(() => readPaneWidth(storage, spec));
+  const current = useRef(width);
+  const set = (next: number) => { current.current = next; setWidth(next); };
+  return {
+    width, min: spec.min, max: spec.max,
+    resize: next => set(clampWidth(spec, next)),
+    commit: () => {
+      if (current.current === spec.initial) storage.removeItem(spec.key);
+      else storage.setItem(spec.key, String(current.current));
+    },
+    reset: () => { set(spec.initial); storage.removeItem(spec.key); },
+  };
 }

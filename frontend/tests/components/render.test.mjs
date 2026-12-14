@@ -22,6 +22,8 @@ const memoryStorage = (initial = {}) => {
   return { getItem: key => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value); }, removeItem: key => { values.delete(key); } };
 };
 
+const pane = { width: 280, min: 200, max: 420, resize() {}, commit() {}, reset() {} };
+
 test('project sections render the folder name and untrusted titles as text, and leave removing folders to settings', () => {
   const markup = renderToStaticMarkup(createElement(ProjectSection, { project: '/work/example', load: async () => ({ sessions: [], next: '' }), selected: session, now: 0, onSelect() {} }));
   assert(markup.includes('>example<'));
@@ -31,7 +33,7 @@ test('project sections render the folder name and untrusted titles as text, and 
 
 test('reader header escapes untrusted metadata before any message request', () => {
   let reads = 0;
-  const markup = renderToStaticMarkup(createElement(Reader, { summary, loadDetail: ssrOnly, loadPage: async () => { reads++; throw new Error('unexpected SSR I/O'); }, target: null }));
+  const markup = renderToStaticMarkup(createElement(Reader, { infoPane: pane, summary, loadDetail: ssrOnly, loadPage: async () => { reads++; throw new Error('unexpected SSR I/O'); }, target: null }));
   assert.equal(reads, 0);
   assert(markup.includes('&lt;img'));
   assert(!markup.includes('<img src="https://'));
@@ -39,7 +41,7 @@ test('reader header escapes untrusted metadata before any message request', () =
 });
 
 test('reader header shows only the session title, not its project or branch', () => {
-  const markup = renderToStaticMarkup(createElement(Reader, { summary: { ...summary, title: 'Plain title', branch: 'feature-x' }, loadDetail: ssrOnly, loadPage: ssrOnly, target: null }));
+  const markup = renderToStaticMarkup(createElement(Reader, { infoPane: pane, summary: { ...summary, title: 'Plain title', branch: 'feature-x' }, loadDetail: ssrOnly, loadPage: ssrOnly, target: null }));
   const header = markup.slice(markup.indexOf('<header'), markup.indexOf('</header>'));
   assert(header.includes('>Plain title</h1>'));
   assert(!header.includes('feature-x') && !header.includes('example'));
@@ -47,7 +49,7 @@ test('reader header shows only the session title, not its project or branch', ()
 
 test('session info shows the read command and compact token counts once the detail is ready', () => {
   const detail = { ...summary, agentVersion: '1.2.3', models: ['model-a'], inputTokens: 1500, outputTokens: 20, cacheRead: 2_500_000 };
-  const markup = renderToStaticMarkup(createElement(SessionInfo, { summary, detail: { phase: 'ready', value: detail }, process: false, onProcess() {}, onClose() {} }));
+  const markup = renderToStaticMarkup(createElement(SessionInfo, { pane, summary, detail: { phase: 'ready', value: detail }, process: false, onProcess() {}, onClose() {} }));
   assert(markup.includes('asx read example/fixture'));
   assert(markup.includes('1.5k / 20'));
   assert(markup.includes('2.5M'));
@@ -55,7 +57,7 @@ test('session info shows the read command and compact token counts once the deta
 });
 
 test('session info keeps summary rows and shows the detail failure', () => {
-  const markup = renderToStaticMarkup(createElement(SessionInfo, { summary, detail: { phase: 'failed', error: new Error('detail unavailable') }, process: false, onProcess() {}, onClose() {} }));
+  const markup = renderToStaticMarkup(createElement(SessionInfo, { pane, summary, detail: { phase: 'failed', error: new Error('detail unavailable') }, process: false, onProcess() {}, onClose() {} }));
   assert(markup.includes('/work/example'));
   assert(markup.includes('detail unavailable'));
   assert(!markup.includes(labels.models));
@@ -84,6 +86,16 @@ test('application shell offers folder selection and search without a candidate l
   assert(!markup.includes('settings-panel'));
   assert(markup.includes('class="search-dialog"'));
   assert(!markup.includes('type="checkbox"'));
+});
+
+test('application shell lays out the sidebar at its saved width with a handle to resize it', () => {
+  const markup = renderToStaticMarkup(createElement(App, { client: {
+    agents: ssrOnly, projects: ssrOnly, selectProjects: ssrOnly, chooseFolder: ssrOnly,
+    sessions: async () => ({ sessions: [], next: '' }), summary: ssrOnly,
+    search: async () => ({ hits: [], next: '' }), loadPage: ssrOnly,
+  }, storage: memoryStorage({ 'asx.sidebarWidth': '320' }) }));
+  assert(/<main class="desktop"[^>]*style="--sidebar-width:320px"/.test(markup));
+  assert(new RegExp(`role="separator"[^>]*aria-label="${labels.resizeSidebar}"[^>]*aria-valuenow="320"`).test(markup));
 });
 
 const settingsProps = { theme: 'dark', onTheme() {}, language: 'en', onLanguage() {}, onClose() {}, projects: createElement('p', null, 'folder slot'), integrations: createElement('p', null, 'integration slot'), remote: createElement('p', null, 'remote slot') };
@@ -164,7 +176,7 @@ test('connected folders explain an empty list, keep adding disabled until loaded
 });
 
 test('closing the sidebar keeps an expand control', () => {
-  const markup = renderToStaticMarkup(createElement(Sidebar, {
+  const markup = renderToStaticMarkup(createElement(Sidebar, { pane,
     open: false, onSettings() {}, onToggle() {}, onSearch() {}, onAddProject() {}, children: 'projects',
   }));
   assert(/<aside[^>]*hidden=""/.test(markup));

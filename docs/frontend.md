@@ -13,7 +13,7 @@
 
 | 模块 | 拥有 | 边界 |
 |---|---|---|
-| `app` | 只做组合：布局、当前会话与定位意图（`useNavigation`）、外观与语言偏好（`preferences.ts`）、快捷键、通知 | 协调 search → reader 导航，不处理 cursor 或工具关联 |
+| `app` | 只做组合：布局、当前会话与定位意图（`useNavigation`）、外观、语言与栏宽偏好（`preferences.ts`）、快捷键、通知 | 协调 search → reader 导航，不处理 cursor 或工具关联 |
 | `features/projects` | 项目文件夹的发现、选择与移除（`useProjects`），每个项目的会话分页列表（`SessionList` 管分页、重读与取消，`useSessionList` 只接到 React；`sessionRows` 决定收起时显示哪些行），设置页的文件夹列表（`ProjectFolders`） | 范围语义归后端 |
 | `features/reader` | 单个会话的阅读：历史读取与时间线（`model/`）、阅读位置、消息与附件渲染（`conversation/`） | 接受会话身份与可选原始条目定位；隐藏分页、加载顺序与重试 |
 | `features/integrations` | 设置页“Agent 集成”：读取 `asx` 命令与各 agent skill 的状态，按状态执行 skill 的安装、更新、移除，同一时间只跑一个操作；命令只读不改 | 状态与路径都以后端回执为准，不在前端推断目录 |

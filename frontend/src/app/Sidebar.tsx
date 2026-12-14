@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import { labels } from '../lib/i18n.ts';
 import { Icon } from '../components/ui/Icon.tsx';
+import { ResizeHandle, type PaneWidth } from '../components/ui/ResizeHandle.tsx';
 
 type SidebarProps = {
   open: boolean;
+  pane: PaneWidth;
   children: ReactNode;
   onSettings: () => void;
   onToggle: (open: boolean) => void;
@@ -11,7 +13,7 @@ type SidebarProps = {
   onAddProject: () => void;
 };
 
-export function Sidebar({ open, children, onSettings, onToggle, onSearch, onAddProject }: SidebarProps) {
+export function Sidebar({ open, pane, children, onSettings, onToggle, onSearch, onAddProject }: SidebarProps) {
   return <>
     <button className="sidebar-reopen" onClick={() => onToggle(true)} aria-label={labels.expandSidebar} aria-expanded="false" aria-controls="app-sidebar"><Icon name="panel" /></button>
     <aside id="app-sidebar" className="sidebar" hidden={!open} aria-label={labels.sidebar}>
@@ -27,6 +29,7 @@ export function Sidebar({ open, children, onSettings, onToggle, onSearch, onAddP
       <footer className="sidebar-footer">
         <button className="settings-trigger" onClick={onSettings}><Icon name="settings" /><span>{labels.settings}</span></button>
       </footer>
+      <ResizeHandle pane={pane} edge="end" label={labels.resizeSidebar} />
     </aside>
   </>;
 }

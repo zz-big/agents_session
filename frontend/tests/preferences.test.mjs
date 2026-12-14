@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyTheme, changeLanguage, readLanguage, readTheme, takeReopenSettings } from '../src/app/preferences.ts';
+import { applyTheme, changeLanguage, clampWidth, readLanguage, readPaneWidth, readTheme, sidebarPane, takeReopenSettings } from '../src/app/preferences.ts';
 
 function storage(initial) {
   const values = new Map(Object.entries(initial));
@@ -51,4 +51,23 @@ test('changing the language reopens settings once after the reload, and a plain 
   assert.equal(takeReopenSettings(store), false);
   changeLanguage(store, 'en', () => {});
   assert.equal(takeReopenSettings(store), false);
+});
+
+test('a saved pane width within its range is read back and an absent one uses the default', () => {
+  assert.equal(readPaneWidth(storage({ 'asx.sidebarWidth': '320' }), sidebarPane), 320);
+  assert.equal(readPaneWidth(storage({}), sidebarPane), sidebarPane.initial);
+});
+
+test('a saved pane width that is out of range or not a whole number is discarded', () => {
+  for (const stored of ['9999', '10', 'wide', '300.5']) {
+    const store = storage({ 'asx.sidebarWidth': stored });
+    assert.equal(readPaneWidth(store, sidebarPane), sidebarPane.initial, stored);
+    assert.equal(store.values.has('asx.sidebarWidth'), false, stored);
+  }
+});
+
+test('a dragged pane width is rounded and kept within its range', () => {
+  assert.equal(clampWidth(sidebarPane, 10), sidebarPane.min);
+  assert.equal(clampWidth(sidebarPane, 5000), sidebarPane.max);
+  assert.equal(clampWidth(sidebarPane, 300.6), 301);
 });

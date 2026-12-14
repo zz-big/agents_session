@@ -11,5 +11,7 @@ export { SettingsPanel, SettingsSectionBody } from '../src/app/SettingsPanel.tsx
 export { EmptyReader } from '../src/app/EmptyReader.tsx';
 export { ProjectFolders } from '../src/features/projects/ProjectFolders.tsx';
 export { labels } from '../src/lib/i18n.ts';
+export { ResizeHandle } from '../src/components/ui/ResizeHandle.tsx';
+export { usePaneWidth, sidebarPane } from '../src/app/preferences.ts';
 export { IntegrationList } from '../src/features/integrations/AgentIntegrations.tsx';
 export { RemoteAccessView } from '../src/features/remote/RemoteAccess.tsx';

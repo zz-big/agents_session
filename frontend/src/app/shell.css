@@ -1,5 +1,5 @@
-.desktop{height:100dvh;display:grid;grid-template-columns:268px minmax(0,1fr);position:relative;background:transparent;color:var(--fg);overflow:hidden}
-.sidebar{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--side);border-right:1px solid var(--line)}
+.desktop{height:100dvh;display:grid;grid-template-columns:min(var(--sidebar-width),35vw) minmax(0,1fr);position:relative;background:transparent;color:var(--fg);overflow:hidden}
+.sidebar{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--side);border-right:1px solid var(--line)}
 .sidebar-header{height:44px;min-height:44px;display:flex;align-items:center;justify-content:flex-end;padding:0 10px 0 80px;--wails-draggable:drag}
 .sidebar-header button,.sidebar-reopen{color:var(--sub);--wails-draggable:no-drag}
 .sidebar-reopen{display:none;position:absolute;left:80px;top:7px;z-index:3}
@@ -22,4 +22,3 @@
 .notice{display:flex;gap:10px;align-items:center;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px var(--shadow-color);font-size:13px;overflow-wrap:anywhere}
 .notice span{flex:1}
 .app-crash{display:grid;place-content:center;gap:8px;height:100dvh;text-align:center;padding:24px}
-@media(max-width:760px){.desktop{grid-template-columns:230px minmax(0,1fr)}}

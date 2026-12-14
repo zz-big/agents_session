@@ -1,13 +1,14 @@
 import { Icon } from '../../components/ui/Icon.tsx';
 import { useAgentName } from '../../components/ui/AgentIcon.tsx';
+import { ResizeHandle, type PaneWidth } from '../../components/ui/ResizeHandle.tsx';
 import { sessionRef, type SessionDetail, type SessionSummary } from '../../domain/session.ts';
 import type { Phase } from '../../lib/async.ts';
 import { useClipboard } from '../../lib/clipboard.ts';
 import { formatTokens, fullTime } from '../../lib/format.ts';
 import { labels } from '../../lib/i18n.ts';
 
-export function SessionInfo({ summary, detail, process, onProcess, onClose }: {
-  summary: SessionSummary; detail: Phase<SessionDetail>; process: boolean; onProcess: (value: boolean) => void; onClose: () => void;
+export function SessionInfo({ pane, summary, detail, process, onProcess, onClose }: {
+  pane: PaneWidth; summary: SessionSummary; detail: Phase<SessionDetail>; process: boolean; onProcess: (value: boolean) => void; onClose: () => void;
 }) {
   const { state: copied, copy } = useClipboard();
   const command = `asx read ${sessionRef(summary.session)}`;
@@ -26,12 +27,15 @@ export function SessionInfo({ summary, detail, process, onProcess, onClose }: {
     rows.push([labels.tokens, `${formatTokens(value.inputTokens)} / ${formatTokens(value.outputTokens)} · ${labels.cacheRead} ${formatTokens(value.cacheRead)}`]);
   }
   return <aside id="session-info" className="session-info">
-    <header><span>{labels.info}</span><button onClick={onClose} aria-label={labels.close}><Icon name="close" /></button></header>
-    <label className="process-switch"><input type="checkbox" checked={process} onChange={event => onProcess(event.target.checked)} />{labels.process}</label>
-    <dl>{rows.map(([term, text]) => <div key={term}><dt>{term}</dt><dd>{text}</dd></div>)}</dl>
-    {detail.phase === 'failed' && <p className="muted" role="alert">{detail.error.message}</p>}
-    <div className="session-command"><code>{command}</code>
-      <button onClick={() => copy(command)} aria-live="polite" title={labels.copyCommand}><Icon name={copied === 'copied' ? 'check' : 'copy'} /></button></div>
-    {copied === 'failed' && <p className="muted">{labels.copyFailed}</p>}
+    <ResizeHandle pane={pane} edge="start" label={labels.resizeInfo} />
+    <div className="session-info-body">
+      <header><span>{labels.info}</span><button onClick={onClose} aria-label={labels.close}><Icon name="close" /></button></header>
+      <label className="process-switch"><input type="checkbox" checked={process} onChange={event => onProcess(event.target.checked)} />{labels.process}</label>
+      <dl>{rows.map(([term, text]) => <div key={term}><dt>{term}</dt><dd>{text}</dd></div>)}</dl>
+      {detail.phase === 'failed' && <p className="muted" role="alert">{detail.error.message}</p>}
+      <div className="session-command"><code>{command}</code>
+        <button onClick={() => copy(command)} aria-live="polite" title={labels.copyCommand}><Icon name={copied === 'copied' ? 'check' : 'copy'} /></button></div>
+      {copied === 'failed' && <p className="muted">{labels.copyFailed}</p>}
+    </div>
   </aside>;
 }

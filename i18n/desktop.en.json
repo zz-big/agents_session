@@ -67,6 +67,8 @@
   "navigation": "Navigation",
   "expandSidebar": "Show sidebar",
   "collapseSidebar": "Hide sidebar",
+  "resizeSidebar": "Resize sidebar",
+  "resizeInfo": "Resize session info",
   "addProject": "Add project",
   "removeProject": "Remove project",
   "removeProjectHint": "Stop capturing this folder; captured sessions are kept",
