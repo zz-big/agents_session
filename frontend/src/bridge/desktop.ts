@@ -1,4 +1,5 @@
 import type { AgentName } from '../domain/agent.ts';
+import type { CaptureProblem } from '../domain/capture.ts';
 import { attachmentKinds, historyLocation, itemKinds, type AttachmentContent, type AttachmentKey, type HistoryPage, type OutlineTurn, type PageRequest } from '../domain/history.ts';
 import { integrationStates, type Integrations } from '../domain/integration.ts';
 import type { ProjectSelection } from '../domain/project.ts';
@@ -27,6 +28,7 @@ export interface DesktopClient {
   saveAttachment(key: AttachmentKey, signal: AbortSignal): Promise<boolean>;
   revealAttachment(key: AttachmentKey, signal: AbortSignal): Promise<void>;
   openAttachment(key: AttachmentKey, signal: AbortSignal): Promise<void>;
+  captureProblems(signal: AbortSignal): Promise<readonly CaptureProblem[]>;
   integrations(signal: AbortSignal): Promise<Integrations>;
   installSkill(agent: string, signal: AbortSignal): Promise<Integrations>;
   removeSkill(agent: string, signal: AbortSignal): Promise<Integrations>;
@@ -128,6 +130,12 @@ export function createDesktopClient(call: Invoke = invoke, machine = ''): Deskto
     async discoverMachines(signal) { return list(await call(method('DiscoverMachines'), [], signal)).map(text); },
     async agents(signal) {
       return list(await call(method('Agents'), [], signal)).map(value => { const a = object(value); return { agent: text(a.agent), displayName: text(a.displayName) }; });
+    },
+    async captureProblems(signal) {
+      return list(await call(method('CaptureProblems'), [], signal)).map(value => {
+        const p = object(value);
+        return { agent: text(p.agent), displayName: text(p.displayName), unknownKinds: count(p.unknownKinds), sourcesFailed: count(p.sourcesFailed), diagnostics: count(p.diagnostics), newerVersion: nullableText(p.newerVersion) };
+      });
     },
     async integrations(signal) { return integrationsOf(await call(method('Integrations'), [], signal)); },
     async installSkill(agent, signal) { return integrationsOf(await call(method('InstallSkill'), [agent], signal)); },

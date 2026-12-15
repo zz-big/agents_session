@@ -39,7 +39,7 @@ func TestSuite(t *testing.T) {
 	providertest.Suite{
 		New:      factory,
 		Contract: append(cases(t), indexCase(t), externalImageCase(t), imagesCase(t)),
-		Golden:   []providertest.FileCase{imagesCase(t)},
+		Golden:   []providertest.FileCase{imagesCase(t), identityCase(t)},
 		Coverage: coverageCases(t),
 		Unknown:  []string{"event_msg/item_completed/Extension/future.extension"},
 	}.Run(t)

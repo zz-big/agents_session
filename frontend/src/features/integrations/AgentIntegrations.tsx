@@ -5,6 +5,7 @@ import { Icon } from '../../components/ui/Icon.tsx';
 import { AlertText, PhaseStatus, RowButton } from '../../components/ui/Status.tsx';
 import type { IntegrationState } from '../../domain/integration.ts';
 import { labels } from '../../lib/i18n.ts';
+import { CaptureProblems } from './CaptureProblems.tsx';
 import { actionKey, type IntegrationAction, type IntegrationGateway } from './integrations.ts';
 import { useIntegrations, type IntegrationsState } from './useIntegrations.ts';
 
@@ -42,5 +43,8 @@ function IntegrationList({ state, onApply, onRetry }: { state: IntegrationsState
 
 export function AgentIntegrations({ gateway }: { gateway: IntegrationGateway }) {
   const { state, apply, retry } = useIntegrations(gateway);
-  return <IntegrationList state={state} onApply={apply} onRetry={retry} />;
+  return <div className="integrations">
+    <CaptureProblems gateway={gateway} />
+    <IntegrationList state={state} onApply={apply} onRetry={retry} />
+  </div>;
 }

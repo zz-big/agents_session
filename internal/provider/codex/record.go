@@ -39,7 +39,10 @@ func kindOf(typ string, payload object) string {
 	return kind
 }
 
-const imageGeneration = "image_gen.generation"
+const (
+	imageGeneration = "image_gen.generation"
+	webSearch       = "web.search"
+)
 
 var Catalog = linefile.Catalog{Version: linefile.Field{Kind: "session_meta", Path: "payload.cli_version"}, Enums: enums, Roles: map[string]linefile.Role{
 	"session_meta":                                          linefile.Handled,
@@ -60,6 +63,7 @@ var Catalog = linefile.Catalog{Version: linefile.Field{Kind: "session_meta", Pat
 	"event_msg/item_completed/CollabAgentToolCall":          linefile.Handled,
 	"event_msg/item_completed/ImageView":                    linefile.Handled,
 	"event_msg/item_completed/Extension/" + imageGeneration: linefile.Handled,
+	"event_msg/item_completed/Extension/" + webSearch:       linefile.Handled,
 	"response_item/message":                                 linefile.Handled,
 	"response_item/reasoning":                               linefile.Handled,
 	"response_item/function_call_output":                    linefile.Handled,
@@ -84,34 +88,33 @@ var Catalog = linefile.Catalog{Version: linefile.Field{Kind: "session_meta", Pat
 	"dynamic_tools_updated":                          linefile.Ignored,
 	"inter_agent_communication_metadata":             linefile.Ignored,
 
-	"response_item/function_call":                   linefile.Gap,
-	"response_item/custom_tool_call":                linefile.Gap,
-	"response_item/local_shell_call":                linefile.Gap,
-	"response_item/agent_message":                   linefile.Gap,
-	"response_item/image_generation_call":           linefile.Gap,
-	"inter_agent_communication":                     linefile.Gap,
-	"realtime_item":                                 linefile.Gap,
-	"event_msg/thread_rolled_back":                  linefile.Gap,
-	"event_msg/item_completed/Extension/web.search": linefile.Gap,
-	"event_msg/item_completed/DynamicToolCall":      linefile.Gap,
-	"event_msg/item_completed/FunctionCallOutput":   linefile.Gap,
-	"event_msg/item_completed/Plan":                 linefile.Gap,
-	"event_msg/item_completed/HookPrompt":           linefile.Gap,
-	"event_msg/item_completed/EnteredReviewMode":    linefile.Gap,
-	"event_msg/item_completed/ExitedReviewMode":     linefile.Gap,
-	"event_msg/item_completed/ImageGeneration":      linefile.Gap,
-	"event_msg/user_message":                        linefile.Gap,
-	"event_msg/agent_message":                       linefile.Gap,
-	"event_msg/agent_reasoning":                     linefile.Gap,
-	"event_msg/agent_reasoning_raw_content":         linefile.Gap,
-	"event_msg/entered_review_mode":                 linefile.Gap,
-	"event_msg/exited_review_mode":                  linefile.Gap,
-	"event_msg/patch_apply_end":                     linefile.Gap,
-	"event_msg/context_compacted":                   linefile.Gap,
-	"event_msg/mcp_tool_call_end":                   linefile.Gap,
-	"event_msg/web_search_end":                      linefile.Gap,
-	"event_msg/image_generation_end":                linefile.Gap,
-	"event_msg/sub_agent_activity":                  linefile.Gap,
+	"response_item/function_call":                 linefile.Gap,
+	"response_item/custom_tool_call":              linefile.Gap,
+	"response_item/local_shell_call":              linefile.Gap,
+	"response_item/agent_message":                 linefile.Gap,
+	"response_item/image_generation_call":         linefile.Gap,
+	"inter_agent_communication":                   linefile.Gap,
+	"realtime_item":                               linefile.Gap,
+	"event_msg/thread_rolled_back":                linefile.Gap,
+	"event_msg/item_completed/DynamicToolCall":    linefile.Gap,
+	"event_msg/item_completed/FunctionCallOutput": linefile.Gap,
+	"event_msg/item_completed/Plan":               linefile.Gap,
+	"event_msg/item_completed/HookPrompt":         linefile.Gap,
+	"event_msg/item_completed/EnteredReviewMode":  linefile.Gap,
+	"event_msg/item_completed/ExitedReviewMode":   linefile.Gap,
+	"event_msg/item_completed/ImageGeneration":    linefile.Gap,
+	"event_msg/user_message":                      linefile.Gap,
+	"event_msg/agent_message":                     linefile.Gap,
+	"event_msg/agent_reasoning":                   linefile.Gap,
+	"event_msg/agent_reasoning_raw_content":       linefile.Gap,
+	"event_msg/entered_review_mode":               linefile.Gap,
+	"event_msg/exited_review_mode":                linefile.Gap,
+	"event_msg/patch_apply_end":                   linefile.Gap,
+	"event_msg/context_compacted":                 linefile.Gap,
+	"event_msg/mcp_tool_call_end":                 linefile.Gap,
+	"event_msg/web_search_end":                    linefile.Gap,
+	"event_msg/image_generation_end":              linefile.Gap,
+	"event_msg/sub_agent_activity":                linefile.Gap,
 }}
 
 var enums = map[string]linefile.Enums{

@@ -107,6 +107,12 @@
     "zh-CN": "简体中文",
     "en": "English"
   },
+  "captureStatus": "Capture status",
+  "captureOk": "Capture is working",
+  "captureSourcesFailed": "Unreadable sources: {n}",
+  "captureUnknownKinds": "Unknown formats: {n}",
+  "captureDiagnostics": "Incomplete records: {n}",
+  "captureNewerVersion": "Version {version} is not verified yet",
   "command": "asx command",
   "install": "Install",
   "update": "Update",

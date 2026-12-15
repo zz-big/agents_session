@@ -16,6 +16,16 @@
     "mediaType": "example",
     "data": "cG5n"
   },
+  "CaptureProblems": [
+    {
+      "agent": "example",
+      "displayName": "example",
+      "unknownKinds": 1,
+      "sourcesFailed": 1,
+      "diagnostics": 1,
+      "newerVersion": "example"
+    }
+  ],
   "ChooseFolder": "example",
   "DiscoverMachines": [
     "example"

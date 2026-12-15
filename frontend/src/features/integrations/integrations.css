@@ -1,3 +1,5 @@
 .integrations{display:flex;flex-direction:column;gap:14px}
 .integration-note{font-size:12px;text-align:right}
 .integration-actions{display:flex;gap:6px}
+.capture-status{margin-bottom:10px}
+.capture-status h2{font-size:13px;font-weight:600;margin-bottom:10px}

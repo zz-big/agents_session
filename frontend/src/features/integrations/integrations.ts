@@ -1,6 +1,8 @@
+import type { CaptureProblem } from '../../domain/capture.ts';
 import type { Integrations } from '../../domain/integration.ts';
 
 export interface IntegrationGateway {
+  captureProblems(signal: AbortSignal): Promise<readonly CaptureProblem[]>;
   integrations(signal: AbortSignal): Promise<Integrations>;
   installSkill(agent: string, signal: AbortSignal): Promise<Integrations>;
   removeSkill(agent: string, signal: AbortSignal): Promise<Integrations>;

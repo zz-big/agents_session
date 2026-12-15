@@ -79,8 +79,8 @@ func (c *checkpoint) item(at linefile.Location, seq int, o object, t *time.Time)
 	case "CommandExecution", "McpToolCall", "FileChange", "WebSearch", "CollabAgentToolCall", "ImageView":
 		c.tool(at, seq, o, typ, id, t)
 	case "Extension":
-		if str(o["kind"]) == imageGeneration {
-			c.tool(at, seq, o, typ, id, t)
+		if kind := str(o["kind"]); kind == imageGeneration || kind == webSearch {
+			c.tool(at, seq, o, kind, id, t)
 		}
 	}
 	return nil, -1
@@ -95,7 +95,7 @@ func (c *checkpoint) tool(at linefile.Location, seq int, o object, typ, id strin
 		c.ToolCall(seq, id, name, args, t)
 	}
 	status := strings.ToLower(str(o["status"]))
-	finished := status == "completed" || status == "success" || status == "failed" || status == "error" || status == "declined" || status == "interrupted" || (typ == "WebSearch" || typ == "ImageView") && status == ""
+	finished := status == "completed" || status == "success" || status == "failed" || status == "error" || status == "declined" || status == "interrupted" || (typ == "WebSearch" || typ == webSearch || typ == "ImageView") && status == ""
 	if finished {
 		value, failed := toolOutput(typ, o)
 		ok := (status == "completed" || status == "success" || status == "") && !failed
@@ -113,11 +113,11 @@ func (c *checkpoint) tool(at linefile.Location, seq int, o object, typ, id strin
 		}
 		paired := id != "" && c.Awaits(seq, id)
 		result := c.ToolResult(seq, id, value, ok, duration, t)
-		if paired && typ != "Extension" {
+		if paired && typ != imageGeneration {
 			c.rememberResult(id, seq, result)
 		}
 		switch typ {
-		case "Extension":
+		case imageGeneration:
 			c.OutputImages.Items++
 			c.generatedImage(at.Offset, seq, result, o)
 		case "ImageView":
@@ -149,8 +149,10 @@ func toolCall(typ string, o object) (name, args string) {
 		return typ, args
 	case "ImageView":
 		return typ, selected(o, "path")
-	case "Extension":
-		return str(o["kind"]), selected(o, "revisedPrompt", "inputImages", "transparentBackground")
+	case webSearch:
+		return typ, selected(o, "query", "action")
+	case imageGeneration:
+		return typ, selected(o, "revisedPrompt", "inputImages", "transparentBackground")
 	}
 	return typ, assemble.CompactJSON(o["arguments"])
 }
@@ -178,7 +180,7 @@ func toolOutput(typ string, o object) (value string, failed bool) {
 		if v := text(result["content"]); v != "" || len(result["content"]) > 0 {
 			return v, isError
 		}
-	case "WebSearch":
+	case "WebSearch", webSearch:
 		var results []struct{ Title, URL, Snippet string }
 		_ = json.Unmarshal(o["results"], &results)
 		var parts []string
@@ -192,7 +194,7 @@ func toolOutput(typ string, o object) (value string, failed bool) {
 			return assemble.CompactJSON(o["agents_states"]), false
 		}
 		return text(o["result"]), false
-	case "Extension":
+	case imageGeneration:
 		if failure := o["failure"]; len(failure) > 0 && string(failure) != "null" {
 			return assemble.CompactJSON(failure), true
 		}

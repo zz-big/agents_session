@@ -12,6 +12,8 @@ type checkpoint struct {
 	LastReasoning    *reasoning
 	PrevTotal        *tokens
 	PerResponseUsage bool
+	HistoryStart     *int64
+	InheritedBefore  int64
 	PendingImagesAt  *int64
 	RecentResults    []toolResult
 	OutputImages     outputImages

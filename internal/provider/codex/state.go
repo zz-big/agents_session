@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"encoding/json"
 	"time"
 
 	"asx/internal/model"
@@ -21,7 +22,7 @@ func (c *checkpoint) consume(at linefile.Location, r record, o object) {
 		c.metadata(rolloutID(at.Ref.Path), o, t)
 		return
 	}
-	if c.Session.Key.NativeID == "" {
+	if c.Session.Key.NativeID == "" || c.inherited(r.Ordinal) {
 		return
 	}
 	c.Seen(t)
@@ -43,10 +44,19 @@ func (c *checkpoint) consume(at linefile.Location, r record, o object) {
 			key = "ordinal:" + string(r.Ordinal)
 		}
 		seq, ok := c.resolveTurn(turnID)
+		if !ok && turnID != "" {
+			seq, _ = c.Ensure(turnID, t)
+			ok = true
+		}
 		c.emitUsage(readTokens(obj(o["usage"])), key, seq, ok)
 	case "response_item":
 		c.responseItem(at, o)
 	}
+}
+
+func (c *checkpoint) inherited(ordinal json.RawMessage) bool {
+	var n int64
+	return c.InheritedBefore > 0 && json.Unmarshal(ordinal, &n) == nil && n < c.InheritedBefore
 }
 
 func (c *checkpoint) event(at linefile.Location, r record, o object, t *time.Time) {
@@ -105,7 +115,13 @@ func (c *checkpoint) responseItem(at linefile.Location, o object) {
 
 func (c *checkpoint) metadata(fileID string, o object, t *time.Time) {
 	id := str(o["id"])
-	if id == "" || c.Settled {
+	if id == "" {
+		return
+	}
+	if c.Settled {
+		if id != fileID && c.HistoryStart != nil {
+			c.InheritedBefore = *c.HistoryStart
+		}
 		return
 	}
 	own := fileID == "" || id == fileID
@@ -117,6 +133,7 @@ func (c *checkpoint) metadata(fileID string, o object, t *time.Time) {
 		key = fileID
 	}
 	if own {
+		c.HistoryStart = number(o, "subagent_history_start_ordinal")
 		c.Settle()
 	}
 	c.SetKey(key)

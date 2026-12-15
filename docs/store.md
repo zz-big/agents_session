@@ -45,7 +45,7 @@
 
 ## 读写
 
-接口按使用方分开：`store.Reader` 是任何一台电脑都能回答的会话读取（会话、轮次、附件、搜索、统计、计数），也是远程线上契约；`store.Health` 是本机的来源错误与诊断，只给 `asx status`，不经网络；`store.Writer` 连同读回来源状态的 `SourceState` 只给 capture。`store.ReadOnly` = `Reader` + `Health`，是只读打开本机库得到的。读取方怎样用见 [read.md](read.md)。
+接口按使用方分开：`store.Reader` 是任何一台电脑都能回答的会话读取（会话、轮次、附件、搜索、统计、计数），也是远程线上契约；`store.Health` 是本机的来源错误与诊断，只给 `asx status` 与桌面设置页，不经网络；`store.Writer` 连同读回来源状态的 `SourceState` 只给 capture。`store.ReadOnly` = `Reader` + `Health`，是只读打开本机库得到的。读取方怎样用见 [read.md](read.md)。
 
 | 操作 | 语义 |
 |---|---|

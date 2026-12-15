@@ -13,7 +13,7 @@
         "Branch": null,
         "AgentVersion": "0.167.0",
         "StartedAt": "2026-01-07T00:00:00Z",
-        "LastActiveAt": "2026-01-07T00:00:30Z"
+        "LastActiveAt": "2026-01-07T00:00:31Z"
       },
       "Title": null,
       "Turns": [
@@ -37,7 +37,7 @@
           "Seq": 1,
           "NativeID": "turn-after",
           "StartedAt": "2026-01-07T00:00:26Z",
-          "EndedAt": "2026-01-07T00:00:30Z",
+          "EndedAt": "2026-01-07T00:00:31Z",
           "End": "completed",
           "Model": null
         }
@@ -422,6 +422,45 @@
           "At": "2026-01-07T00:00:27Z",
           "Call": null,
           "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 1,
+          "Seq": 1,
+          "Kind": "tool_call",
+          "Text": "web.search {\"action\":{\"type\":\"search\",\"query\":\"example query\",\"queries\":null},\"query\":\"example query\"}",
+          "Bytes": 102,
+          "At": "2026-01-07T00:00:30Z",
+          "Call": {
+            "NativeID": "web-1",
+            "Name": "web.search",
+            "Args": "{\"action\":{\"type\":\"search\",\"query\":\"example query\",\"queries\":null},\"query\":\"example query\"}",
+            "ResultSeq": 2,
+            "OK": true,
+            "Duration": null
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 1,
+          "Seq": 2,
+          "Kind": "tool_result",
+          "Text": "Example page https://example.com/a\nfake snippet\n\nUntitled source",
+          "Bytes": 64,
+          "At": "2026-01-07T00:00:30Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 1,
+            "OK": true,
+            "Duration": null
+          }
         }
       ],
       "Attachments": [

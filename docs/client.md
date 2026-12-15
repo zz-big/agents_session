@@ -74,6 +74,7 @@
 | Kimi | `Library/Application Support/kimi-desktop/daimon-share/daimon/skills`：桌面版启动内核时显式传入它，内核因此不读 `~/.agents/skills` |
 | Codex、Grok Build、DeepSeek Harness | `.agents/skills`；后两者是否读取未核实，核实办法是装好后确认能触发 asx skill |
 
+- 设置页“Agent 集成”顶部显示采集状态，与 `asx status` 同一份汇总（`service.Health`）：都正常只有一行，否则只列有问题的 agent；明细看 `asx status --details`。
 - 状态：无为未安装；与内嵌相同为已安装；`name: asx` 开头但不同为有新版本；指向另一已声明目录的软链接按目标判断；其余不是 asx 写的，报错不动。
 - App 启动时若 `~/.local/bin/asx` 不存在就链接到同目录的 `asx`，已存在则不动。装 skill 前先确保命令存在。
 - `make install` 复制 CLI，写 `~/.agents/skills/asx` 并从 `~/.claude/skills/asx` 软链接；用正式库 `~/.asx/`。

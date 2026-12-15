@@ -31,6 +31,7 @@ test('the client decodes every Desktop reply the Go side sends and reads every f
     removeMachine: () => client.removeMachine('example', signal),
     discoverMachines: () => client.discoverMachines(signal),
     agents: () => client.agents(signal),
+    captureProblems: () => client.captureProblems(signal),
     integrations: () => client.integrations(signal),
     installSkill: () => client.installSkill('example', signal),
     removeSkill: () => client.removeSkill('example', signal),

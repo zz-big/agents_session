@@ -107,6 +107,12 @@
     "zh-CN": "简体中文",
     "en": "English"
   },
+  "captureStatus": "采集状态",
+  "captureOk": "采集正常",
+  "captureSourcesFailed": "{n} 个来源读不了",
+  "captureUnknownKinds": "{n} 种未知格式",
+  "captureDiagnostics": "{n} 处内容没读全",
+  "captureNewerVersion": "版本 {version} 还没核实过",
   "command": "asx 命令行",
   "install": "安装",
   "update": "更新",

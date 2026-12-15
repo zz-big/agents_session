@@ -1,0 +1,258 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "codex",
+          "NativeID": "33333333-3333-4333-8333-333333333333"
+        },
+        "ParentID": null,
+        "Cwd": "/workspace/project",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": "0.167.0",
+        "StartedAt": "2026-01-04T00:00:00Z",
+        "LastActiveAt": "2026-01-04T00:00:04Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "33333333-3333-4333-8333-333333333333"
+          },
+          "Seq": 0,
+          "NativeID": "resumed-turn",
+          "StartedAt": "2026-01-04T00:00:01Z",
+          "EndedAt": "2026-01-04T00:00:04Z",
+          "End": "completed",
+          "Model": null
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "33333333-3333-4333-8333-333333333333"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Resumed prompt",
+          "Bytes": 14,
+          "At": "2026-01-04T00:00:02Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "33333333-3333-4333-8333-333333333333"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Resumed answer",
+          "Bytes": 14,
+          "At": "2026-01-04T00:00:03Z",
+          "Call": null,
+          "Result": null
+        }
+      ],
+      "Attachments": null
+    },
+    {
+      "Session": {
+        "Key": {
+          "Agent": "codex",
+          "NativeID": "22222222-2222-4222-8222-222222222222"
+        },
+        "ParentID": "11111111-1111-4111-8111-111111111111",
+        "Cwd": "/workspace/project",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": "0.167.0",
+        "StartedAt": "2026-01-03T00:01:00Z",
+        "LastActiveAt": "2026-01-03T00:01:05Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "22222222-2222-4222-8222-222222222222"
+          },
+          "Seq": 0,
+          "NativeID": "child-turn",
+          "StartedAt": "2026-01-03T00:01:01Z",
+          "EndedAt": "2026-01-03T00:01:04Z",
+          "End": "completed",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "22222222-2222-4222-8222-222222222222"
+          },
+          "Seq": 1,
+          "NativeID": "late-turn",
+          "StartedAt": "2026-01-03T00:01:05Z",
+          "EndedAt": "2026-01-03T00:01:05Z",
+          "End": "completed",
+          "Model": null
+        }
+      ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "22222222-2222-4222-8222-222222222222"
+          },
+          "TurnSeq": 1,
+          "Key": "late-response",
+          "InputTokens": 9,
+          "OutputTokens": 2,
+          "CacheRead": 4,
+          "CacheWrite": null
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "22222222-2222-4222-8222-222222222222"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Child prompt",
+          "Bytes": 12,
+          "At": "2026-01-03T00:01:02Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "22222222-2222-4222-8222-222222222222"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Child answer",
+          "Bytes": 12,
+          "At": "2026-01-03T00:01:03Z",
+          "Call": null,
+          "Result": null
+        }
+      ],
+      "Attachments": null
+    },
+    {
+      "Session": {
+        "Key": {
+          "Agent": "codex",
+          "NativeID": "11111111-1111-4111-8111-111111111111"
+        },
+        "ParentID": null,
+        "Cwd": "/workspace/project",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": "0.167.0",
+        "StartedAt": "2026-01-03T00:00:00Z",
+        "LastActiveAt": "2026-01-03T00:00:05Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "11111111-1111-4111-8111-111111111111"
+          },
+          "Seq": 0,
+          "NativeID": "parent-turn",
+          "StartedAt": "2026-01-03T00:00:01Z",
+          "EndedAt": "2026-01-03T00:00:05Z",
+          "End": "completed",
+          "Model": null
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "11111111-1111-4111-8111-111111111111"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Parent prompt",
+          "Bytes": 13,
+          "At": "2026-01-03T00:00:02Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "11111111-1111-4111-8111-111111111111"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "tool_call",
+          "Text": "command [\"echo\",\"parent\"]",
+          "Bytes": 25,
+          "At": "2026-01-03T00:00:03Z",
+          "Call": {
+            "NativeID": "parent-call",
+            "Name": "command",
+            "Args": "[\"echo\",\"parent\"]",
+            "ResultSeq": 2,
+            "OK": true,
+            "Duration": null
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "11111111-1111-4111-8111-111111111111"
+          },
+          "TurnSeq": 0,
+          "Seq": 2,
+          "Kind": "tool_result",
+          "Text": "parent",
+          "Bytes": 6,
+          "At": "2026-01-03T00:00:03Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 1,
+            "OK": true,
+            "Duration": null
+          }
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "11111111-1111-4111-8111-111111111111"
+          },
+          "TurnSeq": 0,
+          "Seq": 3,
+          "Kind": "assistant_message",
+          "Text": "Parent answer",
+          "Bytes": 13,
+          "At": "2026-01-03T00:00:04Z",
+          "Call": null,
+          "Result": null
+        }
+      ],
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": null
+}

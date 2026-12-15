@@ -119,7 +119,7 @@ uninstall-app:
 	rm -rf $(INSTALLED_APP)
 	@if [ "$$(readlink $(HOME)/.local/bin/asx)" = "$(INSTALLED_APP)/Contents/MacOS/asx" ]; then rm $(HOME)/.local/bin/asx; fi
 
-.PHONY: dev dev-cli dev-shell dev-asx dev-census dev-check dev-claude-audit dev-opencode-audit stack-test
+.PHONY: dev dev-cli dev-shell dev-asx dev-census dev-check dev-claude-audit dev-codex-audit dev-opencode-audit stack-test
 
 dev: build
 	$(DEV_ENV) bin/asx-app
@@ -141,6 +141,10 @@ dev-asx: dev-cli
 # Aggregate format audit; never prints transcript text or native identities.
 dev-claude-audit:
 	$(DEV_ENV) python3 scripts/claude-audit.py $(or $(MODE),inspect)
+
+# Recomputes captured Codex sessions from their rollout files; prints counts only.
+dev-codex-audit:
+	$(DEV_ENV) python3 scripts/codex-audit.py
 
 # Record-kind census over every discovered source, from each provider's catalog;
 # prints counts per kind only and never opens a database.

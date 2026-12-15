@@ -22,6 +22,7 @@
 | `make dev-census` | 统计全部来源（不限项目）的记录类型，OpenCode 读库快照；`unknown`（含未声明的枚举值）要清零，`gaps` 是已知缺口 |
 | `make dev-check` | 同样的统计当检查用：有未声明的类型或值、解不开的记录、装了却找不到会话、版本高于核实版本时逐条列出并失败；agent 更新后跑，读全部会话，按文件并行 |
 | `make dev-claude-audit MODE=...` | `before`/`verify`：采集前后核对 agent 文件未变，独立重算用量与归属对比开发库；`duplicates`：[同名文件](agents/claudecode.md) |
+| `make dev-codex-audit` | 按原始文件独立重算开发库里 Codex 会话的轮次、输入、回复、工具调用与用量并对比；用量对照 Codex 自己写的累计值，采集后变过的来源只计数；需要 `zstd` 命令 |
 | `make dev-opencode-audit` | 表结构与格式核对；只开库副本，像凭据的表只列名字 |
 | `make stack-test` | 假数据 → CLI 选项目并采集 → 查询 → 第二个写入进程被拒 |
 | `go test ./internal/provider/<agent> -update` | 重写 golden |

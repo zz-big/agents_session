@@ -15,7 +15,7 @@
 Golden 文件首次建立，记录当前解析行为；语义正确性由 `TestSemanticsAndGolden` 的独立断言检查，不依赖 golden 自证。
 
 - `late.jsonl`：两轮交叠、旧轮次 pending 调用反序完成、重复通知、迟到模型 / 结束 / 用量，以及迟到推理的加密长度。`late.golden.json` 与独立语义断言配合验证。
-- `fork-parent.jsonl`、`fork-child.jsonl`、`resumed.jsonl`：同一会话 ID 出现在三个 rollout 文件中：父会话；分叉的子 agent 文件（自己的头部在前，复制的父头部在后）；恢复会话的新文件（头部仍是原会话 ID，带 `history_base`）。测试以文件名中的线程 ID 区分会话，确认没有文件覆盖另一个文件的条目。
+- `fork-parent.jsonl`、`fork-child.jsonl`、`resumed.jsonl`：同一会话 ID 出现在三个 rollout 文件中：父会话；分叉的子 agent 文件（自己的头部在前，复制的父头部与父轮次在后，不属于子会话；结尾一条没有开始记录的轮次只有用量）；恢复会话的新文件（头部仍是原会话 ID，带 `history_base`）。测试以文件名中的线程 ID 区分会话，确认没有文件覆盖另一个文件的条目。
 - `outcomes.jsonl`：带耗时（`duration.secs` / `nanos`）的命令条目，以及带 `error` 的结束事件。按解析器读取的字段编排，用于证明 `tool.duration` 与 `turn.error` 的采集声明。
 - `tools.jsonl`：`FileChange`、`WebSearch`、`CollabAgentToolCall` 三类工具条目（成功、失败与中断），`custom_tool_call_output` 与 `function_call_output` 里的工具输出图片，以及一条被目录忽略的流式事件。按解析器读取的字段编排，用于让记录目录中每个已处理类型都有样例。
-- `images.jsonl`：图片活动。`exec` 内查看一张图片并挂上输出图片；图片生成成功（只取一份图片）与失败；一次查看两张、查看与生成混在一起时不挂查看的图片；查看条目与输出同 ID 时直接配对；未知的 `Extension` 报诊断；中断轮次留下的查看不会拿到下一轮的图片。字段结构依据本机 CLI 日志，失败与混合场景为编排。
+- `images.jsonl`：图片活动。`exec` 内查看一张图片并挂上输出图片；图片生成成功（只取一份图片）与失败；一次查看两张、查看与生成混在一起时不挂查看的图片；查看条目与输出同 ID 时直接配对；未知的 `Extension` 报诊断；一次独立网页搜索（没有状态字段）；中断轮次留下的查看不会拿到下一轮的图片。字段结构依据本机 CLI 日志，失败与混合场景为编排。

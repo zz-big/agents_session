@@ -1,6 +1,12 @@
-{"timestamp":"2026-01-03T00:01:00Z","type":"session_meta","payload":{"id":"22222222-2222-4222-8222-222222222222","session_id":"11111111-1111-4111-8111-111111111111","forked_from_id":"11111111-1111-4111-8111-111111111111","parent_thread_id":"11111111-1111-4111-8111-111111111111","cwd":"/workspace/project","cli_version":"0.167.0","source":{"subagent":{"thread_spawn":{"parent_thread_id":"11111111-1111-4111-8111-111111111111"}}}},"ordinal":0}
+{"timestamp":"2026-01-03T00:01:00Z","type":"session_meta","payload":{"id":"22222222-2222-4222-8222-222222222222","session_id":"11111111-1111-4111-8111-111111111111","forked_from_id":"11111111-1111-4111-8111-111111111111","parent_thread_id":"11111111-1111-4111-8111-111111111111","cwd":"/workspace/project","cli_version":"0.167.0","source":{"subagent":{"thread_spawn":{"parent_thread_id":"11111111-1111-4111-8111-111111111111"}}},"subagent_history_start_ordinal":6,"history_mode":"paginated"},"ordinal":0}
 {"timestamp":"2026-01-03T00:00:00Z","type":"session_meta","payload":{"id":"11111111-1111-4111-8111-111111111111","session_id":"11111111-1111-4111-8111-111111111111","cwd":"/workspace/project","cli_version":"0.167.0"},"ordinal":1}
-{"timestamp":"2026-01-03T00:01:01Z","type":"event_msg","payload":{"type":"task_started","turn_id":"child-turn"},"ordinal":2}
-{"timestamp":"2026-01-03T00:01:02Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"child-turn","item":{"type":"UserMessage","id":"child-user","content":[{"type":"text","text":"Child prompt"}]}},"ordinal":3}
-{"timestamp":"2026-01-03T00:01:03Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"child-turn","item":{"type":"AgentMessage","id":"child-agent","content":[{"type":"text","text":"Child answer"}]}},"ordinal":4}
-{"timestamp":"2026-01-03T00:01:04Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"child-turn"},"ordinal":5}
+{"timestamp":"2026-01-03T00:01:00Z","type":"event_msg","payload":{"type":"task_started","turn_id":"parent-turn"},"ordinal":2}
+{"timestamp":"2026-01-03T00:01:00Z","type":"turn_context","payload":{"turn_id":"parent-turn","model":"model-parent"},"ordinal":3}
+{"timestamp":"2026-01-03T00:01:00Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Parent answer"}]},"ordinal":4}
+{"timestamp":"2026-01-03T00:01:00Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"parent-turn"},"ordinal":5}
+{"timestamp":"2026-01-03T00:01:01Z","type":"event_msg","payload":{"type":"task_started","turn_id":"child-turn"},"ordinal":6}
+{"timestamp":"2026-01-03T00:01:02Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"child-turn","item":{"type":"UserMessage","id":"child-user","content":[{"type":"text","text":"Child prompt"}]}},"ordinal":7}
+{"timestamp":"2026-01-03T00:01:03Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"child-turn","item":{"type":"AgentMessage","id":"child-agent","content":[{"type":"text","text":"Child answer"}]}},"ordinal":8}
+{"timestamp":"2026-01-03T00:01:04Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"child-turn"},"ordinal":9}
+{"timestamp":"2026-01-03T00:01:05Z","type":"token_usage_record","payload":{"turn_id":"late-turn","response_id":"late-response","usage":{"input_tokens":9,"output_tokens":2,"cached_input_tokens":4}},"ordinal":10}
+{"timestamp":"2026-01-03T00:01:05Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"late-turn"},"ordinal":11}

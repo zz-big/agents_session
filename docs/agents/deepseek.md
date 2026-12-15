@@ -5,6 +5,7 @@
 ## 来源与身份
 
 - 会话 `~/.dsh/sessions/<编码目录>/session-<UUID>/session.v4.jsonl.zstd`，每次追加一个 zstd 帧；不跟随 `DSH_HOME`。
+- 文件名里的数字是日志版本。agent 升级日志版本时在旁边写新文件，旧文件原样保留，只认编号最大的；asx 只解析 `v4`，更高的版本报来源错误，已采到的 `v4` 内容保留。
 - 键取目录名，与首行 `session` 的 `id` 不同记 `identity_conflict`；工作目录取首行 `cwd`。
 
 ## 解析要点
@@ -23,7 +24,8 @@ DeepSeek Harness 开源，类型与枚举值对照 `dsh-v0.3.0-rc.1`（`bb6cdc38
 - 全部记录类型：[known-event-types.ts](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.1/packages/core/session/src/known-event-types.ts)；结束原因：[types.ts](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.1/packages/core/session/src/types.ts)；内容块：[types.ts](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.1/packages/llm/llm/src/types.ts)。
 - `user/message` 的来源由各包向 `MessageSourceMap` 登记，没有集中清单。
 
-- 已知限制：文件名里的 `v4` 写死，日志升到新版本时新文件不会被读到，`make dev-check` 也只在一个旧文件都没有时才报。新版本的文件名与新旧文件是否并存都未知，出现后再支持。
+- 文件名与并存规则：[architecture.md](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.1/docs/architecture.md)。
+- 已知限制：只有 `v3` 及更早日志的会话、关闭压缩后写的 `.jsonl` 都不读也不报，本机没有样例。旧会话在 agent 里继续一次就会写出 `v4`；未压缩的等出现样例后加一个不解压的来源。
 
 ## 记录目录
 
