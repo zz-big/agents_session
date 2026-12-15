@@ -73,7 +73,7 @@ func nextCommand(w io.Writer, c common, next string) {
 		}
 		args = append(args, a)
 	}
-	fmt.Fprint(w, "next: asx")
+	fmt.Fprint(w, "next: ", program)
 	for _, a := range args {
 		fmt.Fprint(w, " ", readview.Quote(a))
 	}

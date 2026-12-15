@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -288,5 +289,26 @@ func TestReadRelativeReferencesShareOneAnchor(t *testing.T) {
 				t.Fatal("explicit reference queried latest")
 			}
 		})
+	}
+}
+
+func TestCommandsToRunNextNameTheBuild(t *testing.T) {
+	cfg, core := captured(t)
+	if err := core.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	released := program
+	program = "asx-dev"
+	defer func() { program = released }()
+	for _, args := range [][]string{
+		{"help"},
+		{"list", "--limit", "1"},
+		{"search", "prompt", "--limit", "1"},
+		{"read", "claudecode/session-main", "--session-bytes", "1", "--item-bytes", "6"},
+	} {
+		text := string(successful(t, depsFor(cfg), args...))
+		if !strings.Contains(text, "asx-dev") || regexp.MustCompile(`\basx'? `).MatchString(text) {
+			t.Errorf("%v names another build:\n%s", args, text)
+		}
 	}
 }
