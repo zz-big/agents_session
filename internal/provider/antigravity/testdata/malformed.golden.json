@@ -1,0 +1,104 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "antigravity",
+          "NativeID": "session-malformed"
+        },
+        "ParentID": null,
+        "Cwd": "/work/example",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T00:10:00Z",
+        "LastActiveAt": "2026-01-01T00:10:02Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-malformed"
+          },
+          "Seq": 0,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:10:00Z",
+          "EndedAt": "2026-01-01T00:10:02Z",
+          "End": "completed",
+          "Model": "model-a"
+        }
+      ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-malformed"
+          },
+          "TurnSeq": 0,
+          "Key": "2",
+          "InputTokens": 10,
+          "OutputTokens": 5,
+          "CacheRead": 0,
+          "CacheWrite": null
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-malformed"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "hello",
+          "Bytes": 5,
+          "At": "2026-01-01T00:10:00Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-malformed"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Hi.",
+          "Bytes": 3,
+          "At": "2026-01-01T00:10:02Z",
+          "Call": null,
+          "Result": null
+        }
+      ],
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "antigravity",
+        "Path": ".gemini/antigravity/brain/session-malformed/.system_generated/logs/transcript_full.jsonl",
+        "Unit": ""
+      },
+      "Key": "267",
+      "Code": "bad_record",
+      "Message": "invalid Antigravity transcript record",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "antigravity",
+        "Path": ".gemini/antigravity/brain/session-malformed/.system_generated/logs/transcript_full.jsonl",
+        "Unit": ""
+      },
+      "Key": "291",
+      "Code": "bad_record",
+      "Message": "invalid Antigravity transcript record",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

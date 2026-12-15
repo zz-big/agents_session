@@ -6,7 +6,7 @@
 
 asx 为 macOS 上的编程 agent 本地会话建立索引，方便搜索，并在另一个 agent 或另一台电脑上接着做。
 
-支持的 agent：Codex、Claude Code、OpenCode、Grok Build、Kimi、DeepSeek Harness。
+支持的 agent：Codex、Claude Code、OpenCode、Grok Build、Kimi、DeepSeek Harness、Antigravity。
 
 ![asx](docs/images/screenshot.png)
 

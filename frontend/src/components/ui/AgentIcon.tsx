@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { AgentName } from '../../domain/agent.ts';
+import antigravity from './assets/antigravity.png';
 import codex from './assets/codex.png';
 import claude from './assets/claude.png';
 import opencode from './assets/opencode.png';
@@ -8,7 +9,7 @@ import deepseek from './assets/deepseek.png';
 import kimi from './assets/kimi.png';
 
 export const AgentNames = createContext<ReadonlyMap<string, string>>(new Map());
-const brandIcons: Readonly<Record<string, string>> = { codex, claudecode: claude, opencode, grokbuild, kimi, deepseek };
+const brandIcons: Readonly<Record<string, string>> = { codex, claudecode: claude, opencode, grokbuild, kimi, deepseek, antigravity };
 
 export function agentNameMap(agents: readonly AgentName[]): ReadonlyMap<string, string> {
   return new Map(agents.map(a => [a.agent, a.displayName]));

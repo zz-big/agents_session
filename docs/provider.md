@@ -1,6 +1,6 @@
 # Provider
 
-provider 把一个来源单元翻译成统一模型（[store.md](store.md#最小单元)）：声明来源位置、解码原始记录、翻译成记录器调用；组装只在 `assemble.Recorder` 里。签名以 `internal/provider/provider.go` 为准；各 agent 格式见（[Claude Code](agents/claudecode.md)、[Codex](agents/codex.md)、[OpenCode](agents/opencode.md)、[Grok Build](agents/grokbuild.md)、[Kimi](agents/kimi.md)、[DeepSeek Harness](agents/deepseek.md)）。
+provider 把一个来源单元翻译成统一模型（[store.md](store.md#最小单元)）：声明来源位置、解码原始记录、翻译成记录器调用；组装只在 `assemble.Recorder` 里。签名以 `internal/provider/provider.go` 为准；各 agent 格式见（[Claude Code](agents/claudecode.md)、[Codex](agents/codex.md)、[OpenCode](agents/opencode.md)、[Grok Build](agents/grokbuild.md)、[Kimi](agents/kimi.md)、[DeepSeek Harness](agents/deepseek.md)、[Antigravity](agents/antigravity.md)）。
 
 ## 接口
 

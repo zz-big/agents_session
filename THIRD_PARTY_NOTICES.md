@@ -42,6 +42,7 @@ The official macOS app icons of the providers are bundled locally for identifica
 - `frontend/src/components/ui/assets/grokbuild.png`: Grok Build desktop app 3.34.14 (bundled as `Cursor.app`, `com.todesktop.230313mzl4w4u92`), `Contents/Resources/Cursor.icns`
 - `frontend/src/components/ui/assets/kimi.png`: Kimi desktop app 3.2.31 (`com.moonshot.kimichat`), `Contents/Resources/icon.icns`
 - `frontend/src/components/ui/assets/deepseek.png`: DeepSeek Harness desktop app 0.3.0-rc.1 (`com.deepseek.dsh`), `Contents/Resources/icon.icns`
+- `frontend/src/components/ui/assets/antigravity.png`: Antigravity desktop app 2.40.1 (`com.google.antigravity`), `Contents/Resources/icon.icns`
 
 These are provider brand assets, not MIT-licensed application components. All rights in these marks remain with their respective owners. asx is not affiliated with or endorsed by any of them; the icons only show which agent a session came from. No remote asset is loaded at runtime.
 

@@ -1,14 +1,12 @@
 package opencode
 
 import (
-	"context"
 	"database/sql"
-	"errors"
-	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"asx/internal/testkit"
 )
 
 const schema = `
@@ -68,7 +66,7 @@ func (f *fixture) dbPath() string {
 }
 
 func (f *fixture) provider(t *testing.T) *Provider {
-	return New(f.home, copies{t})
+	return New(f.home, testkit.Snapshots{T: t})
 }
 
 func (f *fixture) conversation(t *testing.T) {
@@ -92,36 +90,4 @@ func (f *fixture) conversation(t *testing.T) {
 	f.message(t, "session-child", "msg-12", "assistant", 2, 1767225632000, `{"agent":"build","content":[],"model":{"id":"model-a","providerID":"example"},"time":{"created":1767225632000}}`)
 	f.part(t, "session-child", "msg-12", 0, "tool", "call-3", 1767225632100, `{"type":"tool","id":"call-3","name":"read","state":{"status":"streaming","input":"{\"path\":"},"time":{"created":1767225632100}}`)
 	f.message(t, "session-child", "msg-13", "idle", 3, 1767225633000, `{"outcome":"interrupted","time":{"created":1767225633000}}`)
-}
-
-type copies struct{ t *testing.T }
-
-func (c copies) Acquire(ctx context.Context, sources []string) ([]string, func(), error) {
-	dir := c.t.TempDir()
-	out := make([]string, len(sources))
-	for i, src := range sources {
-		in, err := os.Open(src)
-		if errors.Is(err, fs.ErrNotExist) && i > 0 {
-			continue
-		}
-		if err != nil {
-			return nil, nil, err
-		}
-		dst := filepath.Join(dir, filepath.Base(src))
-		w, err := os.Create(dst)
-		if err != nil {
-			in.Close()
-			return nil, nil, err
-		}
-		_, err = io.Copy(w, in)
-		in.Close()
-		if cerr := w.Close(); err == nil {
-			err = cerr
-		}
-		if err != nil {
-			return nil, nil, err
-		}
-		out[i] = dst
-	}
-	return out, func() {}, nil
 }

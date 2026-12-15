@@ -13,13 +13,14 @@ from pathlib import Path
 import sqlite3
 import sys
 
+import antigravity
 import claudecode
 import codex
 import deepseek
 import grokbuild
 import kimi
 
-AGENTS = {m.__name__: m for m in (codex, claudecode, grokbuild, kimi, deepseek)}
+AGENTS = {m.__name__: m for m in (codex, claudecode, grokbuild, kimi, deepseek, antigravity)}
 
 
 def stored(db, source):
@@ -60,7 +61,7 @@ def compare(db, agent):
             counts['sources_gone'] += 1
             continue
         info = path.stat()
-        if fingerprint != f'{info.st_size}:{info.st_mtime_ns}':
+        if fingerprint.split('/')[0] != f'{info.st_size}:{info.st_mtime_ns}':
             counts['sources_not_captured_or_changed_since'] += 1
             continue
         sources.append((source, path))

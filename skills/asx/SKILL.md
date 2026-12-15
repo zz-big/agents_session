@@ -1,11 +1,11 @@
 ---
 name: asx
-description: Read earlier coding-agent sessions (Codex, Claude Code, OpenCode, Grok Build, Kimi, DeepSeek Harness) on this machine with the asx CLI. Use when the user refers to previous work, another agent's session, "what did we do last time", or asks you to continue, review or hand off work started in an earlier session; also before redoing an investigation that may already exist.
+description: Read earlier coding-agent sessions (Codex, Claude Code, OpenCode, Grok Build, Kimi, DeepSeek Harness, Antigravity) on this machine with the asx CLI. Use when the user refers to previous work, another agent's session, "what did we do last time", or asks you to continue, review or hand off work started in an earlier session; also before redoing an investigation that may already exist.
 ---
 
 # asx: earlier agent sessions
 
-`asx` reads a local, read-only index of the Codex, Claude Code, OpenCode, Grok Build (formerly Cursor), Kimi and DeepSeek Harness sessions in the projects the user selected. It never changes agent files and uses the network only to query the user's other machines over Tailscale. Output is redacted by default.
+`asx` reads a local, read-only index of the Codex, Claude Code, OpenCode, Grok Build (formerly Cursor), Kimi, DeepSeek Harness and Antigravity sessions in the projects the user selected. It never changes agent files and uses the network only to query the user's other machines over Tailscale. Output is redacted by default.
 
 ## When to use
 

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-asx collects coding-agent sessions (Codex, Claude Code, OpenCode, Grok Build, Kimi, DeepSeek Harness) on macOS into one local SQLite database derived from agent files, so one person and their agents can find and continue earlier sessions across agents and across their own machines. A Wails desktop app (`cmd/asx-app`, `frontend/`) and a read-only CLI (`cmd/asx`) share `internal/service`.
+asx collects coding-agent sessions (Codex, Claude Code, OpenCode, Grok Build, Kimi, DeepSeek Harness, Antigravity) on macOS into one local SQLite database derived from agent files, so one person and their agents can find and continue earlier sessions across agents and across their own machines. A Wails desktop app (`cmd/asx-app`, `frontend/`) and a read-only CLI (`cmd/asx`) share `internal/service`.
 
 ## Read first
 

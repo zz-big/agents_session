@@ -1,0 +1,135 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "antigravity",
+          "NativeID": "session-image"
+        },
+        "ParentID": null,
+        "Cwd": "/work/example",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T00:06:40Z",
+        "LastActiveAt": "2026-01-01T00:06:41Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-image"
+          },
+          "Seq": 0,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:06:40Z",
+          "EndedAt": "2026-01-01T00:06:41Z",
+          "End": "completed",
+          "Model": "model-a"
+        }
+      ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-image"
+          },
+          "TurnSeq": 0,
+          "Key": "1",
+          "InputTokens": 100,
+          "OutputTokens": 10,
+          "CacheRead": 0,
+          "CacheWrite": null
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-image"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "what is in these",
+          "Bytes": 16,
+          "At": "2026-01-01T00:06:40Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-image"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "A plan.",
+          "Bytes": 7,
+          "At": "2026-01-01T00:06:41Z",
+          "Call": null,
+          "Result": null
+        }
+      ],
+      "Attachments": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-image"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 0,
+          "Index": 0,
+          "Kind": "image",
+          "Name": "media_1.png",
+          "MediaType": "image/png",
+          "Bytes": 8,
+          "Data": "iVBORw0KGgo=",
+          "Path": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-image"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 0,
+          "Index": 1,
+          "Kind": "image",
+          "Name": "plan.png",
+          "MediaType": "image/png",
+          "Bytes": 0,
+          "Data": null,
+          "Path": "/Users/me/Desktop/plan.png"
+        }
+      ]
+    }
+  ],
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "antigravity",
+        "Path": ".gemini/antigravity/brain/session-image/.system_generated/logs/transcript_full.jsonl",
+        "Unit": ""
+      },
+      "Key": "media:0/1",
+      "Code": "bad_attachment",
+      "Message": "uploaded image media_2.png is missing",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "antigravity",
+        "Path": ".gemini/antigravity/brain/session-image/.system_generated/logs/transcript_full.jsonl",
+        "Unit": ""
+      },
+      "Key": "media:0/3",
+      "Code": "unsupported_attachment",
+      "Message": "attachment path \"relative.png\" is not absolute",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

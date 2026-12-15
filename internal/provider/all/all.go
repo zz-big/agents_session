@@ -6,8 +6,10 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/antigravity"
 	"asx/internal/provider/claudecode"
 	"asx/internal/provider/codex"
+	"asx/internal/provider/dbsource"
 	"asx/internal/provider/deepseek"
 	"asx/internal/provider/grokbuild"
 	"asx/internal/provider/kimi"
@@ -17,11 +19,11 @@ import (
 
 type Deps struct {
 	Home      string
-	Snapshots opencode.Snapshots
+	Snapshots dbsource.Snapshots
 }
 
 func registered(d Deps) []provider.Provider {
-	return []provider.Provider{codex.New(d.Home), claudecode.New(d.Home), opencode.New(d.Home, d.Snapshots), grokbuild.New(d.Home), kimi.New(d.Home), deepseek.New(d.Home)}
+	return []provider.Provider{codex.New(d.Home), claudecode.New(d.Home), opencode.New(d.Home, d.Snapshots), grokbuild.New(d.Home), kimi.New(d.Home), deepseek.New(d.Home), antigravity.New(d.Home, d.Snapshots)}
 }
 
 func Providers(d Deps) []provider.Provider {

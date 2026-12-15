@@ -30,6 +30,7 @@ app：组合根，唯一认识具体实现
 | `provider/<agent>` | 路径规则、解码、调用记录器 | `providertest.Suite` |
 | `provider/assemble` | 记录器，唯一产出模型行 | |
 | `provider/linefile`、`filesource` | 文件续读、cursor 外壳、记录目录；路径布局与附件副本 | |
+| `provider/dbsource` | 以只读方式打开库快照 | |
 | `provider/all` | 注册表与 panic 保护 | |
 | `snapshot` | 把原地修改的库复制成一致快照 | |
 | `fswatch` | 目录监听，只有 macOS 实现 | |

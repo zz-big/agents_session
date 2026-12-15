@@ -125,6 +125,27 @@
         "version": null
       },
       "installed": false
+    },
+    {
+      "agent": "antigravity",
+      "capabilities": {
+        "git_branch": false,
+        "model": true,
+        "subagents": true,
+        "tokens": true
+      },
+      "data_dir": "/agent-home/.gemini/antigravity",
+      "display_name": "Antigravity",
+      "error": null,
+      "health": {
+        "newer_version": false,
+        "other_diagnostics": [],
+        "sources_failed": 0,
+        "unknown_kinds": [],
+        "verified_version": null,
+        "version": null
+      },
+      "installed": false
     }
   ],
   "data_dir": "/data",

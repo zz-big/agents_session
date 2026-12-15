@@ -1,6 +1,6 @@
 # asx 文档
 
-asx 是个人用的多 agent 会话采集工具：把本机各编程 agent（Codex、Claude Code、OpenCode、Grok Build、Kimi、DeepSeek Harness）的会话采进一个本地库，让人和 agent 都能跨 agent、跨电脑找到并接着用之前的会话。
+asx 是个人用的多 agent 会话采集工具：把本机各编程 agent（Codex、Claude Code、OpenCode、Grok Build、Kimi、DeepSeek Harness、Antigravity）的会话采进一个本地库，让人和 agent 都能跨 agent、跨电脑找到并接着用之前的会话。
 
 ## 解决什么
 

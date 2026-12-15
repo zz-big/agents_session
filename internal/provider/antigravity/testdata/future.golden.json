@@ -1,0 +1,180 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "antigravity",
+          "NativeID": "session-future"
+        },
+        "ParentID": null,
+        "Cwd": "/work/example",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T00:08:20Z",
+        "LastActiveAt": "2026-01-01T00:08:25Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-future"
+          },
+          "Seq": 0,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:08:20Z",
+          "EndedAt": null,
+          "End": "unknown",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-future"
+          },
+          "Seq": 1,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:08:22Z",
+          "EndedAt": null,
+          "End": "open",
+          "Model": "model-a"
+        }
+      ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-future"
+          },
+          "TurnSeq": 1,
+          "Key": "3",
+          "InputTokens": 10,
+          "OutputTokens": 5,
+          "CacheRead": 0,
+          "CacheWrite": null
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-future"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "try the new build",
+          "Bytes": 17,
+          "At": "2026-01-01T00:08:20Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-future"
+          },
+          "TurnSeq": 1,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "implicit",
+          "Bytes": 8,
+          "At": "2026-01-01T00:08:22Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-future"
+          },
+          "TurnSeq": 1,
+          "Seq": 1,
+          "Kind": "tool_call",
+          "Text": "read_file {\"Path\":\"/work/example/a.md\"}",
+          "Bytes": 39,
+          "At": "2026-01-01T00:08:23Z",
+          "Call": {
+            "NativeID": "3/0",
+            "Name": "read_file",
+            "Args": "{\"Path\":\"/work/example/a.md\"}",
+            "ResultSeq": 2,
+            "OK": true,
+            "Duration": null
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-future"
+          },
+          "TurnSeq": 1,
+          "Seq": 2,
+          "Kind": "tool_result",
+          "Text": "stopped",
+          "Bytes": 7,
+          "At": "2026-01-01T00:08:24Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 1,
+            "OK": true,
+            "Duration": null
+          }
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-future"
+          },
+          "TurnSeq": 1,
+          "Seq": 3,
+          "Kind": "tool_result",
+          "Text": "no call asked for this",
+          "Bytes": 22,
+          "At": "2026-01-01T00:08:25Z",
+          "Call": null,
+          "Result": null
+        }
+      ],
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "antigravity",
+        "Path": ".gemini/antigravity/brain/session-future/.system_generated/logs/transcript_full.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:BROWSER_STEP",
+      "Code": "unknown_record",
+      "Message": "record kind \"BROWSER_STEP\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "antigravity",
+        "Path": ".gemini/antigravity/brain/session-future/.system_generated/logs/transcript_full.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:GENERIC#status=CANCELED",
+      "Code": "unknown_record",
+      "Message": "record kind \"GENERIC#status=CANCELED\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "antigravity",
+        "Path": ".gemini/antigravity/brain/session-future/.system_generated/logs/transcript_full.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:USER_INPUT#source=USER_IMPLICIT",
+      "Code": "unknown_record",
+      "Message": "record kind \"USER_INPUT#source=USER_IMPLICIT\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

@@ -49,7 +49,7 @@ func (p *Provider) CountKinds(ctx context.Context, into *linefile.Census) error 
 	if err != nil {
 		return err
 	}
-	return p.query(ctx, func(db *sql.DB) error {
+	return p.db.Query(ctx, func(db *sql.DB) error {
 		for _, u := range inv.Units {
 			r, err := readRecord(ctx, db, u.Ref.Unit)
 			if err != nil {

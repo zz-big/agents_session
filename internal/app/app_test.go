@@ -482,7 +482,7 @@ func TestDetectWithoutDatabaseOrCapture(t *testing.T) {
 	cfg := settings(t)
 	put(t, filepath.Join(cfg.Home, ".claude/projects/example/session-main.jsonl"), []byte(`{"type":"user","version":"2.1.0"}`+"\n"))
 	rows, err := Detect(context.Background(), cfg)
-	if err != nil || len(rows) != 6 {
+	if err != nil || len(rows) != 7 {
 		t.Fatalf("detection %+v %v", rows, err)
 	}
 	found := false

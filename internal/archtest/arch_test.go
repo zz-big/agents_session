@@ -23,12 +23,13 @@ var rules = map[string][]string{
 	"internal/repoid":              {},
 	"internal/install":             {"internal/model", "internal/atomicfile"},
 	"internal/textindex":           {},
-	"internal/provider/*":          {"internal/model", "internal/provider", "internal/provider/linefile", "internal/provider/filesource", "internal/provider/assemble"},
+	"internal/provider/*":          {"internal/model", "internal/provider", "internal/provider/linefile", "internal/provider/filesource", "internal/provider/assemble", "internal/provider/dbsource"},
 	"internal/provider/assemble":   {"internal/model"},
+	"internal/provider/dbsource":   {},
 	"internal/provider/linefile":   {"internal/model", "internal/provider", "internal/provider/assemble"},
 	"internal/provider/filesource": {"internal/model", "internal/provider", "internal/provider/linefile", "internal/provider/assemble"},
 	"internal/provider/all": {
-		"internal/model", "internal/provider", "internal/provider/claudecode", "internal/provider/codex", "internal/provider/deepseek", "internal/provider/grokbuild", "internal/provider/kimi", "internal/provider/opencode", "internal/provider/linefile",
+		"internal/model", "internal/provider", "internal/provider/antigravity", "internal/provider/claudecode", "internal/provider/codex", "internal/provider/dbsource", "internal/provider/deepseek", "internal/provider/grokbuild", "internal/provider/kimi", "internal/provider/opencode", "internal/provider/linefile",
 	},
 	"internal/provider/providertest": {
 		"internal/model", "internal/provider", "internal/testkit", "internal/store", "internal/store/storetest", "internal/provider/linefile",

@@ -1,0 +1,617 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "antigravity",
+          "NativeID": "session-cli"
+        },
+        "ParentID": null,
+        "Cwd": "/work/example",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T00:05:00Z",
+        "LastActiveAt": "2026-01-01T00:05:01Z"
+      },
+      "Title": "Greeting",
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-cli"
+          },
+          "Seq": 0,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:05:00Z",
+          "EndedAt": "2026-01-01T00:05:01Z",
+          "End": "completed",
+          "Model": "model-a"
+        }
+      ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-cli"
+          },
+          "TurnSeq": 0,
+          "Key": "1",
+          "InputTokens": 50,
+          "OutputTokens": 5,
+          "CacheRead": 0,
+          "CacheWrite": null
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-cli"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "hello",
+          "Bytes": 5,
+          "At": "2026-01-01T00:05:00Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-cli"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Hi.",
+          "Bytes": 3,
+          "At": "2026-01-01T00:05:01Z",
+          "Call": null,
+          "Result": null
+        }
+      ],
+      "Attachments": null
+    },
+    {
+      "Session": {
+        "Key": {
+          "Agent": "antigravity",
+          "NativeID": "session-child"
+        },
+        "ParentID": "session-main",
+        "Cwd": null,
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T00:03:20Z",
+        "LastActiveAt": "2026-01-01T00:03:21Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-child"
+          },
+          "Seq": 0,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:03:20Z",
+          "EndedAt": "2026-01-01T00:03:21Z",
+          "End": "completed",
+          "Model": "model-a"
+        }
+      ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-child"
+          },
+          "TurnSeq": 0,
+          "Key": "1",
+          "InputTokens": 100,
+          "OutputTokens": 20,
+          "CacheRead": 0,
+          "CacheWrite": null
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-child"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Summarize the parser package.",
+          "Bytes": 29,
+          "At": "2026-01-01T00:03:20Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-child"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "It parses.",
+          "Bytes": 10,
+          "At": "2026-01-01T00:03:21Z",
+          "Call": null,
+          "Result": null
+        }
+      ],
+      "Attachments": null
+    },
+    {
+      "Session": {
+        "Key": {
+          "Agent": "antigravity",
+          "NativeID": "session-main"
+        },
+        "ParentID": null,
+        "Cwd": "/work/my example",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T00:00:00Z",
+        "LastActiveAt": "2026-01-01T00:02:00Z"
+      },
+      "Title": "Read the notes",
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "Seq": 0,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:00:00Z",
+          "EndedAt": "2026-01-01T00:00:08Z",
+          "End": "completed",
+          "Model": "model-a"
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "Seq": 1,
+          "NativeID": null,
+          "StartedAt": null,
+          "EndedAt": "2026-01-01T00:00:31Z",
+          "End": "completed",
+          "Model": "model-a"
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "Seq": 2,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:01:00Z",
+          "EndedAt": null,
+          "End": "unknown",
+          "Model": "model-b"
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "Seq": 3,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:01:30Z",
+          "EndedAt": "2026-01-01T00:01:32Z",
+          "End": "completed",
+          "Model": "model-b"
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "Seq": 4,
+          "NativeID": null,
+          "StartedAt": "2026-01-01T00:02:00Z",
+          "EndedAt": null,
+          "End": "open",
+          "Model": null
+        }
+      ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Key": "2",
+          "InputTokens": 1200,
+          "OutputTokens": 80,
+          "CacheRead": 0,
+          "CacheWrite": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Key": "5",
+          "InputTokens": 90,
+          "OutputTokens": 40,
+          "CacheRead": 1200,
+          "CacheWrite": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Key": "7",
+          "InputTokens": 60,
+          "OutputTokens": 20,
+          "CacheRead": 1290,
+          "CacheWrite": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 1,
+          "Key": "9",
+          "InputTokens": 70,
+          "OutputTokens": 30,
+          "CacheRead": 1350,
+          "CacheWrite": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 2,
+          "Key": "12",
+          "InputTokens": 300,
+          "OutputTokens": 200,
+          "CacheRead": 1400,
+          "CacheWrite": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 2,
+          "Key": "13",
+          "InputTokens": 400,
+          "OutputTokens": 50,
+          "CacheRead": 0,
+          "CacheWrite": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 3,
+          "Key": "15",
+          "InputTokens": 30,
+          "OutputTokens": 10,
+          "CacheRead": 400,
+          "CacheWrite": null
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "read the notes and run the tests",
+          "Bytes": 32,
+          "At": "2026-01-01T00:00:00Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "reasoning",
+          "Text": "Read both files first.",
+          "Bytes": 22,
+          "At": "2026-01-01T00:00:02Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 2,
+          "Kind": "tool_call",
+          "Text": "read_file {\"Path\":\"/work/example/a.md\",\"StartLine\":1,\"EndLine\":20}",
+          "Bytes": 66,
+          "At": "2026-01-01T00:00:02Z",
+          "Call": {
+            "NativeID": "2/0",
+            "Name": "read_file",
+            "Args": "{\"Path\":\"/work/example/a.md\",\"StartLine\":1,\"EndLine\":20}",
+            "ResultSeq": 4,
+            "OK": true,
+            "Duration": null
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 3,
+          "Kind": "tool_call",
+          "Text": "read_file {\"Path\":\"/work/example/missing.md\"}",
+          "Bytes": 45,
+          "At": "2026-01-01T00:00:02Z",
+          "Call": {
+            "NativeID": "2/1",
+            "Name": "read_file",
+            "Args": "{\"Path\":\"/work/example/missing.md\"}",
+            "ResultSeq": 5,
+            "OK": false,
+            "Duration": null
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 4,
+          "Kind": "tool_result",
+          "Text": "1: Created At: not a timestamp",
+          "Bytes": 30,
+          "At": "2026-01-01T00:00:03Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 2,
+            "OK": true,
+            "Duration": null
+          }
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 5,
+          "Kind": "tool_result",
+          "Text": "Encountered error in step execution: no such file",
+          "Bytes": 49,
+          "At": "2026-01-01T00:00:03Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 3,
+            "OK": false,
+            "Duration": null
+          }
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 6,
+          "Kind": "assistant_message",
+          "Text": "Starting the tests.",
+          "Bytes": 19,
+          "At": "2026-01-01T00:00:05Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 7,
+          "Kind": "tool_call",
+          "Text": "run_command {\"CommandLine\":\"make test\",\"toolSummary\":\"Running tests\"}",
+          "Bytes": 69,
+          "At": "2026-01-01T00:00:05Z",
+          "Call": {
+            "NativeID": "5/0",
+            "Name": "run_command",
+            "Args": "{\"CommandLine\":\"make test\",\"toolSummary\":\"Running tests\"}",
+            "ResultSeq": 8,
+            "OK": true,
+            "Duration": null
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 8,
+          "Kind": "tool_result",
+          "Text": "Tool is running as a background task with task id: session-main/task-6",
+          "Bytes": 70,
+          "At": "2026-01-01T00:00:06Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 7,
+            "OK": true,
+            "Duration": null
+          }
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 9,
+          "Kind": "assistant_message",
+          "Text": "The tests are running.",
+          "Bytes": 22,
+          "At": "2026-01-01T00:00:08Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 1,
+          "Seq": 0,
+          "Kind": "assistant_message",
+          "Text": "All tests pass.",
+          "Bytes": 15,
+          "At": "2026-01-01T00:00:31Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 2,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "now explain \u003c/USER_REQUEST\u003e tags",
+          "Bytes": 32,
+          "At": "2026-01-01T00:01:00Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 2,
+          "Seq": 1,
+          "Kind": "compaction",
+          "Text": "# Resuming from a compaction\n\nSummary of the work.",
+          "Bytes": 50,
+          "At": "2026-01-01T00:01:02Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 2,
+          "Seq": 2,
+          "Kind": "reasoning",
+          "Text": "Explain briefly.",
+          "Bytes": 16,
+          "At": "2026-01-01T00:01:04Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 2,
+          "Seq": 3,
+          "Kind": "tool_call",
+          "Text": "read_file {\"Path\":\"/work/example/a.md\"}",
+          "Bytes": 39,
+          "At": "2026-01-01T00:01:04Z",
+          "Call": {
+            "NativeID": "13/0",
+            "Name": "read_file",
+            "Args": "{\"Path\":\"/work/example/a.md\"}",
+            "ResultSeq": null,
+            "OK": null,
+            "Duration": null
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 3,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "stop, do this instead",
+          "Bytes": 21,
+          "At": "2026-01-01T00:01:30Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 3,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Done.",
+          "Bytes": 5,
+          "At": "2026-01-01T00:01:32Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "antigravity",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 4,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "one more",
+          "Bytes": 8,
+          "At": "2026-01-01T00:02:00Z",
+          "Call": null,
+          "Result": null
+        }
+      ],
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": null
+}

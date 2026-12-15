@@ -6,7 +6,7 @@
 
 asx indexes your local coding-agent sessions on macOS so you can search them and continue them in another agent or on another machine.
 
-Supported agents: Codex, Claude Code, OpenCode, Grok Build, Kimi, DeepSeek Harness.
+Supported agents: Codex, Claude Code, OpenCode, Grok Build, Kimi, DeepSeek Harness, Antigravity.
 
 ![asx](docs/images/screenshot.png)
 

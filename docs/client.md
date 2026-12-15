@@ -72,6 +72,7 @@
 | Claude Code | `.claude/skills` |
 | OpenCode | `.config/opencode/skills` |
 | Kimi | `Library/Application Support/kimi-desktop/daimon-share/daimon/skills`：桌面版启动内核时显式传入它，内核因此不读 `~/.agents/skills` |
+| Antigravity | `.gemini/config/skills`：自带技能的说明写的全局目录，未核实是否触发 |
 | Codex、Grok Build、DeepSeek Harness | `.agents/skills`；后两者是否读取未核实，核实办法是装好后确认能触发 asx skill |
 
 - 设置页“Agent 集成”顶部显示采集状态，与 `asx status` 同一份汇总（`service.Health`）：都正常只有一行，否则只列有问题的 agent；明细看 `asx status --details`。

@@ -8,29 +8,25 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"asx/internal/model"
 	"asx/internal/provider"
-	_ "modernc.org/sqlite"
+	"asx/internal/provider/dbsource"
 )
 
 const Agent model.Agent = "opencode"
 
 var _ provider.Provider = (*Provider)(nil)
 
-type Snapshots interface {
-	Acquire(ctx context.Context, sources []string) ([]string, func(), error)
-}
-
 type Provider struct {
-	dir   string
-	db    string
-	snaps Snapshots
+	dir string
+	db  dbsource.Database
 }
 
-func New(home string, snaps Snapshots) *Provider {
+func New(home string, snaps dbsource.Snapshots) *Provider {
 	dir := filepath.Join(home, ".local", "share", "opencode")
-	return &Provider{dir: dir, db: filepath.Join(dir, "opencode.db"), snaps: snaps}
+	return &Provider{dir: dir, db: dbsource.Database{Path: filepath.Join(dir, "opencode.db"), Snaps: snaps}}
 }
 
 func (*Provider) Info() provider.Info {
@@ -54,12 +50,12 @@ func (p *Provider) Inventory(ctx context.Context) (provider.Inventory, error) {
 		return provider.Inventory{}, err
 	}
 	inv := provider.Inventory{Watch: []string{p.dir}}
-	if _, err := os.Stat(p.db); errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(p.db.Path); errors.Is(err, fs.ErrNotExist) {
 		return inv, nil
 	} else if err != nil {
 		return provider.Inventory{}, err
 	}
-	err = p.query(ctx, func(db *sql.DB) error {
+	err = p.db.Query(ctx, func(db *sql.DB) error {
 		rows, err := db.QueryContext(ctx, unitQuery+" ORDER BY s.id")
 		if err != nil {
 			return err
@@ -84,7 +80,7 @@ func (p *Provider) Inventory(ctx context.Context) (provider.Inventory, error) {
 }
 
 func (p *Provider) Route(path string) provider.Route {
-	if path == p.db || path == p.db+"-wal" {
+	if slices.Contains(p.db.Files(), path) {
 		return provider.Route{Rescan: true}
 	}
 	return provider.Route{}
@@ -95,7 +91,7 @@ func (p *Provider) Stat(ctx context.Context, ref model.SourceRef) (provider.Unit
 		return provider.Unit{}, err
 	}
 	var u provider.Unit
-	err := p.query(ctx, func(db *sql.DB) error {
+	err := p.db.Query(ctx, func(db *sql.DB) error {
 		var err error
 		u, err = p.scanUnit(db.QueryRowContext(ctx, unitQuery+" WHERE s.id = ?", ref.Unit))
 		return err
@@ -108,7 +104,7 @@ func (p *Provider) Identify(ctx context.Context, ref model.SourceRef) (provider.
 		return provider.SourceProject{}, err
 	}
 	var s sessionRow
-	err := p.query(ctx, func(db *sql.DB) error {
+	err := p.db.Query(ctx, func(db *sql.DB) error {
 		var err error
 		s, err = readSession(ctx, db, ref.Unit)
 		return err
@@ -128,7 +124,7 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cursor model.
 		return provider.ParseResult{}, err
 	}
 	var rec record
-	err := p.query(ctx, func(db *sql.DB) error {
+	err := p.db.Query(ctx, func(db *sql.DB) error {
 		var err error
 		rec, err = readRecord(ctx, db, ref.Unit)
 		return err
@@ -140,8 +136,8 @@ func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cursor model.
 }
 
 func (p *Provider) check(ref model.SourceRef) error {
-	if ref.Agent != Agent || ref.Path != p.db || ref.Unit == "" {
-		return fmt.Errorf("opencode: not a session of %s: %+v: %w", p.db, ref, provider.ErrBroken)
+	if ref.Agent != Agent || ref.Path != p.db.Path || ref.Unit == "" {
+		return fmt.Errorf("opencode: not a session of %s: %+v: %w", p.db.Path, ref, provider.ErrBroken)
 	}
 	return nil
 }
