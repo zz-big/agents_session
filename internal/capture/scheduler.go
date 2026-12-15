@@ -30,6 +30,9 @@ type runState struct {
 	events        <-chan fswatch.Event
 	watchCancel   context.CancelFunc
 	watched       []string
+	roots         map[model.Agent][]string
+	retry         <-chan time.Time
+	retryAfter    time.Duration
 	needReconcile bool
 	initial       bool
 	fatal         error
@@ -43,6 +46,7 @@ type recentSource struct {
 	provider    provider.Provider
 	fingerprint model.Fingerprint
 	modified    time.Time
+	unreadable  bool
 }
 
 type failure struct {
@@ -61,7 +65,7 @@ func newRunState(e *Engine, ctx context.Context) *runState {
 	return &runState{
 		engine: e, ctx: ctx,
 		annotated: make(map[model.SourceRef]uint64), failures: make(map[model.SourceRef]failure), pending: make(map[model.SourceRef]job), active: make(map[model.SourceRef]struct{}),
-		recheck: make(map[model.SourceRef]provider.Provider), recent: make(map[model.SourceRef]recentSource), done: make(chan result, e.cfg.MaxParallelParse),
+		recheck: make(map[model.SourceRef]provider.Provider), recent: make(map[model.SourceRef]recentSource), roots: make(map[model.Agent][]string), done: make(chan result, e.cfg.MaxParallelParse),
 		dirty: newSourceDebouncer(e.cfg.Debounce), timer: timer, needReconcile: true, initial: true,
 	}
 }
@@ -105,6 +109,8 @@ func (s *runState) run(cancel context.CancelFunc) error {
 			s.needReconcile = true
 		case <-ticker.C:
 			s.needReconcile = true
+		case <-s.retry:
+			s.needReconcile = true
 		case ev, ok := <-s.events:
 			s.handleEvent(ev, ok)
 		case <-s.debounce:
@@ -113,6 +119,14 @@ func (s *runState) run(cancel context.CancelFunc) error {
 			s.pollRecent()
 		}
 	}
+}
+
+func (s *runState) retrySoon() {
+	if s.retry != nil {
+		return
+	}
+	s.retryAfter = min(max(2*s.retryAfter, s.engine.cfg.Debounce), s.engine.cfg.ReconcileInterval)
+	s.retry = time.After(s.retryAfter)
 }
 
 func (s *runState) close() { s.timer.Stop(); s.stopWatch() }
@@ -160,6 +174,10 @@ func (s *runState) enqueueStat(p provider.Provider, ref model.SourceRef, u provi
 		if s.ctx.Err() != nil {
 			return s.ctx.Err()
 		}
+		if r, ok := s.recent[ref]; ok {
+			r.unreadable = true
+			s.recent[ref] = r
+		}
 		return s.record(job{p: p, unit: provider.Unit{Ref: ref}}, err)
 	}
 	return s.enqueue(p, u)
@@ -185,6 +203,9 @@ func (s *runState) enqueue(p provider.Provider, u provider.Unit) error {
 		return nil
 	}
 	err := s.engine.projects.Admit(s.ctx, p, u)
+	if errors.Is(err, projects.ErrUnidentified) {
+		s.retrySoon()
+	}
 	if errors.Is(err, projects.ErrExcluded) {
 		delete(s.pending, ref)
 		delete(s.recent, ref)
@@ -213,23 +234,27 @@ func (s *runState) enqueue(p provider.Provider, u provider.Unit) error {
 }
 
 func (s *runState) reconcile() error {
+	s.retry = nil
 	var agents []AgentStatus
 	var roots []string
 	inventories := make([]*provider.Inventory, len(s.engine.providers))
 	for i, p := range s.engine.providers {
 		detection, err := p.Detect(s.ctx)
 		a := AgentStatus{Agent: p.Info().Agent}
+		var inv provider.Inventory
+		if err == nil && detection.Installed {
+			inv, err = p.Inventory(s.ctx)
+		}
 		if err != nil {
 			a.Errors++
-		} else if detection.Installed {
-			inv, err := p.Inventory(s.ctx)
-			if err != nil {
-				a.Errors++
-			} else {
+			s.retrySoon()
+		} else {
+			s.roots[a.Agent] = inv.Watch
+			if detection.Installed {
 				inventories[i] = &inv
-				roots = append(roots, inv.Watch...)
 			}
 		}
+		roots = append(roots, s.roots[a.Agent]...)
 		agents = append(agents, a)
 	}
 	slices.Sort(roots)
@@ -263,6 +288,9 @@ func (s *runState) reconcile() error {
 	}
 	now := time.Now()
 	s.lastReconcile, s.changed = &now, true
+	if s.retry == nil {
+		s.retryAfter = 0
+	}
 	return nil
 }
 
@@ -443,11 +471,11 @@ func (s *runState) pollRecent() {
 			continue
 		}
 		u, err := r.provider.Stat(s.ctx, ref)
-		if err == nil && u.Fingerprint == r.fingerprint {
+		if err == nil && u.Fingerprint == r.fingerprint && !r.unreadable {
 			continue
 		}
-		if err != nil {
-			delete(s.recent, ref)
+		if err != nil && r.unreadable && !errors.Is(err, fs.ErrNotExist) {
+			continue
 		}
 		if err := s.enqueueStat(r.provider, ref, u, err); err != nil {
 			s.fatal = err

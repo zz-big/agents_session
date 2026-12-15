@@ -3,8 +3,10 @@ package kimi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,8 +105,11 @@ func (p *Provider) Identify(ctx context.Context, ref model.SourceRef) (provider.
 		return provider.SourceProject{}, fmt.Errorf("kimi: %w: not a session transcript", provider.ErrProjectUnknown)
 	}
 	state, _, err := readState(s.dir)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return provider.SourceProject{}, fmt.Errorf("kimi: %w: %w", provider.ErrProjectUnknown, err)
+	}
+	if err != nil {
+		return provider.SourceProject{}, fmt.Errorf("kimi: %w", err)
 	}
 	if state.Custom.SessionKind == titleKind {
 		return provider.SourceProject{}, fmt.Errorf("kimi: %w: %s is a title run", provider.ErrProjectUnknown, s.id)

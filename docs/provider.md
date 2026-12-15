@@ -13,7 +13,7 @@ provider 把一个来源单元翻译成统一模型（[store.md](store.md#最小
 | `Inventory` | 全部单元（按 ref 排序）与监听根 |
 | `Stat` | 单个单元现状；消失返回 `fs.ErrNotExist` |
 | `Route` | 事件路径 → 单元，确定不了报 `Rescan`；不能 panic |
-| `Identify` | 归属：会话键 + 工作目录或父会话至少一个（`SourceProject.Check`）；不确定返回 `ErrProjectUnknown` |
+| `Identify` | 归属：会话键 + 工作目录或父会话至少一个（`SourceProject.Check`）；不确定返回 `ErrProjectUnknown`，暂时读不了则原样返回错误，由采集重试 |
 | `Parse` | 一批行与新 cursor；错误 = 暂时不可读，`ErrBroken` = 来源变化前不再重试；坏记录只记诊断 |
 
 | 模式 | 来源 | `Parse` |

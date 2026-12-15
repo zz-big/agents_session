@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -118,7 +119,7 @@ func (r *rig) idleAfter(t *testing.T, since time.Time) {
 }
 
 func (r *rig) use(p provider.Provider) {
-	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour, Debounce: 10 * time.Millisecond, MaxBatchBytes: 1}, []provider.Provider{p}, r.s, r.w, everything{})
+	r.e = capture.New(capture.Options{ReconcileInterval: time.Hour, Debounce: activePoll, ActiveWindow: time.Hour, MaxBatchBytes: 1}, []provider.Provider{p}, r.s, r.w, everything{})
 }
 func TestInitialCaptureAndUnchangedReconcile(t *testing.T) {
 	r := newRig(t, 1)
@@ -361,4 +362,66 @@ func TestReplaceUnitIsRereadWholeAndReplacesItsRows(t *testing.T) {
 	if st, _, _ := r.s.SourceState(context.Background(), r.ref); st.Cursor != nil {
 		t.Fatalf("replace unit saved a cursor %q", st.Cursor)
 	}
+}
+
+type flaky struct {
+	*testkit.Provider
+	stat, inventory atomic.Int32
+}
+
+var errUnreadable = errors.New("temporarily unreadable")
+
+func (p *flaky) Stat(ctx context.Context, ref model.SourceRef) (provider.Unit, error) {
+	if p.stat.Add(-1) >= 0 {
+		return provider.Unit{}, errUnreadable
+	}
+	return p.Provider.Stat(ctx, ref)
+}
+
+func (p *flaky) Inventory(ctx context.Context) (provider.Inventory, error) {
+	if p.inventory.Add(-1) >= 0 {
+		return provider.Inventory{}, errUnreadable
+	}
+	return p.Provider.Inventory(ctx)
+}
+
+func (r *rig) recovered(t *testing.T) {
+	t.Helper()
+	wait(t, func() bool {
+		st, ok, err := r.s.SourceState(context.Background(), r.ref)
+		return err == nil && ok && st.LastError == nil && r.e.Status().Agents[0].Errors == 0
+	})
+	r.idle(t)
+}
+
+func TestOneFailedInventoryIsRetriedBeforeTheNextReconcile(t *testing.T) {
+	r := newRig(t, 1)
+	p := &flaky{Provider: r.p}
+	p.inventory.Store(2)
+	r.use(p)
+	r.run()
+	r.recovered(t)
+}
+
+func TestARecentSourceIsStillPolledAfterItCouldNotBeRead(t *testing.T) {
+	r := newRig(t, 1)
+	p := &flaky{Provider: r.p}
+	r.use(p)
+	r.run()
+	r.idle(t)
+	p.stat.Store(3)
+	wait(t, func() bool { return p.stat.Load() < 0 })
+	r.recovered(t)
+	parses := r.p.Parses(r.ref)
+	f, err := os.OpenFile(r.ref.Path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("third\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, func() bool { return r.p.Parses(r.ref) > parses })
 }

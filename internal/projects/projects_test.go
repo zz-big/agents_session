@@ -18,9 +18,15 @@ import (
 	"asx/internal/testkit"
 )
 
-type described struct{ *testkit.Provider }
+type described struct {
+	*testkit.Provider
+	fail *error
+}
 
 func (p described) Identify(_ context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+	if *p.fail != nil {
+		return provider.SourceProject{}, *p.fail
+	}
 	name := filepath.Base(ref.Path)
 	cwd := "/work/a"
 	if name == "b.log" {
@@ -35,7 +41,7 @@ func (p described) Identify(_ context.Context, ref model.SourceRef) (provider.So
 func setup(t *testing.T) (*projects.Manager, described, string, map[string]provider.Unit) {
 	t.Helper()
 	home, dir := t.TempDir(), t.TempDir()
-	p := described{testkit.NewProvider(home)}
+	p := described{testkit.NewProvider(home), new(error)}
 	p.SetMode(func(ref model.SourceRef) provider.Mode {
 		if filepath.Base(ref.Path) == "index.log" {
 			return provider.Annotation
@@ -208,5 +214,31 @@ func TestAnnotationCommitCoversOnlySelectedSessions(t *testing.T) {
 	}
 	if snap := m.Snapshot(); len(snap.Issues) != 0 {
 		t.Fatalf("annotation reported as an ownership issue: %+v", snap.Issues)
+	}
+}
+
+func TestOnlyAReadFailureIsIdentifiedAgainWithoutAChange(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		err     error
+		retried bool
+	}{
+		{"unreadable", errors.New("temporarily unreadable"), true},
+		{"unknown project", provider.ErrProjectUnknown, false},
+		{"broken", provider.ErrBroken, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, p, _, units := setup(t)
+			ctx := context.Background()
+			*p.fail = tc.err
+			selectPaths(t, m, "/work/a")
+			if err := m.Admit(ctx, p, units["a"]); !errors.Is(err, projects.ErrExcluded) || errors.Is(err, projects.ErrUnidentified) != tc.retried {
+				t.Fatalf("Admit while failing: %v", err)
+			}
+			*p.fail = nil
+			if err := m.Admit(ctx, p, units["a"]); (err == nil) != tc.retried {
+				t.Fatalf("Admit after the failure: %v", err)
+			}
+		})
 	}
 }

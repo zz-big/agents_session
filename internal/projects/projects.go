@@ -13,7 +13,10 @@ import (
 	"asx/internal/provider"
 )
 
-var ErrExcluded = errors.New("projects: source excluded")
+var (
+	ErrExcluded     = errors.New("projects: source excluded")
+	ErrUnidentified = errors.New("projects: project could not be read")
+)
 
 type Grant struct {
 	Project provider.SourceProject
@@ -72,7 +75,7 @@ func (m *Manager) inspect(ctx context.Context, p provider.Provider, u provider.U
 	m.catalogMu.Lock()
 	previous, exists := m.sources[u.Ref]
 	m.catalogMu.Unlock()
-	if exists && previous.mode == u.Mode && previous.fingerprint == u.Fingerprint {
+	if exists && previous.mode == u.Mode && previous.fingerprint == u.Fingerprint && !errors.Is(previous.err, ErrUnidentified) {
 		return previous, previous.err
 	}
 	out := source{mode: u.Mode, fingerprint: u.Fingerprint}
@@ -83,6 +86,9 @@ func (m *Manager) inspect(ctx context.Context, p provider.Provider, u provider.U
 		}
 		if out.err != nil && ctx.Err() != nil {
 			return source{}, ctx.Err()
+		}
+		if out.err != nil && !errors.Is(out.err, provider.ErrProjectUnknown) && !errors.Is(out.err, provider.ErrBroken) {
+			out.err = fmt.Errorf("%w: %w", ErrUnidentified, out.err)
 		}
 		if out.err == nil && out.project.Cwd != "" {
 			out.project.Cwd = filepath.Clean(out.project.Cwd)
