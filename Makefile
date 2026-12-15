@@ -11,7 +11,7 @@ NAME := asx$(if $(CHANNEL),-$(CHANNEL))
 BIN := bin$(if $(CHANNEL),/$(CHANNEL))
 CHANNEL_FLAG = -ldflags "-X asx/internal/config.channel=$(CHANNEL)"
 ifneq ($(CHANNEL),)
-ifneq ($(filter install uninstall app install-app uninstall-app,$(MAKECMDGOALS)),)
+ifneq ($(filter install uninstall app dmg install-app uninstall-app,$(MAKECMDGOALS)),)
 $(error $(MAKECMDGOALS) is for asx only; install the $(NAME) skill from the settings of its app)
 endif
 endif
@@ -89,22 +89,24 @@ uninstall:
 	-rmdir $(SKILL_HOME)
 
 # A local asx.app: arm64 and x86_64 merged, the CLI next to the app binary so
-# the app can link it, ad-hoc signed. Not notarized, so it is for this Mac only.
+# the app can link it, ad-hoc signed. Not notarized: macOS asks before a
+# downloaded copy opens for the first time.
 VERSION ?= 0.1.0
 BUNDLE_ID ?= local.asx.desktop
 APP := bin/app.noindex/asx.app
 INSTALLED_APP := $(HOME)/Applications/asx.app
 ARCHS := arm64 amd64
 APP_RUNNING = pgrep -qf '$(INSTALLED_APP)/Contents/MacOS/asx-app'
-.PHONY: app install-app uninstall-app icon
+.PHONY: app dmg install-app uninstall-app icon
 app: frontend-dist
 	rm -rf bin/app.noindex bin/arch
 	for arch in $(ARCHS); do \
-		GOARCH=$$arch CGO_ENABLED=1 go build -o bin/arch/$$arch/asx-app ./cmd/asx-app || exit 1; \
-		GOARCH=$$arch go build -o bin/arch/$$arch/asx ./cmd/asx || exit 1; \
+		GOARCH=$$arch CGO_ENABLED=1 go build -trimpath -o bin/arch/$$arch/asx-app ./cmd/asx-app || exit 1; \
+		GOARCH=$$arch go build -trimpath -o bin/arch/$$arch/asx ./cmd/asx || exit 1; \
 	done
 	install -d $(APP)/Contents/MacOS $(APP)/Contents/Resources
 	cp scripts/asx.icns $(APP)/Contents/Resources/asx.icns
+	sh scripts/licenses.sh > $(APP)/Contents/Resources/Licenses.txt
 	lipo -create -output $(APP)/Contents/MacOS/asx-app $(foreach a,$(ARCHS),bin/arch/$(a)/asx-app)
 	lipo -create -output $(APP)/Contents/MacOS/asx $(foreach a,$(ARCHS),bin/arch/$(a)/asx)
 	sed -e 's/@BUNDLE_ID@/$(BUNDLE_ID)/' -e 's/@VERSION@/$(VERSION)/' -e "s/@BUILD@/$$(git rev-list --count HEAD)/" \
@@ -112,6 +114,17 @@ app: frontend-dist
 	codesign --force --sign - $(APP)/Contents/MacOS/asx
 	codesign --force --sign - --identifier $(BUNDLE_ID) $(APP)
 	rm -rf bin/arch
+
+# The download: a disk image with a link to Applications, and its checksum.
+DMG := asx-$(VERSION).dmg
+dmg: app
+	rm -rf bin/dmg.noindex bin/release
+	install -d bin/dmg.noindex bin/release
+	ditto $(APP) bin/dmg.noindex/asx.app
+	ln -s /Applications bin/dmg.noindex/Applications
+	hdiutil create -volname asx -srcfolder bin/dmg.noindex -fs HFS+ -format ULMO bin/release/$(DMG)
+	rm -rf bin/dmg.noindex
+	cd bin/release && shasum -a 256 $(DMG) > $(DMG).sha256
 
 icon:
 	rm -rf bin/asx.iconset

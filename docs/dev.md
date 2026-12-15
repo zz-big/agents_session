@@ -15,7 +15,8 @@
 | `make dev-cli` | 编译 `bin/dev/asx-dev`；`asx` 始终指已安装的正式版 |
 | `make dev-shell` | 同上，再进入 `PATH` 里有 `asx-dev` 的子 shell |
 | `make dev-asx ARGS="..." [RUNNER="/usr/bin/time -l"]` | 跑一条 `asx-dev` 命令 |
-| `make app` | 组装 `bin/app.noindex/asx.app`（`.noindex` 让 Spotlight 不收录这份构建产物）：arm64 与 x86_64 合并，`asx` 放在 `Contents/MacOS` 供 App 链接，临时签名（ad-hoc），未公证，只供本机 |
+| `make app` | 组装 `bin/app.noindex/asx.app`（`.noindex` 让 Spotlight 不收录这份构建产物）：arm64 与 x86_64 合并，`asx` 放在 `Contents/MacOS` 供 App 链接，临时签名（ad-hoc），未公证；`scripts/licenses.sh` 把编进去的依赖的许可文本写进 `Contents/Resources/Licenses.txt`，缺一份就失败 |
+| `make dmg [VERSION=0.1.0]` | 把 `asx.app` 打成 `bin/release/asx-<版本>.dmg` 并附 SHA-256，见[发布](#发布) |
 | `make icon` | 由 `scripts/icon-mask.png`（松鼠剪影蒙版，白为填充）经 `scripts/icon.swift` 重画各尺寸，再用 `iconutil` 生成提交在库里的 `scripts/asx.icns`，并生成菜单栏模板图标 `cmd/asx-app/tray.png`（黑色加透明，系统按浅色或深色菜单栏着色）；`make app` 只复制这份 icns，构建不需要 Swift |
 | `make install-app` / `make uninstall-app` | 把 `asx.app` 装到 `~/Applications` 或移除；App 运行时拒绝；移除时只删指向它的 `~/.local/bin/asx` 链接 |
 | `make install` / `make uninstall` | 见 [client.md](client.md#安装) |
@@ -53,6 +54,14 @@ OpenCode 没有对账：它存在会原地改写的库里，要先按采集时�
 - 私有词表不在 CI 上，个人信息检查在 CI 只查路径与邮箱。
 - `go.mod` 的 `go` 行写到最新补丁版本，因为 `govulncheck` 按构建所用的标准库报漏洞；低于它的 Go 会自动下载该版本。`govulncheck` 报标准库漏洞时，提高这一行。
 - Action 按提交哈希锁定，防止标签被改指；`.github/dependabot.yml` 每周提示升级。Go 与 npm 依赖只收 Dependabot 安全更新。
+
+## 发布
+
+推送 `v*` 标签后，`.github/workflows/release.yml` 跑 `make all`、`make stack-test`、`make dmg`，把 dmg 与校验值存成 GitHub 的预发布草稿；人工看过再公开。版本号取自标签。说明文字在 `.github/release-notes.md`。
+
+- 只发 CI 打的包：内容与标签对得上，且打包前跑过全部测试。`make app` 用 `-trimpath`，本机路径不进二进制。
+- 未公证：需要付费的苹果开发者账号。用户首次打开要在系统设置里放行；有账号后在 `make app` 换成正式签名，并在发布流程里加公证。
+- Intel 版由 arm64 机器交叉编译，没有在 Intel 机器上运行过。
 
 ## 测试工具
 

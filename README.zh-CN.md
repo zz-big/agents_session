@@ -19,13 +19,19 @@ asx 为 macOS 上的编程 agent 本地会话建立索引，方便搜索，并�
 
 ## 安装
 
-需要 macOS 12+、Xcode 命令行工具、Go 1.26、Node 22.18+。
+需要 macOS 12 或更高版本。
+
+1. 在本仓库 GitHub 页面的 **Releases** 下载 `.dmg`，打开后把 asx 拖进“应用程序”。
+2. 打开 asx。它没有经过苹果公证，首次打开会被 macOS 拦截：关掉警告，到“系统设置 → 隐私与安全性”点“仍要打开”。
+3. 选择项目文件夹，在设置中安装 skill。
+
+asx 会把命令链接到 `~/.local/bin/asx`；如果 `PATH` 里没有 `~/.local/bin`，需要自己加上。asx 不检查更新：更新时先从菜单栏退出，再用新下载的 App 替换。
+
+也可以自己编译，需要 Xcode 命令行工具、Go 1.26、Node 22.18+：
 
 ```bash
-make install-app
+make install-app  # 装到 ~/Applications
 ```
-
-从 `~/Applications` 打开 asx，选择项目文件夹，在设置中安装 skill。
 
 ## 使用
 

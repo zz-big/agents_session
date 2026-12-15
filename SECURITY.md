@@ -4,9 +4,9 @@ asx reads coding-agent sessions, which often contain source code, file paths and
 
 ## Reporting
 
-Please report a vulnerability privately through GitHub: on this repository's **Security** tab, choose **Report a vulnerability**. Do not open a public issue for it. Include the asx commit you used, what you did, and what happened.
+Please report a vulnerability privately through GitHub: on this repository's **Security** tab, choose **Report a vulnerability**. Do not open a public issue for it. Include the asx release or commit you used, what you did, and what happened.
 
-This is a personal project maintained in spare time: expect an acknowledgement within a week and a fix as soon as is practical. Only the latest commit on `main` is supported.
+This is a personal project maintained in spare time: expect an acknowledgement within a week and a fix as soon as is practical. Only the latest release and the latest commit on `main` are supported.
 
 ## In scope
 

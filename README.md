@@ -19,13 +19,19 @@ Supported agents: Codex, Claude Code, OpenCode, Grok Build, Kimi, DeepSeek Harne
 
 ## Install
 
-Requires macOS 12+, Xcode command line tools, Go 1.26 and Node 22.18+.
+Requires macOS 12 or later.
+
+1. Download the `.dmg` from **Releases** on this repository's GitHub page, open it and drag asx to Applications.
+2. Open asx. It is not notarized by Apple, so macOS blocks the first launch: close the warning, then choose **Open Anyway** under **System Settings > Privacy & Security**.
+3. Choose project folders, and install the skill from Settings.
+
+asx links its command to `~/.local/bin/asx`; add `~/.local/bin` to your `PATH` if it is not there. asx never checks for updates: to update, quit it from the menu bar and replace the app with a newer download.
+
+To build it yourself instead, with Xcode command line tools, Go 1.26 and Node 22.18+:
 
 ```bash
-make install-app
+make install-app  # installs to ~/Applications
 ```
-
-Open asx from `~/Applications`, choose project folders, and install the skill from Settings.
 
 ## Usage
 
