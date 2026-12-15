@@ -425,3 +425,46 @@ func TestARecentSourceIsStillPolledAfterItCouldNotBeRead(t *testing.T) {
 	}
 	wait(t, func() bool { return r.p.Parses(r.ref) > parses })
 }
+
+func TestTheErrorOfASourceThatIsGoneIsClearedAndItsDataStays(t *testing.T) {
+	for _, restart := range []bool{false, true} {
+		r := newRig(t, 2)
+		r.run()
+		r.idle(t)
+		r.p.SetFail(func(ref model.SourceRef) error {
+			if ref == r.ref {
+				return errUnreadable
+			}
+			return nil
+		})
+		write(t, r.ref.Path, "replacement\n")
+		r.e.ReconcileNow()
+		wait(t, func() bool { return r.e.Status().Agents[0].Errors == 1 })
+		r.idle(t)
+		if restart {
+			r.stop(t)
+			r.use(r.p)
+			r.ctx, r.cancel = context.WithCancel(context.Background())
+			r.stopped = false
+		}
+		if err := os.Remove(r.ref.Path); err != nil {
+			t.Fatal(err)
+		}
+		if restart {
+			r.run()
+		} else {
+			r.e.ReconcileNow()
+		}
+		wait(t, func() bool {
+			failed, err := r.s.SourceErrors(context.Background(), 0)
+			return err == nil && len(failed) == 0
+		})
+		r.idle(t)
+		if n := r.e.Status().Agents[0].Errors; n != 0 {
+			t.Fatalf("restart %v: errors %d, want 0", restart, n)
+		}
+		if _, err := r.s.GetSession(context.Background(), model.SessionKey{Agent: testkit.Agent, NativeID: "a"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

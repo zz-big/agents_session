@@ -130,8 +130,12 @@ func (p *Provider) Inventory(ctx context.Context) (provider.Inventory, error) {
 		}
 	}
 	for i, u := range inv.Units {
-		if inv.Units[i], err = p.withSummary(ctx, u); err != nil {
-			return provider.Inventory{}, err
+		known, err := p.withSummary(ctx, u)
+		if ctx.Err() != nil {
+			return provider.Inventory{}, ctx.Err()
+		}
+		if err == nil {
+			inv.Units[i] = known
 		}
 	}
 	return inv, nil

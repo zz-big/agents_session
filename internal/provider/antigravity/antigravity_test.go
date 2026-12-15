@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"asx/internal/model"
@@ -140,5 +141,24 @@ func TestSummaryChangesReidentifyAndReparseTheSession(t *testing.T) {
 			t.Fatalf("titles after %+v: %+v, %v", r, res.Batch.Titles, err)
 		}
 		cursor = res.Next
+	}
+}
+
+func TestAnUnreadableSummaryDatabaseAffectsOnlyItsOwnApp(t *testing.T) {
+	home := t.TempDir()
+	put(t, filepath.Join(home, transcript(desktop, "session-main")), providertest.Fixture(t, "main"))
+	put(t, filepath.Join(home, transcript(cli, "session-cli")), providertest.Fixture(t, "cli"))
+	put(t, filepath.Join(home, desktop, summariesName), summaries(t, row{"session-main", "", example, "", "antigravity"}))
+	put(t, filepath.Join(home, cli, summariesName), "not a database")
+	p, ctx := antigravity.New(home, testkit.Snapshots{T: t}), context.Background()
+	inv, err := p.Inventory(ctx)
+	if err != nil || len(inv.Units) != 2 || len(inv.Watch) != 2 {
+		t.Fatalf("Inventory: %+v, %v", inv, err)
+	}
+	for _, u := range inv.Units {
+		_, err := p.Identify(ctx, u.Ref)
+		if broken := strings.Contains(u.Ref.Path, "antigravity-cli"); (err != nil) != broken || errors.Is(err, provider.ErrProjectUnknown) {
+			t.Fatalf("Identify %s: %v", u.Ref.Path, err)
+		}
 	}
 }

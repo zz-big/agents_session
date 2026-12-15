@@ -167,8 +167,7 @@ func (s *runState) enqueueRef(p provider.Provider, ref model.SourceRef) error {
 func (s *runState) enqueueStat(p provider.Provider, ref model.SourceRef, u provider.Unit, err error) error {
 	if errors.Is(err, fs.ErrNotExist) {
 		delete(s.recent, ref)
-		s.forget(ref)
-		return nil
+		return s.forget(ref)
 	}
 	if err != nil {
 		if s.ctx.Err() != nil {
@@ -209,8 +208,7 @@ func (s *runState) enqueue(p provider.Provider, u provider.Unit) error {
 	if errors.Is(err, projects.ErrExcluded) {
 		delete(s.pending, ref)
 		delete(s.recent, ref)
-		s.forget(ref)
-		return nil
+		return s.forget(ref)
 	}
 	if err != nil {
 		if s.ctx.Err() != nil {
@@ -275,7 +273,9 @@ func (s *runState) reconcile() error {
 		if err := s.engine.projects.Observe(s.ctx, p, units); err != nil {
 			return err
 		}
-		s.forgetUndiscovered(agents[i].Agent, units)
+		if err := s.forgetUndiscovered(agents[i].Agent, units); err != nil {
+			return err
+		}
 		for _, u := range units {
 			if s.isActive(u.Ref) {
 				s.recheck[u.Ref] = p
@@ -484,22 +484,36 @@ func (s *runState) pollRecent() {
 	}
 }
 
-func (s *runState) forget(ref model.SourceRef) {
-	if _, ok := s.failures[ref]; !ok {
-		return
+func (s *runState) forget(ref model.SourceRef) error {
+	if s.isActive(ref) {
+		return nil
 	}
-	delete(s.failures, ref)
+	if _, ok := s.failures[ref]; ok {
+		delete(s.failures, ref)
+		s.changed = true
+	}
+	st, ok, err := s.engine.store.SourceState(s.ctx, ref)
+	if err != nil || !ok || st.LastError == nil {
+		return err
+	}
 	s.changed = true
+	return s.engine.store.Apply(s.ctx, st, model.Batch{})
 }
 
-func (s *runState) forgetUndiscovered(agent model.Agent, units []provider.Unit) {
+func (s *runState) forgetUndiscovered(agent model.Agent, units []provider.Unit) error {
 	found := make(map[model.SourceRef]bool, len(units))
 	for _, u := range units {
 		found[u.Ref] = true
 	}
-	for ref := range s.failures {
-		if ref.Agent == agent && !found[ref] {
-			s.forget(ref)
+	failed, err := s.engine.store.SourceErrors(s.ctx, 0)
+	if err != nil {
+		return err
+	}
+	for _, f := range failed {
+		if f.Ref.Agent == agent && !found[f.Ref] {
+			if err := s.forget(f.Ref); err != nil {
+				return err
+			}
 		}
 	}
 	for ref := range s.annotated {
@@ -512,6 +526,7 @@ func (s *runState) forgetUndiscovered(agent model.Agent, units []provider.Unit) 
 			delete(s.recent, ref)
 		}
 	}
+	return nil
 }
 
 func compareRefs(a, b model.SourceRef) int {

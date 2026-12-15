@@ -12,10 +12,15 @@ import (
 	"asx/internal/store"
 )
 
+type Store interface {
+	store.Writer
+	SourceErrors(ctx context.Context, limit int) ([]store.SourceError, error)
+}
+
 type Engine struct {
 	cfg       Options
 	providers []provider.Provider
-	store     store.Writer
+	store     Store
 	projects  Scope
 	watcher   fswatch.Watcher
 	mu        sync.Mutex
@@ -26,7 +31,7 @@ type Engine struct {
 	subs      map[chan struct{}]struct{}
 }
 
-func New(cfg Options, providers []provider.Provider, st store.Writer, w fswatch.Watcher, scope Scope) *Engine {
+func New(cfg Options, providers []provider.Provider, st Store, w fswatch.Watcher, scope Scope) *Engine {
 	if scope == nil {
 		panic("capture: project scope is required")
 	}

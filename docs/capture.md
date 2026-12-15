@@ -43,7 +43,7 @@
 - **批次校验**：行属于同一会话且工作目录一致、必采字段齐全（`model.Batch.Check`）、`Annotation` 只含标题与诊断；否则 `capture.ErrConflict`。
 - **重置**：`Reset` 或解析器版本变化时删该来源数据重读；一轮内第二次 `Reset` 算损坏。
 - **出错**：保留 cursor，不影响其他来源。损坏（`provider.ErrBroken`、`capture.ErrConflict`、panic）在指纹与解析器版本不变时不再重试；其余错误等下次对账或事件。
-- **来源消失**（`fs.ErrNotExist`）：保留数据。
+- **来源消失**（`fs.ErrNotExist`）或不再属于所选项目：保留数据，清掉它的错误；App 没运行时消失的在下次对账清。
 - **调度**：同一来源不并发，总并发有上限，最近修改的优先；暂停后不启动新解析，退出时写完已产出的批次。
 - **派生**：写入前推导 `RepoID`、填诊断时间，provider 保持确定性。
 
