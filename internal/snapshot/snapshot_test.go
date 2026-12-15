@@ -58,3 +58,40 @@ func TestAcquireNeverWritesTheSources(t *testing.T) {
 		t.Fatalf("source directory gained files: %v", entries)
 	}
 }
+
+func TestOnlyCopiesNoProcessHoldsAreRemoved(t *testing.T) {
+	_, src := sources(t)
+	root := t.TempDir()
+	acquire := func() (*Store, string) {
+		t.Helper()
+		s := New(root)
+		files, release, err := s.Acquire(context.Background(), src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release()
+		return s, files[0]
+	}
+	exists := func(path string) bool {
+		_, err := os.Stat(path)
+		return err == nil
+	}
+	crashed, left := acquire()
+	running, held := acquire()
+	defer running.Close()
+	if !exists(left) {
+		t.Fatal("copies of a running process were removed")
+	}
+	if err := crashed.owned.Close(); err != nil {
+		t.Fatal(err)
+	}
+	unrelated := filepath.Join(root, "unrelated")
+	if err := os.Mkdir(unrelated, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	next, _ := acquire()
+	defer next.Close()
+	if exists(left) || !exists(held) || !exists(unrelated) {
+		t.Fatalf("left %v, held %v, unrelated %v; want only the first gone", exists(left), exists(held), exists(unrelated))
+	}
+}

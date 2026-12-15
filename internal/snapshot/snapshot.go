@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -25,6 +26,7 @@ type Store struct {
 
 	mu        sync.Mutex
 	dir       string
+	owned     *os.File
 	sets      map[string]*snap
 	closed    bool
 	cleanup   []error
@@ -98,14 +100,9 @@ func (s *Store) take(ctx context.Context, sources []string, stamps []stamp) (*sn
 		return nil, fmt.Errorf("snapshot: %s: %w", sources[0], fs.ErrNotExist)
 	}
 	if s.dir == "" {
-		if err := os.MkdirAll(s.root, 0o700); err != nil {
+		if err := s.claim(); err != nil {
 			return nil, err
 		}
-		dir, err := os.MkdirTemp(s.root, "process-")
-		if err != nil {
-			return nil, err
-		}
-		s.dir = dir
 	}
 	for range Attempts {
 		if err := ctx.Err(); err != nil {
@@ -134,6 +131,67 @@ func (s *Store) take(ctx context.Context, sources []string, stamps []stamp) (*sn
 		stamps = after
 	}
 	return nil, fmt.Errorf("%w: %s", ErrUnstable, sources[0])
+}
+
+const ownedPrefix = "owned-"
+
+func (s *Store) claim() (err error) {
+	if err := os.MkdirAll(s.root, 0o700); err != nil {
+		return err
+	}
+	root, err := lock(s.root, syscall.LOCK_EX)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, root.Close()) }()
+	if err := removeAbandoned(s.root); err != nil {
+		return err
+	}
+	dir, err := os.MkdirTemp(s.root, ownedPrefix)
+	if err != nil {
+		return err
+	}
+	owned, err := lock(dir, syscall.LOCK_EX|syscall.LOCK_NB)
+	if err != nil {
+		return errors.Join(err, os.RemoveAll(dir))
+	}
+	s.dir, s.owned = dir, owned
+	return nil
+}
+
+func removeAbandoned(root string) error {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), ownedPrefix) {
+			continue
+		}
+		dir := filepath.Join(root, e.Name())
+		free, err := lock(dir, syscall.LOCK_EX|syscall.LOCK_NB)
+		if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := errors.Join(os.RemoveAll(dir), free.Close()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func lock(dir string, how int) (*os.File, error) {
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), how); err != nil {
+		return nil, errors.Join(fmt.Errorf("snapshot: lock %s: %w", dir, err), f.Close())
+	}
+	return f, nil
 }
 
 func (s *Store) copyOnce(sources []string, stamps []stamp) (*snap, error) {
@@ -207,7 +265,7 @@ func (s *Store) Close() error {
 	s.sets = nil
 	errs := s.cleanup
 	if s.dir != "" {
-		errs = append(errs, os.RemoveAll(s.dir))
+		errs = append(errs, os.RemoveAll(s.dir), s.owned.Close())
 	}
 	return errors.Join(errs...)
 }
