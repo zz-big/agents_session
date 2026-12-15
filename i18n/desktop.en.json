@@ -118,7 +118,7 @@
   "update": "Update",
   "foreignSkill": "A skill with the same name already exists; asx leaves it alone",
   "skillUnsupported": "No skill support",
-  "commandUnsupported": "This build ships no command",
+  "commandUnsupported": "Move asx to Applications and reopen it to get the command",
   "remoteAccess": "Remote access",
   "remoteInbound": "Access to this Mac",
   "remoteAllowAccess": "Allow access",

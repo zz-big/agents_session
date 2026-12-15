@@ -504,3 +504,11 @@ func TestDetectWithoutDatabaseOrCapture(t *testing.T) {
 		t.Fatal("detection ignored cancellation")
 	}
 }
+
+func TestOnlyACopyOnAWritableVolumeLinksItsCommand(t *testing.T) {
+	for path, want := range map[string]bool{"/bin/ls": true, t.TempDir(): false} {
+		if got, err := onReadOnlyVolume(path); err != nil || got != want {
+			t.Fatalf("%s: read-only %v, %v; want %v", path, got, err, want)
+		}
+	}
+}

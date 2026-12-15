@@ -241,6 +241,10 @@ func bundledCommand() (string, error) {
 	if exe, err = filepath.EvalSymlinks(exe); err != nil {
 		return "", fmt.Errorf("app: resolve executable: %w", err)
 	}
+	temporary, err := onReadOnlyVolume(exe)
+	if err != nil || temporary {
+		return "", err
+	}
 	command := filepath.Join(filepath.Dir(exe), config.Name())
 	info, err := os.Stat(command)
 	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular() {
@@ -250,6 +254,15 @@ func bundledCommand() (string, error) {
 		return "", fmt.Errorf("app: inspect bundled command: %w", err)
 	}
 	return command, nil
+}
+
+func onReadOnlyVolume(path string) (bool, error) {
+	const mountReadOnly = 1
+	var volume syscall.Statfs_t
+	if err := syscall.Statfs(path, &volume); err != nil {
+		return false, fmt.Errorf("app: inspect volume: %w", err)
+	}
+	return volume.Flags&mountReadOnly != 0, nil
 }
 
 func skillRoots(ps []provider.Provider) map[model.Agent]string {

@@ -215,7 +215,7 @@ func (i *Installer) InstallCLI() error {
 	}
 	switch state {
 	case Unsupported:
-		return fmt.Errorf("install: no %s command ships with this app: %w", i.name, errors.ErrUnsupported)
+		return fmt.Errorf("install: this copy of the app has no %s command to link; open asx from Applications: %w", i.name, errors.ErrUnsupported)
 	case Installed, Foreign:
 		return nil
 	}

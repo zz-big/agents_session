@@ -118,7 +118,7 @@
   "update": "更新",
   "foreignSkill": "已有同名 skill，asx 不改动",
   "skillUnsupported": "不支持 skill",
-  "commandUnsupported": "这个版本没有附带命令行",
+  "commandUnsupported": "把 asx 移到“应用程序”后重新打开，才有命令行",
   "remoteAccess": "远程访问",
   "remoteInbound": "访问这台 Mac",
   "remoteAllowAccess": "允许访问",
