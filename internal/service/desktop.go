@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"asx/internal/capture"
 	"asx/internal/install"
 	"asx/internal/model"
 	"asx/internal/projects"
@@ -29,7 +30,7 @@ var ErrNoShell = errors.New("desktop: no window to show dialogs or open files fr
 
 type DesktopDeps struct {
 	Scope      *projects.Manager
-	Control    *Control
+	Control    *capture.Engine
 	Agents     []Agent
 	AgentRoots func(context.Context) ([]string, error)
 	Health     func(context.Context) (map[model.Agent]AgentHealth, error)
@@ -42,7 +43,7 @@ type DesktopDeps struct {
 
 type Desktop struct {
 	scope      *projects.Manager
-	control    *Control
+	control    *capture.Engine
 	agentRoots func(context.Context) ([]string, error)
 	health     func(context.Context) (map[model.Agent]AgentHealth, error)
 	agents     []Agent

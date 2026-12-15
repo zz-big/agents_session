@@ -64,7 +64,7 @@ type remoteFinding struct {
 	Error    *string  `json:"error"`
 }
 
-func remoteStatus(cfg config.Config, _ dependencies) remoteFinding {
+func remoteStatus(cfg config.Config) remoteFinding {
 	var f remoteFinding
 	hosts, err := remote.LoadMachines(cfg.DataDir)
 	f.Machines = hosts
@@ -136,7 +136,7 @@ func collectStatus(ctx context.Context, cfg config.Config, limit int, d dependen
 			v.Database.Readable = true
 		}
 	}
-	v.Remote = remoteStatus(cfg, d)
+	v.Remote = remoteStatus(cfg)
 	return v, ctx.Err()
 }
 

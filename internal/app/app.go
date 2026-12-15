@@ -27,13 +27,12 @@ import (
 )
 
 type Core struct {
-	Control *service.Control
+	Control *capture.Engine
 	Desktop *service.Desktop
 
 	store     store.Store
 	snapshots *snapshot.Store
 	lock      *os.File
-	engine    *capture.Engine
 	remote    RemoteHost
 	scope     *projects.Manager
 	cancel    context.CancelFunc
@@ -117,7 +116,7 @@ func openCore(cfg config.Config) (*Core, []provider.Provider, error) {
 		return nil, nil, errors.Join(err, st.Close(), lock.Close())
 	}
 	eng := capture.New(captureOptions(cfg), ps, st, fswatch.New(), scope)
-	return &Core{Control: service.NewControl(eng), store: st, snapshots: snaps, lock: lock, engine: eng, scope: scope}, ps, nil
+	return &Core{Control: eng, store: st, snapshots: snaps, lock: lock, scope: scope}, ps, nil
 }
 
 func openScope(cfg config.Config) (*snapshot.Store, []provider.Provider, *projects.Manager, error) {
@@ -166,7 +165,7 @@ func (c *Core) Start() {
 	c.wg.Add(1)
 	go func() {
 		defer c.wg.Done()
-		if err := c.engine.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		if err := c.Control.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			fmt.Fprintln(os.Stderr, "capture:", err)
 		}
 	}()

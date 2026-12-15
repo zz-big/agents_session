@@ -28,7 +28,6 @@ const (
 	eventFlagKernelDropped   eventFlags = 0x00000004
 	eventFlagEventIDsWrapped eventFlags = 0x00000008
 	eventFlagRootChanged     eventFlags = 0x00000020
-	eventFlagItemCreated     eventFlags = 0x00000100
 )
 
 var (
@@ -38,7 +37,6 @@ var (
 
 type nativeEvent struct {
 	Path  string
-	ID    uint64
 	Flags eventFlags
 }
 
@@ -228,7 +226,6 @@ func goFSEventsCallback(
 
 	pathValues := unsafe.Slice(paths, n)
 	flagValues := unsafe.Slice(flags, n)
-	idValues := unsafe.Slice(ids, n)
 	events := make([]nativeEvent, 0, n)
 	copiedBytes := 0
 	for i := range n {
@@ -258,7 +255,6 @@ func goFSEventsCallback(
 		}
 		events = append(events, nativeEvent{
 			Path:  C.GoStringN(pathValues[i], C.int(pathLen)),
-			ID:    uint64(idValues[i]),
 			Flags: eventFlags,
 		})
 		copiedBytes += pathLen

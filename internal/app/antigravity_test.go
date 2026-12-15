@@ -37,7 +37,7 @@ func TestAntigravitySessionWrittenBeforeItsSummaryIsCapturedWithItsTitleOnTheNex
 		t.Fatal(err)
 	}
 	c.Start()
-	eventually(t, func() bool { s := c.engine.Status(); return s.LastReconcile != nil && s.PendingParses == 0 })
+	eventually(t, func() bool { s := c.Control.Status(); return s.LastReconcile != nil && s.PendingParses == 0 })
 	if _, err := db.Exec(`INSERT INTO conversation_summaries VALUES ('session-ag', 'Greeting', '["file:///workspace/demo"]', '', 'antigravity')`); err != nil {
 		t.Fatal(err)
 	}

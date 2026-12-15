@@ -31,11 +31,11 @@ func (p *Projects) Selected() []string { return p.scope.Selected() }
 
 type Capture struct {
 	scope   *projects.Manager
-	control *Control
+	control *capture.Engine
 	start   func()
 }
 
-func NewCapture(scope *projects.Manager, control *Control, start func()) *Capture {
+func NewCapture(scope *projects.Manager, control *capture.Engine, start func()) *Capture {
 	return &Capture{scope: scope, control: control, start: start}
 }
 
@@ -89,7 +89,7 @@ func (c *Capture) UntilIdle(ctx context.Context) (capture.Status, error) {
 
 func (c *Capture) Status() capture.Status { return c.control.Status() }
 
-func selectProjects(ctx context.Context, scope *projects.Manager, control *Control, paths []string) (projects.Snapshot, error) {
+func selectProjects(ctx context.Context, scope *projects.Manager, control *capture.Engine, paths []string) (projects.Snapshot, error) {
 	snapshot, err := scope.Select(ctx, paths)
 	if err != nil {
 		return projects.Snapshot{}, err

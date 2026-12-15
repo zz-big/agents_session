@@ -158,9 +158,7 @@ type query struct {
 
 func (q *query) bind(fs *flag.FlagSet, here string) {
 	fs.StringVar(&q.machine, "machine", "", "query this other machine instead of this one")
-	if here != "" {
-		fs.BoolVar(&q.here, "here", false, here)
-	}
+	fs.BoolVar(&q.here, "here", false, here)
 	q.filters.bind(fs)
 }
 
