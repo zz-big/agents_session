@@ -459,10 +459,10 @@ func TestTheErrorOfASourceThatIsGoneIsClearedAndItsDataStays(t *testing.T) {
 			failed, err := r.s.SourceErrors(context.Background(), 0)
 			return err == nil && len(failed) == 0
 		})
-		r.idle(t)
-		if n := r.e.Status().Agents[0].Errors; n != 0 {
-			t.Fatalf("restart %v: errors %d, want 0", restart, n)
-		}
+		wait(t, func() bool {
+			status := r.e.Status()
+			return len(status.Agents) == 1 && status.Agents[0].Errors == 0
+		})
 		if _, err := r.s.GetSession(context.Background(), model.SessionKey{Agent: testkit.Agent, NativeID: "a"}); err != nil {
 			t.Fatal(err)
 		}
