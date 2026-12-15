@@ -9,8 +9,8 @@ asx collects coding-agent sessions (Codex, Claude Code, OpenCode, Grok Build, Ki
 
 ## Never
 
-- Write, create, delete, rename, or change permissions or times of agent files or configuration; run an agent's program; use the network. Agent data is the user's. The one exception is installing asx itself: `make install`/`make uninstall`, and the desktop app's agent integrations (only `internal/install`, only on the user's click, plus linking the bundled `asx` command at startup), add or remove only the `asx` entry in a skill folder a provider declares and the `asx` command link, and never touch an entry asx did not write; see `docs/client.md`.
-- Point a test at real agent data, or a dev command at anything but the dev database (`ASX_DATA_DIR=~/.asx-dev`, set only by the Makefile); dev commands read agent data and never write it.
+- Write, create, delete, rename, or change permissions or times of agent files or configuration; run an agent's program; use the network. Agent data is the user's. The one exception is installing asx itself: `make install`/`make uninstall`, and the desktop app's agent integrations (only `internal/install`, only on the user's click, plus linking the bundled command at startup), add or remove only the entry named after the build (`config.Name`: `asx`, or `asx-dev` for a dev build) in a skill folder a provider declares and the command link of the same name, and never touch an entry asx did not write; see `docs/client.md`.
+- Point a test at real agent data, or a dev command at anything but the dev database (`~/.asx-dev`, which comes with a `CHANNEL=dev` build; only the Makefile sets `CHANNEL`); dev commands read agent data and never write it.
 - Put personal data in code, fixtures or docs: real names, account names, host aliases, home paths, emails, real session IDs. Use placeholders (`/Users/me`, `example.com`, `team/project`). Fixtures are short excerpts with fake paths, prompts, contents and IDs, and no secrets.
 
 ## Code

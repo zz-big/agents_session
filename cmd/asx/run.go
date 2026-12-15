@@ -74,7 +74,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, deps depe
 		if redactErrors {
 			message, _ = redact.Apply(message)
 		}
-		fmt.Fprintln(stderr, "asx:", message)
+		fmt.Fprintln(stderr, program+":", message)
 		fmt.Fprint(stderr, unreachableHint(err))
 		return code
 	}

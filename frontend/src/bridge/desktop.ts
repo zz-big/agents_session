@@ -155,7 +155,7 @@ export function createDesktopClient(call: Invoke = invoke, machine = ''): Deskto
       const data = object(await call(method('Session'), [machine, keyArgument(key)], signal));
       const summary = summaryOf(data);
       if (summary.session.agent !== key.agent || summary.session.nativeId !== key.nativeId) throw new Error('desktop: summary belongs to another session');
-      return { ...summary, agentVersion: nullableText(data.agentVersion), models: list(data.models).map(text), inputTokens: count(data.inputTokens), outputTokens: count(data.outputTokens), cacheRead: count(data.cacheRead) };
+      return { ...summary, agentVersion: nullableText(data.agentVersion), models: list(data.models).map(text), inputTokens: count(data.inputTokens), outputTokens: count(data.outputTokens), cacheRead: count(data.cacheRead), readCommand: text(data.readCommand) };
     },
     async search(query, cursor, signal) {
       const data = object(await call(method('Search'), [machine, { text: query, cursor, limit: 50 }], signal));

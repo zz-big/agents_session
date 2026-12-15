@@ -197,7 +197,8 @@
     ],
     "inputTokens": 1,
     "outputTokens": 1,
-    "cacheRead": 1
+    "cacheRead": 1,
+    "readCommand": "example"
   },
   "Sessions": {
     "sessions": [

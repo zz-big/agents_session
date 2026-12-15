@@ -37,6 +37,7 @@ type DesktopDeps struct {
 	Remote     RemoteHost
 	Machines   *Machines
 	Shell      Shell
+	Command    string
 }
 
 type Desktop struct {
@@ -49,6 +50,7 @@ type Desktop struct {
 	remote     RemoteHost
 	machines   *Machines
 	shell      Shell
+	command    string
 
 	elsewhereMu sync.Mutex
 	elsewhere   map[string][]string
@@ -61,7 +63,7 @@ type Agent struct {
 
 func NewDesktop(deps DesktopDeps) *Desktop {
 	return &Desktop{scope: deps.Scope, control: deps.Control, agents: append([]Agent(nil), deps.Agents...), agentRoots: deps.AgentRoots, health: deps.Health,
-		installer: deps.Installer, remote: deps.Remote, machines: deps.Machines, shell: deps.Shell, elsewhere: map[string][]string{}}
+		installer: deps.Installer, remote: deps.Remote, machines: deps.Machines, shell: deps.Shell, command: deps.Command, elsewhere: map[string][]string{}}
 }
 
 func (d *Desktop) withShell() (Shell, error) {
@@ -120,6 +122,7 @@ type SessionDetail struct {
 	InputTokens  int64    `json:"inputTokens"`
 	OutputTokens int64    `json:"outputTokens"`
 	CacheRead    int64    `json:"cacheRead"`
+	ReadCommand  string   `json:"readCommand"`
 }
 
 type SearchRequest struct {
@@ -272,7 +275,8 @@ func (d *Desktop) Session(ctx context.Context, machine string, key SessionKey) (
 	if err != nil {
 		return SessionDetail{}, err
 	}
-	out := SessionDetail{SessionSummary: summaryOf(detail.Session, detail.Title, len(detail.Turns), owner), AgentVersion: detail.Session.AgentVersion, Models: []string{}}
+	out := SessionDetail{SessionSummary: summaryOf(detail.Session, detail.Title, len(detail.Turns), owner), AgentVersion: detail.Session.AgentVersion, Models: []string{},
+		ReadCommand: d.command + " read " + string(key.Agent) + "/" + key.NativeID}
 	for _, turn := range detail.Turns {
 		if turn.Model != nil {
 			out.Models = append(out.Models, *turn.Model)

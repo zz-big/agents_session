@@ -54,7 +54,7 @@ type RemoteHost interface {
 	Close() error
 }
 
-type NewRemoteHost func(dir, hostname string, source remote.Source, access *remote.Access) RemoteHost
+type NewRemoteHost func(dir, name string, source remote.Source, access *remote.Access) RemoteHost
 
 func New(cfg config.Config, newRemote NewRemoteHost, shell service.Shell) (*Core, error) {
 	core, ps, err := openCore(cfg)
@@ -73,7 +73,7 @@ func New(cfg config.Config, newRemote NewRemoteHost, shell service.Shell) (*Core
 	if err != nil {
 		return nil, errors.Join(err, core.Stop())
 	}
-	core.remote = newRemote(filepath.Join(cfg.DataDir, "tailscale"), hostname, remote.Source{Reader: core.store, Projects: core.scope.Selected}, access)
+	core.remote = newRemote(filepath.Join(cfg.DataDir, "tailscale"), config.Name()+"-"+hostname, remote.Source{Reader: core.store, Projects: core.scope.Selected}, access)
 	machines := service.NewMachines(cfg.DataDir, service.Local(core.store, core.scope.Selected), func(host string) (service.MachineReader, error) {
 		return remote.DialVia(host, core.remote)
 	})
@@ -83,10 +83,11 @@ func New(cfg config.Config, newRemote NewRemoteHost, shell service.Shell) (*Core
 		Agents:     agentNames(ps),
 		AgentRoots: func(ctx context.Context) ([]string, error) { return dataDirs(ctx, ps) },
 		Health:     func(ctx context.Context) (map[model.Agent]service.AgentHealth, error) { return Health(ctx, core.store) },
-		Installer:  install.New(cfg.Home, skills.ASX, command, skillRoots(ps)),
+		Installer:  install.New(config.Name(), cfg.Home, skills.For(config.Name()), command, skillRoots(ps)),
 		Remote:     core.remote,
 		Machines:   machines,
 		Shell:      shell,
+		Command:    config.Name(),
 	})
 	return core, nil
 }
@@ -197,7 +198,7 @@ func (c *Core) Stop() error {
 func OpenReadOnly(cfg config.Config) (store.ReadOnly, func() error, error) {
 	if _, err := os.Stat(cfg.DBPath); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil, fmt.Errorf("database not found at %s; create it with asx projects add <dir> && asx capture, or by starting the asx app: %w", cfg.DBPath, err)
+			return nil, nil, fmt.Errorf("database not found at %[1]s; create it with %[2]s projects add <dir> && %[2]s capture, or by starting the %[2]s app: %[3]w", cfg.DBPath, config.Name(), err)
 		}
 		return nil, nil, err
 	}
@@ -241,7 +242,7 @@ func bundledCommand() (string, error) {
 	if exe, err = filepath.EvalSymlinks(exe); err != nil {
 		return "", fmt.Errorf("app: resolve executable: %w", err)
 	}
-	command := filepath.Join(filepath.Dir(exe), "asx")
+	command := filepath.Join(filepath.Dir(exe), config.Name())
 	info, err := os.Stat(command)
 	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular() {
 		return "", nil

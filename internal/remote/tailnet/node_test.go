@@ -112,7 +112,7 @@ func fakeHost(t *testing.T) (*Host, *fakeTailnet) {
 		t.Fatal(err)
 	}
 	f := &fakeTailnet{gate: testkit.NewGate()}
-	h := newHost(filepath.Join(data, "tailscale"), "box", remote.Source{Reader: testkit.TempStore(t), Projects: func() []string { return nil }}, access, f.connect)
+	h := newHost(filepath.Join(data, "tailscale"), "asx-Box.local", remote.Source{Reader: testkit.TempStore(t), Projects: func() []string { return nil }}, access, f.connect)
 	t.Cleanup(func() {
 		if err := h.Close(); err != nil {
 			t.Error(err)
@@ -136,7 +136,6 @@ func TestMachinesListsOnlyMyOnlineAsxPeersByTheirTailnetNameAndNeverThisMachine(
 		{name: "phone", hostname: "phone", online: true, mine: true},
 		{name: "asx-box-2", hostname: "asx-box", online: true, mine: true},
 	}
-	h.name = "asx-box"
 	if err := h.SetEnabled(ctx, true); err != nil {
 		t.Fatal(err)
 	}

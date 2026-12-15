@@ -74,7 +74,7 @@ func safeCommand(args []string, raw bool) *string {
 	return &s
 }
 func readCommand(key model.SessionKey, turn int, o Options) *string {
-	args := []string{"asx", "read", string(key.Agent) + "/" + key.NativeID, "--turn", fmt.Sprint(turn), "--full"}
+	args := []string{o.Command, "read", string(key.Agent) + "/" + key.NativeID, "--turn", fmt.Sprint(turn), "--full"}
 	if o.Raw {
 		args = append(args, "--raw")
 	}
@@ -82,7 +82,7 @@ func readCommand(key model.SessionKey, turn int, o Options) *string {
 }
 
 func olderCommand(key model.SessionKey, before int, o Options) *string {
-	args := []string{"asx", "read", string(key.Agent) + "/" + key.NativeID, "--before", fmt.Sprint(before), "--session-bytes", fmt.Sprint(o.SessionBytes), "--item-bytes", fmt.Sprint(o.ItemBytes)}
+	args := []string{o.Command, "read", string(key.Agent) + "/" + key.NativeID, "--before", fmt.Sprint(before), "--session-bytes", fmt.Sprint(o.SessionBytes), "--item-bytes", fmt.Sprint(o.ItemBytes)}
 	if o.Raw {
 		args = append(args, "--raw")
 	}

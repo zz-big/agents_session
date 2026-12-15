@@ -15,11 +15,9 @@ export type SessionDetail = SessionSummary & Readonly<{
   inputTokens: number;
   outputTokens: number;
   cacheRead: number;
+  readCommand: string;
 }>;
 export type SessionPage = Readonly<{ sessions: readonly SessionSummary[]; next: string }>;
 export function sessionKey(session: SessionIdentity): string {
   return JSON.stringify([session.agent, session.nativeId]);
-}
-export function sessionRef(session: SessionIdentity): string {
-  return `${session.agent}/${session.nativeId}`;
 }

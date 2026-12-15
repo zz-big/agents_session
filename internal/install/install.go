@@ -24,33 +24,32 @@ const (
 
 var ErrForeign = errors.New("install: path is not managed by asx")
 
-const skillName = "asx"
-
 type Installer struct {
+	name  string
 	home  string
 	skill []byte
 	cli   string
 	roots map[model.Agent]string
 }
 
-func New(home string, skill []byte, cli string, roots map[model.Agent]string) *Installer {
+func New(name, home string, skill []byte, cli string, roots map[model.Agent]string) *Installer {
 	own := make(map[model.Agent]string, len(roots))
 	for agent, root := range roots {
 		if root != "" {
 			own[agent] = root
 		}
 	}
-	return &Installer{home: home, skill: append([]byte(nil), skill...), cli: cli, roots: own}
+	return &Installer{name: name, home: home, skill: append([]byte(nil), skill...), cli: cli, roots: own}
 }
 
-func (i *Installer) CLIPath() string { return filepath.Join(i.home, ".local", "bin", skillName) }
+func (i *Installer) CLIPath() string { return filepath.Join(i.home, ".local", "bin", i.name) }
 
 func (i *Installer) SkillPath(agent model.Agent) (string, bool) {
 	root, ok := i.roots[agent]
 	if !ok {
 		return "", false
 	}
-	return filepath.Join(i.home, root, skillName), true
+	return filepath.Join(i.home, root, i.name), true
 }
 
 func (i *Installer) SkillState(agent model.Agent) (State, error) {
@@ -113,7 +112,7 @@ func (i *Installer) skillFileState(path string, linked bool) (State, error) {
 	if bytes.Equal(data, i.skill) {
 		return Installed, nil
 	}
-	if !bytes.HasPrefix(data, []byte("---\nname: "+skillName+"\n")) {
+	if !bytes.HasPrefix(data, []byte("---\nname: "+i.name+"\n")) {
 		return Foreign, nil
 	}
 	return Outdated, nil
@@ -216,7 +215,7 @@ func (i *Installer) InstallCLI() error {
 	}
 	switch state {
 	case Unsupported:
-		return fmt.Errorf("install: no asx command ships with this app: %w", errors.ErrUnsupported)
+		return fmt.Errorf("install: no %s command ships with this app: %w", i.name, errors.ErrUnsupported)
 	case Installed, Foreign:
 		return nil
 	}

@@ -155,7 +155,7 @@ def main():
     db = database()
     if not db.exists():
         sys.exit('no OpenCode database')
-    data = Path(os.environ['ASX_DATA_DIR']) / 'opencode-audit'
+    data = Path(os.environ.get('ASX_DATA_DIR', str(Path.home() / '.asx-dev'))) / 'opencode-audit'
     copy, before = snapshot(db, data)
     try:
         print('files:', ', '.join(f'{k} {v[0]} bytes' for k, v in sorted(before.items())))

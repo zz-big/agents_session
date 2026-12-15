@@ -72,6 +72,7 @@ func desktopFixtureWith(t *testing.T, roots []string, references []model.Attachm
 		AgentRoots: func(context.Context) ([]string, error) { return roots, nil },
 		Machines:   NewMachines(t.TempDir(), Local(st, scope.Selected), nil),
 		Shell:      &fakeShell{},
+		Command:    "asx",
 	})
 }
 

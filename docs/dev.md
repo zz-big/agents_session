@@ -2,7 +2,7 @@
 
 开发命令与隔离；测试工具与规则检查的理由。
 
-- 开发命令只用开发库 `~/.asx-dev/`（Makefile 设置），与生产库读同一份 agent 数据，只读；进程与路径见 [architecture.md](architecture.md#进程)。
+- 开发命令用 `CHANNEL=dev` 编译的 `asx-dev`，产物在 `bin/dev/`，只用开发库 `~/.asx-dev/`，与生产库读同一份 agent 数据，只读；进程与路径见 [architecture.md](architecture.md#进程)。
 - 假数据只在测试的临时目录里，`make stack-test` 结束时删除。
 - 构建需要 macOS、Go（见 `go.mod`）、Xcode 命令行工具（Wails 需 cgo）；最低 macOS 版本是 Makefile 的 `MACOS_MIN`，取 12 是因为 Tailscale 依赖的 `certstore` 调用了 macOS 12 的 API。
 - 临时签名每次构建都变：选在“文稿”“桌面”等受保护目录下的项目，重装后系统可能再次询问访问权限。
@@ -11,10 +11,10 @@
 
 | 命令 | 作用 |
 |---|---|
-| `make dev` | 用开发库启动桌面应用 |
-| `make dev-cli` | 编译并生成 `bin/asx-dev`：固定用开发库的 `bin/asx`；`asx` 始终指已安装的正式版 |
+| `make dev` | 编译并启动 `asx-dev` 桌面应用 |
+| `make dev-cli` | 编译 `bin/dev/asx-dev`；`asx` 始终指已安装的正式版 |
 | `make dev-shell` | 同上，再进入 `PATH` 里有 `asx-dev` 的子 shell |
-| `make dev-asx ARGS="..." [RUNNER="/usr/bin/time -l"]` | 对开发库跑一条 `asx` 命令 |
+| `make dev-asx ARGS="..." [RUNNER="/usr/bin/time -l"]` | 跑一条 `asx-dev` 命令 |
 | `make app` | 组装 `bin/app.noindex/asx.app`（`.noindex` 让 Spotlight 不收录这份构建产物）：arm64 与 x86_64 合并，`asx` 放在 `Contents/MacOS` 供 App 链接，临时签名（ad-hoc），未公证，只供本机 |
 | `make icon` | 由 `scripts/icon-mask.png`（松鼠剪影蒙版，白为填充）经 `scripts/icon.swift` 重画各尺寸，再用 `iconutil` 生成提交在库里的 `scripts/asx.icns`，并生成菜单栏模板图标 `cmd/asx-app/tray.png`（黑色加透明，系统按浅色或深色菜单栏着色）；`make app` 只复制这份 icns，构建不需要 Swift |
 | `make install-app` / `make uninstall-app` | 把 `asx.app` 装到 `~/Applications` 或移除；App 运行时拒绝；移除时只删指向它的 `~/.local/bin/asx` 链接 |

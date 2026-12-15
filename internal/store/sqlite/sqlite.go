@@ -64,7 +64,7 @@ func Open(path string, mode Mode) (store.Store, error) {
 		var version int
 		err = s.r.QueryRow("PRAGMA user_version").Scan(&version)
 		if err == nil && version != schemaVersion {
-			err = fmt.Errorf("schema version %d (expected %d); rebuild the database with asx capture, or by starting the asx app", version, schemaVersion)
+			err = fmt.Errorf("schema version %d (expected %d); capture again or start the desktop app to rebuild it", version, schemaVersion)
 		}
 	}
 	if err != nil {

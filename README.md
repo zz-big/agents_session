@@ -40,8 +40,8 @@ See `asx --help`.
 ## Development
 
 ```bash
-make dev        # run the app on a separate dev database
-make dev-shell  # open a shell with asx-dev, the dev CLI on that database; exit leaves
+make dev        # run asx-dev, the dev app with its own database
+make dev-shell  # open a shell with the asx-dev command; exit leaves
 make dev-check  # after an agent updates: report formats asx does not know yet
 make all        # checks, tests and build
 ```

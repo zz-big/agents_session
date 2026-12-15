@@ -36,7 +36,7 @@ var commands = []command{
 
 func writeUsage(b io.Writer, c command) {
 	for _, u := range c.usage {
-		fmt.Fprintf(b, "  asx %-42s %s\n", u.syntax, u.what)
+		fmt.Fprintf(b, "  %s %-42s %s\n", program, u.syntax, u.what)
 	}
 }
 
@@ -49,12 +49,14 @@ func lookupCommand(name string) (command, bool) {
 	return command{}, false
 }
 
-const helpFooter = `A <ref> is agent/ID as printed by list and search, or latest, latest~N (N-th before latest among main
+func helpFooter() string {
+	return `A <ref> is agent/ID as printed by list and search, or latest, latest~N (N-th before latest among main
 sessions matching the filters). list and latest skip subagent sessions unless --subagents all or only.
 Inside an agent, latest is usually its own session; latest~1 is the one before.
-Start with: asx projects add . && asx capture && asx list --here
-Use asx help <command> for its flags. Flags may follow positional arguments.
+Start with: ` + program + ` projects add . && ` + program + ` capture && ` + program + ` list --here
+Use ` + program + ` help <command> for its flags. Flags may follow positional arguments.
 `
+}
 
 func helpText() string {
 	var b strings.Builder
@@ -62,7 +64,7 @@ func helpText() string {
 	for _, c := range commands {
 		writeUsage(&b, c)
 	}
-	b.WriteString("\n" + helpFooter)
+	b.WriteString("\n" + helpFooter())
 	return b.String()
 }
 

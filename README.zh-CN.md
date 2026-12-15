@@ -40,8 +40,8 @@ asx search "migration"
 ## 开发
 
 ```bash
-make dev        # 用独立的开发库运行应用
-make dev-shell  # 打开一个带 asx-dev（连开发库的开发版 CLI）的 shell；exit 退出
+make dev        # 运行开发版应用 asx-dev，用独立的库
+make dev-shell  # 打开一个带 asx-dev 命令的 shell；exit 退出
 make dev-check  # agent 更新后运行：报告 asx 还不认识的格式
 make all        # 检查、测试与构建
 ```

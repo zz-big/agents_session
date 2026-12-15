@@ -78,10 +78,10 @@ test('sessions page one project and search keeps opaque cursors with session con
 
 test('session detail decodes usage and rejects a different session', async () => {
   const signal = new AbortController().signal;
-  const client = createDesktopClient(async (method, args) => { assert.equal(method, 'asx/internal/service.Desktop.Session'); assert.deepEqual(args, ['', key]); return { ...row, agentVersion: null, models: ['model-a'], inputTokens: 10, outputTokens: 2, cacheRead: 0 }; });
+  const client = createDesktopClient(async (method, args) => { assert.equal(method, 'asx/internal/service.Desktop.Session'); assert.deepEqual(args, ['', key]); return { ...row, agentVersion: null, models: ['model-a'], inputTokens: 10, outputTokens: 2, cacheRead: 0, readCommand: 'asx read codex/one' }; });
   const detail = await client.summary(key, signal);
   assert.equal(detail.title, null); assert.deepEqual(detail.models, ['model-a']); assert.equal(detail.inputTokens, 10);
-  const other = createDesktopClient(async () => ({ ...row, session: { agent: 'codex', nativeId: 'other' }, agentVersion: null, models: [], inputTokens: 0, outputTokens: 0, cacheRead: 0 }));
+  const other = createDesktopClient(async () => ({ ...row, session: { agent: 'codex', nativeId: 'other' }, agentVersion: null, models: [], inputTokens: 0, outputTokens: 0, cacheRead: 0, readCommand: 'asx read codex/one' }));
   await assert.rejects(other.summary(key, signal), /another session/);
 });
 

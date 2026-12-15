@@ -6,10 +6,21 @@ import (
 	"time"
 )
 
+var channel string
+
 const (
 	EnvAgentHome = "ASX_AGENT_HOME"
 	EnvDataDir   = "ASX_DATA_DIR"
 )
+
+func Channel() string { return channel }
+
+func Name() string {
+	if channel == "" {
+		return "asx"
+	}
+	return "asx-" + channel
+}
 
 type Config struct {
 	Home    string
@@ -36,7 +47,7 @@ func Load(getenv func(string) string, userHome func() (string, error)) (Config, 
 			home = h
 		}
 		if dataDir == "" {
-			dataDir = filepath.Join(h, ".asx")
+			dataDir = filepath.Join(h, "."+Name())
 		}
 	}
 	var err error

@@ -46,6 +46,7 @@ func bindRead(fs *flag.FlagSet, o *readOptions, c *common, loc *time.Location) f
 			o.read.Before = &before
 		}
 		o.read.JSON = c.json
+		o.read.Command = program
 		o.read.AllReplies = replies == "all"
 		return o.query.parse(loc, true)
 	}

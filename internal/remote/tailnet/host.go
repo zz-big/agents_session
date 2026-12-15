@@ -62,13 +62,13 @@ type running struct {
 	web  *http.Server
 }
 
-func New(dir, hostname string, source remote.Source, access *remote.Access) *Host {
+func New(dir, name string, source remote.Source, access *remote.Access) *Host {
 	quiet()
-	return newHost(dir, hostname, source, access, connectTailnet)
+	return newHost(dir, name, source, access, connectTailnet)
 }
 
-func newHost(dir, hostname string, source remote.Source, access *remote.Access, connect connectFunc) *Host {
-	return &Host{dir: dir, name: NodeName(hostname), source: source, access: access, connect: connect, now: time.Now, poll: 200 * time.Millisecond}
+func newHost(dir, name string, source remote.Source, access *remote.Access, connect connectFunc) *Host {
+	return &Host{dir: dir, name: nodeName(name), source: source, access: access, connect: connect, now: time.Now, poll: 200 * time.Millisecond}
 }
 
 var quietOnce sync.Once
@@ -95,9 +95,9 @@ func (f withoutRoutineProxyLines) Write(p []byte) (int, error) {
 	return f.w.Write(p)
 }
 
-func NodeName(hostname string) string {
+func nodeName(name string) string {
 	var b strings.Builder
-	for _, r := range strings.ToLower(strings.TrimSuffix(hostname, ".local")) {
+	for _, r := range strings.ToLower(strings.TrimSuffix(name, ".local")) {
 		switch {
 		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
 			b.WriteRune(r)
@@ -105,11 +105,7 @@ func NodeName(hostname string) string {
 			b.WriteByte('-')
 		}
 	}
-	name := strings.Trim(b.String(), "-")
-	if name == "" {
-		return "asx"
-	}
-	return "asx-" + name
+	return strings.Trim(b.String(), "-")
 }
 
 func (h *Host) Resume() error {

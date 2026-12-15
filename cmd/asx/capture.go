@@ -28,7 +28,7 @@ type projectIssue struct {
 
 func writableError(err error) error {
 	if errors.Is(err, app.ErrInUse) {
-		return fmt.Errorf("%w; quit the asx app or the running capture first", err)
+		return fmt.Errorf("%w; quit the %s app or the running capture first", err, program)
 	}
 	return err
 }
@@ -92,7 +92,7 @@ func projectsCommand(ctx context.Context, w io.Writer, cfg config.Config, c comm
 		}{append([]projectRow{}, rows...), append([]projectIssue{}, issues...)})
 	}
 	if len(rows) == 0 {
-		fmt.Fprintln(w, "no projects selected; asx projects add <dir> selects one")
+		fmt.Fprintf(w, "no projects selected; %s projects add <dir> selects one\n", program)
 	}
 	for _, r := range rows {
 		agents := strings.Join(r.Agents, ",")
@@ -104,9 +104,9 @@ func projectsCommand(ctx context.Context, w io.Writer, cfg config.Config, c comm
 	switch len(issues) {
 	case 0:
 	case 1:
-		fmt.Fprintln(w, "1 source without a known project (asx projects --json lists them)")
+		fmt.Fprintf(w, "1 source without a known project (%s projects --json lists them)\n", program)
 	default:
-		fmt.Fprintf(w, "%d sources without a known project (asx projects --json lists them)\n", len(issues))
+		fmt.Fprintf(w, "%d sources without a known project (%s projects --json lists them)\n", len(issues), program)
 	}
 	return nil
 }
@@ -168,7 +168,7 @@ func captureCommand(ctx context.Context, w io.Writer, cfg config.Config, c commo
 func runCapture(ctx context.Context, w io.Writer, c *service.Capture, json, watch bool, d dependencies) error {
 	if _, err := c.UntilIdle(ctx); err != nil {
 		if errors.Is(err, service.ErrNoProjects) {
-			return fmt.Errorf("%w; run asx projects add <dir> first", err)
+			return fmt.Errorf("%w; run %s projects add <dir> first", err, program)
 		}
 		return err
 	}

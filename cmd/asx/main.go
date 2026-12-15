@@ -5,7 +5,10 @@ import (
 	"os"
 
 	"asx/internal/app"
+	"asx/internal/config"
 )
+
+var program = config.Name()
 
 func main() {
 	deps := defaults()

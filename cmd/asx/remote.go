@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -74,7 +73,7 @@ func bindRemote(_ *flag.FlagSet, _ *remoteOptions, c *common, _ *time.Location) 
 	return func() error {
 		sub, ok := remoteSubOf(c.args)
 		if !ok {
-			return errors.New("usage: asx remote [add <host> | remove <host> | serve [off]]")
+			return fmt.Errorf("usage: %s remote [add <host> | remove <host> | serve [off]]", program)
 		}
 		if c.json && !sub.json {
 			return fmt.Errorf("remote %s has no --json", c.args[0])
@@ -144,7 +143,7 @@ func report(ctx context.Context, listed *service.Machines, host string) remoteRe
 
 func printRemote(w io.Writer, v remoteOverview) error {
 	if len(v.Machines) == 0 {
-		fmt.Fprintln(w, "no other machines; add one with asx remote add <host>")
+		fmt.Fprintf(w, "no other machines; add one with %s remote add <host>\n", program)
 	}
 	for _, m := range v.Machines {
 		if m.Reachable {
@@ -157,7 +156,7 @@ func printRemote(w io.Writer, v remoteOverview) error {
 		}
 	}
 	if v.Serving {
-		fmt.Fprintln(w, "remote access to this machine is on; asx remote serve off turns it off")
+		fmt.Fprintf(w, "remote access to this machine is on; %s remote serve off turns it off\n", program)
 	}
 	return nil
 }

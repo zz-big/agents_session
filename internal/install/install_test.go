@@ -20,7 +20,7 @@ func setup(t *testing.T) (*Installer, string) {
 	if err := os.WriteFile(cli, []byte("fake"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return New(home, skill, cli, roots), home
+	return New("asx", home, skill, cli, roots), home
 }
 
 func state(t *testing.T, i *Installer, agent string) State {
@@ -67,6 +67,36 @@ func TestSkillInstallsIntoEachAgentFolderAndRemovesCleanly(t *testing.T) {
 		if _, err := os.Stat(filepath.Dir(filepath.Join(home, rel))); err != nil {
 			t.Fatalf("%s skills root removed: %v", agent, err)
 		}
+	}
+}
+
+func TestABuildWithAnotherNameLeavesTheInstalledSkillAndCommandAlone(t *testing.T) {
+	i, home := setup(t)
+	if err := errors.Join(i.InstallSkill("codex"), i.InstallCLI()); err != nil {
+		t.Fatal(err)
+	}
+	devSkill := []byte("---\nname: asx-dev\ndescription: fake dev skill\n---\nbody\n")
+	dev := New("asx-dev", home, devSkill, i.cli, roots)
+	if got := state(t, dev, "codex"); got != Absent {
+		t.Fatalf("dev sees the installed skill as %s", got)
+	}
+	if err := errors.Join(dev.InstallSkill("codex"), dev.InstallCLI()); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(home, ".agents/skills/asx-dev/SKILL.md")); err != nil || string(data) != string(devSkill) {
+		t.Fatalf("dev skill: %q, %v", data, err)
+	}
+	if _, err := os.Lstat(filepath.Join(home, ".local/bin/asx-dev")); err != nil {
+		t.Fatal(err)
+	}
+	if err := dev.RemoveSkill("codex"); err != nil {
+		t.Fatal(err)
+	}
+	if got := state(t, i, "codex"); got != Installed {
+		t.Fatalf("installed skill after the dev build came and went: %s", got)
+	}
+	if s, err := i.CLIState(); err != nil || s != Installed {
+		t.Fatalf("installed command: %s, %v", s, err)
 	}
 }
 

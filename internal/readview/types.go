@@ -9,6 +9,7 @@ const DefaultSessionBytes = 32768
 const TurnCost = 64
 
 type Options struct {
+	Command                            string
 	Turn                               int
 	Before                             *int
 	Full, AllReplies, Tools, Raw, JSON bool

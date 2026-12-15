@@ -75,7 +75,9 @@ app：组合根，唯一认识具体实现
 | `app.Health` | 把核实版本与版本比较交给 `service.Health`：按 agent 汇总诊断与版本，给 `asx status`（读 `app.OpenReadOnly` 打开的库）与桌面设置页 | 不要 |
 | `app.OpenProjects`、`app.Detect` | `asx projects`、`asx status` | 不要，不打开库 |
 
-- `ASX_DATA_DIR`（默认 `~/.asx`）与 `ASX_AGENT_HOME` 重定位一切；Makefile 只把前者设为 `~/.asx-dev`。
+- 名字只有一个来源：`config.Name`，正式版是 `asx`，用 `make CHANNEL=dev` 编译的是 `asx-dev`。数据目录 `~/.<名字>`、`~/.local/bin` 的命令、skill、窗口标题、CLI 提示与 Tailscale 节点名都由它得出；菜单栏图标旁显示渠道名。渠道写进二进制而不用环境变量：agent 经链接启动命令时带不上变量，会读到正式库。
+- 数据目录里的文件名、环境变量名与包名不分渠道。
+- `ASX_DATA_DIR`（默认 `~/.<名字>`）与 `ASX_AGENT_HOME` 重定位一切，给测试与临时目录用。
 - CLI 不通知运行中的 App：需要进程间通道，与不开端口冲突。
 - 监听用 FSEvents，队列满时丢路径并标记溢出，由对账补回。
 - 除数据目录外，只写用户在系统对话框选定、不在 agent 数据目录内的附件另存路径（`Desktop.SaveAttachment`）。

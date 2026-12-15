@@ -143,7 +143,7 @@ func collectStatus(ctx context.Context, cfg config.Config, limit int, d dependen
 func printStatus(w io.Writer, v statusView, details bool) {
 	fmt.Fprintf(w, "data_dir=%s\nprojects=%s", v.DataDir, strings.Join(v.Projects.Selected, ","))
 	if len(v.Projects.Selected) == 0 {
-		fmt.Fprint(w, "none (asx projects add <dir>)")
+		fmt.Fprintf(w, "none (%s projects add <dir>)", program)
 	}
 	if v.Projects.Error != nil {
 		fmt.Fprint(w, " error=", *v.Projects.Error)
@@ -170,7 +170,7 @@ func printStatus(w io.Writer, v statusView, details bool) {
 	if details {
 		printDetails(w, v)
 	} else if troubled {
-		fmt.Fprintln(w, "what and where: asx status --details")
+		fmt.Fprintf(w, "what and where: %s status --details\n", program)
 	}
 }
 

@@ -3,6 +3,19 @@ MACOS_MIN ?= 12.0
 export CGO_CFLAGS += -mmacosx-version-min=$(MACOS_MIN)
 export CGO_LDFLAGS += -mmacosx-version-min=$(MACOS_MIN)
 
+# CHANNEL names the build: empty is the installed product (asx, ~/.asx), dev is
+# asx-dev with ~/.asx-dev. The binary carries it, so its data folder, command,
+# skill, window and Tailscale names follow; see internal/config.
+CHANNEL ?=
+NAME := asx$(if $(CHANNEL),-$(CHANNEL))
+BIN := bin$(if $(CHANNEL),/$(CHANNEL))
+CHANNEL_FLAG = -ldflags "-X asx/internal/config.channel=$(CHANNEL)"
+ifneq ($(CHANNEL),)
+ifneq ($(filter install uninstall app install-app uninstall-app,$(MAKECMDGOALS)),)
+$(error $(MAKECMDGOALS) is for asx only; install the $(NAME) skill from the settings of its app)
+endif
+endif
+
 .PHONY: all build cli test vet clean frontend frontend-dist go-build go-app
 
 # Build frontend before any Go embed consumer, including parallel make runs.
@@ -32,10 +45,10 @@ build: frontend-dist
 go-build: go-app cli
 
 go-app:
-	go build -o bin/asx-app ./cmd/asx-app
+	go build $(CHANNEL_FLAG) -o $(BIN)/$(NAME)-app ./cmd/asx-app
 
 cli:
-	go build -o bin/asx ./cmd/asx
+	go build $(CHANNEL_FLAG) -o $(BIN)/$(NAME) ./cmd/asx
 
 test:
 	go test -race -timeout 2m ./...
@@ -46,18 +59,17 @@ vet:
 clean:
 	rm -rf bin frontend/dist frontend/build
 
-# Production: real agent home, data in ~/.asx (the config defaults).
+# The app of the chosen channel on the real agent home.
 .PHONY: run
 run: build
-	bin/asx-app
+	$(BIN)/$(NAME)-app
 
 # ---------------------------------------------------------------------------
-# Dev: the same real agent home as production, read only, but the database and
-# project selection live in ~/.asx-dev instead of ~/.asx.
+# Dev: the same real agent home as production, read only, built with CHANNEL=dev
+# so that nothing it stores or installs is shared with asx.
 ifeq ($(strip $(HOME)),)
 $(error HOME is not set)
 endif
-DEV_ENV := ASX_DATA_DIR=$(HOME)/.asx-dev
 
 # Install the CLI into ~/.local/bin and the asx skill where agents find it:
 # ~/.agents/skills (Codex and others) plus a link from ~/.claude/skills. The
@@ -121,46 +133,46 @@ uninstall-app:
 
 .PHONY: dev dev-cli dev-shell dev-asx dev-census dev-check dev-audit dev-claude-audit dev-opencode-audit stack-test
 
-dev: build
-	$(DEV_ENV) bin/asx-app
+dev:
+	$(MAKE) CHANNEL=dev run
 
-# bin/asx-dev is bin/asx on the dev database, so asx always means the installed one.
-dev-cli: cli
-	@printf '#!/bin/sh\n%s exec "%s" "$$@"\n' '$(DEV_ENV)' '$(CURDIR)/bin/asx' > bin/asx-dev
-	@chmod 0755 bin/asx-dev
+# bin/dev holds only dev binaries, so on PATH asx stays the installed one.
+dev-cli:
+	@$(MAKE) --no-print-directory CHANNEL=dev cli
 
 # A subshell with asx-dev on PATH; exit returns.
 dev-shell: dev-cli
 	@echo "asx-dev uses $(HOME)/.asx-dev, asx stays the installed one; type exit to leave"
-	@PATH="$(CURDIR)/bin:$$PATH" "$${SHELL:-/bin/sh}"
+	@PATH="$(CURDIR)/bin/dev:$$PATH" "$${SHELL:-/bin/sh}"
 
 # make dev-asx ARGS="list --json" [RUNNER="/usr/bin/time -l"]; the timer covers only the CLI.
 dev-asx: dev-cli
-	@$(DEV_ENV) $(RUNNER) bin/asx $(ARGS)
+	@$(RUNNER) bin/dev/asx-dev $(ARGS)
 
 # Recomputes captured sessions from the agents' own files; prints counts only.
 # AGENT="kimi deepseek" limits it.
 dev-audit:
-	@$(DEV_ENV) python3 -B scripts/audit $(AGENT)
+	@python3 -B scripts/audit $(AGENT)
 
 # Claude's files unchanged by a capture (MODE=before, verify), same-named
 # transcripts (MODE=duplicates); never prints paths or text.
 dev-claude-audit:
-	@$(DEV_ENV) python3 scripts/claude-audit.py $(MODE)
+	@python3 scripts/claude-audit.py $(MODE)
 
 # Record-kind census over every discovered source, from each provider's catalog;
 # prints counts per kind only and never opens a database.
+dev-census dev-check: CHANNEL = dev
 dev-census:
-	@$(DEV_ENV) go run ./cmd/asx-census
+	@go run $(CHANNEL_FLAG) ./cmd/asx-census
 
 # The same census as a check: fails on undeclared kinds or values, undecodable
 # records, missing sources and versions newer than the verified ones.
 dev-check:
-	@$(DEV_ENV) go run ./cmd/asx-census -check
+	@go run $(CHANNEL_FLAG) ./cmd/asx-census -check
 
 # OpenCode schema audit on a copy of its database; prints schema facts and counts only.
 dev-opencode-audit:
-	$(DEV_ENV) python3 scripts/opencode-audit.py
+	python3 scripts/opencode-audit.py
 
 # End-to-end on a fake agent home built from the redacted provider fixtures, in a
 # temporary directory the script removes on exit; see docs/dev.md.

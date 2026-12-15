@@ -63,8 +63,10 @@
 
 ## 安装
 
-只有 `internal/install`（App 中点击）与 `make install`/`make uninstall` 写技能目录的 `asx` 项和 `~/.local/bin/asx`（`TestOnlyProvidersDeclareSkillFoldersAndOnlyTheInstallPackageNamesThemOtherwise`）。
+只有 `internal/install`（App 中点击）与 `make install`/`make uninstall` 写技能目录和 `~/.local/bin` 里与自己同名的项（`TestOnlyProvidersDeclareSkillFoldersAndOnlyTheInstallPackageNamesThemOtherwise`）。
 
+- 名字是 `asx`，开发版是 `asx-dev`（[architecture.md](architecture.md#进程)）：两版可同时装，互不识别、更新或移除。`make install` 只装正式版，开发版 skill 从它自己的设置页装。
+- skill 只有一份源文件，安装开发版时由 `skills.For` 把命令换成 `asx-dev`，并把说明改成只在用户点名 `asx-dev` 时使用，否则两版都装时 agent 会选错。
 - 技能目录由 `provider.Info.SkillDir` 声明（相对 agent home）；同一目录的 agent 共享一份安装，设置页每行显示路径。已开着的 agent 会话可能要新开一个才看到新 skill。
 
 | agent | 技能目录 |
@@ -76,6 +78,6 @@
 | Codex、Grok Build、DeepSeek Harness | `.agents/skills`；后两者是否读取未核实，核实办法是装好后确认能触发 asx skill |
 
 - 设置页“Agent 集成”顶部显示采集状态，与 `asx status` 同一份汇总（`service.Health`）：都正常只有一行，否则只列有问题的 agent；明细看 `asx status --details`。
-- 状态：无为未安装；与内嵌相同为已安装；`name: asx` 开头但不同为有新版本；指向另一已声明目录的软链接按目标判断；其余不是 asx 写的，报错不动。
-- App 启动时若 `~/.local/bin/asx` 不存在就链接到同目录的 `asx`，已存在则不动。装 skill 前先确保命令存在。
+- 状态：无为未安装；与内嵌相同为已安装；`name:` 为自己的名字但内容不同为有新版本；指向另一已声明目录的软链接按目标判断；其余不是 asx 写的，报错不动。
+- App 启动时若 `~/.local/bin/<名字>` 不存在就链接到同目录的同名命令，已存在则不动。装 skill 前先确保命令存在。
 - `make install` 复制 CLI，写 `~/.agents/skills/asx` 并从 `~/.claude/skills/asx` 软链接；用正式库 `~/.asx/`。

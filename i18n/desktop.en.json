@@ -116,7 +116,7 @@
   "command": "asx command",
   "install": "Install",
   "update": "Update",
-  "foreignSkill": "A skill named asx already exists; asx leaves it alone",
+  "foreignSkill": "A skill with the same name already exists; asx leaves it alone",
   "skillUnsupported": "No skill support",
   "commandUnsupported": "This build ships no command",
   "remoteAccess": "Remote access",

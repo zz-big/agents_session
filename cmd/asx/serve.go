@@ -42,7 +42,7 @@ func openTailnetServer(cfg config.Config) (remoteServer, error) {
 func serveRemote(ctx context.Context, w io.Writer, cfg config.Config, d dependencies) (err error) {
 	s, err := d.openServer(cfg)
 	if errors.Is(err, app.ErrInUse) {
-		return fmt.Errorf("%w; if it is the asx app, turn on remote access in its settings", err)
+		return fmt.Errorf("%w; if it is the %s app, turn on remote access in its settings", err, program)
 	}
 	if err != nil {
 		return err
@@ -75,7 +75,7 @@ func serveRemote(ctx context.Context, w io.Writer, cfg config.Config, d dependen
 func serveOff(ctx context.Context, w io.Writer, cfg config.Config, d dependencies) (err error) {
 	s, err := d.openServer(cfg)
 	if errors.Is(err, app.ErrInUse) {
-		return fmt.Errorf("%w; turn remote access off in the asx app settings, or stop asx remote serve and run this again", err)
+		return fmt.Errorf("%[1]w; turn remote access off in the %[2]s app settings, or stop %[2]s remote serve and run this again", err, program)
 	}
 	if err != nil {
 		return err
@@ -84,7 +84,7 @@ func serveOff(ctx context.Context, w io.Writer, cfg config.Config, d dependencie
 	if _, err := s.SetRemoteAccess(ctx, false); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintln(w, "remote access is off; the asx app keeps it off when it starts")
+	_, err = fmt.Fprintf(w, "remote access is off; the %s app keeps it off when it starts\n", program)
 	return err
 }
 
@@ -97,7 +97,7 @@ func reportServing(w io.Writer, a service.RemoteAccess, shown map[string]bool) e
 	case a.State == remote.HostLogin && a.LoginURL != "":
 		lines = append(lines, "sign in to Tailscale: "+a.LoginURL)
 	case a.State == remote.HostRunning:
-		lines = append(lines, fmt.Sprintf("serving %s (read-only); Ctrl-C stops, asx remote serve off keeps it off", a.Address),
+		lines = append(lines, fmt.Sprintf("serving %s (read-only); Ctrl-C stops, %s remote serve off keeps it off", a.Address, program),
 			"on another computer: asx remote add "+a.Address)
 	default:
 		lines = append(lines, "connecting to Tailscale…")

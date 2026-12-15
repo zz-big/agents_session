@@ -37,7 +37,7 @@ func main() {
 	}
 
 	wapp := application.New(application.Options{
-		Name: "asx",
+		Name: config.Name(),
 		Services: []application.Service{
 			application.NewService(&lifecycle{core: core}),
 			application.NewService(core.Desktop),
@@ -64,7 +64,7 @@ func newWindow(wapp *application.App, dataDir string) *application.WebviewWindow
 		log.Print(err)
 	}
 	win := wapp.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:     "asx",
+		Title:     config.Name(),
 		Width:     size.Width,
 		Height:    size.Height,
 		MinWidth:  minWindowSize.Width,
@@ -97,6 +97,9 @@ func newWindow(wapp *application.App, dataDir string) *application.WebviewWindow
 func newTray(wapp *application.App, win *application.WebviewWindow, core *app.Core) {
 	tray := wapp.SystemTray.New()
 	tray.SetTemplateIcon(trayIcon)
+	if channel := config.Channel(); channel != "" {
+		tray.SetLabel(channel)
+	}
 	menu := wapp.NewMenu()
 	menu.Add("Open").OnClick(func(*application.Context) { win.Show() })
 	menu.AddSeparator()
