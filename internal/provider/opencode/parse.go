@@ -29,9 +29,7 @@ func build(ref model.SourceRef, r record) provider.ParseResult {
 		x.message(m, parts[m.id])
 	}
 	res := provider.ParseResult{Batch: x.Flush()}
-	for i := range res.Batch.Diagnostics {
-		res.Batch.Diagnostics[i].Source = ref
-	}
+	assemble.NameSource(res.Batch.Diagnostics, ref)
 	return res
 }
 

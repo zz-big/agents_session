@@ -83,6 +83,12 @@ func AttachmentDiagnostic(key string, err error) model.Diagnostic {
 	return model.Diagnostic{Key: key, Code: code, Message: err.Error()}
 }
 
+func NameSource(diagnostics []model.Diagnostic, ref model.SourceRef) {
+	for i := range diagnostics {
+		diagnostics[i].Source = ref
+	}
+}
+
 type Attacher struct {
 	Session model.SessionKey
 	TurnSeq int

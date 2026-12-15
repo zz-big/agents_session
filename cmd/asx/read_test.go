@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -49,6 +50,8 @@ func TestReadFixtureContracts(t *testing.T) {
 		{"read-tools", []string{"read", "claudecode/session-main", "--tools"}},
 		{"read-replies", []string{"read", "claudecode/session-main", "--replies", "all"}},
 		{"read-full", []string{"read", "claudecode/session-main", "--turn", "1", "--full"}},
+		{"read-window", []string{"read", "claudecode/session-main", "--session-bytes", "1", "--item-bytes", "6"}},
+		{"read-window-options", []string{"read", "claudecode/session-main", "--session-bytes", "1", "--item-bytes", "6", "--replies", "all", "--tools", "--raw"}},
 		{"read-multiple", []string{"read", "codex/session-old", "claudecode/session-main"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -157,6 +160,35 @@ func TestReadSubagentAndErrorRedaction(t *testing.T) {
 	code, _, stderr = invoke(t, d, "read", ref, "--raw")
 	if code != 1 || !strings.Contains(stderr, "example-secret-value") {
 		t.Fatal("raw error redacted")
+	}
+}
+
+func TestReadHidesCommandsThatWouldDiscloseASensitiveSessionID(t *testing.T) {
+	s := testkit.TempStore(t)
+	key := model.SessionKey{Agent: "example", NativeID: "token=example-secret-value"}
+	text := "a prompt longer than the limit"
+	batch := model.Batch{Sessions: []model.Session{{Key: key}}}
+	for seq := range 2 {
+		batch.Turns = append(batch.Turns, model.Turn{Session: key, Seq: seq, End: model.TurnCompleted})
+		batch.Items = append(batch.Items, model.Item{Session: key, TurnSeq: seq, Kind: model.ItemUserMessage, Text: &text, Bytes: int64(len(text))})
+	}
+	if err := s.Apply(context.Background(), store.SourceState{}, batch); err != nil {
+		t.Fatal(err)
+	}
+	d := depsFor(config.Config{})
+	d.open = func(config.Config) (store.ReadOnly, func() error, error) {
+		return s, func() error { return nil }, nil
+	}
+	args := []string{"read", "latest", "--session-bytes", "1", "--item-bytes", "6"}
+	for _, format := range [][]string{nil, {"--json"}} {
+		safe := string(successful(t, d, append(slices.Clone(args), format...)...))
+		if strings.Contains(safe, "example-secret-value") || strings.Contains(safe, "--before") || strings.Contains(safe, "--full") {
+			t.Fatalf("command disclosed the session ID: %s", safe)
+		}
+		raw := string(successful(t, d, append(append(slices.Clone(args), "--raw"), format...)...))
+		if !strings.Contains(raw, "--before") || !strings.Contains(raw, "--full") {
+			t.Fatalf("raw output lacks the commands: %s", raw)
+		}
 	}
 }
 

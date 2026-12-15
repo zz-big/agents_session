@@ -7,6 +7,7 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/assemble"
 	"asx/internal/provider/linefile"
 )
 
@@ -89,9 +90,7 @@ type WholeFile func(ctx context.Context, ref model.SourceRef) (provider.ParseRes
 
 func (w WholeFile) Parse(ctx context.Context, ref model.SourceRef, _ model.Cursor, _ provider.Limits) (provider.ParseResult, error) {
 	res, err := w(ctx, ref)
-	for i := range res.Batch.Diagnostics {
-		res.Batch.Diagnostics[i].Source = ref
-	}
+	assemble.NameSource(res.Batch.Diagnostics, ref)
 	return res, err
 }
 

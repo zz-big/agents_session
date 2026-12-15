@@ -208,9 +208,9 @@ func (d *Desktop) DiscoverMachines(ctx context.Context) ([]string, error) {
 }
 
 func (d *Desktop) selected(ctx context.Context, machine string) ([]string, error) {
-	d.projectsMu.Lock()
-	cached, ok := d.projects[machine]
-	d.projectsMu.Unlock()
+	d.elsewhereMu.Lock()
+	cached, ok := d.elsewhere[machine]
+	d.elsewhereMu.Unlock()
 	if ok {
 		return cached, nil
 	}
@@ -227,20 +227,18 @@ func (d *Desktop) fetchSelected(ctx context.Context, machine string) ([]string, 
 		return nil, err
 	}
 	selected := cleanSorted(paths)
-	d.remember(machine, selected)
+	if machine != "" {
+		d.elsewhereMu.Lock()
+		d.elsewhere[machine] = selected
+		d.elsewhereMu.Unlock()
+	}
 	return selected, nil
 }
 
-func (d *Desktop) remember(machine string, selected []string) {
-	d.projectsMu.Lock()
-	d.projects[machine] = selected
-	d.projectsMu.Unlock()
-}
-
 func (d *Desktop) forget(machine string) {
-	d.projectsMu.Lock()
-	delete(d.projects, machine)
-	d.projectsMu.Unlock()
+	d.elsewhereMu.Lock()
+	delete(d.elsewhere, machine)
+	d.elsewhereMu.Unlock()
 }
 
 func cleanSorted(paths []string) []string {

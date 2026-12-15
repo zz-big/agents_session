@@ -50,8 +50,8 @@ type Desktop struct {
 	machines   *Machines
 	shell      Shell
 
-	projectsMu sync.Mutex
-	projects   map[string][]string
+	elsewhereMu sync.Mutex
+	elsewhere   map[string][]string
 }
 
 type Agent struct {
@@ -61,7 +61,7 @@ type Agent struct {
 
 func NewDesktop(deps DesktopDeps) *Desktop {
 	return &Desktop{scope: deps.Scope, control: deps.Control, agents: append([]Agent(nil), deps.Agents...), agentRoots: deps.AgentRoots, health: deps.Health,
-		installer: deps.Installer, remote: deps.Remote, machines: deps.Machines, shell: deps.Shell, projects: map[string][]string{}}
+		installer: deps.Installer, remote: deps.Remote, machines: deps.Machines, shell: deps.Shell, elsewhere: map[string][]string{}}
 }
 
 func (d *Desktop) withShell() (Shell, error) {
@@ -221,7 +221,6 @@ func (d *Desktop) SelectProjects(ctx context.Context, paths []string) (ProjectSe
 	if err != nil {
 		return ProjectSelection{}, err
 	}
-	d.remember("", cleanSorted(snapshot.Selected))
 	return ProjectSelection{Selected: snapshot.Selected}, nil
 }
 

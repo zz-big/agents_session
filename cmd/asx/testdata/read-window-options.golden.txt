@@ -1,0 +1,9 @@
+claudecode/session-main  Claude final name
+repo=unknown branch=main cwd=/Users/me/team/project last_active=2026-01-01T00:00:00Z turns=4
+omitted turns 0..2 (3); read: 'asx' 'read' 'claudecode/session-main' '--before' '3' '--session-bytes' '1' '--item-bytes' '6' '--raw' '--tools' '--replies' 'all'
+Turn 3 end=completed model=claude-example
+  [0] user_message: Last p
+  [cut; 11 bytes before cut; read: 'asx' 'read' 'claudecode/session-main' '--turn' '3' '--full' '--raw']
+  [3] assistant_message: Finish
+  [cut; 8 bytes before cut; read: 'asx' 'read' 'claudecode/session-main' '--turn' '3' '--full' '--raw']
+redactions: {}

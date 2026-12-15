@@ -275,6 +275,37 @@ func TestSourceErrorRetriesWithoutAffectingOtherSources(t *testing.T) {
 	r.idle(t)
 }
 
+func TestBrokenSourceStaysCountedUntilItChanges(t *testing.T) {
+	r := newRig(t, 2)
+	r.p.SetFail(func(ref model.SourceRef) error {
+		if ref == r.ref {
+			return provider.ErrBroken
+		}
+		return nil
+	})
+	errorsAfterReconcile := func() int {
+		before := *r.e.Status().LastReconcile
+		r.e.ReconcileNow()
+		wait(t, func() bool { return r.e.Status().LastReconcile.After(before) })
+		r.idle(t)
+		return r.e.Status().Agents[0].Errors
+	}
+	r.run()
+	r.idle(t)
+	if n := r.e.Status().Agents[0].Errors; n != 1 {
+		t.Fatalf("errors %d after the first reconcile, want 1", n)
+	}
+	parses := r.p.Parses(r.ref)
+	if n := errorsAfterReconcile(); n != 1 || r.p.Parses(r.ref) != parses {
+		t.Fatalf("errors %d after skipping the unchanged source, want 1; parses %d, want %d", n, r.p.Parses(r.ref), parses)
+	}
+	r.p.SetFail(nil)
+	write(t, r.ref.Path, "replacement\n")
+	if n := errorsAfterReconcile(); n != 0 {
+		t.Fatalf("errors %d after the source recovered, want 0", n)
+	}
+}
+
 func TestStoreFailureStopsEngine(t *testing.T) {
 	r := newRig(t, 1)
 	r.s.SetFail(errors.New("disk full"))

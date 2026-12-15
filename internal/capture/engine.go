@@ -15,7 +15,7 @@ import (
 type Engine struct {
 	cfg       Options
 	providers []provider.Provider
-	store     store.Store
+	store     store.Writer
 	projects  Scope
 	watcher   fswatch.Watcher
 	mu        sync.Mutex
@@ -24,10 +24,9 @@ type Engine struct {
 	running   bool
 	wake      chan struct{}
 	subs      map[chan struct{}]struct{}
-	dirty     bool
 }
 
-func New(cfg Options, providers []provider.Provider, st store.Store, w fswatch.Watcher, scope Scope) *Engine {
+func New(cfg Options, providers []provider.Provider, st store.Writer, w fswatch.Watcher, scope Scope) *Engine {
 	if scope == nil {
 		panic("capture: project scope is required")
 	}
@@ -60,7 +59,6 @@ func (e *Engine) Status() Status {
 		x := *s.LastReconcile
 		s.LastReconcile = &x
 	}
-	s.Failures = append([]SourceFailure(nil), s.Failures...)
 	return s
 }
 
@@ -79,7 +77,6 @@ func (e *Engine) Changes(ctx context.Context) <-chan struct{} {
 }
 
 func (e *Engine) notifyLocked() {
-	e.dirty = false
 	for ch := range e.subs {
 		select {
 		case ch <- struct{}{}:
@@ -146,19 +143,11 @@ type Status struct {
 	Agents        []AgentStatus
 	PendingParses int
 	LastReconcile *time.Time
-	Failures      []SourceFailure
 	Err           error
 }
 
-type SourceFailure struct {
-	Ref    model.SourceRef
-	Error  string
-	Broken bool
-	At     time.Time
-}
 type AgentStatus struct {
-	Agent     model.Agent
-	Detection provider.Detection
-	Sources   int
-	Errors    int
+	Agent   model.Agent
+	Sources int
+	Errors  int
 }

@@ -34,6 +34,9 @@ type runState struct {
 	initial       bool
 	fatal         error
 	failures      map[model.SourceRef]failure
+	agents        []AgentStatus
+	lastReconcile *time.Time
+	changed       bool
 }
 
 type recentSource struct {
@@ -43,7 +46,7 @@ type recentSource struct {
 }
 
 type failure struct {
-	SourceFailure
+	broken        bool
 	fingerprint   model.Fingerprint
 	parserVersion int
 }
@@ -178,7 +181,7 @@ func (s *runState) enqueue(p provider.Provider, u provider.Unit) error {
 	if !u.Mode.Valid() || u.Ref.Agent != p.Info().Agent {
 		return s.record(job{p: p, unit: u}, fmt.Errorf("capture: invalid unit %+v: %w", u, provider.ErrBroken))
 	}
-	if f, ok := s.failures[ref]; ok && f.Broken && f.parserVersion == p.Info().ParserVersion && f.fingerprint == u.Fingerprint {
+	if f, ok := s.failures[ref]; ok && f.broken && f.parserVersion == p.Info().ParserVersion && f.fingerprint == u.Fingerprint {
 		return nil
 	}
 	err := s.engine.projects.Admit(s.ctx, p, u)
@@ -215,7 +218,7 @@ func (s *runState) reconcile() error {
 	inventories := make([]*provider.Inventory, len(s.engine.providers))
 	for i, p := range s.engine.providers {
 		detection, err := p.Detect(s.ctx)
-		a := AgentStatus{Agent: p.Info().Agent, Detection: detection}
+		a := AgentStatus{Agent: p.Info().Agent}
 		if err != nil {
 			a.Errors++
 		} else if detection.Installed {
@@ -238,10 +241,7 @@ func (s *runState) reconcile() error {
 			agents[i].Sources = len(inv.Units)
 		}
 	}
-	s.engine.mu.Lock()
-	s.engine.status.Agents = agents
-	s.engine.dirty = true
-	s.engine.mu.Unlock()
+	s.agents = agents
 	for i, p := range s.engine.providers {
 		if inventories[i] == nil {
 			continue
@@ -262,10 +262,7 @@ func (s *runState) reconcile() error {
 		}
 	}
 	now := time.Now()
-	s.engine.mu.Lock()
-	s.engine.status.LastReconcile = &now
-	s.engine.dirty = true
-	s.engine.mu.Unlock()
+	s.lastReconcile, s.changed = &now, true
 	return nil
 }
 
@@ -303,26 +300,16 @@ func (s *runState) dispatch() {
 
 func (s *runState) handleResult(r result) {
 	delete(s.active, r.job.unit.Ref)
-	s.engine.mu.Lock()
-	if r.err != nil {
-		for i := range s.engine.status.Agents {
-			if s.engine.status.Agents[i].Agent == r.job.unit.Ref.Agent {
-				s.engine.status.Agents[i].Errors++
-			}
-		}
-	}
 	if r.err != nil && !r.storeFailure {
 		s.failures[r.job.unit.Ref] = failure{
-			SourceFailure: SourceFailure{Ref: r.job.unit.Ref, Error: r.err.Error(), Broken: isBroken(r.err), At: time.Now().UTC()},
+			broken:        isBroken(r.err),
 			fingerprint:   r.job.unit.Fingerprint,
 			parserVersion: r.job.p.Info().ParserVersion,
 		}
 	} else if r.err == nil {
 		delete(s.failures, r.job.unit.Ref)
 	}
-	s.engine.status.Failures = sortedFailures(s.failures)
-	s.engine.dirty = true
-	s.engine.mu.Unlock()
+	s.changed = true
 	if r.storeFailure {
 		s.fatal = r.err
 		return
@@ -354,6 +341,18 @@ func (s *runState) drainWorkers() {
 	}
 }
 
+func (s *runState) agentStatus() []AgentStatus {
+	failed := make(map[model.Agent]int)
+	for ref := range s.failures {
+		failed[ref.Agent]++
+	}
+	out := slices.Clone(s.agents)
+	for i := range out {
+		out[i].Errors += failed[out[i].Agent]
+	}
+	return out
+}
+
 func (s *runState) publishStatus() {
 	e := s.engine
 	e.mu.Lock()
@@ -361,10 +360,13 @@ func (s *runState) publishStatus() {
 	before := e.status.State
 	pending := e.status.PendingParses
 	defer func() {
-		if e.dirty || e.status.State != before || e.status.PendingParses != pending {
+		if s.changed || e.status.State != before || e.status.PendingParses != pending {
+			s.changed = false
 			e.notifyLocked()
 		}
 	}()
+	e.status.Agents = s.agentStatus()
+	e.status.LastReconcile = s.lastReconcile
 	e.status.PendingParses = len(s.pending) + len(s.active)
 	e.status.Err = s.fatal
 	switch {
@@ -459,10 +461,7 @@ func (s *runState) forget(ref model.SourceRef) {
 		return
 	}
 	delete(s.failures, ref)
-	s.engine.mu.Lock()
-	s.engine.status.Failures = sortedFailures(s.failures)
-	s.engine.dirty = true
-	s.engine.mu.Unlock()
+	s.changed = true
 }
 
 func (s *runState) forgetUndiscovered(agent model.Agent, units []provider.Unit) {
@@ -485,15 +484,6 @@ func (s *runState) forgetUndiscovered(agent model.Agent, units []provider.Unit) 
 			delete(s.recent, ref)
 		}
 	}
-}
-
-func sortedFailures(m map[model.SourceRef]failure) []SourceFailure {
-	out := make([]SourceFailure, 0, len(m))
-	for _, f := range m {
-		out = append(out, f.SourceFailure)
-	}
-	slices.SortFunc(out, func(a, b SourceFailure) int { return compareRefs(a.Ref, b.Ref) })
-	return out
 }
 
 func compareRefs(a, b model.SourceRef) int {

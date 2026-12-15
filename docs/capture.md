@@ -48,6 +48,6 @@
 
 ## 状态
 
-- `Engine.Status` 是内存快照；`Failures` 只列当前仍失败的来源，持久错误看 `SourceErrors`。
+- `Engine.Status` 是内存快照；`AgentStatus.Errors` 是该 agent 当前仍失败的来源数，加上本次对账的检测或清点错误；持久错误看 `SourceErrors`。
 - `Engine.Changes` 是容量 1 的信号通道，只表示“再读一次 `Status`”。
 - 库由 App 或 `asx capture` 写（写锁互斥），其他命令只读打开。

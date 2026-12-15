@@ -80,9 +80,7 @@ func Parse[T any, S interface {
 	}
 	b := s.Record().Flush()
 	b.Diagnostics = append(b.Diagnostics, failed...)
-	for i := range b.Diagnostics {
-		b.Diagnostics[i].Source = ref
-	}
+	assemble.NameSource(b.Diagnostics, ref)
 	s.Base().Position = res.Next
 	s.Base().Source = ref.Path
 	next, err := Encode(s)
