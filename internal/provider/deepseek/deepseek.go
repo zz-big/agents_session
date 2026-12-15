@@ -45,7 +45,7 @@ func New(home string) *Provider {
 }
 
 func (*Provider) Info() provider.Info {
-	return provider.Info{Agent: Agent, DisplayName: "DeepSeek Harness", ParserVersion: 1, Coverage: coverage, SkillDir: filepath.Join(".agents", "skills")}
+	return provider.Info{Agent: Agent, DisplayName: "DeepSeek Harness", ParserVersion: 1, Verified: "4", Coverage: coverage, SkillDir: filepath.Join(".agents", "skills")}
 }
 
 func sessionFrom(rel string) (string, bool) {

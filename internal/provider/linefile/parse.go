@@ -41,8 +41,10 @@ func translate[S Recorded, R any](m Machine[S, R], cat Catalog, at Location, s S
 	if err != nil {
 		return err
 	}
-	if _, known := cat.Role(kind); cat.Kind != nil && !known {
-		s.Record().Unknown(kind)
+	if cat.Roles != nil {
+		for _, unknown := range cat.Unknown(kind, line) {
+			s.Record().Unknown(unknown)
+		}
 	}
 	return m.Translate(at, s, rec)
 }

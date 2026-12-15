@@ -488,7 +488,7 @@ func TestDetectWithoutDatabaseOrCapture(t *testing.T) {
 	found := false
 	for _, r := range rows {
 		if r.Agent == "claudecode" {
-			found = r.Installed && r.Version != nil && *r.Version == "2.1.0" && r.Capabilities.Tokens
+			found = r.Installed && r.Capabilities.Tokens
 		}
 	}
 	if !found {

@@ -59,6 +59,18 @@
             "NativeID": "conv-main"
           },
           "Seq": 3,
+          "NativeID": "turn-failed",
+          "StartedAt": "2026-01-01T01:23:20Z",
+          "EndedAt": "2026-01-01T01:23:23Z",
+          "End": "error",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "Seq": 4,
           "NativeID": "turn-four",
           "StartedAt": "2026-01-01T01:30:00Z",
           "EndedAt": null,
@@ -310,6 +322,20 @@
           "TurnSeq": 3,
           "Seq": 0,
           "Kind": "user_message",
+          "Text": "Run it once more",
+          "Bytes": 16,
+          "At": "2026-01-01T01:23:20Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-main"
+          },
+          "TurnSeq": 4,
+          "Seq": 0,
+          "Kind": "user_message",
           "Text": "Summarize \u003cmeta awareness=\"low\" /\u003e\nas written",
           "Bytes": 45,
           "At": "2026-01-01T01:30:00Z",
@@ -321,7 +347,7 @@
             "Agent": "kimi",
             "NativeID": "conv-main"
           },
-          "TurnSeq": 3,
+          "TurnSeq": 4,
           "Seq": 1,
           "Kind": "assistant_message",
           "Text": "Work in progress",

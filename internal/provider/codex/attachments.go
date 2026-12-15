@@ -103,12 +103,40 @@ func (c *checkpoint) toolImages(callID string, output json.RawMessage, offset in
 		if result.ID != callID {
 			continue
 		}
+		if view := c.OutputImages.View; view != nil && *view == result {
+			c.OutputImages = outputImages{}
+		}
 		attach := c.Attacher(result.Turn, result.ItemSeq)
 		for _, v := range c.inputImages(output, offset, true) {
 			attach.Add("", v, nil)
 		}
 		return
 	}
+	view, items := c.OutputImages.View, c.OutputImages.Items
+	c.OutputImages = outputImages{}
+	if view == nil || items != 1 {
+		return
+	}
+	if images := c.inputImages(output, offset, true); len(images) == 1 {
+		c.Attacher(view.Turn, view.ItemSeq).Add("", images[0], nil)
+	}
+}
+
+func (c *checkpoint) generatedImage(offset int64, turn, item int, o object) {
+	attach, key := c.Attacher(turn, item), "image:"+strconv.FormatInt(offset, 10)
+	payload := str(o["result"])
+	if payload == "" {
+		if str(o["fileId"]) != "" {
+			attach.Add(key, model.Attachment{}, assemble.Unsupported("generated image is a remote file reference"))
+		}
+		return
+	}
+	data, err := base64.StdEncoding.DecodeString(payload)
+	if err != nil {
+		err = errors.New("invalid base64 image data")
+	}
+	image := assemble.Attachment(model.AttachmentImage, assemble.MediaType(str(o["savedPath"])), data)
+	attach.Add(key, image, err)
 }
 
 func awaitsUserMessage(recordType string, o object) bool {

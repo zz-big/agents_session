@@ -73,14 +73,21 @@ provider 嵌入 `filesource.Layout`，只声明路径规则、每种来源的模
 
 ## 质量保障
 
-- **记录目录**（`linefile.Cataloged`）：每种记录类型声明处理或忽略，`<父>/*` 只用于忽略；忽略的原因写在 agent 文档里（`TestCatalogIgnoredKindsAreExplainedInTheAgentDoc`）。
+- **记录目录**（`linefile.Counted`；文件型由 `filesource.Layout` 实现，按文件并行统计）：每种记录类型声明为三者之一，没声明的报 `unknown_record`。未知必须清零，缺口可以留着。
+  - `Handled`：采集，必须有样例且确实影响结果。
+  - `Ignored`：无需采集，原因写在 agent 文档里（`TestCatalogIgnoredKindsAreExplainedInTheAgentDoc`）。
+  - `Gap`：有内容但未采集，不报诊断，`make dev-census` 计数；agent 文档的缺口表逐项写缺什么、为什么没做、怎么补，与目录双向一致（`TestCatalogGapsAreExactlyTheGapRowsOfTheAgentDoc`）。
+- **类型逐个登记**：目录没有通配符，通配会藏住新类型。
+- **枚举值**（`Catalog.Enums`）：解析依赖的状态、原因字段按“类型 → 字段路径 → 认识的值”声明，公共层对其他值报 `unknown_record`；契约测试把样例改成未声明的值，确认会报出来。路径经过数组时检查每个元素（如 `message.content.type`）。只声明解析器处理得对的值；采不到的内容块不声明，让它继续报出来。字段缺失公共层不报（很多字段本来可选）；结束原因、工具状态这类必有的字段，由解析器用 `linefile.MissingValue` 报。
+- **核实版本**（`Info.Verified`）：格式核对过的最高版本，取会话数据自己记的那个（程序版本或日志格式版本，`Catalog.Version` 指出字段），agent 文档写同一个值（`TestVerifiedVersionsAreStatedInTheAgentDoc`）；格式里没有版本的留空。只用于 `make dev-check` 与 `asx status` 的提示，不影响采集。
+- **agent 更新后**：跑 `make dev-check`。未声明的类型或值按来源归类；只是版本变高的，看更新说明或源码差异，没有影响就调高核实版本。
 - **采集覆盖**：每个可选字段声明 `Captured`、`Absent`（格式里没有）或 `Missing`（未采集），后两者在 agent 文档里点名；汇总见 [coverage.md](../internal/provider/all/testdata/coverage.md)。
 - **契约**：`providertest.Suite` = `RunFile`（清单、路由、续读、重置、只读、归属一致、每批 `model.Batch.Check`）+ golden + 覆盖 + 记录目录消融。
 
 | 诊断 | 何时 |
 |---|---|
 | `bad_record` | 行不能解码或翻译出错 |
-| `unknown_record` | 类型或载荷值不在记录目录里，键 `kind:<类型>` |
+| `unknown_record` | 类型或枚举值不在记录目录里，键 `kind:<类型>` 或 `kind:<类型>#<字段>=<值>`；不像标识符的值只记 `(unprintable)` |
 | `bad_attachment` | 其余附件或另存输出读不了、与摘要不符 |
 | `unsupported_attachment` | 读附件的错误满足 `errors.ErrUnsupported`：来源是 URL、相对路径或会话目录之外 |
 | `identity_conflict` | 身份字段互相矛盾 |
@@ -92,4 +99,5 @@ provider 嵌入 `filesource.Layout`，只声明路径规则、每种来源的模
 3. 放脱敏样例（格式里的特殊情况也写进样例），跑 `providertest.Suite`，`-update` 生成 golden。
 4. 在 `provider/all` 登记，`go test ./internal/provider/all -update`。
 5. 写 `docs/agents/<agent>.md`，章节同现有各篇：来源与身份、解析要点、记录目录、采集覆盖。
-6. `make dev-census` 核对真实数据里的 `unknown_record`。
+6. 有公开源码的，从类型定义列全会落盘的类型与枚举值，文档“格式依据”写明版本；没有的写明靠什么核实。
+7. 声明核实版本，`make dev-check` 通过。

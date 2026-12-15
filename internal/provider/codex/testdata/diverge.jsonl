@@ -13,4 +13,4 @@
 {"timestamp":"2026-01-02T00:00:13Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":6,"output_tokens":7,"cached_input_tokens":0,"cache_write_input_tokens":0},"total_token_usage":{"input_tokens":16,"output_tokens":17,"cached_input_tokens":0,"cache_write_input_tokens":0}}},"ordinal":12}
 {"timestamp":"2026-01-02T00:00:14Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-b","item":{"type":"AgentMessage","id":"a-b","content":[{"type":"text","text":"Second answer"}]}},"ordinal":13}
 {"timestamp":"2026-01-02T00:00:15Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-b"},"ordinal":14}
-{"timestamp":"2026-01-02T00:00:16Z","type":"event_msg","payload":{"type":"turn_aborted","turn_id":"turn-a"},"ordinal":15}
+{"timestamp":"2026-01-02T00:00:16Z","type":"event_msg","payload":{"type":"turn_aborted","turn_id":"turn-a","reason":"interrupted"},"ordinal":15}

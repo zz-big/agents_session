@@ -26,30 +26,31 @@ type block struct {
 	Input json.RawMessage `json:"input"`
 }
 
-func decodeRecord(line []byte) (record, string, bool) {
+func (transcripts) Decode(line []byte) (record, string, error) {
 	var r record
 	if json.Unmarshal(line, &r) != nil {
-		return record{}, "", false
+		return record{}, "", errRecord
 	}
 	if r.Type != "" {
-		return r, r.Type, true
+		return r, r.Type, nil
 	}
 	if r.Role != "" && r.Message != nil {
-		return r, r.Role, true
+		return r, r.Role, nil
 	}
-	return record{}, "", false
+	return record{}, "", errRecord
 }
 
-func recordKind(line []byte) (string, bool) {
-	_, kind, ok := decodeRecord(line)
-	return kind, ok
-}
-
-var Catalog = linefile.Catalog{Kind: recordKind, Roles: map[string]linefile.Role{
+var Catalog = linefile.Catalog{Enums: enums, Roles: map[string]linefile.Role{
 	"user":       linefile.Handled,
 	"assistant":  linefile.Handled,
 	"turn_ended": linefile.Handled,
 }}
+
+var enums = map[string]linefile.Enums{
+	"user":       {"message.content.type": {"text"}},
+	"assistant":  {"message.content.type": {"text", "tool_use"}},
+	"turn_ended": {"status": {"success", "aborted", "error"}},
+}
 
 var (
 	queryTag     = regexp.MustCompile(`(?s)<user_query>\s*(.*?)\s*</user_query>`)

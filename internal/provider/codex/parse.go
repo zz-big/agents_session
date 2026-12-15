@@ -1,8 +1,6 @@
 package codex
 
 import (
-	"encoding/json"
-	"errors"
 	"path/filepath"
 	"regexp"
 
@@ -18,22 +16,6 @@ func (rollouts) Start(model.SourceRef) (*checkpoint, error) {
 }
 
 func (rollouts) Resume(*checkpoint) bool { return true }
-
-var errRollout = errors.New("invalid rollout record")
-
-type rolloutLine struct {
-	record record
-	object object
-}
-
-func (rollouts) Decode(line []byte) (rolloutLine, string, error) {
-	var r record
-	if json.Unmarshal(line, &r) != nil || r.Type == "" {
-		return rolloutLine{}, "", errRollout
-	}
-	o := obj(r.Payload)
-	return rolloutLine{r, o}, kindOf(r.Type, o), nil
-}
 
 func (rollouts) Translate(at linefile.Location, c *checkpoint, l rolloutLine) error {
 	c.consume(at, l.record, l.object)

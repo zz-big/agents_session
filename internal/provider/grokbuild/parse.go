@@ -3,7 +3,6 @@ package grokbuild
 import (
 	"errors"
 	"fmt"
-	"slices"
 
 	"asx/internal/model"
 	"asx/internal/provider"
@@ -35,14 +34,6 @@ func (transcripts) Resume(*checkpoint) bool { return true }
 
 var errRecord = errors.New("invalid Grok Build transcript record")
 
-func (transcripts) Decode(line []byte) (record, string, error) {
-	r, kind, valid := decodeRecord(line)
-	if !valid {
-		return record{}, "", errRecord
-	}
-	return r, kind, nil
-}
-
 func (t transcripts) Translate(at linefile.Location, c *checkpoint, r record) error {
 	source, _ := t.source(at.Ref)
 	switch {
@@ -63,7 +54,6 @@ func (c *checkpoint) user(p *Provider, blocks []block) {
 		if in.at != nil {
 			c.ContextAt = in.at
 		}
-		c.unknownBlocks(blocks, "text")
 		return
 	}
 	text, at := in.text, in.at
@@ -73,7 +63,6 @@ func (c *checkpoint) user(p *Provider, blocks []block) {
 	c.ContextAt = nil
 	seq := c.Next(at, "")
 	p.images(blocks, c.Attacher(seq, c.Add(seq, model.ItemUserMessage, text, 0, at)))
-	c.unknownBlocks(blocks, "text")
 }
 
 func (c *checkpoint) assistant(project string, blocks []block) {
@@ -86,7 +75,6 @@ func (c *checkpoint) assistant(project string, blocks []block) {
 			c.ToolCall(seq, "", blk.Name, assemble.CompactJSON(blk.Input), nil)
 		}
 	}
-	c.unknownBlocks(blocks, "text", "tool_use")
 	c.locate(project, blocks)
 }
 
@@ -102,16 +90,8 @@ func (c *checkpoint) ended(status string) {
 		end = model.TurnInterrupted
 	case "error":
 		end = model.TurnError
-	default:
-		c.Unknown("turn_ended/" + status)
+	case "":
+		c.Unknown(linefile.MissingValue("turn_ended", "status"))
 	}
 	c.Finish(c.Current, end, nil)
-}
-
-func (c *checkpoint) unknownBlocks(blocks []block, known ...string) {
-	for _, blk := range blocks {
-		if !slices.Contains(known, blk.Type) {
-			c.Unknown("content/" + blk.Type)
-		}
-	}
 }

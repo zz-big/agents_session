@@ -153,6 +153,8 @@ func golden(t *testing.T, name string, data []byte, cfg config.Config) {
 			for k, val := range x {
 				if _, database := x["readable"]; database && k == "bytes" {
 					x[k] = json.Number("123456")
+				} else if k == "verified_version" && val != nil {
+					x[k] = "verified"
 				} else {
 					x[k] = normalize(val)
 				}

@@ -1,0 +1,504 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "codex",
+          "NativeID": "session-images"
+        },
+        "ParentID": null,
+        "Cwd": "/workspace/demo",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": "0.167.0",
+        "StartedAt": "2026-01-07T00:00:00Z",
+        "LastActiveAt": "2026-01-07T00:00:30Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "Seq": 0,
+          "NativeID": "turn-images",
+          "StartedAt": "2026-01-07T00:00:01Z",
+          "EndedAt": "2026-01-07T00:00:25Z",
+          "End": "interrupted",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "Seq": 1,
+          "NativeID": "turn-after",
+          "StartedAt": "2026-01-07T00:00:26Z",
+          "EndedAt": "2026-01-07T00:00:30Z",
+          "End": "completed",
+          "Model": null
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "View and draw an icon",
+          "Bytes": 21,
+          "At": "2026-01-07T00:00:02Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "tool_call",
+          "Text": "ImageView {\"path\":\"/workspace/demo/view-1.png\"}",
+          "Bytes": 47,
+          "At": "2026-01-07T00:00:04Z",
+          "Call": {
+            "NativeID": "view-1",
+            "Name": "ImageView",
+            "Args": "{\"path\":\"/workspace/demo/view-1.png\"}",
+            "ResultSeq": 2,
+            "OK": true,
+            "Duration": null
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 2,
+          "Kind": "tool_result",
+          "Text": null,
+          "Bytes": 0,
+          "At": "2026-01-07T00:00:04Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 1,
+            "OK": true,
+            "Duration": null
+          }
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 3,
+          "Kind": "tool_call",
+          "Text": "image_gen.generation {\"inputImages\":[{\"path\":\"/workspace/demo/view-1.png\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\"}],\"revisedPrompt\":\"A fake icon\",\"transparentBackground\":true}",
+          "Bytes": 211,
+          "At": "2026-01-07T00:00:07Z",
+          "Call": {
+            "NativeID": "gen-1",
+            "Name": "image_gen.generation",
+            "Args": "{\"inputImages\":[{\"path\":\"/workspace/demo/view-1.png\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\"}],\"revisedPrompt\":\"A fake icon\",\"transparentBackground\":true}",
+            "ResultSeq": 4,
+            "OK": true,
+            "Duration": null
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 4,
+          "Kind": "tool_result",
+          "Text": "/workspace/demo/gen-1.png",
+          "Bytes": 25,
+          "At": "2026-01-07T00:00:07Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 3,
+            "OK": true,
+            "Duration": null
+          }
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 5,
+          "Kind": "tool_call",
+          "Text": "image_gen.generation {\"revisedPrompt\":\"A fake icon\",\"transparentBackground\":true}",
+          "Bytes": 81,
+          "At": "2026-01-07T00:00:10Z",
+          "Call": {
+            "NativeID": "gen-2",
+            "Name": "image_gen.generation",
+            "Args": "{\"revisedPrompt\":\"A fake icon\",\"transparentBackground\":true}",
+            "ResultSeq": 6,
+            "OK": false,
+            "Duration": null
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 6,
+          "Kind": "tool_result",
+          "Text": "{\"type\":\"usageLimitExceeded\",\"limitId\":\"example\",\"resetsAt\":null}",
+          "Bytes": 65,
+          "At": "2026-01-07T00:00:10Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 5,
+            "OK": false,
+            "Duration": null
+          }
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 7,
+          "Kind": "tool_call",
+          "Text": "ImageView {\"path\":\"/workspace/demo/view-2.png\"}",
+          "Bytes": 47,
+          "At": "2026-01-07T00:00:13Z",
+          "Call": {
+            "NativeID": "view-2",
+            "Name": "ImageView",
+            "Args": "{\"path\":\"/workspace/demo/view-2.png\"}",
+            "ResultSeq": 8,
+            "OK": true,
+            "Duration": null
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 8,
+          "Kind": "tool_result",
+          "Text": null,
+          "Bytes": 0,
+          "At": "2026-01-07T00:00:13Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 7,
+            "OK": true,
+            "Duration": null
+          }
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 9,
+          "Kind": "tool_call",
+          "Text": "ImageView {\"path\":\"/workspace/demo/view-3.png\"}",
+          "Bytes": 47,
+          "At": "2026-01-07T00:00:14Z",
+          "Call": {
+            "NativeID": "view-3",
+            "Name": "ImageView",
+            "Args": "{\"path\":\"/workspace/demo/view-3.png\"}",
+            "ResultSeq": 10,
+            "OK": true,
+            "Duration": null
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 10,
+          "Kind": "tool_result",
+          "Text": null,
+          "Bytes": 0,
+          "At": "2026-01-07T00:00:14Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 9,
+            "OK": true,
+            "Duration": null
+          }
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 11,
+          "Kind": "tool_call",
+          "Text": "ImageView {\"path\":\"/workspace/demo/view-4.png\"}",
+          "Bytes": 47,
+          "At": "2026-01-07T00:00:17Z",
+          "Call": {
+            "NativeID": "view-4",
+            "Name": "ImageView",
+            "Args": "{\"path\":\"/workspace/demo/view-4.png\"}",
+            "ResultSeq": 12,
+            "OK": true,
+            "Duration": null
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 12,
+          "Kind": "tool_result",
+          "Text": null,
+          "Bytes": 0,
+          "At": "2026-01-07T00:00:17Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 11,
+            "OK": true,
+            "Duration": null
+          }
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 13,
+          "Kind": "tool_call",
+          "Text": "image_gen.generation {\"revisedPrompt\":\"A fake icon\",\"transparentBackground\":true}",
+          "Bytes": 81,
+          "At": "2026-01-07T00:00:18Z",
+          "Call": {
+            "NativeID": "gen-3",
+            "Name": "image_gen.generation",
+            "Args": "{\"revisedPrompt\":\"A fake icon\",\"transparentBackground\":true}",
+            "ResultSeq": 14,
+            "OK": true,
+            "Duration": null
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 14,
+          "Kind": "tool_result",
+          "Text": "/workspace/demo/gen-3.png",
+          "Bytes": 25,
+          "At": "2026-01-07T00:00:18Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 13,
+            "OK": true,
+            "Duration": null
+          }
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 15,
+          "Kind": "tool_call",
+          "Text": "ImageView {\"path\":\"/workspace/demo/view-5.png\"}",
+          "Bytes": 47,
+          "At": "2026-01-07T00:00:20Z",
+          "Call": {
+            "NativeID": "view-5",
+            "Name": "ImageView",
+            "Args": "{\"path\":\"/workspace/demo/view-5.png\"}",
+            "ResultSeq": 16,
+            "OK": true,
+            "Duration": null
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 16,
+          "Kind": "tool_result",
+          "Text": null,
+          "Bytes": 0,
+          "At": "2026-01-07T00:00:20Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 15,
+            "OK": true,
+            "Duration": null
+          }
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 17,
+          "Kind": "tool_call",
+          "Text": "ImageView {\"path\":\"/workspace/demo/view-6.png\"}",
+          "Bytes": 47,
+          "At": "2026-01-07T00:00:24Z",
+          "Call": {
+            "NativeID": "view-6",
+            "Name": "ImageView",
+            "Args": "{\"path\":\"/workspace/demo/view-6.png\"}",
+            "ResultSeq": 18,
+            "OK": true,
+            "Duration": null
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "Seq": 18,
+          "Kind": "tool_result",
+          "Text": null,
+          "Bytes": 0,
+          "At": "2026-01-07T00:00:24Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 17,
+            "OK": true,
+            "Duration": null
+          }
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 1,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Go on",
+          "Bytes": 5,
+          "At": "2026-01-07T00:00:27Z",
+          "Call": null,
+          "Result": null
+        }
+      ],
+      "Attachments": [
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 2,
+          "Index": 0,
+          "Kind": "image",
+          "Name": null,
+          "MediaType": "image/png",
+          "Bytes": 8,
+          "Data": "iVBORw0KGgo=",
+          "Path": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 4,
+          "Index": 0,
+          "Kind": "image",
+          "Name": null,
+          "MediaType": "image/png",
+          "Bytes": 9,
+          "Data": "iVBORw0KGgoC",
+          "Path": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 14,
+          "Index": 0,
+          "Kind": "image",
+          "Name": null,
+          "MediaType": "image/png",
+          "Bytes": 9,
+          "Data": "iVBORw0KGgoC",
+          "Path": null
+        },
+        {
+          "Session": {
+            "Agent": "codex",
+            "NativeID": "session-images"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 16,
+          "Index": 0,
+          "Kind": "image",
+          "Name": null,
+          "MediaType": "image/png",
+          "Bytes": 9,
+          "Data": "iVBORw0KGgoB",
+          "Path": null
+        }
+      ]
+    }
+  ],
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "codex",
+        "Path": ".codex/sessions/2026/01/07/rollout-images.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:event_msg/item_completed/Extension/future.extension",
+      "Code": "unknown_record",
+      "Message": "record kind \"event_msg/item_completed/Extension/future.extension\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

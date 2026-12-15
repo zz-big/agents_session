@@ -48,7 +48,7 @@ func TestGuardTurnsProviderPanicsIntoErrorsNamingAgentAndMethod(t *testing.T) {
 func TestRegisteredProvidersAreGuarded(t *testing.T) {
 	for _, p := range Providers(Deps{Home: "/Users/me"}) {
 		switch p.(type) {
-		case guarded, guardedCatalog:
+		case guarded, guardedCounted:
 		default:
 			t.Errorf("%s is not guarded", p.Info().Agent)
 		}

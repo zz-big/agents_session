@@ -53,6 +53,7 @@ func (c *checkpoint) event(at linefile.Location, r record, o object, t *time.Tim
 	turnID := str(o["turn_id"])
 	switch str(o["type"]) {
 	case "task_started":
+		c.OutputImages = outputImages{}
 		c.Ensure(turnID, timestamp(o, "started_at", time.Second, t))
 	case "task_complete", "turn_aborted":
 		if seq, ok := c.resolveTurn(turnID); ok && c.Turns[seq].Turn.End == model.TurnOpen {
@@ -71,7 +72,7 @@ func (c *checkpoint) event(at linefile.Location, r record, o object, t *time.Tim
 			seq, _ = c.Ensure(turnID, t)
 		}
 		var user int
-		c.LastReasoning, user = c.item(seq, obj(o["item"]), timestamp(o, "completed_at_ms", time.Millisecond, t))
+		c.LastReasoning, user = c.item(at, seq, obj(o["item"]), timestamp(o, "completed_at_ms", time.Millisecond, t))
 		if c.PendingImagesAt != nil {
 			if user >= 0 {
 				c.attachPending(at, seq, user)

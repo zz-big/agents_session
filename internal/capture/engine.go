@@ -56,12 +56,6 @@ func (e *Engine) Status() Status {
 	defer e.mu.Unlock()
 	s := e.status
 	s.Agents = append([]AgentStatus(nil), s.Agents...)
-	for i := range s.Agents {
-		if v := s.Agents[i].Detection.Version; v != nil {
-			x := *v
-			s.Agents[i].Detection.Version = &x
-		}
-	}
 	if s.LastReconcile != nil {
 		x := *s.LastReconcile
 		s.LastReconcile = &x

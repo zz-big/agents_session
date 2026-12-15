@@ -32,14 +32,14 @@ func Providers(d Deps) []provider.Provider {
 	return out
 }
 
-func Census(ctx context.Context, home string) (map[model.Agent]*linefile.Census, error) {
-	return census(ctx, Providers(Deps{Home: home}))
+func Census(ctx context.Context, d Deps) (map[model.Agent]*linefile.Census, error) {
+	return census(ctx, Providers(d))
 }
 
 func census(ctx context.Context, ps []provider.Provider) (map[model.Agent]*linefile.Census, error) {
 	out := map[model.Agent]*linefile.Census{}
 	for _, p := range ps {
-		c, ok := p.(linefile.Cataloged)
+		c, ok := p.(linefile.Counted)
 		if !ok {
 			continue
 		}
@@ -54,7 +54,7 @@ func census(ctx context.Context, ps []provider.Provider) (map[model.Agent]*linef
 	return out, nil
 }
 
-func countKinds(ctx context.Context, p provider.Provider, c linefile.Cataloged) (_ *linefile.Census, err error) {
+func countKinds(ctx context.Context, p provider.Provider, c linefile.Counted) (_ *linefile.Census, err error) {
 	defer guarded{p}.contain("Census", &err)
 	agent := p.Info().Agent
 	d, err := p.Detect(ctx)
@@ -64,19 +64,9 @@ func countKinds(ctx context.Context, p provider.Provider, c linefile.Cataloged) 
 	if !d.Installed {
 		return nil, nil
 	}
-	inv, err := p.Inventory(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", agent, err)
-	}
 	census := linefile.NewCensus()
-	for _, u := range inv.Units {
-		catalog, dec, ok := c.CatalogFor(u.Ref)
-		if !ok {
-			continue
-		}
-		if err := catalog.Count(ctx, u.Ref.Path, dec, census); err != nil {
-			return nil, fmt.Errorf("%s: %w", agent, err)
-		}
+	if err := c.CountKinds(ctx, census); err != nil {
+		return nil, fmt.Errorf("%s: %w", agent, err)
 	}
 	return census, nil
 }

@@ -11,6 +11,7 @@ import (
 	"asx/internal/model"
 	"asx/internal/provider"
 	"asx/internal/provider/assemble"
+	"asx/internal/provider/linefile"
 )
 
 type builder struct {
@@ -53,6 +54,7 @@ func (x *builder) message(m messageRow, parts []partRow) {
 		x.Diagnose("message:"+m.id, model.DiagnosticBadRecord, "message data is not valid JSON")
 		return
 	}
+	x.undeclared(messageKind+m.kind, m.data)
 	at := assemble.Millis(m.created)
 	switch m.kind {
 	case "user":
@@ -73,11 +75,9 @@ func (x *builder) message(m messageRow, parts []partRow) {
 		}
 		x.usage(seq, m.id, data)
 		for _, c := range data.Content {
-			if c.Type != "text" {
-				x.Unknown("content/" + c.Type)
-				continue
+			if c.Type == "text" {
+				x.Add(seq, model.ItemAssistantMessage, c.Text, 0, at)
 			}
-			x.Add(seq, model.ItemAssistantMessage, c.Text, 0, at)
 		}
 		for _, p := range parts {
 			x.part(seq, p, at)
@@ -91,16 +91,22 @@ func (x *builder) message(m messageRow, parts []partRow) {
 				end = model.TurnCompleted
 			case "failed":
 				end = model.TurnError
-			default:
-				x.Unknown("outcome/" + data.Outcome)
+			case "interrupted":
+				end = model.TurnInterrupted
+			case "":
+				x.Unknown(linefile.MissingValue(messageKind+m.kind, "outcome"))
 			}
 			x.Finish(x.Current, end, at)
 		}
-	default:
-		x.Unknown("message/" + m.kind)
 	}
 	for _, p := range parts {
 		x.Unknown(m.kind + "_part/" + p.kind)
+	}
+}
+
+func (x *builder) undeclared(kind, data string) {
+	for _, unknown := range Catalog.Unknown(kind, []byte(data)) {
+		x.Unknown(unknown)
 	}
 }
 
@@ -122,6 +128,7 @@ func (x *builder) part(seq int, p partRow, fallback *time.Time) {
 		x.Diagnose(key, model.DiagnosticBadRecord, "part data is not valid JSON")
 		return
 	}
+	x.undeclared(partKind+p.kind, p.data)
 	at := fallback
 	if data.Time.Created != nil {
 		at = assemble.Millis(*data.Time.Created)
@@ -133,8 +140,6 @@ func (x *builder) part(seq int, p partRow, fallback *time.Time) {
 		x.Add(seq, model.ItemReasoning, data.Text, int64(len(data.Native.ReasoningEncryptedContent)), at)
 	case "tool":
 		x.tool(seq, p, data, at)
-	default:
-		x.Unknown("part/" + p.kind)
 	}
 }
 
@@ -151,21 +156,17 @@ func (x *builder) tool(seq int, p partRow, data partData, at *time.Time) {
 	if data.State == nil {
 		return
 	}
-	switch data.State.Status {
-	case "completed", "error":
-	case "pending", "running":
-		return
-	default:
-		x.Unknown("tool_status/" + data.State.Status)
+	if data.State.Status == "" {
+		x.Unknown(linefile.MissingValue(partKind+p.kind, "state.status"))
+	}
+	if data.State.Status != "completed" && data.State.Status != "error" {
 		return
 	}
 	var out []string
 	for _, c := range data.State.Content {
-		if c.Type != "text" {
-			x.Unknown("tool_content/" + c.Type)
-			continue
+		if c.Type == "text" {
+			out = append(out, c.Text)
 		}
-		out = append(out, c.Text)
 	}
 	x.ToolResult(seq, id, strings.Join(out, "\n"), data.State.Status == "completed", nil, at)
 }
@@ -173,6 +174,9 @@ func (x *builder) tool(seq int, p partRow, data partData, at *time.Time) {
 func inlineFile(f file) (model.Attachment, error) {
 	if f.Source.Type != "inline" {
 		return model.Attachment{}, assemble.Unsupported("unsupported file source %q", f.Source.Type)
+	}
+	if f.URI != "" {
+		return model.Attachment{}, assemble.Unsupported("file data is stored outside the message")
 	}
 	if !strings.HasPrefix(f.Mime, "image/") {
 		return model.Attachment{}, assemble.Unsupported("unverified file media type %q", f.Mime)

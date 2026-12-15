@@ -84,10 +84,10 @@ type blockSource struct {
 	Data      string `json:"data"`
 }
 
-func decodeRecord(line []byte) (record, string, bool) {
+func (transcripts) Decode(line []byte) (record, string, error) {
 	var header recordHeader
 	if json.Unmarshal(line, &header) != nil || header.Type == "" {
-		return record{}, "", false
+		return record{}, "", errRecord
 	}
 	kind := header.Type
 	if header.Type == "attachment" {
@@ -102,18 +102,18 @@ func decodeRecord(line []byte) (record, string, bool) {
 		}
 		kind += "/" + subtype.Type
 		if subtype.Type != "queued_command" {
-			return record{recordHeader: header}, kind, true
+			return record{recordHeader: header}, kind, nil
 		}
 	}
 	switch header.Type {
 	case "user", "assistant", "system", "custom-title", "attachment":
 		var r record
 		if json.Unmarshal(line, &r) != nil {
-			return record{}, "", false
+			return record{}, "", errRecord
 		}
-		return r, kind, true
+		return r, kind, nil
 	default:
-		return record{recordHeader: header}, kind, true
+		return record{recordHeader: header}, kind, nil
 	}
 }
 
@@ -204,31 +204,73 @@ func tagged(text, tag string) string {
 	return value
 }
 
-func recordKind(line []byte) (string, bool) {
-	_, kind, ok := decodeRecord(line)
-	return kind, ok
-}
-
-var Catalog = linefile.Catalog{Kind: recordKind, Roles: map[string]linefile.Role{
-	"user":                      linefile.Handled,
-	"assistant":                 linefile.Handled,
-	"system":                    linefile.Handled,
-	"custom-title":              linefile.Handled,
-	"attachment/queued_command": linefile.Handled,
-	"attachment/*":              linefile.Ignored,
-	"agent-name":                linefile.Ignored,
-	"api-request":               linefile.Ignored,
-	"api-request-blob":          linefile.Ignored,
-	"api-request-shape":         linefile.Ignored,
-	"atis-latch":                linefile.Ignored,
-	"cost-state":                linefile.Ignored,
-	"file-history-delta":        linefile.Ignored,
-	"file-history-snapshot":     linefile.Ignored,
-	"last-prompt":               linefile.Ignored,
-	"mode":                      linefile.Ignored,
-	"pr-link":                   linefile.Ignored,
-	"queue-operation":           linefile.Ignored,
-	"relocated":                 linefile.Ignored,
-	"tools-used":                linefile.Ignored,
-	"worktree-state":            linefile.Ignored,
+var Catalog = linefile.Catalog{Version: linefile.Field{Kind: "user", Path: "version"}, Enums: enums, Roles: map[string]linefile.Role{
+	"user":                               linefile.Handled,
+	"assistant":                          linefile.Handled,
+	"system":                             linefile.Handled,
+	"custom-title":                       linefile.Handled,
+	"attachment/queued_command":          linefile.Handled,
+	"attachment/agent_listing_delta":     linefile.Ignored,
+	"attachment/auto_mode":               linefile.Ignored,
+	"attachment/command_permissions":     linefile.Ignored,
+	"attachment/compact_file_reference":  linefile.Ignored,
+	"attachment/credential_org":          linefile.Ignored,
+	"attachment/date":                    linefile.Ignored,
+	"attachment/deferred_tools_delta":    linefile.Ignored,
+	"attachment/deferred_tools_record":   linefile.Ignored,
+	"attachment/edited_text_file":        linefile.Ignored,
+	"attachment/environment":             linefile.Ignored,
+	"attachment/hook_additional_context": linefile.Ignored,
+	"attachment/hook_success":            linefile.Ignored,
+	"attachment/instructions":            linefile.Ignored,
+	"attachment/invoked_skills":          linefile.Ignored,
+	"attachment/mcp_instructions_delta":  linefile.Ignored,
+	"attachment/model":                   linefile.Ignored,
+	"attachment/nested_memory":           linefile.Ignored,
+	"attachment/prompt_snapshot":         linefile.Ignored,
+	"attachment/read_truncation_notice":  linefile.Ignored,
+	"attachment/remote_session_change":   linefile.Ignored,
+	"attachment/session_context":         linefile.Ignored,
+	"attachment/silent_turn_reminder":    linefile.Ignored,
+	"attachment/skill_listing":           linefile.Ignored,
+	"attachment/task_status":             linefile.Ignored,
+	"attachment/thinking_drop":           linefile.Ignored,
+	"attachment/total_tokens_reminder":   linefile.Ignored,
+	"attachment/file":                    linefile.Gap,
+	"agent-name":                         linefile.Ignored,
+	"api-request":                        linefile.Ignored,
+	"api-request-blob":                   linefile.Ignored,
+	"api-request-shape":                  linefile.Ignored,
+	"api-request-route":                  linefile.Ignored,
+	"atis-latch":                         linefile.Ignored,
+	"cost-state":                         linefile.Ignored,
+	"data-flow-records":                  linefile.Ignored,
+	"denial-counts":                      linefile.Ignored,
+	"derived-from":                       linefile.Ignored,
+	"file-history-delta":                 linefile.Ignored,
+	"file-history-snapshot":              linefile.Ignored,
+	"last-prompt":                        linefile.Ignored,
+	"mode":                               linefile.Ignored,
+	"pr-link":                            linefile.Ignored,
+	"queue-operation":                    linefile.Ignored,
+	"relocated":                          linefile.Ignored,
+	"tools-used":                         linefile.Ignored,
+	"worktree-state":                     linefile.Ignored,
 }}
+
+var enums = map[string]linefile.Enums{
+	"user": {
+		"origin.kind":                  {"human", "peer", "task-notification"},
+		"message.content.type":         {"text", "image", "document", "tool_result"},
+		"message.content.content.type": {"text", "image", "document", "tool_reference"},
+	},
+	"assistant": {
+		"message.stop_reason":  {"end_turn", "stop_sequence", "tool_use"},
+		"message.content.type": {"text", "thinking", "redacted_thinking", "tool_use"},
+	},
+	"system": {"subtype": {"api_error", "compact_boundary", "informational", "local_command", "stop_hook_summary", "subagent_file_changes"}},
+	"attachment/queued_command": {
+		"attachment.origin.kind": {"coordinator", "human", "peer", "task-notification"},
+		"attachment.prompt.type": {"text", "image"},
+	},
+}

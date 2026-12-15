@@ -8,6 +8,7 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider/assemble"
+	"asx/internal/provider/linefile"
 )
 
 func text(v json.RawMessage) string {
@@ -34,7 +35,7 @@ func text(v json.RawMessage) string {
 	}
 	return ""
 }
-func (c *checkpoint) item(seq int, o object, t *time.Time) (*reasoning, int) {
+func (c *checkpoint) item(at linefile.Location, seq int, o object, t *time.Time) (*reasoning, int) {
 	typ, id := str(o["type"]), str(o["id"])
 	if id == "" {
 		return nil, -1
@@ -75,13 +76,17 @@ func (c *checkpoint) item(seq int, o object, t *time.Time) (*reasoning, int) {
 		return nil, -1
 	}
 	switch typ {
-	case "CommandExecution", "McpToolCall", "FileChange", "WebSearch", "CollabAgentToolCall":
-		c.tool(seq, o, typ, id, t)
+	case "CommandExecution", "McpToolCall", "FileChange", "WebSearch", "CollabAgentToolCall", "ImageView":
+		c.tool(at, seq, o, typ, id, t)
+	case "Extension":
+		if str(o["kind"]) == imageGeneration {
+			c.tool(at, seq, o, typ, id, t)
+		}
 	}
 	return nil, -1
 }
 
-func (c *checkpoint) tool(seq int, o object, typ, id string, t *time.Time) {
+func (c *checkpoint) tool(at linefile.Location, seq int, o object, typ, id string, t *time.Time) {
 	if !c.Awaits(seq, id) {
 		if c.Done.has(seq, id) {
 			return
@@ -90,7 +95,7 @@ func (c *checkpoint) tool(seq int, o object, typ, id string, t *time.Time) {
 		c.ToolCall(seq, id, name, args, t)
 	}
 	status := strings.ToLower(str(o["status"]))
-	finished := status == "completed" || status == "success" || status == "failed" || status == "error" || status == "declined" || typ == "WebSearch" && status == ""
+	finished := status == "completed" || status == "success" || status == "failed" || status == "error" || status == "declined" || status == "interrupted" || (typ == "WebSearch" || typ == "ImageView") && status == ""
 	if finished {
 		value, failed := toolOutput(typ, o)
 		ok := (status == "completed" || status == "success" || status == "") && !failed
@@ -108,8 +113,16 @@ func (c *checkpoint) tool(seq int, o object, typ, id string, t *time.Time) {
 		}
 		paired := id != "" && c.Awaits(seq, id)
 		result := c.ToolResult(seq, id, value, ok, duration, t)
-		if paired {
+		if paired && typ != "Extension" {
 			c.rememberResult(id, seq, result)
+		}
+		switch typ {
+		case "Extension":
+			c.OutputImages.Items++
+			c.generatedImage(at.Offset, seq, result, o)
+		case "ImageView":
+			c.OutputImages.Items++
+			c.OutputImages.View = &toolResult{ID: id, Turn: seq, ItemSeq: result}
 		}
 	}
 	c.Done.mark(seq, id)
@@ -129,19 +142,28 @@ func toolCall(typ string, o object) (name, args string) {
 		}
 		return typ, assemble.CompactJSON(o["query"])
 	case "CollabAgentToolCall":
-		call := map[string]json.RawMessage{}
-		for _, k := range []string{"prompt", "receiver_thread_ids"} {
-			if len(o[k]) > 0 && string(o[k]) != "null" {
-				call[k] = o[k]
-			}
-		}
-		raw, _ := json.Marshal(call)
+		args := selected(o, "prompt", "receiver_thread_ids")
 		if tool := str(o["tool"]); tool != "" {
-			return tool, assemble.CompactJSON(raw)
+			return tool, args
 		}
-		return typ, assemble.CompactJSON(raw)
+		return typ, args
+	case "ImageView":
+		return typ, selected(o, "path")
+	case "Extension":
+		return str(o["kind"]), selected(o, "revisedPrompt", "inputImages", "transparentBackground")
 	}
 	return typ, assemble.CompactJSON(o["arguments"])
+}
+
+func selected(o object, keys ...string) string {
+	args := map[string]json.RawMessage{}
+	for _, k := range keys {
+		if len(o[k]) > 0 && string(o[k]) != "null" {
+			args[k] = o[k]
+		}
+	}
+	raw, _ := json.Marshal(args)
+	return assemble.CompactJSON(raw)
 }
 
 func toolOutput(typ string, o object) (value string, failed bool) {
@@ -170,6 +192,13 @@ func toolOutput(typ string, o object) (value string, failed bool) {
 			return assemble.CompactJSON(o["agents_states"]), false
 		}
 		return text(o["result"]), false
+	case "Extension":
+		if failure := o["failure"]; len(failure) > 0 && string(failure) != "null" {
+			return assemble.CompactJSON(failure), true
+		}
+		return str(o["savedPath"]), false
+	case "ImageView":
+		return "", false
 	}
 	value = str(o["aggregated_output"])
 	if value == "" {

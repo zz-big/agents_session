@@ -23,6 +23,18 @@ func (p Position) Valid() bool { return p.Offset > 0 && len(p.Prefix) == sha256.
 
 type Decoder func(io.Reader) (io.Reader, func(), error)
 
+func decoded(r io.Reader, dec Decoder) (io.Reader, func(), error) {
+	done := func() {}
+	if dec == nil {
+		return r, done, nil
+	}
+	out, closeDec, err := dec(r)
+	if closeDec != nil {
+		done = closeDec
+	}
+	return out, done, err
+}
+
 type Result struct {
 	Next  Position
 	More  bool
@@ -35,17 +47,11 @@ func Read(ctx context.Context, path string, pos Position, maxBytes int64, dec De
 		return Result{}, err
 	}
 	defer f.Close()
-	var input io.Reader = f
-	if dec != nil {
-		r, closeDec, err := dec(f)
-		if err != nil {
-			return Result{}, err
-		}
-		if closeDec != nil {
-			defer closeDec()
-		}
-		input = r
+	input, closeInput, err := decoded(f, dec)
+	if err != nil {
+		return Result{}, err
 	}
+	defer closeInput()
 	prefix, ok, err := resume(f, input, pos, dec != nil)
 	if err != nil {
 		return Result{}, err
@@ -107,17 +113,11 @@ func Head(ctx context.Context, path string, dec Decoder, visit func(offset int64
 	}
 	defer f.Close()
 	raw := &io.LimitedReader{R: f, N: headBytes + 1}
-	var input io.Reader = raw
-	if dec != nil {
-		r, closeDec, err := dec(raw)
-		if err != nil {
-			return false, err
-		}
-		if closeDec != nil {
-			defer closeDec()
-		}
-		input = r
+	input, closeInput, err := decoded(raw, dec)
+	if err != nil {
+		return false, err
 	}
+	defer closeInput()
 	stopped, records := false, 0
 	_, err = scan(ctx, bufio.NewReader(io.LimitReader(input, headBytes)), 0, func(offset int64, line []byte) bool {
 		records++
@@ -181,17 +181,11 @@ func lineAt(path string, dec Decoder, offset int64) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
-	var input io.Reader = f
-	if dec != nil {
-		r, closeDec, err := dec(f)
-		if err != nil {
-			return nil, err
-		}
-		if closeDec != nil {
-			defer closeDec()
-		}
-		input = r
+	input, closeInput, err := decoded(f, dec)
+	if err != nil {
+		return nil, err
 	}
+	defer closeInput()
 	if _, err := io.CopyN(io.Discard, input, offset); err != nil {
 		return nil, fmt.Errorf("linefile: line at %d of %s: %w", offset, path, err)
 	}

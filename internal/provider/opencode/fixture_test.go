@@ -74,6 +74,7 @@ func (f *fixture) provider(t *testing.T) *Provider {
 func (f *fixture) conversation(t *testing.T) {
 	t.Helper()
 	f.session(t, "session-main", "", "/work/example", "Example task", 1767225600000, 1767225660000)
+	f.message(t, "session-main", "msg-00", "system", 0, 1767225600500, `{"text":"injected instructions","description":"Instructions","metadata":{"notice":"instructions","instructionSources":["AGENTS.md"]},"time":{"created":1767225600500}}`)
 	f.message(t, "session-main", "msg-01", "user", 1, 1767225601000, `{"text":"list the files","files":[],"time":{"created":1767225601000}}`)
 	f.message(t, "session-main", "msg-02", "assistant", 2, 1767225602000, `{"agent":"build","content":[{"type":"text","text":"Here they are."}],"model":{"id":"model-a","providerID":"example"},"finish":"stop","tokens":{"input":120,"output":30,"reasoning":0,"cache":{"read":64,"write":0}},"time":{"created":1767225602000,"completed":1767225603000}}`)
 	f.message(t, "session-main", "msg-03", "idle", 3, 1767225604000, `{"outcome":"succeeded","time":{"created":1767225604000}}`)
@@ -87,7 +88,10 @@ func (f *fixture) conversation(t *testing.T) {
 	f.message(t, "session-main", "msg-07", "idle", 7, 1767225613000, `{"outcome":"failed","error":{"type":"provider.invalid-request","message":"bad request"},"time":{"created":1767225613000}}`)
 	f.message(t, "session-main", "msg-08", "user", 8, 1767225620000, `{"text":"summarize the notes\nAttached file: `+"`/Users/me/Downloads/notes.docx`"+`","files":[],"metadata":{"attachments":[{"name":"notes.docx","mime":"application/octet-stream","path":"/Users/me/Downloads/notes.docx"},{"name":"logs.zip","mime":"application/zip","path":"/Users/me/Downloads/logs.zip"}]},"time":{"created":1767225620000}}`)
 	f.session(t, "session-child", "session-main", "/work/example", "", 1767225630000, 1767225640000)
-	f.message(t, "session-child", "msg-11", "user", 1, 1767225631000, `{"text":"subtask","files":[],"time":{"created":1767225631000}}`)
+	f.message(t, "session-child", "msg-11", "user", 1, 1767225631000, `{"text":"subtask","files":[{"uri":"media:0000000000000000000000000000000000000000000000000000000000000000","mime":"image/png","source":{"type":"inline"},"name":"stored.png"}],"time":{"created":1767225631000}}`)
+	f.message(t, "session-child", "msg-12", "assistant", 2, 1767225632000, `{"agent":"build","content":[],"model":{"id":"model-a","providerID":"example"},"time":{"created":1767225632000}}`)
+	f.part(t, "session-child", "msg-12", 0, "tool", "call-3", 1767225632100, `{"type":"tool","id":"call-3","name":"read","state":{"status":"streaming","input":"{\"path\":"},"time":{"created":1767225632100}}`)
+	f.message(t, "session-child", "msg-13", "idle", 3, 1767225633000, `{"outcome":"interrupted","time":{"created":1767225633000}}`)
 }
 
 type copies struct{ t *testing.T }

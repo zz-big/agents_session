@@ -46,7 +46,6 @@ func newToy(home string) provider.Provider {
 }
 
 var lineCatalog = linefile.Catalog{
-	Kind:  func(line []byte) (string, bool) { return "line", len(line) > 0 },
 	Roles: map[string]linefile.Role{"line": linefile.Handled},
 }
 

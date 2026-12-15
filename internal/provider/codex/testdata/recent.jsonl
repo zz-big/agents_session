@@ -10,7 +10,7 @@
 {"timestamp":"2026-01-01T00:00:08Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-1","item":{"type":"CommandExecution","id":"call-b","command":["echo","b"],"status":"in_progress"}},"ordinal":8}
 {"timestamp":"2026-01-01T00:00:09Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-1","item":{"type":"CommandExecution","id":"call-b","command":["echo","b"],"status":"failed","exit_code":1,"aggregated_output":"failed b"}},"ordinal":9}
 {"timestamp":"2026-01-01T00:00:10Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-1","item":{"type":"CommandExecution","id":"call-a","command":["echo","a"],"status":"completed","exit_code":0,"aggregated_output":"success a"}},"ordinal":10}
-{"timestamp":"2026-01-01T00:00:11Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-1","item":{"type":"McpToolCall","id":"call-pending","server":"demo","tool":"lookup","arguments":{"key":"fake"},"status":"in_progress"}},"ordinal":11}
+{"timestamp":"2026-01-01T00:00:11Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-1","item":{"type":"McpToolCall","id":"call-pending","server":"demo","tool":"lookup","arguments":{"key":"fake"},"status":"inProgress"}},"ordinal":11}
 {"timestamp":"2026-01-01T00:00:12Z","type":"token_usage_record","payload":{"response_id":"response-1","usage":{"input_tokens":10,"output_tokens":3,"cached_input_tokens":2,"cache_write_input_tokens":0},"thread_token_usage":{"input_tokens":10,"output_tokens":3,"cached_input_tokens":2,"cache_write_input_tokens":0}},"ordinal":12}
 {"timestamp":"2026-01-01T00:00:13Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":10,"output_tokens":3,"cached_input_tokens":2,"cache_write_input_tokens":0},"total_token_usage":{"input_tokens":10,"output_tokens":3,"cached_input_tokens":2,"cache_write_input_tokens":0}}},"ordinal":13}
 {"timestamp":"2026-01-01T00:00:14Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-1","item":{"type":"ContextCompaction","id":"compact-1"}},"ordinal":14}
@@ -19,6 +19,6 @@
 {"timestamp":"2026-01-01T00:00:17Z","type":"turn_context","payload":{"turn_id":"turn-2","model":"model-test"},"ordinal":17}
 {"timestamp":"2026-01-01T00:00:18Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Continue"},{"type":"input_image","image_url":"data:image/png;base64,iVBORw0KGgo="}]}}
 {"timestamp":"2026-01-01T00:00:18Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-2","item":{"type":"UserMessage","id":"user-2","content":[{"type":"text","text":"Continue"},{"type":"local_image","path":"/tmp/example-clipboard.png"}]}},"ordinal":18}
-{"timestamp":"2026-01-01T00:00:19Z","type":"event_msg","payload":{"type":"turn_aborted","turn_id":"turn-2"},"ordinal":19}
+{"timestamp":"2026-01-01T00:00:19Z","type":"event_msg","payload":{"type":"turn_aborted","turn_id":"turn-2","reason":"interrupted"},"ordinal":19}
 not-json
 {"type":

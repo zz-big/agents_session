@@ -62,6 +62,14 @@ func (l Layout) CatalogFor(ref model.SourceRef) (linefile.Catalog, linefile.Deco
 	return src.Parser.Catalog()
 }
 
+func (l Layout) CountKinds(ctx context.Context, into *linefile.Census) error {
+	inv, err := l.Inventory(ctx)
+	if err != nil {
+		return err
+	}
+	return linefile.CountUnits(ctx, inv.Units, l.CatalogFor, into)
+}
+
 func (l Layout) Catalogs() []linefile.Catalog {
 	kinds := make([]Kind, 0, len(l.Sources))
 	for kind := range l.Sources {

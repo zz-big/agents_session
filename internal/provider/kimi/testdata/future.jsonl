@@ -2,5 +2,6 @@
 {"type":"future.thing","time":1767315601000}
 {"type":"context.append_loop_event","time":1767315602000,"event":{"type":"compaction.begin","turnId":"turn-f"}}
 {"type":"context.append_loop_event","time":1767315603000,"event":{"type":"content.part","turnId":"turn-f","part":{"type":"image","url":"x"}}}
-{"type":"context.append_loop_event","time":1767315604000,"event":{"type":"step.end","turnId":"turn-f","messageId":"msg-f","finishReason":"max_tokens"}}
-{"type":"turn.ended","time":1767315605000,"turnId":"turn-f","reason":"failed"}
+{"type":"context.append_loop_event","time":1767315604000,"event":{"type":"step.end","turnId":"turn-f","messageId":"msg-f","finishReason":"future_reason"}}
+{"type":"turn.ended","time":1767315605000,"turnId":"turn-f","reason":"paused"}
+{"type":"turn.ended","time":1767315606000,"turnId":"turn-f"}

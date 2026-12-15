@@ -111,6 +111,7 @@ type text struct {
 
 type file struct {
 	Data   string `json:"data"`
+	URI    string `json:"uri"`
 	Mime   string `json:"mime"`
 	Name   string `json:"name"`
 	Source struct {

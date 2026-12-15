@@ -1,0 +1,9 @@
+{"type":"turn.prompt","time":1767402000000,"origin":{"kind":"cron_job","jobId":"job-1"},"turnId":1,"input":[{"type":"text","text":"Scheduled check"}]}
+{"type":"context.append_loop_event","time":1767402001000,"event":{"type":"content.part","part":{"type":"text","text":"Nothing to report"},"turnId":"turn-a"}}
+{"type":"turn.steer","time":1767402001500,"origin":{"kind":"task","taskId":"task-1"},"turnId":1,"input":[{"type":"text","text":"Background task finished"}]}
+{"type":"turn.ended","time":1767402002000,"turnId":1,"reason":"completed"}
+{"type":"turn.prompt","time":1767402003000,"origin":{"kind":"user"},"turnId":2,"input":[{"type":"text","text":"Write the report"}]}
+{"type":"context.append_loop_event","time":1767402004000,"event":{"type":"step.end","uuid":"u-b","finishReason":"interrupted","turnId":"turn-b"}}
+{"type":"turn.ended","time":1767402005000,"turnId":2,"reason":"cancelled"}
+{"type":"turn.prompt","time":1767402006000,"origin":{"kind":"user"},"turnId":3,"input":[{"type":"text","text":"Delete the report"}]}
+{"type":"turn.ended","time":1767402007000,"turnId":3,"reason":"blocked"}

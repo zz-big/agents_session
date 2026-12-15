@@ -34,7 +34,7 @@ func New(home string, snaps Snapshots) *Provider {
 }
 
 func (*Provider) Info() provider.Info {
-	return provider.Info{Agent: Agent, DisplayName: "OpenCode", ParserVersion: 1, Coverage: coverage, SkillDir: filepath.Join(".config", "opencode", "skills")}
+	return provider.Info{Agent: Agent, DisplayName: "OpenCode", ParserVersion: 1, Verified: "2.4.3", Coverage: coverage, SkillDir: filepath.Join(".config", "opencode", "skills")}
 }
 
 func (p *Provider) Detect(ctx context.Context) (provider.Detection, error) {

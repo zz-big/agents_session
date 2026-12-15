@@ -33,14 +33,6 @@ func (transcripts) Resume(c *checkpoint) bool { return c.Durations != nil }
 
 var errRecord = errors.New("invalid DeepSeek Harness session record")
 
-func (transcripts) Decode(line []byte) (record, string, error) {
-	r, ok := decodeRecord(line)
-	if !ok {
-		return record{}, "", errRecord
-	}
-	return r, r.Type, nil
-}
-
 func (t transcripts) Translate(_ linefile.Location, c *checkpoint, r record) error {
 	return c.consume(t.p, r, assemble.Millis(r.Time))
 }
@@ -80,7 +72,7 @@ func (c *checkpoint) consume(p *Provider, r record, at *time.Time) error {
 	case "job/settled":
 		return with(r, c.settled)
 	case "tool/result":
-		return with(r, func(d toolResultData) { c.result(d.Message, at) })
+		return with(r, func(d toolResultData) { c.result(p, d.Message, at) })
 	case "session/title":
 		return with(r, func(d titleData) { c.title(d) })
 	case "request/header":
@@ -99,8 +91,12 @@ func (c *checkpoint) turnEnd(d turnData, at *time.Time) {
 		c.end(model.TurnCompleted, at)
 	case "error":
 		c.end(model.TurnError, at)
+	case "aborted", "interrupted":
+		c.end(model.TurnInterrupted, at)
+	case "":
+		c.Unknown(linefile.MissingValue("turn/end", "data.reason.kind"))
+		c.end(model.TurnUnknown, at)
 	default:
-		c.Unknown("turn_end/" + kind)
 		c.end(model.TurnUnknown, at)
 	}
 }
@@ -130,20 +126,14 @@ func (c *checkpoint) header(r record) {
 }
 
 func (c *checkpoint) user(p *Provider, m message, at *time.Time) {
-	if contextSources[m.Source.Kind] {
+	if m.Source.Kind != userSource {
 		return
-	}
-	if m.Source.Kind != "user" {
-		c.Unknown("user_source/" + m.Source.Kind)
-		return
-	}
-	for _, part := range m.Content {
-		if part.Type != "text" && part.Type != "image" {
-			c.Unknown("input/" + part.Type)
-		}
 	}
 	seq := c.Open(at)
-	attach := c.Attacher(seq, c.Add(seq, model.ItemUserMessage, texts(m.Content), 0, at))
+	p.images(m, c.Attacher(seq, c.Add(seq, model.ItemUserMessage, texts(m.Content), 0, at)))
+}
+
+func (p *Provider) images(m message, attach *assemble.Attacher) {
 	for position, part := range m.Content {
 		if part.Type == "image" {
 			v, err := p.image(part)
@@ -197,9 +187,6 @@ func (c *checkpoint) assistant(d assistantData, at *time.Time) {
 			c.Add(seq, model.ItemAssistantMessage, p.Text, 0, at)
 		case "reasoning":
 			c.Add(seq, model.ItemReasoning, p.Text, 0, at)
-		case "tool-call":
-		default:
-			c.Unknown("part/" + p.Type)
 		}
 	}
 	if u := d.Usage; u != nil {
@@ -207,7 +194,7 @@ func (c *checkpoint) assistant(d assistantData, at *time.Time) {
 	}
 }
 
-func (c *checkpoint) result(m message, at *time.Time) {
+func (c *checkpoint) result(p *Provider, m message, at *time.Time) {
 	if c.Current < 0 || !c.Awaits(c.Current, m.ToolCallID) {
 		return
 	}
@@ -216,7 +203,7 @@ func (c *checkpoint) result(m message, at *time.Time) {
 		dur = new(time.Duration(ms) * time.Millisecond)
 		delete(c.Durations, m.ToolCallID)
 	}
-	c.ToolResult(c.Current, m.ToolCallID, texts(m.Content), !m.IsError, dur, at)
+	p.images(m, c.Attacher(c.Current, c.ToolResult(c.Current, m.ToolCallID, texts(m.Content), !m.IsError, dur, at)))
 }
 
 func (c *checkpoint) model(name string) {

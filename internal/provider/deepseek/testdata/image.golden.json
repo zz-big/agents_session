@@ -53,6 +53,45 @@
           },
           "TurnSeq": 0,
           "Seq": 1,
+          "Kind": "tool_call",
+          "Text": "read {\"path\":\"/work/example/shot.png\"}",
+          "Bytes": 38,
+          "At": "2026-01-01T01:00:01.1Z",
+          "Call": {
+            "NativeID": "call-1",
+            "Name": "read",
+            "Args": "{\"path\":\"/work/example/shot.png\"}",
+            "ResultSeq": 2,
+            "OK": true,
+            "Duration": null
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-image"
+          },
+          "TurnSeq": 0,
+          "Seq": 2,
+          "Kind": "tool_result",
+          "Text": "Read 1 image",
+          "Bytes": 12,
+          "At": "2026-01-01T01:00:01.2Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 1,
+            "OK": true,
+            "Duration": null
+          }
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-image"
+          },
+          "TurnSeq": 0,
+          "Seq": 3,
           "Kind": "assistant_message",
           "Text": "A small image.",
           "Bytes": 14,
@@ -69,6 +108,21 @@
           },
           "TurnSeq": 0,
           "ItemSeq": 0,
+          "Index": 0,
+          "Kind": "image",
+          "Name": "shot.png",
+          "MediaType": "image/png",
+          "Bytes": 8,
+          "Data": "iVBORw0KGgo=",
+          "Path": null
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-image"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 2,
           "Index": 0,
           "Kind": "image",
           "Name": "shot.png",

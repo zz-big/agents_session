@@ -10,7 +10,7 @@ text is included. The project directory `work-example` encodes `/work/example`.
 - `child.jsonl`: a subagent transcript whose project comes from its parent.
 - `malformed.jsonl`: one bad complete line, one real prompt and a partial suffix.
 - `future.jsonl`: an unknown record type, unknown content blocks, an unknown
-  end status, a half-hour negative offset, and one record whose tool paths
+  end status, a missing one, a half-hour negative offset, and one record whose tool paths
   match the project name in two places, so the project stays unknown.
 - `image.jsonl`: a prompt whose `<image_files>` lists an asset of its own
   project, an asset of another project under the legacy directory, an absent

@@ -68,9 +68,20 @@
         "Path": "Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/sessions/wd_example_0000/conv-future/agents/main/wire.jsonl",
         "Unit": ""
       },
-      "Key": "kind:finish/max_tokens",
+      "Key": "kind:context.append_loop_event/content.part#event.part.type=image",
       "Code": "unknown_record",
-      "Message": "record kind \"finish/max_tokens\" is not handled",
+      "Message": "record kind \"context.append_loop_event/content.part#event.part.type=image\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "kimi",
+        "Path": "Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/sessions/wd_example_0000/conv-future/agents/main/wire.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:context.append_loop_event/step.end#event.finishReason=future_reason",
+      "Code": "unknown_record",
+      "Message": "record kind \"context.append_loop_event/step.end#event.finishReason=future_reason\" is not handled",
       "At": "0001-01-01T00:00:00Z"
     },
     {
@@ -90,9 +101,9 @@
         "Path": "Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/sessions/wd_example_0000/conv-future/agents/main/wire.jsonl",
         "Unit": ""
       },
-      "Key": "kind:input/image",
+      "Key": "kind:turn.ended#reason=",
       "Code": "unknown_record",
-      "Message": "record kind \"input/image\" is not handled",
+      "Message": "record kind \"turn.ended#reason=\" is not handled",
       "At": "0001-01-01T00:00:00Z"
     },
     {
@@ -101,9 +112,9 @@
         "Path": "Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/sessions/wd_example_0000/conv-future/agents/main/wire.jsonl",
         "Unit": ""
       },
-      "Key": "kind:part/image",
+      "Key": "kind:turn.ended#reason=paused",
       "Code": "unknown_record",
-      "Message": "record kind \"part/image\" is not handled",
+      "Message": "record kind \"turn.ended#reason=paused\" is not handled",
       "At": "0001-01-01T00:00:00Z"
     },
     {
@@ -112,9 +123,9 @@
         "Path": "Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/sessions/wd_example_0000/conv-future/agents/main/wire.jsonl",
         "Unit": ""
       },
-      "Key": "kind:turn_ended/failed",
+      "Key": "kind:turn.prompt#input.type=image",
       "Code": "unknown_record",
-      "Message": "record kind \"turn_ended/failed\" is not handled",
+      "Message": "record kind \"turn.prompt#input.type=image\" is not handled",
       "At": "0001-01-01T00:00:00Z"
     }
   ]

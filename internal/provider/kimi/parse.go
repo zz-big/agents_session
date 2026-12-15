@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,14 +34,6 @@ func (transcripts) Resume(*checkpoint) bool { return true }
 
 var errRecord = errors.New("invalid Kimi wire record")
 
-func (transcripts) Decode(line []byte) (record, string, error) {
-	r, kind, valid := decodeRecord(line)
-	if !valid {
-		return record{}, "", errRecord
-	}
-	return r, kind, nil
-}
-
 func (t transcripts) Translate(at linefile.Location, c *checkpoint, r record) error {
 	c.consume(t.p, at, r, recordTime(r.Time))
 	return nil
@@ -57,8 +50,11 @@ func (c *checkpoint) consume(p *Provider, loc linefile.Location, r record, at *t
 	case "turn.prompt":
 		c.prompt(p, r, at)
 	case "turn.steer":
+		if r.automatic() {
+			return
+		}
 		seq := c.Open(at)
-		text, tags := withoutAttachments(c.text(r.Input))
+		text, tags := withoutAttachments(text(r.Input))
 		p.promptAttachments(tags, c.Attacher(seq, c.Add(seq, model.ItemUserMessage, text, 0, at)))
 	case "turn.cancel":
 		c.end(model.TurnInterrupted, at)
@@ -66,8 +62,14 @@ func (c *checkpoint) consume(p *Provider, loc linefile.Location, r record, at *t
 		switch r.Reason {
 		case "completed":
 			c.end(model.TurnCompleted, at)
+		case "cancelled":
+			c.end(model.TurnInterrupted, at)
+		case "failed", "blocked":
+			c.end(model.TurnError, at)
+		case "":
+			c.Unknown(linefile.MissingValue(r.Type, "reason"))
+			c.end(model.TurnUnknown, at)
 		default:
-			c.Unknown("turn_ended/" + r.Reason)
 			c.end(model.TurnUnknown, at)
 		}
 	case "llm.request":
@@ -81,9 +83,14 @@ func (c *checkpoint) consume(p *Provider, loc linefile.Location, r record, at *t
 
 func (c *checkpoint) prompt(p *Provider, r record, at *time.Time) {
 	seq := c.Next(at, "")
-	text, tags := withoutAttachments(withoutMeta(c.text(r.Input)))
+	if r.automatic() {
+		return
+	}
+	text, tags := withoutAttachments(withoutMeta(text(r.Input)))
 	p.promptAttachments(tags, c.Attacher(seq, c.Add(seq, model.ItemUserMessage, text, 0, at)))
 }
+
+func (r record) automatic() bool { return slices.Contains(automaticOrigins, r.Origin.Kind) }
 
 var injectedMeta = regexp.MustCompile(`\A<meta\s[^<>\n]*/>\n`)
 
@@ -91,14 +98,12 @@ func withoutMeta(text string) string {
 	return injectedMeta.ReplaceAllString(text, "")
 }
 
-func (c *checkpoint) text(input []part) string {
+func text(input []part) string {
 	var parts []string
 	for _, p := range input {
 		if p.Type == "text" {
 			parts = append(parts, p.Text)
-			continue
 		}
-		c.Unknown("input/" + p.Type)
 	}
 	return strings.Join(parts, "\n\n")
 }
@@ -116,8 +121,6 @@ func (c *checkpoint) loop(p *Provider, loc linefile.Location, e *event, at *time
 			c.Add(seq, model.ItemAssistantMessage, e.Part.Text, 0, at)
 		case "think":
 			c.Add(seq, model.ItemReasoning, e.Part.Think, 0, at)
-		default:
-			c.Unknown("part/" + e.Part.Type)
 		}
 	case "tool.call":
 		seq := c.Open(at)
@@ -139,12 +142,8 @@ func (c *checkpoint) loop(p *Provider, loc linefile.Location, e *event, at *time
 			}
 			c.Usage(seq, key, assemble.Tokens{Input: u.InputOther, Output: u.Output, CacheRead: u.InputCacheRead, CacheWrite: u.InputCacheCreation})
 		}
-		switch e.FinishReason {
-		case "tool_use":
-		case "end_turn":
+		if e.FinishReason == "end_turn" {
 			c.end(model.TurnCompleted, at)
-		default:
-			c.Unknown("finish/" + e.FinishReason)
 		}
 	}
 }

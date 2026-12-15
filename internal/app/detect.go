@@ -13,7 +13,6 @@ type AgentInfo struct {
 	DisplayName  string            `json:"display_name"`
 	Installed    bool              `json:"installed"`
 	DataDir      string            `json:"data_dir"`
-	Version      *string           `json:"version"`
 	Capabilities AgentCapabilities `json:"capabilities"`
 	Error        *string           `json:"error"`
 }
@@ -33,7 +32,7 @@ func Detect(ctx context.Context, cfg config.Config) ([]AgentInfo, error) {
 		d, err := p.Detect(ctx)
 		info := p.Info()
 		cov := info.Coverage
-		row := AgentInfo{Agent: string(info.Agent), DisplayName: info.DisplayName, Installed: d.Installed, DataDir: d.DataDir, Version: d.Version,
+		row := AgentInfo{Agent: string(info.Agent), DisplayName: info.DisplayName, Installed: d.Installed, DataDir: d.DataDir,
 			Capabilities: AgentCapabilities{
 				Model:     cov.Captures(provider.TurnModel),
 				Tokens:    cov.Captures(provider.UsageTokens),

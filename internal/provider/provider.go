@@ -53,6 +53,7 @@ type Info struct {
 	Agent         model.Agent
 	DisplayName   string
 	ParserVersion int
+	Verified      string
 	Coverage      Coverage
 	SkillDir      string
 }
@@ -71,5 +72,4 @@ type ParseResult struct {
 type Detection struct {
 	Installed bool
 	DataDir   string
-	Version   *string
 }

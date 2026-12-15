@@ -119,17 +119,25 @@ func (i *Installer) skillFileState(path string, linked bool) (State, error) {
 	return Outdated, nil
 }
 
-func (i *Installer) InstallSkill(agent model.Agent) error {
+func (i *Installer) ownSkill(agent model.Agent) (path string, state State, err error) {
 	path, ok := i.SkillPath(agent)
 	if !ok {
-		return fmt.Errorf("install: skill for %s: %w", agent, errors.ErrUnsupported)
+		return "", "", fmt.Errorf("install: skill for %s: %w", agent, errors.ErrUnsupported)
 	}
-	state, err := i.SkillState(agent)
+	state, err = i.SkillState(agent)
 	if err != nil {
-		return err
+		return "", "", err
 	}
 	if state == Foreign {
-		return fmt.Errorf("%w: %s", ErrForeign, path)
+		return "", "", fmt.Errorf("%w: %s", ErrForeign, path)
+	}
+	return path, state, nil
+}
+
+func (i *Installer) InstallSkill(agent model.Agent) error {
+	path, state, err := i.ownSkill(agent)
+	if err != nil {
+		return err
 	}
 	if state == Installed {
 		if info, err := os.Lstat(path); err == nil && info.Mode()&fs.ModeSymlink == 0 {
@@ -146,16 +154,9 @@ func (i *Installer) InstallSkill(agent model.Agent) error {
 }
 
 func (i *Installer) RemoveSkill(agent model.Agent) error {
-	path, ok := i.SkillPath(agent)
-	if !ok {
-		return fmt.Errorf("install: skill for %s: %w", agent, errors.ErrUnsupported)
-	}
-	state, err := i.SkillState(agent)
+	path, _, err := i.ownSkill(agent)
 	if err != nil {
 		return err
-	}
-	if state == Foreign {
-		return fmt.Errorf("%w: %s", ErrForeign, path)
 	}
 	return i.removeSkill(path)
 }

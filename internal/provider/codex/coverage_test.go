@@ -28,13 +28,19 @@ func coverageCases(t testing.TB) []providertest.FileCase {
 		fileCase(t, "diverge", ".codex/sessions/2026/01/02/rollout-diverge.jsonl"),
 		fileCase(t, "gap", ".codex/sessions/2026/01/03/rollout-gap.jsonl"),
 		fileCase(t, "outcomes", ".codex/sessions/2026/01/05/rollout-outcomes.jsonl"),
-		fileCase(t, "tools", ".codex/sessions/2026/01/06/rollout-tools.jsonl"))
+		fileCase(t, "tools", ".codex/sessions/2026/01/06/rollout-tools.jsonl"), imagesCase(t))
+}
+
+func imagesCase(t testing.TB) providertest.FileCase {
+	return fileCase(t, "images", ".codex/sessions/2026/01/07/rollout-images.jsonl")
 }
 
 func TestSuite(t *testing.T) {
 	providertest.Suite{
 		New:      factory,
-		Contract: append(cases(t), indexCase(t), externalImageCase(t)),
+		Contract: append(cases(t), indexCase(t), externalImageCase(t), imagesCase(t)),
+		Golden:   []providertest.FileCase{imagesCase(t)},
 		Coverage: coverageCases(t),
+		Unknown:  []string{"event_msg/item_completed/Extension/future.extension"},
 	}.Run(t)
 }

@@ -2,8 +2,11 @@ package all
 
 import (
 	"flag"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -44,7 +47,7 @@ func agentDoc(t *testing.T, agent model.Agent) (string, bool) {
 
 func TestCatalogIgnoredKindsAreExplainedInTheAgentDoc(t *testing.T) {
 	for _, p := range Providers(Deps{Home: "/Users/me"}) {
-		c, ok := p.(linefile.Cataloged)
+		c, ok := p.(linefile.Counted)
 		if !ok {
 			continue
 		}
@@ -58,6 +61,62 @@ func TestCatalogIgnoredKindsAreExplainedInTheAgentDoc(t *testing.T) {
 				if role == linefile.Ignored && !strings.Contains(section, "`"+kind+"`") {
 					t.Errorf("%s ignores %q, but docs/agents/%s.md does not name it", name, kind, p.Info().Agent)
 				}
+			}
+		}
+	}
+}
+
+var quoted = regexp.MustCompile("`([^`]+)`")
+
+func gapRows(doc string) (map[string]bool, []string) {
+	rows, problems := map[string]bool{}, []string{}
+	for line := range strings.Lines(doc) {
+		cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+		kinds := quoted.FindAllStringSubmatch(cells[0], -1)
+		if !strings.HasPrefix(line, "|") || len(kinds) == 0 {
+			continue
+		}
+		for _, kind := range kinds {
+			rows[kind[1]] = true
+		}
+		if len(cells) != 4 || slices.ContainsFunc(cells, func(cell string) bool { return strings.TrimSpace(cell) == "" }) {
+			problems = append(problems, "gap row needs kind, what is missing, why, and what would fix it: "+strings.TrimSpace(line))
+		}
+	}
+	return rows, problems
+}
+
+func TestCatalogGapsAreExactlyTheGapRowsOfTheAgentDoc(t *testing.T) {
+	for _, p := range Providers(Deps{Home: "/Users/me"}) {
+		c, ok := p.(linefile.Counted)
+		if !ok {
+			continue
+		}
+		agent := p.Info().Agent
+		doc, ok := agentDoc(t, agent)
+		if !ok {
+			continue
+		}
+		rows, problems := gapRows(doc)
+		for _, problem := range problems {
+			t.Errorf("docs/agents/%s.md: %s", agent, problem)
+		}
+		gaps := map[string]bool{}
+		for _, catalog := range c.Catalogs() {
+			for kind, role := range catalog.Roles {
+				if role == linefile.Gap {
+					gaps[kind] = true
+				}
+			}
+		}
+		for _, kind := range slices.Sorted(maps.Keys(gaps)) {
+			if !rows[kind] {
+				t.Errorf("%s declares the gap %q, but docs/agents/%s.md has no row for it", agent, kind, agent)
+			}
+		}
+		for _, kind := range slices.Sorted(maps.Keys(rows)) {
+			if !gaps[kind] {
+				t.Errorf("docs/agents/%s.md has a gap row for %q, which the catalog does not declare as a gap", agent, kind)
 			}
 		}
 	}

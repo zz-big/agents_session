@@ -28,14 +28,6 @@ func (transcripts) Resume(c *checkpoint) bool { return c.consistent() }
 
 var errRecord = errors.New("invalid Claude transcript record")
 
-func (transcripts) Decode(line []byte) (record, string, error) {
-	r, kind, valid := decodeRecord(line)
-	if !valid {
-		return record{}, "", errRecord
-	}
-	return r, kind, nil
-}
-
 func (transcripts) Translate(at linefile.Location, c *checkpoint, r record) error {
 	c.consume(r, at.Offset)
 	return nil

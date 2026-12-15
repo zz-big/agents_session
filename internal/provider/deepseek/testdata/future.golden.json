@@ -68,6 +68,17 @@
         "Path": ".dsh/sessions/--work-example--/session-future/session.v4.jsonl.zstd",
         "Unit": ""
       },
+      "Key": "kind:assistant/message#data.message.content.type=image",
+      "Code": "unknown_record",
+      "Message": "record kind \"assistant/message#data.message.content.type=image\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "deepseek",
+        "Path": ".dsh/sessions/--work-example--/session-future/session.v4.jsonl.zstd",
+        "Unit": ""
+      },
       "Key": "kind:future/thing",
       "Code": "unknown_record",
       "Message": "record kind \"future/thing\" is not handled",
@@ -79,9 +90,9 @@
         "Path": ".dsh/sessions/--work-example--/session-future/session.v4.jsonl.zstd",
         "Unit": ""
       },
-      "Key": "kind:part/image",
+      "Key": "kind:turn/end#data.reason.kind=",
       "Code": "unknown_record",
-      "Message": "record kind \"part/image\" is not handled",
+      "Message": "record kind \"turn/end#data.reason.kind=\" is not handled",
       "At": "0001-01-01T00:00:00Z"
     },
     {
@@ -90,9 +101,9 @@
         "Path": ".dsh/sessions/--work-example--/session-future/session.v4.jsonl.zstd",
         "Unit": ""
       },
-      "Key": "kind:turn_end/aborted",
+      "Key": "kind:turn/end#data.reason.kind=paused",
       "Code": "unknown_record",
-      "Message": "record kind \"turn_end/aborted\" is not handled",
+      "Message": "record kind \"turn/end#data.reason.kind=paused\" is not handled",
       "At": "0001-01-01T00:00:00Z"
     },
     {
@@ -101,9 +112,9 @@
         "Path": ".dsh/sessions/--work-example--/session-future/session.v4.jsonl.zstd",
         "Unit": ""
       },
-      "Key": "kind:user_source/memory-context",
+      "Key": "kind:user/message#data.source.kind=memory-context",
       "Code": "unknown_record",
-      "Message": "record kind \"user_source/memory-context\" is not handled",
+      "Message": "record kind \"user/message#data.source.kind=memory-context\" is not handled",
       "At": "0001-01-01T00:00:00Z"
     },
     {

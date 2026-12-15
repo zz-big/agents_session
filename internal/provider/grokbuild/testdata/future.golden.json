@@ -28,6 +28,18 @@
           "EndedAt": null,
           "End": "unknown",
           "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-future"
+          },
+          "Seq": 1,
+          "NativeID": null,
+          "StartedAt": null,
+          "EndedAt": null,
+          "End": "unknown",
+          "Model": null
         }
       ],
       "Usage": null,
@@ -87,6 +99,20 @@
             "Duration": null
           },
           "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "grokbuild",
+            "NativeID": "session-future"
+          },
+          "TurnSeq": 1,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Once more",
+          "Bytes": 9,
+          "At": null,
+          "Call": null,
+          "Result": null
         }
       ],
       "Attachments": null
@@ -99,20 +125,9 @@
         "Path": ".grok/agent-host-daemon/projects/work-example/agent-transcripts/session-future/session-future.jsonl",
         "Unit": ""
       },
-      "Key": "kind:content/image",
+      "Key": "kind:assistant#message.content.type=thinking",
       "Code": "unknown_record",
-      "Message": "record kind \"content/image\" is not handled",
-      "At": "0001-01-01T00:00:00Z"
-    },
-    {
-      "Source": {
-        "Agent": "grokbuild",
-        "Path": ".grok/agent-host-daemon/projects/work-example/agent-transcripts/session-future/session-future.jsonl",
-        "Unit": ""
-      },
-      "Key": "kind:content/thinking",
-      "Code": "unknown_record",
-      "Message": "record kind \"content/thinking\" is not handled",
+      "Message": "record kind \"assistant#message.content.type=thinking\" is not handled",
       "At": "0001-01-01T00:00:00Z"
     },
     {
@@ -132,9 +147,31 @@
         "Path": ".grok/agent-host-daemon/projects/work-example/agent-transcripts/session-future/session-future.jsonl",
         "Unit": ""
       },
-      "Key": "kind:turn_ended/paused",
+      "Key": "kind:turn_ended#status=",
       "Code": "unknown_record",
-      "Message": "record kind \"turn_ended/paused\" is not handled",
+      "Message": "record kind \"turn_ended#status=\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "grokbuild",
+        "Path": ".grok/agent-host-daemon/projects/work-example/agent-transcripts/session-future/session-future.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:turn_ended#status=paused",
+      "Code": "unknown_record",
+      "Message": "record kind \"turn_ended#status=paused\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "grokbuild",
+        "Path": ".grok/agent-host-daemon/projects/work-example/agent-transcripts/session-future/session-future.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:user#message.content.type=image",
+      "Code": "unknown_record",
+      "Message": "record kind \"user#message.content.type=image\" is not handled",
       "At": "0001-01-01T00:00:00Z"
     }
   ]

@@ -2,6 +2,7 @@ package kimi
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,9 +15,12 @@ type record struct {
 	Type   string          `json:"type"`
 	Time   json.RawMessage `json:"time"`
 	Input  []part          `json:"input"`
-	Reason string          `json:"reason"`
-	Model  string          `json:"model"`
-	Event  *event          `json:"event"`
+	Origin struct {
+		Kind string `json:"kind"`
+	} `json:"origin"`
+	Reason string `json:"reason"`
+	Model  string `json:"model"`
+	Event  *event `json:"event"`
 }
 
 type event struct {
@@ -53,26 +57,21 @@ type usage struct {
 
 const loopEvent = "context.append_loop_event"
 
-func decodeRecord(line []byte) (record, string, bool) {
+func (transcripts) Decode(line []byte) (record, string, error) {
 	var r record
 	if json.Unmarshal(line, &r) != nil || r.Type == "" {
-		return record{}, "", false
+		return record{}, "", errRecord
 	}
 	if r.Type == loopEvent {
 		if r.Event == nil || r.Event.Type == "" {
-			return record{}, "", false
+			return record{}, "", errRecord
 		}
-		return r, loopEvent + "/" + r.Event.Type, true
+		return r, loopEvent + "/" + r.Event.Type, nil
 	}
-	return r, r.Type, true
+	return r, r.Type, nil
 }
 
-func recordKind(line []byte) (string, bool) {
-	_, kind, ok := decodeRecord(line)
-	return kind, ok
-}
-
-var Catalog = linefile.Catalog{Kind: recordKind, Roles: map[string]linefile.Role{
+var Catalog = linefile.Catalog{Version: linefile.Field{Kind: "metadata", Path: "protocol_version"}, Enums: enums, Roles: map[string]linefile.Role{
 	"turn.prompt":                           linefile.Handled,
 	"turn.steer":                            linefile.Handled,
 	"turn.cancel":                           linefile.Handled,
@@ -94,6 +93,9 @@ var Catalog = linefile.Catalog{Kind: recordKind, Roles: map[string]linefile.Role
 	"tools.update_store":                    linefile.Ignored,
 	"tools.settled":                         linefile.Ignored,
 	"tool_select.initialized":               linefile.Ignored,
+	"tool_select.tools_changed":             linefile.Ignored,
+	"file_history.checkpoint":               linefile.Ignored,
+	"file_history.tracked":                  linefile.Ignored,
 	"llm.tools_snapshot":                    linefile.Ignored,
 	"changeNotifier.snapshot":               linefile.Ignored,
 	"profile.bind":                          linefile.Ignored,
@@ -101,7 +103,64 @@ var Catalog = linefile.Catalog{Kind: recordKind, Roles: map[string]linefile.Role
 	"token_counting.measured":               linefile.Ignored,
 	"token_counting.turn_recorded":          linefile.Ignored,
 	"daimon.conversation.inlineUi.versions": linefile.Ignored,
+	"prompt.aborted":                        linefile.Ignored,
+	"full_compaction.begin":                 linefile.Ignored,
+	"full_compaction.cancel":                linefile.Ignored,
+	"full_compaction.complete":              linefile.Ignored,
+	"cron.add":                              linefile.Ignored,
+	"cron.cursor":                           linefile.Ignored,
+	"cron.delete":                           linefile.Ignored,
+	"goal.create":                           linefile.Ignored,
+	"goal.update":                           linefile.Ignored,
+	"goal.clear":                            linefile.Ignored,
+	"interruptionReminder.recorded":         linefile.Ignored,
+	"interruptionReminder.requested":        linefile.Ignored,
+	"mcp.server_failed":                     linefile.Ignored,
+	"mcp.server_failure_resolved":           linefile.Ignored,
+	"mcp.tools_discovered":                  linefile.Ignored,
+	"permission.record_approval_result":     linefile.Ignored,
+	"plan_mode.enter":                       linefile.Ignored,
+	"plan_mode.cancel":                      linefile.Ignored,
+	"plan_mode.exit":                        linefile.Ignored,
+	"plugin.session_start":                  linefile.Ignored,
+	"swarm_mode.enter":                      linefile.Ignored,
+	"swarm_mode.exit":                       linefile.Ignored,
+	"tower_mode.enter":                      linefile.Ignored,
+	"tower_mode.exit":                       linefile.Ignored,
+	"tools.reset_active_tools":              linefile.Ignored,
+	"tools.unregister_user_tool":            linefile.Ignored,
+
+	"context.apply_compaction": linefile.Gap,
+	"context.clear":            linefile.Gap,
+	"context.undo":             linefile.Gap,
+	"forked":                   linefile.Gap,
+	"interaction.request":      linefile.Gap,
+	"interaction.resolved":     linefile.Gap,
+	"plan.revision":            linefile.Gap,
+	"prompt.steered":           linefile.Gap,
+	"subagent.spawned":         linefile.Gap,
+	"subagent.started":         linefile.Gap,
+	"subagent.completed":       linefile.Gap,
+	"subagent.failed":          linefile.Gap,
+	"subagent.cancelled":       linefile.Gap,
+	"task.started":             linefile.Gap,
+	"task.terminated":          linefile.Gap,
 }}
+
+var (
+	typedOrigins     = []string{"user", "skill_activation", "plugin_command", "shell_command"}
+	automaticOrigins = []string{"injection", "compaction_summary", "system_trigger", "task", "cron_job", "cron_missed", "hook_result", "retry"}
+	inputs           = linefile.Enums{"input.type": {"text"}, "origin.kind": slices.Concat(typedOrigins, automaticOrigins)}
+)
+
+var enums = map[string]linefile.Enums{
+	"turn.prompt":               inputs,
+	"turn.steer":                inputs,
+	"turn.ended":                {"reason": {"completed", "cancelled", "failed", "blocked"}},
+	loopEvent + "/content.part": {"event.part.type": {"text", "think"}},
+	loopEvent + "/tool.result":  {"event.result.output.type": {"text", "image_url"}},
+	loopEvent + "/step.end":     {"event.finishReason": {"tool_use", "end_turn", "max_tokens", "filtered", "paused", "other", "interrupted", "error"}},
+}
 
 func recordTime(raw json.RawMessage) *time.Time {
 	if len(raw) == 0 {

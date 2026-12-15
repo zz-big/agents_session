@@ -30,7 +30,6 @@ type Layout struct {
 	Files   []File
 	Descend func(root, rel string) bool
 	Match   func(root, rel string) (Kind, bool)
-	Version func(ctx context.Context, refs []model.SourceRef) (*string, error)
 	Sources map[Kind]Source
 }
 
@@ -48,14 +47,7 @@ func (l Layout) installed(ctx context.Context) (bool, error) {
 func (l Layout) Detect(ctx context.Context) (provider.Detection, error) {
 	d := provider.Detection{DataDir: l.DataDir}
 	var err error
-	if d.Installed, err = l.installed(ctx); err != nil || !d.Installed || l.Version == nil {
-		return d, err
-	}
-	refs, err := l.refs(ctx)
-	if err != nil {
-		return d, err
-	}
-	d.Version, err = l.Version(ctx, refs)
+	d.Installed, err = l.installed(ctx)
 	return d, err
 }
 
@@ -72,14 +64,6 @@ func (l Layout) Inventory(ctx context.Context) (provider.Inventory, error) {
 		return provider.Inventory{}, err
 	}
 	return provider.Inventory{Units: units, Watch: []string{l.Watch}}, nil
-}
-
-func (l Layout) refs(ctx context.Context) ([]model.SourceRef, error) {
-	var refs []model.SourceRef
-	err := l.walk(ctx, func(path string, _ Kind, _ fs.FileInfo) {
-		refs = append(refs, model.SourceRef{Agent: l.Agent, Path: path})
-	})
-	return refs, err
 }
 
 func (l Layout) walk(ctx context.Context, visit func(path string, kind Kind, info fs.FileInfo)) error {

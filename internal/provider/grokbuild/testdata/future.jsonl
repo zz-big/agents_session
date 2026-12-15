@@ -2,3 +2,5 @@
 {"type":"future_marker","value":1}
 {"role":"assistant","message":{"content":[{"type":"thinking","text":"hidden"},{"type":"tool_use","name":"Read","input":{"path":"/work-example/a.go"}},{"type":"tool_use","name":"Read","input":{"path":"/work/example/b.go"}}]}}
 {"type":"turn_ended","status":"paused"}
+{"role":"user","message":{"content":[{"type":"text","text":"<user_query>Once more</user_query>"}]}}
+{"type":"turn_ended"}

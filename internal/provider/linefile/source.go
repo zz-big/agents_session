@@ -22,6 +22,10 @@ func NewSource[T any, S interface {
 	*T
 	Recorded
 }, R any](m Machine[S, R], opts Options) Source {
+	opts.Catalog.Kind = func(line []byte) (string, bool) {
+		_, kind, err := m.Decode(line)
+		return kind, err == nil
+	}
 	return bound[T, S, R]{machine: m, opts: opts}
 }
 
@@ -42,5 +46,5 @@ func (b bound[T, S, R]) Identify(ctx context.Context, ref model.SourceRef) (prov
 }
 
 func (b bound[T, S, R]) Catalog() (Catalog, Decoder, bool) {
-	return b.opts.Catalog, b.opts.Decoder, b.opts.Catalog.Kind != nil
+	return b.opts.Catalog, b.opts.Decoder, b.opts.Catalog.Roles != nil
 }

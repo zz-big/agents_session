@@ -11,6 +11,7 @@ import (
 
 	"asx/internal/model"
 	"asx/internal/provider"
+	"asx/internal/provider/linefile"
 	"asx/internal/provider/providertest"
 	"asx/internal/store/storetest"
 	"asx/internal/testkit"
@@ -174,6 +175,73 @@ func TestSnapshotsKeepStoreInvariants(t *testing.T) {
 			if call.Name == "" || (call.ResultSeq != nil && kinds[[2]int{call.TurnSeq, *call.ResultSeq}] != model.ItemToolResult) {
 				t.Errorf("tool call %+v", call)
 			}
+		}
+	}
+}
+
+func TestInterruptedSessionsKeepPendingToolsAndReportFilesStoredElsewhere(t *testing.T) {
+	f := newFixture(t)
+	f.conversation(t)
+	b := parse(t, f.provider(t), ref(f, "session-child"))
+	if len(b.Turns) != 1 || b.Turns[0].End != model.TurnInterrupted {
+		t.Errorf("turns %+v", b.Turns)
+	}
+	if calls := storetest.CallsOf(b.Items); len(calls) != 1 || calls[0].ResultSeq != nil {
+		t.Errorf("a streaming tool has no result: %+v", calls)
+	}
+	if len(b.Attachments) != 0 || len(b.Diagnostics) != 1 || b.Diagnostics[0].Code != model.DiagnosticUnsupportedAttachment {
+		t.Errorf("attachments %+v diagnostics %+v", b.Attachments, b.Diagnostics)
+	}
+}
+
+func TestHandledKindsAppearInTheFixtureAndUndeclaredOnesAreReportedAndCounted(t *testing.T) {
+	f := newFixture(t)
+	f.conversation(t)
+	known := linefile.NewCensus()
+	if err := f.provider(t).CountKinds(context.Background(), known); err != nil {
+		t.Fatal(err)
+	}
+	if len(known.Unknown) != 0 || known.Sources != 2 || known.Versions["2.3.0"] != 2 {
+		t.Errorf("census %+v", known)
+	}
+	for kind, role := range Catalog.Roles {
+		if role == linefile.Handled && known.Handled[kind] == 0 {
+			t.Errorf("handled kind %q appears in no fixture", kind)
+		}
+	}
+
+	f.session(t, "session-future", "", "/work/example", "", 1767225700000, 1767225700000)
+	f.message(t, "session-future", "msg-21", "user", 1, 1767225700000, `{"text":"look around"}`)
+	f.message(t, "session-future", "msg-22", "assistant", 2, 1767225701000, `{"content":[{"type":"future"}]}`)
+	f.part(t, "session-future", "msg-22", 0, "tool", "call-1", 1767225701000, `{"name":"read","state":{"status":"future","input":{}}}`)
+	f.part(t, "session-future", "msg-22", 1, "tool", "call-2", 1767225701000, `{"name":"read","state":{"status":"completed","input":{},"content":[{"type":"future"}]}}`)
+	f.part(t, "session-future", "msg-22", 2, "future", "", 1767225701000, `{}`)
+	f.message(t, "session-future", "msg-23", "future", 3, 1767225702000, `{}`)
+	f.message(t, "session-future", "msg-24", "idle", 4, 1767225703000, `{"outcome":"future"}`)
+	f.message(t, "session-future", "msg-25", "user", 5, 1767225704000, `{"text":"once more"}`)
+	f.message(t, "session-future", "msg-26", "assistant", 6, 1767225705000, `{}`)
+	f.part(t, "session-future", "msg-26", 0, "tool", "call-3", 1767225705000, `{"name":"read","state":{"input":{}}}`)
+	f.message(t, "session-future", "msg-27", "idle", 7, 1767225706000, `{}`)
+	want := []string{"message/assistant#content.type=future", "message/future", "message/idle#outcome=future", "part/future", "part/tool#state.content.type=future", "part/tool#state.status=future"}
+	var reported []string
+	for _, d := range parse(t, f.provider(t), ref(f, "session-future")).Diagnostics {
+		reported = append(reported, d.Key)
+	}
+	for _, kind := range []string{linefile.MissingValue("message/idle", "outcome"), linefile.MissingValue("part/tool", "state.status")} {
+		i := slices.Index(reported, linefile.UnknownKey(kind))
+		if i < 0 {
+			t.Fatalf("missing value %q not reported in %q", kind, reported)
+		}
+		reported = slices.Delete(reported, i, i+1)
+	}
+	slices.Sort(reported)
+	counted := linefile.NewCensus()
+	if err := f.provider(t).CountKinds(context.Background(), counted); err != nil {
+		t.Fatal(err)
+	}
+	for i, kind := range want {
+		if len(reported) != len(want) || reported[i] != linefile.UnknownKey(kind) || counted.Unknown[kind] != 1 {
+			t.Fatalf("reported %q and counted %v, want %q", reported, counted.Unknown, want)
 		}
 	}
 }

@@ -1,0 +1,106 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "kimi",
+          "NativeID": "conv-endings"
+        },
+        "ParentID": null,
+        "Cwd": "/work/example",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-03T01:00:00Z",
+        "LastActiveAt": "2026-01-03T01:00:07Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-endings"
+          },
+          "Seq": 0,
+          "NativeID": "turn-a",
+          "StartedAt": "2026-01-03T01:00:00Z",
+          "EndedAt": "2026-01-03T01:00:02Z",
+          "End": "completed",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-endings"
+          },
+          "Seq": 1,
+          "NativeID": "turn-b",
+          "StartedAt": "2026-01-03T01:00:03Z",
+          "EndedAt": "2026-01-03T01:00:05Z",
+          "End": "interrupted",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-endings"
+          },
+          "Seq": 2,
+          "NativeID": null,
+          "StartedAt": "2026-01-03T01:00:06Z",
+          "EndedAt": "2026-01-03T01:00:07Z",
+          "End": "error",
+          "Model": null
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-endings"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "assistant_message",
+          "Text": "Nothing to report",
+          "Bytes": 17,
+          "At": "2026-01-03T01:00:01Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-endings"
+          },
+          "TurnSeq": 1,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Write the report",
+          "Bytes": 16,
+          "At": "2026-01-03T01:00:03Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "kimi",
+            "NativeID": "conv-endings"
+          },
+          "TurnSeq": 2,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Delete the report",
+          "Bytes": 17,
+          "At": "2026-01-03T01:00:06Z",
+          "Call": null,
+          "Result": null
+        }
+      ],
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": null
+}

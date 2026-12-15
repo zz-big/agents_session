@@ -14,6 +14,7 @@ type checkpoint struct {
 	PerResponseUsage bool
 	PendingImagesAt  *int64
 	RecentResults    []toolResult
+	OutputImages     outputImages
 	Done             seenItems `json:",omitempty"`
 
 	pendingImages []model.Attachment
@@ -23,6 +24,11 @@ type reasoning struct {
 	Turn, Item int
 	Text       string
 	At         *time.Time
+}
+
+type outputImages struct {
+	View  *toolResult
+	Items int
 }
 
 type toolResult struct {

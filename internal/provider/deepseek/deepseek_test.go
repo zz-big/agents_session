@@ -57,6 +57,7 @@ func imageCase(t testing.TB) providertest.FileCase {
 
 func TestSuite(t *testing.T) {
 	cs := cases(t)
-	golden := append(cases(t), imageCase(t))
+	endings := providertest.FileCase{Name: "endings", Files: session("session-endings", providertest.Fixture(t, "endings")), Encode: frames}
+	golden := append(cases(t), imageCase(t), endings)
 	providertest.Suite{New: factory, Contract: cs, Golden: golden, Coverage: golden, Unknown: []string{"future/thing"}}.Run(t)
 }

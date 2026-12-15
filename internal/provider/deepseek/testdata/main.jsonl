@@ -7,6 +7,8 @@
 {"type":"system/message","seq":6,"time":1767229201002,"data":{"turn":1,"step":1,"message":{"role":"system","content":[{"type":"text","text":"system prompt"}],"source":{"kind":"system-prompt"},"id":"m-sys"}},"surfaceOp":"append"}
 {"type":"user/message","seq":7,"time":1767229201003,"data":{"content":[{"type":"text","text":"Explain the parser"}],"source":{"kind":"user"},"role":"user","id":"m-1"},"surfaceOp":"append"}
 {"type":"user/message","seq":8,"time":1767229201004,"data":{"content":[{"type":"text","text":"project instructions"}],"source":{"kind":"agent-instructions"},"role":"user","id":"m-2"},"surfaceOp":"append"}
+{"type":"user/message","seq":8,"time":1767229201004,"data":{"content":[{"type":"text","text":"<skill_content name=\"example\">fake skill</skill_content>"}],"source":{"kind":"skill-invocation","name":"example"},"role":"user","id":"m-skill"},"surfaceOp":"append"}
+{"type":"developer/message","seq":8,"time":1767229201004,"data":{"turn":1,"step":1,"message":{"role":"developer","content":[{"type":"tool-addition","toolName":"example"}],"source":{"kind":"tool-registry"},"id":"m-dev"}},"surfaceOp":"append"}
 {"type":"user/message","seq":9,"time":1767229201005,"data":{"content":[{"type":"text","text":"Current time"}],"source":{"kind":"time-context"},"role":"user","id":"m-3"},"surfaceOp":"append"}
 {"type":"request/header","seq":10,"time":1767229201006,"data":{"header":{"config":{"provider":"example","model":"deepseek-example","reasoningEffort":"high"},"tools":[]},"reason":"initial"}}
 {"type":"session/title","seq":11,"time":1767229201007,"data":{"title":"Explain the","messageSeqs":[7],"source":{"kind":"fallback"}}}

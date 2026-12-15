@@ -4,4 +4,5 @@
 {"type":"user/message","seq":3,"time":1767315600003,"data":{"content":[{"type":"text","text":"memo"}],"source":{"kind":"memory-context"},"role":"user","id":"m-2"}}
 {"type":"future/thing","seq":4,"time":1767315600004,"data":{}}
 {"type":"assistant/message","seq":5,"time":1767315600005,"data":{"turn":1,"step":1,"message":{"content":[{"type":"image","url":"x"}],"source":{"kind":"model","model":"deepseek-example"},"id":"a-1"}}}
-{"type":"turn/end","seq":6,"time":1767315600006,"data":{"turn":1,"reason":{"kind":"aborted"}}}
+{"type":"turn/end","seq":6,"time":1767315600006,"data":{"turn":1,"reason":{"kind":"paused"}}}
+{"type":"turn/end","seq":7,"time":1767315600007,"data":{"turn":1}}

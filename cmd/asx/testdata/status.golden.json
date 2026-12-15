@@ -11,8 +11,7 @@
       "data_dir": "/agent-home/.codex",
       "display_name": "Codex",
       "error": null,
-      "installed": true,
-      "version": null
+      "installed": true
     },
     {
       "agent": "claudecode",
@@ -25,8 +24,7 @@
       "data_dir": "/agent-home/.claude",
       "display_name": "Claude Code",
       "error": null,
-      "installed": true,
-      "version": "2.1.0"
+      "installed": true
     },
     {
       "agent": "opencode",
@@ -39,8 +37,7 @@
       "data_dir": "/agent-home/.local/share/opencode",
       "display_name": "OpenCode",
       "error": null,
-      "installed": false,
-      "version": null
+      "installed": false
     },
     {
       "agent": "grokbuild",
@@ -53,8 +50,7 @@
       "data_dir": "/agent-home/.grok/agent-host-daemon",
       "display_name": "Grok Build",
       "error": null,
-      "installed": false,
-      "version": null
+      "installed": false
     },
     {
       "agent": "kimi",
@@ -67,8 +63,7 @@
       "data_dir": "/agent-home/Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home",
       "display_name": "Kimi",
       "error": null,
-      "installed": false,
-      "version": null
+      "installed": false
     },
     {
       "agent": "deepseek",
@@ -81,8 +76,7 @@
       "data_dir": "/agent-home/.dsh",
       "display_name": "DeepSeek Harness",
       "error": null,
-      "installed": false,
-      "version": null
+      "installed": false
     }
   ],
   "data_dir": "/data",
@@ -99,6 +93,62 @@
     "readable": true
   },
   "diagnostics": [],
+  "health": [
+    {
+      "agent": "codex",
+      "newer_version": false,
+      "other_diagnostics": [],
+      "sources_failed": 0,
+      "unknown_kinds": [],
+      "verified_version": "verified",
+      "version": "0.118.0"
+    },
+    {
+      "agent": "claudecode",
+      "newer_version": false,
+      "other_diagnostics": [],
+      "sources_failed": 0,
+      "unknown_kinds": [],
+      "verified_version": "verified",
+      "version": "2.1.0"
+    },
+    {
+      "agent": "opencode",
+      "newer_version": false,
+      "other_diagnostics": [],
+      "sources_failed": 0,
+      "unknown_kinds": [],
+      "verified_version": "verified",
+      "version": null
+    },
+    {
+      "agent": "grokbuild",
+      "newer_version": false,
+      "other_diagnostics": [],
+      "sources_failed": 0,
+      "unknown_kinds": [],
+      "verified_version": null,
+      "version": null
+    },
+    {
+      "agent": "kimi",
+      "newer_version": false,
+      "other_diagnostics": [],
+      "sources_failed": 0,
+      "unknown_kinds": [],
+      "verified_version": "verified",
+      "version": null
+    },
+    {
+      "agent": "deepseek",
+      "newer_version": false,
+      "other_diagnostics": [],
+      "sources_failed": 0,
+      "unknown_kinds": [],
+      "verified_version": "verified",
+      "version": null
+    }
+  ],
   "next": null,
   "projects": {
     "error": null,

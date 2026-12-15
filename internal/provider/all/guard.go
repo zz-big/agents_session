@@ -11,22 +11,23 @@ import (
 
 type guarded struct{ p provider.Provider }
 
-type guardedCatalog struct {
+type guardedCounted struct {
 	guarded
-	c linefile.Cataloged
+	c linefile.Counted
+}
+
+func (g guardedCounted) Catalogs() []linefile.Catalog { return g.c.Catalogs() }
+
+func (g guardedCounted) CountKinds(ctx context.Context, into *linefile.Census) (err error) {
+	defer g.contain("CountKinds", &err)
+	return g.c.CountKinds(ctx, into)
 }
 
 func guard(p provider.Provider) provider.Provider {
-	if c, ok := p.(linefile.Cataloged); ok {
-		return guardedCatalog{guarded{p}, c}
+	if c, ok := p.(linefile.Counted); ok {
+		return guardedCounted{guarded{p}, c}
 	}
 	return guarded{p}
-}
-
-func (g guardedCatalog) Catalogs() []linefile.Catalog { return g.c.Catalogs() }
-
-func (g guardedCatalog) CatalogFor(ref model.SourceRef) (linefile.Catalog, linefile.Decoder, bool) {
-	return g.c.CatalogFor(ref)
 }
 
 func (g guarded) contain(method string, err *error) {

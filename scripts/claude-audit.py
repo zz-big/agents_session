@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 import stat
 import sys
@@ -41,15 +42,23 @@ def metadata(root):
     return result
 
 
-def prompt_text(content):
+def command_text(text):
+    def tagged(tag):
+        found = re.search(f'<{tag}>(.*?)</{tag}>', text, re.S)
+        return found.group(1).strip() if found else ''
+    return ' '.join(filter(None, (tagged('command-name'), tagged('command-args')))) if tagged('command-name') else None
+
+
+def prompt_of(content):
+    """The stored form of an input: its text and how many attachments it carries."""
     if isinstance(content, str):
-        original, images = content, 0
+        original, attached = content, 0
     elif isinstance(content, list):
         blocks = [b for b in content if isinstance(b, dict)]
         if any(b.get('type') == 'tool_result' for b in blocks):
             return None
         original = '\n'.join(b.get('text', '') for b in blocks if b.get('type') == 'text')
-        images = sum(b.get('type') == 'image' for b in blocks)
+        attached = sum(b.get('type') in ('image', 'document') for b in blocks)
     else:
         return None
     text = original.lstrip('\ufeff \t\r\n')
@@ -64,10 +73,15 @@ def prompt_text(content):
                 '[Request interrupted', 'This session is being continued', 'Stop hook feedback:')
     if text.startswith(prefixes):
         return None
-    text = text if stripped else original
-    if images:
-        text = '\n'.join(([text] if text else []) + ['[image]'] * images)
-    return text if text.strip() else None
+    if text.startswith(('<command-name>', '<command-message>')):
+        text = command_text(text)
+        if text is None:
+            return None
+    elif not text:
+        text = ''
+    elif not stripped:
+        text = original
+    return (hashlib.sha256(text.encode()).digest(), attached) if text or attached else None
 
 
 class InputAudit:
@@ -114,8 +128,8 @@ class InputAudit:
                 or (queued and (attachment.get('isMeta') or kind not in (None, '', 'human')))):
             return
         content = attachment.get('prompt') if queued else (record.get('message') or {}).get('content')
-        text = prompt_text(content)
-        if text is None:
+        prompt = prompt_of(content)
+        if prompt is None:
             return
         keys = [('uuid', uid), ('prompt', record.get('promptId')), ('delivery', record.get('deliveryId'))]
         if queued:
@@ -126,7 +140,7 @@ class InputAudit:
             raise ValueError('contradictory native input identities in audit')
         seq = next(iter(existing)) if existing else len(self.prompts)
         if not existing:
-            self.prompts.append(hashlib.sha256(text.encode()).digest())
+            self.prompts.append(prompt)
         for key in keys:
             self.aliases[key] = seq
             if key[0] == 'uuid':
@@ -192,77 +206,6 @@ def scan(root):
     return summary, usage, hashes, inputs, mtimes
 
 
-REACH_BUCKETS = ((0, '0'), (1, '1'), (2, '2'), (4, '3-4'), (9, '5-9'), (49, '10-49'))
-
-
-def reach(root):
-    """How many turns back the parser's identity lookups reach.
-
-    The cursor keeps record, response, block, call and input identities for
-    every turn. For each record this replays the lookups the parser makes and
-    counts how far behind the latest input the referenced turn is, so a
-    retention window for those maps can be chosen from data rather than guessed.
-    A record's turn is the turn of its parent when known, else the latest input.
-    """
-    hist = collections.defaultdict(collections.Counter)
-    for path in sources(root):
-        child = len(path.relative_to(root / 'projects').parts) == 4
-        audit, current = InputAudit(), -1
-        turns = {kind: {} for kind in ('record', 'response', 'block', 'call', 'input')}
-
-        def look(kind, key):
-            if key and key in turns[kind] and current >= 0:
-                d = current - turns[kind][key]
-                hist[kind][next((label for limit, label in REACH_BUCKETS if d <= limit), '50+')] += 1
-                return turns[kind][key]
-            return None
-        offset = 0
-        with path.open('rb') as source:
-            for line in source:
-                position, offset = offset, offset + len(line)
-                try:
-                    r = json.loads(line)
-                except (ValueError, UnicodeError):
-                    continue
-                if not isinstance(r, dict) or (not child and r.get('isSidechain')):
-                    continue
-                uid, message = r.get('uuid'), r.get('message') if isinstance(r.get('message'), dict) else {}
-                attachment = r.get('attachment') if isinstance(r.get('attachment'), dict) else {}
-                for key in (uid, r.get('promptId'), attachment.get('source_uuid')):
-                    look('input', key)
-                parent_turn = look('record', r.get('parentUuid'))
-                seq = audit.observe(r, child, position)
-                if seq is not None:
-                    current = max(current, seq)
-                turn = seq if seq is not None else parent_turn if parent_turn is not None else current
-                if r.get('type') == 'assistant':
-                    mid = message.get('id')
-                    owner = look('response', mid)
-                    turn = owner if owner is not None else turn
-                    turns['response'].setdefault(mid, turn) if mid else None
-                    content = message.get('content') if isinstance(message.get('content'), list) else []
-                    for i, b in enumerate(content):
-                        if not isinstance(b, dict):
-                            continue
-                        key = (mid, r.get('apiBlockIndex'), i) if mid else (uid, i)
-                        look('block', key)
-                        turns['block'].setdefault(key, turn)
-                        if b.get('type') == 'tool_use' and b.get('id'):
-                            turns['call'].setdefault(b['id'], turn)
-                elif isinstance(message.get('content'), list):
-                    for b in message['content']:
-                        if isinstance(b, dict) and b.get('type') == 'tool_result':
-                            look('call', b.get('tool_use_id'))
-                if uid:
-                    turns['record'].setdefault(uid, turn)
-                if seq is not None:
-                    for key in (uid, r.get('promptId'), attachment.get('source_uuid')):
-                        if key:
-                            turns['input'].setdefault(key, seq)
-    order = [label for _, label in REACH_BUCKETS] + ['50+']
-    print(json.dumps({kind: {label: c[label] for label in order} for kind, c in sorted(hist.items())}, indent=2))
-
-
 def verify_database(root, database, expected_usage, expected_inputs, mtimes):
     # A transcript written after the last database commit (an agent still
     # running, such as the one driving this audit) cannot match yet. Such
@@ -283,17 +226,17 @@ def verify_database(root, database, expected_usage, expected_inputs, mtimes):
     expected_inputs = {s: v for s, v in expected_inputs.items() if s not in live}
     # URI mode=ro cannot create or modify the derived database.
     with sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True) as db:
-        rows = db.execute('SELECT session,key,input,output,cache_read,cache_write,turn FROM usage WHERE agent=?', ('claudecode',)).fetchall()
-        prompts = db.execute('SELECT session,turn,text FROM items WHERE agent=? AND kind=? ORDER BY session,turn,seq', ('claudecode', 'user_message')).fetchall()
+        rows = db.execute('SELECT s.native_id,u.key,u.input,u.output,u.cache_read,u.cache_write,u.turn FROM usage u JOIN sessions s ON s.id=u.session_id WHERE s.agent=?', ('claudecode',)).fetchall()
+        prompts = db.execute('SELECT s.native_id,i.turn,i.text,(SELECT count(*) FROM attachments a WHERE a.session_id=i.session_id AND a.turn=i.turn AND a.item_seq=i.seq) FROM items i JOIN sessions s ON s.id=i.session_id WHERE s.agent=? AND i.kind=? ORDER BY s.native_id,i.turn,i.seq', ('claudecode', 'user_message')).fetchall()
     actual_usage, actual_turns = (collections.defaultdict(dict) for _ in range(2))
     for session, key, *tokens, turn in rows:
         actual_usage[session][key] = tuple(tokens)
         actual_turns[session][key] = turn
     actual_inputs = collections.defaultdict(list)
     input_turns = collections.defaultdict(list)
-    for session, turn, text in prompts:
+    for session, turn, text, attached in prompts:
         input_turns[session].append(turn)
-        actual_inputs[session].append(hashlib.sha256((text or '').encode()).digest())
+        actual_inputs[session].append((hashlib.sha256((text or '').encode()).digest(), attached))
     usage_bad = sum(actual_usage.get(s, {}) != values for s, values in expected_usage.items())
     input_bad = sum(actual_inputs.get(s, []) != audit.prompts for s, audit in expected_inputs.items())
     ownership_bad = ownership_resolved = 0
@@ -388,12 +331,9 @@ def duplicates(root):
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else 'inspect'
-    if mode not in ('inspect', 'before', 'verify', 'reach', 'duplicates'):
-        raise SystemExit('expected inspect, before, verify, reach or duplicates')
+    if mode not in ('inspect', 'before', 'verify', 'duplicates'):
+        raise SystemExit('expected inspect, before, verify or duplicates')
     root = Path(os.environ.get('ASX_AGENT_HOME', str(Path.home()))) / '.claude'
-    if mode == 'reach':
-        reach(root)
-        return
     if mode == 'duplicates':
         duplicates(root)
         return

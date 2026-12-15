@@ -12,7 +12,7 @@ var coverage = provider.Coverage{
 	provider.TurnNativeID:    provider.Captured,
 	provider.TurnModel:       provider.Captured,
 	provider.TurnEndedAt:     provider.Captured,
-	provider.TurnInterrupted: provider.Missing,
+	provider.TurnInterrupted: provider.Captured,
 	provider.TurnError:       provider.Captured,
 	provider.ItemReasoning:   provider.Captured,
 	provider.ItemToolCall:    provider.Captured,

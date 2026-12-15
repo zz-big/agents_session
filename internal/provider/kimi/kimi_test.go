@@ -70,6 +70,7 @@ func imageCase(t testing.TB) providertest.FileCase {
 
 func TestSuite(t *testing.T) {
 	cs := cases(t)
-	all := append(cases(t), imageCase(t))
+	endings := providertest.FileCase{Name: "endings", Files: session("conv-endings", providertest.Fixture(t, "endings"), workDirState)}
+	all := append(cases(t), imageCase(t), endings)
 	providertest.Suite{New: factory, Contract: conversationsOnly(cs), Golden: all, Coverage: all, Unknown: []string{"future.thing", "context.append_loop_event/compaction.begin"}}.Run(t)
 }

@@ -12,15 +12,17 @@
 | 命令 | 作用 |
 |---|---|
 | `make dev` | 用开发库启动桌面应用 |
-| `make dev-shell` | 进入子 shell，`asx` 即 `bin/asx`、用开发库 |
+| `make dev-cli` | 编译并生成 `bin/asx-dev`：固定用开发库的 `bin/asx`；`asx` 始终指已安装的正式版 |
+| `make dev-shell` | 同上，再进入 `PATH` 里有 `asx-dev` 的子 shell |
 | `make dev-asx ARGS="..." [RUNNER="/usr/bin/time -l"]` | 对开发库跑一条 `asx` 命令 |
 | `make app` | 组装 `bin/app.noindex/asx.app`（`.noindex` 让 Spotlight 不收录这份构建产物）：arm64 与 x86_64 合并，`asx` 放在 `Contents/MacOS` 供 App 链接，临时签名（ad-hoc），未公证，只供本机 |
 | `make icon` | 由 `scripts/icon-mask.png`（松鼠剪影蒙版，白为填充）经 `scripts/icon.swift` 重画各尺寸，再用 `iconutil` 生成提交在库里的 `scripts/asx.icns`，并生成菜单栏模板图标 `cmd/asx-app/tray.png`（黑色加透明，系统按浅色或深色菜单栏着色）；`make app` 只复制这份 icns，构建不需要 Swift |
 | `make install-app` / `make uninstall-app` | 把 `asx.app` 装到 `~/Applications` 或移除；App 运行时拒绝；移除时只删指向它的 `~/.local/bin/asx` 链接 |
 | `make install` / `make uninstall` | 见 [client.md](client.md#安装) |
-| `make dev-census` | 统计全部来源（不限项目）的记录类型；`unknown` 待核实登记 |
-| `make dev-claude-audit MODE=...` | `before`/`verify`：采集前后核对 agent 文件未变，独立重算用量与归属对比开发库；`duplicates`：[同名文件](agents/claudecode.md)；`reach`：cursor 身份表保留窗口 |
-| `make dev-codex-audit` / `make dev-opencode-audit` | 格式核对；OpenCode 只开库副本，像凭据的表只列名字 |
+| `make dev-census` | 统计全部来源（不限项目）的记录类型，OpenCode 读库快照；`unknown`（含未声明的枚举值）要清零，`gaps` 是已知缺口 |
+| `make dev-check` | 同样的统计当检查用：有未声明的类型或值、解不开的记录、装了却找不到会话、版本高于核实版本时逐条列出并失败；agent 更新后跑，读全部会话，按文件并行 |
+| `make dev-claude-audit MODE=...` | `before`/`verify`：采集前后核对 agent 文件未变，独立重算用量与归属对比开发库；`duplicates`：[同名文件](agents/claudecode.md) |
+| `make dev-opencode-audit` | 表结构与格式核对；只开库副本，像凭据的表只列名字 |
 | `make stack-test` | 假数据 → CLI 选项目并采集 → 查询 → 第二个写入进程被拒 |
 | `go test ./internal/provider/<agent> -update` | 重写 golden |
 

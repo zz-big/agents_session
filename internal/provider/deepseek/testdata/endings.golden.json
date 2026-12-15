@@ -1,0 +1,132 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "deepseek",
+          "NativeID": "session-endings"
+        },
+        "ParentID": null,
+        "Cwd": "/work/example",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-03T01:00:00Z",
+        "LastActiveAt": "2026-01-03T01:00:12Z"
+      },
+      "Title": null,
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-endings"
+          },
+          "Seq": 0,
+          "NativeID": "1",
+          "StartedAt": "2026-01-03T01:00:01Z",
+          "EndedAt": "2026-01-03T01:00:03Z",
+          "End": "interrupted",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-endings"
+          },
+          "Seq": 1,
+          "NativeID": "2",
+          "StartedAt": "2026-01-03T01:00:04Z",
+          "EndedAt": "2026-01-03T01:00:06Z",
+          "End": "interrupted",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-endings"
+          },
+          "Seq": 2,
+          "NativeID": "3",
+          "StartedAt": "2026-01-03T01:00:07Z",
+          "EndedAt": "2026-01-03T01:00:09Z",
+          "End": "unknown",
+          "Model": null
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-endings"
+          },
+          "Seq": 3,
+          "NativeID": "4",
+          "StartedAt": "2026-01-03T01:00:10Z",
+          "EndedAt": "2026-01-03T01:00:12Z",
+          "End": "unknown",
+          "Model": null
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-endings"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Prompt 1",
+          "Bytes": 8,
+          "At": "2026-01-03T01:00:02Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-endings"
+          },
+          "TurnSeq": 1,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Prompt 2",
+          "Bytes": 8,
+          "At": "2026-01-03T01:00:05Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-endings"
+          },
+          "TurnSeq": 2,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Prompt 3",
+          "Bytes": 8,
+          "At": "2026-01-03T01:00:08Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "deepseek",
+            "NativeID": "session-endings"
+          },
+          "TurnSeq": 3,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Prompt 4",
+          "Bytes": 8,
+          "At": "2026-01-03T01:00:11Z",
+          "Call": null,
+          "Result": null
+        }
+      ],
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": null
+}

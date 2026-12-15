@@ -16,5 +16,5 @@ func coverageCases(t testing.TB) []providertest.FileCase {
 
 func TestSuite(t *testing.T) {
 	cs := cases(t)
-	providertest.Suite{New: factory, Contract: cs, Golden: cs, Coverage: coverageCases(t), Unknown: []string{"future-metadata"}}.Run(t)
+	providertest.Suite{New: factory, Contract: cs, Golden: cs, Coverage: coverageCases(t), Unknown: []string{"future-metadata", "attachment/unknown-inline"}}.Run(t)
 }

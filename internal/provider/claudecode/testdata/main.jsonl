@@ -24,3 +24,7 @@
 {"sessionId":"session-main","cwd":"/Users/me/team/project","gitBranch":"main","version":"2.1.0","timestamp":"2026-01-01T00:00:00Z","isSidechain":false,"type":"system","subtype":"compact_boundary"}
 {"sessionId":"session-main","cwd":"/Users/me/team/project","gitBranch":"main","version":"2.1.0","timestamp":"2026-01-01T00:00:00Z","isSidechain":false,"type":"user","uuid":"summary","message":{"role":"user","content":"Summary of earlier context"},"isCompactSummary":true,"isVisibleInTranscriptOnly":true}
 {"sessionId":"session-main","cwd":"/Users/me/team/project","gitBranch":"main","version":"2.1.0","timestamp":"2026-01-01T00:00:00Z","isSidechain":false,"type":"assistant","uuid":"a7","parentUuid":"u4","apiBlockIndex":0,"message":{"id":"response-4","role":"assistant","model":"claude-example","content":[{"type":"text","text":"Finished"}],"stop_reason":"end_turn","usage":{"output_tokens":2}}}
+{"type":"api-request-route","provider":"anthropic","credential":"example","sessionId":"session-main"}
+{"type":"data-flow-records","v":1,"sessionId":"session-main","records":[]}
+{"type":"denial-counts","sessionId":"session-main","consecutive":0,"total":1}
+{"type":"derived-from","v":1,"sessionId":"session-main","sessions":[{"type":"claude_code_session","id":"session-main","via":"compact"}]}

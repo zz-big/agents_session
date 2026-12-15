@@ -119,18 +119,23 @@ uninstall-app:
 	rm -rf $(INSTALLED_APP)
 	@if [ "$$(readlink $(HOME)/.local/bin/asx)" = "$(INSTALLED_APP)/Contents/MacOS/asx" ]; then rm $(HOME)/.local/bin/asx; fi
 
-.PHONY: dev dev-shell dev-asx dev-census dev-claude-audit dev-codex-audit dev-opencode-audit stack-test
+.PHONY: dev dev-cli dev-shell dev-asx dev-census dev-check dev-claude-audit dev-opencode-audit stack-test
 
 dev: build
 	$(DEV_ENV) bin/asx-app
 
-# A subshell where asx is bin/asx on the dev database; exit returns.
-dev-shell: cli
-	@echo "asx dev shell: asx uses $(HOME)/.asx-dev; type exit to leave"
-	@$(DEV_ENV) PATH="$(CURDIR)/bin:$$PATH" $${SHELL:-/bin/sh}
+# bin/asx-dev is bin/asx on the dev database, so asx always means the installed one.
+dev-cli: cli
+	@printf '#!/bin/sh\n%s exec "%s" "$$@"\n' '$(DEV_ENV)' '$(CURDIR)/bin/asx' > bin/asx-dev
+	@chmod 0755 bin/asx-dev
+
+# A subshell with asx-dev on PATH; exit returns.
+dev-shell: dev-cli
+	@echo "asx-dev uses $(HOME)/.asx-dev, asx stays the installed one; type exit to leave"
+	@PATH="$(CURDIR)/bin:$$PATH" "$${SHELL:-/bin/sh}"
 
 # make dev-asx ARGS="list --json" [RUNNER="/usr/bin/time -l"]; the timer covers only the CLI.
-dev-asx: cli
+dev-asx: dev-cli
 	@$(DEV_ENV) $(RUNNER) bin/asx $(ARGS)
 
 # Aggregate format audit; never prints transcript text or native identities.
@@ -142,9 +147,10 @@ dev-claude-audit:
 dev-census:
 	@$(DEV_ENV) go run ./cmd/asx-census
 
-# Aggregate Codex rollout identity audit; never prints paths, ids or text.
-dev-codex-audit:
-	$(DEV_ENV) python3 scripts/codex-audit.py
+# The same census as a check: fails on undeclared kinds or values, undecodable
+# records, missing sources and versions newer than the verified ones.
+dev-check:
+	@$(DEV_ENV) go run ./cmd/asx-census -check
 
 # OpenCode schema audit on a copy of its database; prints schema facts and counts only.
 dev-opencode-audit:

@@ -132,8 +132,8 @@ func titleText(path string) (string, *time.Time, error) {
 	var parts []string
 	var at *time.Time
 	for _, line := range strings.Split(string(data), "\n") {
-		r, _, ok := decodeRecord([]byte(line))
-		if !ok {
+		r, _, err := transcripts{}.Decode([]byte(line))
+		if err != nil {
 			continue
 		}
 		switch {

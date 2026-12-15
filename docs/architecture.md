@@ -55,11 +55,11 @@ app：组合根，唯一认识具体实现
 
 | 文件 | 负责 | 必有声明 |
 |---|---|---|
-| `<agent>.go` | `Info`、`New`（路径与 `Sources`）、版本探测 | `func New`、`Info` |
+| `<agent>.go` | `Info`、`New`（路径与 `Sources`） | `func New`、`Info` |
 | `coverage.go` | 采集覆盖 | `var coverage` |
 | `cursor.go` | cursor 状态（内嵌 `linefile.Recording`） | `type checkpoint` |
-| `parse.go` | `linefile.Machine` 的方法 | 返回 `*checkpoint` 的 `Start` |
-| `record.go` | 原始记录类型、解码、记录目录 | `var Catalog` |
+| `parse.go` | `linefile.Machine` 的其余方法 | 返回 `*checkpoint` 的 `Start` |
+| `record.go` | 原始记录类型、`Decode`、记录目录 | `var Catalog` |
 
 - 必有声明由 `TestProviderPackagesRunTheSuiteAndPlaceDeclarations` 检查。
 - 轮次划分不共享：各 agent 的边界信号不同，合并只会增加开关。
@@ -71,6 +71,7 @@ app：组合根，唯一认识具体实现
 | `app.New` | 桌面应用 | 要 |
 | `app.OpenCapture` | `asx capture`、`asx projects add/remove` | 要，与 App 互斥（`app.ErrInUse`） |
 | `app.OpenReadOnly` | 查询命令拿本机 `store.ReadOnly`；表结构版本不符时提示重建 | 不要 |
+| `app.Health` | 把核实版本与版本比较交给 `service.Health`：按 agent 汇总诊断与版本，读 `app.OpenReadOnly` 打开的库，给 `asx status` | 不要 |
 | `app.OpenProjects`、`app.Detect` | `asx projects`、`asx status` | 不要，不打开库 |
 
 - `ASX_DATA_DIR`（默认 `~/.asx`）与 `ASX_AGENT_HOME` 重定位一切；Makefile 只把前者设为 `~/.asx-dev`。

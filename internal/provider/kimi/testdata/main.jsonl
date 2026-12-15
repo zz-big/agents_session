@@ -23,5 +23,11 @@
 {"type":"context.append_loop_event","time":1767230402000,"event":{"type":"step.end","turnId":"turn-three","step":1,"uuid":"u10","messageId":"msg-3","finishReason":"end_turn","usage":{"inputOther":5,"output":1,"inputCacheRead":0,"inputCacheCreation":0}}}
 {"type":"turn.ended","time":1767230403000,"turnId":3,"reason":"completed"}
 {"type":"prompt.completed","time":1767230403000,"promptId":"prompt-three","reason":"completed"}
+{"type":"tool_select.tools_changed","time":1767230500000,"agentId":"main","added":[],"removed":[{"name":"CreateGoal"}]}
+{"type":"file_history.checkpoint","time":1767230500000,"agentId":"main","turnId":4}
+{"type":"turn.prompt","time":1767230600000,"origin":{"kind":"user"},"turnId":4,"input":[{"type":"text","text":"Run it once more"}]}
+{"type":"file_history.tracked","time":1767230601000,"agentId":"main","turnId":4,"path":"/work/example/parser.go","entry":{"key":null,"version":1}}
+{"type":"context.append_loop_event","time":1767230602000,"event":{"type":"step.end","turnId":"turn-failed","step":1,"uuid":"u12","finishReason":"error"}}
+{"type":"turn.ended","time":1767230603000,"turnId":4,"reason":"failed","error":{"code":"provider.auth_error","message":"fake sign-in error","name":"APIStatusError","retryable":false}}
 {"type":"turn.prompt","time":1767231000000,"origin":{"kind":"user"},"input":[{"type":"text","text":"Summarize <meta awareness=\"low\" />\nas written"}]}
 {"type":"context.append_loop_event","time":1767231001000,"event":{"type":"content.part","turnId":"turn-four","step":1,"uuid":"u11","stepUuid":"u11","part":{"type":"text","text":"Work in progress"}}}

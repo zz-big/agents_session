@@ -33,6 +33,14 @@ func (p *Provider) CatalogFor(ref model.SourceRef) (linefile.Catalog, linefile.D
 	return p.layoutOf(ref).CatalogFor(ref)
 }
 
+func (p *Provider) CountKinds(ctx context.Context, into *linefile.Census) error {
+	inv, err := p.Inventory(ctx)
+	if err != nil {
+		return err
+	}
+	return linefile.CountUnits(ctx, inv.Units, p.CatalogFor, into)
+}
+
 func (p *Provider) Catalogs() []linefile.Catalog { return p.native.Catalogs() }
 
 func (p *Provider) Detect(ctx context.Context) (provider.Detection, error) {
