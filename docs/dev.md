@@ -21,14 +21,28 @@
 | `make install` / `make uninstall` | 见 [client.md](client.md#安装) |
 | `make dev-census` | 统计全部来源（不限项目）的记录类型，OpenCode 读库快照；`unknown`（含未声明的枚举值）要清零，`gaps` 是已知缺口 |
 | `make dev-check` | 同样的统计当检查用：有未声明的类型或值、解不开的记录、装了却找不到会话、版本高于核实版本时逐条列出并失败；agent 更新后跑，读全部会话，按文件并行 |
-| `make dev-claude-audit MODE=...` | `before`/`verify`：采集前后核对 agent 文件未变，独立重算用量与归属对比开发库；`duplicates`：[同名文件](agents/claudecode.md) |
-| `make dev-codex-audit` | 按原始文件独立重算开发库里 Codex 会话的轮次、输入、回复、工具调用与用量并对比；用量对照 Codex 自己写的累计值，采集后变过的来源只计数；需要 `zstd` 命令 |
+| `make dev-audit [AGENT="kimi deepseek"]` | 按原始文件独立重算开发库里的会话并对比，见[对账](#对账)；需要 `zstd` 命令 |
+| `make dev-claude-audit MODE=...` | `before`/`verify`：采集前后核对 Claude 文件未变；`duplicates`：[同名文件](agents/claudecode.md) |
 | `make dev-opencode-audit` | 表结构与格式核对；只开库副本，像凭据的表只列名字 |
 | `make stack-test` | 假数据 → CLI 选项目并采集 → 查询 → 第二个写入进程被拒 |
 | `go test ./internal/provider/<agent> -update` | 重写 golden |
 
 - 核对命令只读，只输出类型名、计数或布尔值，不输出路径、ID、正文；实现见 `cmd/asx-census`、`scripts/`。
 - 冷启动验证：用只含所需 agent 目录只读别名的独立主目录，设 `ASX_AGENT_HOME`、`ASX_DATA_DIR`（`~/.asx-dev/` 下子目录）运行 `bin/asx`；不改写已有库的内部表来强制重采。
+
+## 对账
+
+`dev-check` 查出没见过的类型，对账查出见过但采错、采漏的内容。实现在 `scripts/audit/`，每个 agent 一个文件，另用 Python 读一遍原始文件，不共用 Go 解析器；有不一致就失败。只比对采集后没变过的来源，其余只计数。
+
+| agent | 比对 | 独立依据 |
+|---|---|---|
+| Codex | 轮次、输入、回复、工具调用、用量 | 用量对照 Codex 自己写的累计值，回复对照 `response_item` 里的副本 |
+| Claude Code | 输入与附件数、每次响应的用量、响应回答哪条输入 | 归属沿 `parentUuid` 回溯，不用 asx 的查找表 |
+| Kimi | 轮次、输入、回复、推理、工具调用与成败、用量 | 输入取发给模型的副本 `context.append_message`，用量取 `usage.record` |
+| DeepSeek Harness | 轮次、输入、回复、推理、工具调用与成败、每次响应的用量 | 工具调用取助手消息里的副本 |
+| Grok Build | 输入、回复、工具名 | 没有：记录里每项只有一份，只能防改动带来的错误，查不出对格式的误解 |
+
+OpenCode 没有对账：它存在会原地改写的库里，要先按采集时的快照比对；格式变化由 `make dev-opencode-audit` 与 `make dev-check` 查。
 
 ## CI
 
