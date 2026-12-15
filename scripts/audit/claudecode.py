@@ -131,5 +131,5 @@ def recompute(path):
         if r.get('type') == 'assistant' and (child or not r.get('isSidechain')) and message.get('id'):
             responses[message['id']] = tuple((message.get('usage') or {}).get(k) for k in TOKENS)
     owners = audit.owners()
-    return dict(inputs=[text for text, _ in audit.prompts], attached=[n for _, n in audit.prompts], responses=responses, owners=owners,
+    return dict(parents={path.parent.parent.name} if child else set(), inputs=[text for text, _ in audit.prompts], attached=[n for _, n in audit.prompts], responses=responses, owners=owners,
                 counts=dict(responses_without_a_traceable_input=len(audit.responses) - len(owners)))

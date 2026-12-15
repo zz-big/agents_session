@@ -18,5 +18,6 @@ text is included. The project directory `work-example` encodes `/work/example`.
   writes the first two.
 
 Tests place `main.jsonl` under the Grok Build directory and `child.jsonl` under
-the legacy Cursor directory; the migration test reuses `child.jsonl` as a
-legacy copy of the main session and as a session that was never migrated.
+the legacy Cursor directory. The `migrated` case reuses `child.jsonl` as a
+legacy copy of the main session, as a session that was never migrated, and as a
+subagent with a longer top-level copy in both directories.

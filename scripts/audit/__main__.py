@@ -35,7 +35,8 @@ def stored(db, source):
 
     def texts(wanted):
         return collections.Counter(text or '' for _, _, kind, text, *_ in items if kind == wanted)
-    return dict(turns={t for (t,) in rows('SELECT x.native_id FROM turns x') if t},
+    parents = db.execute('SELECT parent_id FROM sessions WHERE source_id=? AND parent_id IS NOT NULL', (source,))
+    return dict(parents={p for (p,) in parents}, turns={t for (t,) in rows('SELECT x.native_id FROM turns x') if t},
                 inputs=[text for _, _, text in inputs], attached=[attached[turn, seq] for turn, seq, _ in inputs],
                 answers=texts('assistant_message'), reasoning=texts('reasoning'), tools=collections.Counter(calls.values()),
                 results=collections.Counter((calls.get((turn, call)), bool(ok)) for turn, _, kind, _, _, call, ok in items if kind == 'tool_result'),

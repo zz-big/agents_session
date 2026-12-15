@@ -22,9 +22,13 @@ func (t transcripts) Start(ref model.SourceRef) (*checkpoint, error) {
 	if !ok {
 		return nil, fmt.Errorf("grokbuild: invalid source %s: %w", ref.Path, provider.ErrBroken)
 	}
+	parent, err := t.p.parentOf(source)
+	if err != nil {
+		return nil, fmt.Errorf("grokbuild: parent of %s: %w", source.id, err)
+	}
 	c := &checkpoint{Recording: linefile.Recording{Recorder: assemble.NewRecorder(model.SessionKey{Agent: Agent, NativeID: source.id})}}
-	if source.parent != nil {
-		c.SetParent(*source.parent)
+	if parent != nil {
+		c.SetParent(*parent)
 		c.Settle()
 	}
 	return c, nil

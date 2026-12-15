@@ -5,8 +5,7 @@
 ## 来源与身份
 
 - 新目录 `~/.grok/agent-host-daemon/projects/<编码目录>/agent-transcripts/<会话ID>/<会话ID>.jsonl`；旧目录 `~/.cursor/projects/` 结构相同，`subagents/` 只在旧目录；两个目录各用一个 `Layout`。
-- 改名时旧会话被复制且部分重新生成，同一主会话两边都有时只读新目录。
-- 已知缺口：少数子 agent 在新目录另有一份更长的顶层副本，两份都采进同一会话，后写的覆盖先写的，父会话与结束状态取决于写入顺序；`make dev-audit AGENT=grokbuild` 会把它们列为不一致。要修就让子 agent 也只读新目录，父会话从旧目录的路径取。
+- 改名时旧会话被复制且部分重新生成，同一会话两边都有时只读新目录。少数子 agent 在新旧目录另有更长的顶层副本，读新目录那份，父会话取自旧目录 `subagents/` 里同名文件的路径。
 - 标题取新目录 `sessions/<会话ID>/meta.json`（`Annotation`）。
 - 工作目录不在记录里：取助手工具参数中编码后等于项目目录名的唯一上级目录；找不到则归属未知，矛盾记 `identity_conflict`。
 - 不读旧 IDE 库 `state.vscdb`（数 GB）与 cursor-agent CLI 的 `store.db`（未核实）。

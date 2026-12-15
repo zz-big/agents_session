@@ -1,6 +1,7 @@
 """Grok Build: transcripts hold one copy of everything and no native ids or
 tokens, so this only repeats the reading rules; tools are compared by name."""
 from collections import Counter
+from pathlib import Path
 import re
 
 from records import records
@@ -20,6 +21,12 @@ def typed(blocks):
     return '\n\n'.join(p for b, p in zip(blocks, parts) if p or QUERY.search(b))
 
 
+def parents(path):
+    """Only the folder a subagent had before the rename names its parent."""
+    home = re.split(r'/\.(?:grok|cursor)/', str(path))[0]
+    return {p.parent.parent.name for p in Path(home, '.cursor/projects').glob(f'*/agent-transcripts/*/subagents/{path.name}')}
+
+
 def recompute(path):
     want = dict(inputs=[], answers=Counter(), tools=Counter())
     for r in records(path):
@@ -36,4 +43,5 @@ def recompute(path):
                     want['answers'][b.get('text') or ''] += 1
                 elif b.get('type') == 'tool_use':
                     want['tools'][b.get('name')] += 1
+    want['parents'] = parents(path) if any(want.values()) else set()  # nothing to store, no session
     return want

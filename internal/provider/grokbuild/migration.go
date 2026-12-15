@@ -72,7 +72,7 @@ func (p *Provider) Inventory(ctx context.Context) (provider.Inventory, error) {
 	}
 	out := provider.Inventory{Units: native.Units, Watch: append(native.Watch, legacy.Watch...)}
 	for _, u := range legacy.Units {
-		if source, ok := p.transcript(u.Ref.Path); ok && !(source.parent == nil && migrated[source.id]) {
+		if source, ok := p.transcript(u.Ref.Path); ok && !migrated[source.id] {
 			out.Units = append(out.Units, u)
 		}
 	}
@@ -83,9 +83,6 @@ func (p *Provider) Route(path string) provider.Route {
 	source, ok := p.transcript(path)
 	if !ok {
 		return p.native.Route(path)
-	}
-	if source.parent != nil {
-		return provider.Route{Refs: []model.SourceRef{source.ref}}
 	}
 	if source.legacy {
 		native, err := find(p.projects, source.id)
@@ -119,38 +116,67 @@ func (p *Provider) Stat(ctx context.Context, ref model.SourceRef) (provider.Unit
 	if !source.legacy {
 		return p.native.Stat(ctx, ref)
 	}
-	if source.parent == nil {
-		native, err := find(p.projects, source.id)
-		if err != nil {
-			return provider.Unit{}, err
-		}
-		if native != "" {
-			return provider.Unit{}, fmt.Errorf("grokbuild: %s moved to %s: %w", ref.Path, p.projects, fs.ErrNotExist)
-		}
+	native, err := find(p.projects, source.id)
+	if err != nil {
+		return provider.Unit{}, err
+	}
+	if native != "" {
+		return provider.Unit{}, fmt.Errorf("grokbuild: %s moved to %s: %w", ref.Path, p.projects, fs.ErrNotExist)
 	}
 	return p.legacy.Stat(ctx, ref)
 }
 
-func find(root, id string) (string, error) {
-	projects, err := os.ReadDir(root)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
+func (p *Provider) parentOf(source transcriptPath) (*string, error) {
+	if source.parent != nil || source.legacy {
+		return source.parent, nil
 	}
+	path, err := find(p.oldProjects, source.id)
+	if err != nil {
+		return nil, err
+	}
+	legacy, _ := p.transcript(path)
+	return legacy.parent, nil
+}
+
+func find(root, id string) (string, error) {
+	projects, err := directories(root)
 	if err != nil {
 		return "", err
 	}
-	for _, d := range projects {
-		if !d.IsDir() {
-			continue
-		}
-		path := filepath.Join(root, d.Name(), "agent-transcripts", id, id+".jsonl")
-		info, err := os.Stat(path)
-		if err == nil && info.Mode().IsRegular() {
-			return path, nil
-		}
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	for _, project := range projects {
+		transcripts := filepath.Join(project, "agent-transcripts")
+		parents, err := directories(transcripts)
+		if err != nil {
 			return "", err
+		}
+		var candidates []string
+		for _, parent := range parents {
+			candidates = append(candidates, filepath.Join(parent, "subagents", id+".jsonl"))
+		}
+		candidates = append(candidates, filepath.Join(transcripts, id, id+".jsonl"))
+		for _, path := range candidates {
+			info, err := os.Stat(path)
+			if err == nil && info.Mode().IsRegular() {
+				return path, nil
+			}
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return "", err
+			}
 		}
 	}
 	return "", nil
+}
+
+func directories(root string) ([]string, error) {
+	entries, err := os.ReadDir(root)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() {
+			out = append(out, filepath.Join(root, e.Name()))
+		}
+	}
+	return out, nil
 }

@@ -37,10 +37,10 @@
 | agent | 比对 | 独立依据 |
 |---|---|---|
 | Codex | 轮次、输入、回复、工具调用、用量 | 用量对照 Codex 自己写的累计值，回复对照 `response_item` 里的副本 |
-| Claude Code | 输入与附件数、每次响应的用量、响应回答哪条输入 | 归属沿 `parentUuid` 回溯，不用 asx 的查找表 |
+| Claude Code | 父会话、输入与附件数、每次响应的用量、响应回答哪条输入 | 归属沿 `parentUuid` 回溯，不用 asx 的查找表 |
 | Kimi | 轮次、输入、回复、推理、工具调用与成败、用量 | 输入取发给模型的副本 `context.append_message`，用量取 `usage.record` |
 | DeepSeek Harness | 轮次、输入、回复、推理、工具调用与成败、每次响应的用量 | 工具调用取助手消息里的副本 |
-| Grok Build | 输入、回复、工具名 | 没有：记录里每项只有一份，只能防改动带来的错误，查不出对格式的误解 |
+| Grok Build | 父会话、输入、回复、工具名 | 没有：记录里每项只有一份，只能防改动带来的错误，查不出对格式的误解 |
 
 OpenCode 没有对账：它存在会原地改写的库里，要先按采集时的快照比对；格式变化由 `make dev-opencode-audit` 与 `make dev-check` 查。
 

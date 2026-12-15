@@ -17,6 +17,7 @@ const (
 	childPath  = legacy + "work-example/agent-transcripts/session-main/subagents/session-worker.jsonl"
 	futurePath = native + "work-example/agent-transcripts/session-future/session-future.jsonl"
 	oldMain    = legacy + "empty-window/agent-transcripts/session-main/session-main.jsonl"
+	topChild   = "work-example/agent-transcripts/session-worker/session-worker.jsonl"
 	oldOnly    = legacy + "work-example/agent-transcripts/session-old/session-old.jsonl"
 	mainMeta   = ".grok/agent-host-daemon/sessions/session-main/meta.json"
 	titleMeta  = `{"schemaVersion":1,"sessionId":"session-main","origin":"host-native","createdAtMs":1767229500000,"updatedAtMs":1767234600000,"title":"  Explain the parser  ","isArchived":false,"workspacePaths":["/work/example"]}`
@@ -41,8 +42,16 @@ func imageCase(t testing.TB) providertest.FileCase {
 	}}
 }
 
+func migratedCase(t testing.TB) providertest.FileCase {
+	child := providertest.Fixture(t, "child")
+	return providertest.FileCase{Name: "migrated", Files: map[string]string{
+		mainPath: providertest.Fixture(t, "main"), oldMain: child, oldOnly: child,
+		childPath: child, legacy + topChild: child + child, native + topChild: child + child,
+	}}
+}
+
 func TestSuite(t *testing.T) {
 	cs := cases(t)
 	all := append(cases(t), imageCase(t))
-	providertest.Suite{New: factory, Contract: cs, Golden: all, Coverage: all, Unknown: []string{"future_marker"}}.Run(t)
+	providertest.Suite{New: factory, Contract: cs, Golden: append(all, migratedCase(t)), Coverage: all, Unknown: []string{"future_marker"}}.Run(t)
 }
