@@ -37,8 +37,11 @@ func (c *checkpoint) assistantBlock(r record, part block, index int, offset int6
 	if part.Type == "tool_use" && part.ID != "" {
 		key = "call:" + part.ID
 	}
-	data, _ := json.Marshal(part)
-	hash := digest(data)
+	hash := ""
+	if kind != model.ItemToolCall {
+		data, _ := json.Marshal(part)
+		hash = digest(data)
+	}
 	old, exists := c.block(key)
 	if exists && (old.Hash == hash || kind == model.ItemToolCall) {
 		return

@@ -48,15 +48,14 @@ type projectsFinding struct {
 	Error    *string  `json:"error"`
 }
 type statusView struct {
-	DataDir      string                `json:"data_dir"`
-	Projects     projectsFinding       `json:"projects"`
-	Agents       []app.AgentInfo       `json:"agents"`
-	Health       []service.AgentHealth `json:"health"`
-	Database     databaseFinding       `json:"database"`
-	Remote       remoteFinding         `json:"remote"`
-	SourceErrors []sourceError         `json:"source_errors"`
-	Diagnostics  []diagnostic          `json:"diagnostics"`
-	Next         *string               `json:"next"`
+	DataDir      string          `json:"data_dir"`
+	Projects     projectsFinding `json:"projects"`
+	Agents       []app.AgentInfo `json:"agents"`
+	Database     databaseFinding `json:"database"`
+	Remote       remoteFinding   `json:"remote"`
+	SourceErrors []sourceError   `json:"source_errors"`
+	Diagnostics  []diagnostic    `json:"diagnostics"`
+	Next         *string         `json:"next"`
 }
 
 type remoteFinding struct {
@@ -97,27 +96,39 @@ func bindStatus(fs *flag.FlagSet, o *statusOptions, c *common, _ *time.Location)
 }
 
 func status(ctx context.Context, w io.Writer, cfg config.Config, c common, o statusOptions, d dependencies) error {
-	agents, err := d.detect(ctx, cfg)
+	v, err := collectStatus(ctx, cfg, o.limit, d)
 	if err != nil {
 		return err
 	}
-	v := statusView{DataDir: cfg.DataDir, Health: []service.AgentHealth{}, Projects: projectsFinding{Selected: []string{}}, Agents: agents,
+	if c.json {
+		return writeJSON(w, v)
+	}
+	printStatus(w, v, o.details)
+	return nil
+}
+
+func collectStatus(ctx context.Context, cfg config.Config, limit int, d dependencies) (statusView, error) {
+	agents, err := d.detect(ctx, cfg)
+	if err != nil {
+		return statusView{}, err
+	}
+	v := statusView{DataDir: cfg.DataDir, Projects: projectsFinding{Selected: []string{}}, Agents: agents,
 		Database: databaseFinding{Path: cfg.DBPath}, SourceErrors: []sourceError{}, Diagnostics: []diagnostic{}}
 	if p, closeFn, err := d.openProjects(cfg); err != nil {
 		v.Projects.Error = errorText(err)
 	} else {
 		v.Projects.Selected = append(v.Projects.Selected, p.Selected()...)
 		if err := closeFn(); err != nil {
-			return err
+			return statusView{}, err
 		}
 	}
 	s, closeFn, openErr := d.open(cfg)
 	if openErr != nil {
 		v.Database.Error = errorText(openErr)
 	} else {
-		readErr := statusData(ctx, s, cfg, o.limit, d, &v)
+		readErr := statusData(ctx, s, cfg, limit, d, &v)
 		if closeErr := closeFn(); closeErr != nil {
-			return closeErr
+			return statusView{}, closeErr
 		}
 		if readErr != nil {
 			v.Database.Error = errorText(readErr)
@@ -126,12 +137,10 @@ func status(ctx context.Context, w io.Writer, cfg config.Config, c common, o sta
 		}
 	}
 	v.Remote = remoteStatus(cfg, d)
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if c.json {
-		return writeJSON(w, v)
-	}
+	return v, ctx.Err()
+}
+
+func printStatus(w io.Writer, v statusView, details bool) {
 	fmt.Fprintf(w, "data_dir=%s\nprojects=%s", v.DataDir, strings.Join(v.Projects.Selected, ","))
 	if len(v.Projects.Selected) == 0 {
 		fmt.Fprint(w, "none (asx projects add <dir>)")
@@ -140,7 +149,7 @@ func status(ctx context.Context, w io.Writer, cfg config.Config, c common, o sta
 		fmt.Fprint(w, " error=", *v.Projects.Error)
 	}
 	fmt.Fprintln(w)
-	troubled := printHealth(w, v)
+	troubled := printHealth(w, v.Agents)
 	fmt.Fprintf(w, "database=%s readable=%v bytes=%s", v.Database.Path, v.Database.Readable, display(v.Database.Bytes))
 	if c := v.Database.Counts; c != nil {
 		fmt.Fprintf(w, " sources=%d with_errors=%d sessions=%d diagnostics=%d", c.Sources, c.SourcesWithErrors, c.Sessions, c.Diagnostics)
@@ -158,36 +167,25 @@ func status(ctx context.Context, w io.Writer, cfg config.Config, c common, o sta
 		fmt.Fprint(w, " error=", *v.Remote.Error)
 	}
 	fmt.Fprintln(w)
-	if o.details {
+	if details {
 		printDetails(w, v)
 	} else if troubled {
 		fmt.Fprintln(w, "what and where: asx status --details")
 	}
-	return nil
 }
 
-func healthByAgent(v statusView) map[string]service.AgentHealth {
-	health := map[string]service.AgentHealth{}
-	for _, h := range v.Health {
-		health[h.Agent] = h
-	}
-	return health
-}
-
-func printHealth(w io.Writer, v statusView) bool {
-	health := healthByAgent(v)
+func printHealth(w io.Writer, agents []app.AgentInfo) bool {
 	troubled := false
-	for _, a := range v.Agents {
-		h, known := health[a.Agent]
+	for _, a := range agents {
 		state := "installed"
 		switch {
 		case a.Error != nil:
 			state = "error=" + *a.Error
-		case known && !h.OK():
-			state, troubled = trouble(h), true
+		case a.Health != nil && !a.Health.OK():
+			state, troubled = trouble(*a.Health), true
 		case !a.Installed:
 			state = "not installed"
-		case known:
+		case a.Health != nil:
 			state = "ok"
 		}
 		fmt.Fprintf(w, "%-11s %s\n", a.Agent, state)
@@ -220,12 +218,13 @@ func plural(n int, noun string) string {
 }
 
 func printDetails(w io.Writer, v statusView) {
-	health := healthByAgent(v)
 	for _, a := range v.Agents {
-		h := health[a.Agent]
-		version := display(h.Version)
-		if h.VerifiedVersion != nil {
-			version += " verified=" + *h.VerifiedVersion
+		version := "unknown"
+		if h := a.Health; h != nil {
+			version = display(h.Version)
+			if h.VerifiedVersion != nil {
+				version += " verified=" + *h.VerifiedVersion
+			}
 		}
 		fmt.Fprintf(w, "%s installed=%v version=%s path=%s model=%v tokens=%v git_branch=%v subagents=%v", a.Agent, a.Installed, version, a.DataDir, a.Capabilities.Model, a.Capabilities.Tokens, a.Capabilities.GitBranch, a.Capabilities.Subagents)
 		if a.Error != nil {
@@ -233,9 +232,12 @@ func printDetails(w io.Writer, v statusView) {
 		}
 		fmt.Fprintln(w)
 	}
-	for _, h := range v.Health {
-		for _, k := range h.UnknownKinds {
-			fmt.Fprintf(w, "unknown %s %s in %s\n", h.Agent, k.Kind, plural(k.Sources, "source"))
+	for _, a := range v.Agents {
+		if a.Health == nil {
+			continue
+		}
+		for _, k := range a.Health.UnknownKinds {
+			fmt.Fprintf(w, "unknown %s %s in %s\n", a.Agent, k.Kind, plural(k.Sources, "source"))
 		}
 	}
 	for _, v := range v.SourceErrors {
@@ -257,8 +259,14 @@ func statusData(ctx context.Context, s store.ReadOnly, cfg config.Config, limit 
 		return err
 	}
 	v.Database.Counts = &counts{Sources: c.Sources, SourcesWithErrors: c.SourcesWithErrors, Sessions: c.Sessions, Diagnostics: c.Diagnostics}
-	if v.Health, err = app.Health(ctx, s); err != nil {
+	health, err := app.Health(ctx, s)
+	if err != nil {
 		return err
+	}
+	for i, a := range v.Agents {
+		if h, ok := health[a.Agent]; ok {
+			v.Agents[i].Health = &h
+		}
 	}
 	errs, err := s.SourceErrors(ctx, limit)
 	if err != nil {

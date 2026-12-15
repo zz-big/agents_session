@@ -42,9 +42,10 @@ func TestStatusSumsUpEachAgentOnOneLineAndListsWhereOnlyWithDetails(t *testing.T
 			t.Errorf("details lack %q:\n%s", part, details)
 		}
 	}
-	for _, h := range decode[statusView](t, successful(t, d, "status", "--json")).Health {
-		if want := h.Agent != "claudecode"; h.OK() != want || (!want && h.UnknownKinds[0] != service.UnknownKind{Kind: "brand-new", Sources: 2}) {
-			t.Errorf("health %+v", h)
+	for _, a := range decode[statusView](t, successful(t, d, "status", "--json")).Agents {
+		h := a.Health
+		if want := a.Agent != "claudecode"; h.OK() != want || (!want && h.UnknownKinds[0] != service.UnknownKind{Kind: "brand-new", Sources: 2}) {
+			t.Errorf("%s health %+v", a.Agent, h)
 		}
 	}
 }

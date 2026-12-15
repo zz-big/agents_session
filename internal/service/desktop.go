@@ -32,7 +32,7 @@ type DesktopDeps struct {
 	Control    *Control
 	Agents     []Agent
 	AgentRoots func(context.Context) ([]string, error)
-	Health     func(context.Context) ([]AgentHealth, error)
+	Health     func(context.Context) (map[model.Agent]AgentHealth, error)
 	Installer  *install.Installer
 	Remote     RemoteHost
 	Machines   *Machines
@@ -43,7 +43,7 @@ type Desktop struct {
 	scope      *projects.Manager
 	control    *Control
 	agentRoots func(context.Context) ([]string, error)
-	health     func(context.Context) ([]AgentHealth, error)
+	health     func(context.Context) (map[model.Agent]AgentHealth, error)
 	agents     []Agent
 	installer  *install.Installer
 	remote     RemoteHost

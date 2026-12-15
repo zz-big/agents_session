@@ -13,18 +13,17 @@ import (
 
 type checkpoint struct {
 	linefile.Recording
-	Anchors          lookup
-	Responses        lookup
-	AssistantRecords lookup
-	Inputs           lookup
-	Blocks           map[string]blockRef
-	ToolResults      string
+	Anchors     lookup
+	Responses   lookup
+	Inputs      lookup
+	Blocks      map[string]blockRef
+	ToolResults string
 }
 
 type blockRef struct {
 	Turn int
 	Item int
-	Hash string
+	Hash string `json:",omitempty"`
 }
 
 type lookup map[string]int
@@ -47,13 +46,12 @@ func (c *checkpoint) setBlock(key string, b blockRef) { c.Blocks[digest([]byte(k
 
 func newCheckpoint(source transcriptPath) *checkpoint {
 	c := &checkpoint{
-		Recording:        linefile.Recording{Recorder: assemble.NewRecorder(model.SessionKey{Agent: Agent, NativeID: source.id})},
-		Anchors:          lookup{},
-		Responses:        lookup{},
-		AssistantRecords: lookup{},
-		Inputs:           lookup{},
-		Blocks:           map[string]blockRef{},
-		ToolResults:      toolResultsDir(source),
+		Recording:   linefile.Recording{Recorder: assemble.NewRecorder(model.SessionKey{Agent: Agent, NativeID: source.id})},
+		Anchors:     lookup{},
+		Responses:   lookup{},
+		Inputs:      lookup{},
+		Blocks:      map[string]blockRef{},
+		ToolResults: toolResultsDir(source),
 	}
 	if source.parent != nil {
 		c.SetParent(*source.parent)
@@ -70,10 +68,10 @@ func toolResultsDir(source transcriptPath) string {
 }
 
 func (c *checkpoint) consistent() bool {
-	if c.ToolResults == "" || c.Anchors == nil || c.Responses == nil || c.Blocks == nil || c.Inputs == nil || c.AssistantRecords == nil {
+	if c.ToolResults == "" || c.Anchors == nil || c.Responses == nil || c.Blocks == nil || c.Inputs == nil {
 		return false
 	}
-	for _, owners := range []lookup{c.AssistantRecords, c.Inputs, c.Anchors, c.Responses} {
+	for _, owners := range []lookup{c.Inputs, c.Anchors, c.Responses} {
 		for _, seq := range owners {
 			if !c.Has(seq) {
 				return false

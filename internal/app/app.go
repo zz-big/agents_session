@@ -82,7 +82,7 @@ func New(cfg config.Config, newRemote NewRemoteHost, shell service.Shell) (*Core
 		Control:    core.Control,
 		Agents:     agentNames(ps),
 		AgentRoots: func(ctx context.Context) ([]string, error) { return dataDirs(ctx, ps) },
-		Health:     func(ctx context.Context) ([]service.AgentHealth, error) { return Health(ctx, core.store) },
+		Health:     func(ctx context.Context) (map[model.Agent]service.AgentHealth, error) { return Health(ctx, core.store) },
 		Installer:  install.New(cfg.Home, skills.ASX, command, skillRoots(ps)),
 		Remote:     core.remote,
 		Machines:   machines,

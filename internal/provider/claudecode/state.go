@@ -70,9 +70,6 @@ func (c *checkpoint) responseTurn(r record) int {
 	if seq, ok := c.Responses.get(r.Message.ID); r.Message.ID != "" && ok {
 		return seq
 	}
-	if seq, ok := c.AssistantRecords.get(r.UUID); r.UUID != "" && ok {
-		return seq
-	}
 	return c.contextTurn(r)
 }
 
@@ -97,9 +94,6 @@ func (c *checkpoint) assistant(r record, offset int64, at *time.Time) {
 	}
 	if r.Message.ID != "" {
 		c.Responses.set(r.Message.ID, seq)
-	}
-	if r.UUID != "" {
-		c.AssistantRecords.set(r.UUID, seq)
 	}
 	contextSeq := c.contextTurn(r)
 	if contextSeq < 0 {

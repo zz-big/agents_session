@@ -4,17 +4,20 @@ import (
 	"context"
 
 	"asx/internal/config"
+	"asx/internal/model"
 	"asx/internal/provider"
 	"asx/internal/provider/all"
+	"asx/internal/service"
 )
 
 type AgentInfo struct {
-	Agent        string            `json:"agent"`
-	DisplayName  string            `json:"display_name"`
-	Installed    bool              `json:"installed"`
-	DataDir      string            `json:"data_dir"`
-	Capabilities AgentCapabilities `json:"capabilities"`
-	Error        *string           `json:"error"`
+	Agent        model.Agent          `json:"agent"`
+	DisplayName  string               `json:"display_name"`
+	Installed    bool                 `json:"installed"`
+	DataDir      string               `json:"data_dir"`
+	Capabilities AgentCapabilities    `json:"capabilities"`
+	Error        *string              `json:"error"`
+	Health       *service.AgentHealth `json:"health"`
 }
 type AgentCapabilities struct {
 	Model     bool `json:"model"`
@@ -32,7 +35,7 @@ func Detect(ctx context.Context, cfg config.Config) ([]AgentInfo, error) {
 		d, err := p.Detect(ctx)
 		info := p.Info()
 		cov := info.Coverage
-		row := AgentInfo{Agent: string(info.Agent), DisplayName: info.DisplayName, Installed: d.Installed, DataDir: d.DataDir,
+		row := AgentInfo{Agent: info.Agent, DisplayName: info.DisplayName, Installed: d.Installed, DataDir: d.DataDir,
 			Capabilities: AgentCapabilities{
 				Model:     cov.Captures(provider.TurnModel),
 				Tokens:    cov.Captures(provider.UsageTokens),

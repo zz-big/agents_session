@@ -10,7 +10,6 @@ import (
 )
 
 type AgentHealth struct {
-	Agent            string        `json:"agent"`
 	UnknownKinds     []UnknownKind `json:"unknown_kinds"`
 	OtherDiagnostics []CodeCount   `json:"other_diagnostics"`
 	SourcesFailed    int           `json:"sources_failed"`
@@ -46,14 +45,14 @@ func (h AgentHealth) OK() bool {
 
 const recentSessions = 100
 
-func Health(ctx context.Context, s store.ReadOnly, formats RecordFormats) ([]AgentHealth, error) {
+func Health(ctx context.Context, s store.ReadOnly, formats RecordFormats) (map[model.Agent]AgentHealth, error) {
 	diagnostics, err := s.Diagnostics(ctx, 0)
 	if err != nil {
 		return nil, err
 	}
-	unknown, other := map[string]map[string]int{}, map[string]map[string]int{}
+	unknown, other := map[model.Agent]map[string]int{}, map[model.Agent]map[string]int{}
 	for _, d := range diagnostics {
-		agent := string(d.Source.Agent)
+		agent := d.Source.Agent
 		if d.Code == model.DiagnosticUnknownRecord {
 			count(unknown, agent, formats.UnknownKind(d.Key))
 		} else {
@@ -64,33 +63,33 @@ func Health(ctx context.Context, s store.ReadOnly, formats RecordFormats) ([]Age
 	if err != nil {
 		return nil, err
 	}
-	failed := map[string]int{}
+	failed := map[model.Agent]int{}
 	for _, e := range failures {
-		failed[string(e.Ref.Agent)]++
+		failed[e.Ref.Agent]++
 	}
-	var out []AgentHealth
+	out := make(map[model.Agent]AgentHealth, len(formats.Verified))
 	for _, verified := range formats.Verified {
-		agent := string(verified.Agent)
-		h := AgentHealth{Agent: agent, UnknownKinds: []UnknownKind{}, OtherDiagnostics: []CodeCount{}, SourcesFailed: failed[agent]}
+		agent := verified.Agent
+		h := AgentHealth{UnknownKinds: []UnknownKind{}, OtherDiagnostics: []CodeCount{}, SourcesFailed: failed[agent]}
 		for _, kind := range slices.Sorted(maps.Keys(unknown[agent])) {
 			h.UnknownKinds = append(h.UnknownKinds, UnknownKind{Kind: kind, Sources: unknown[agent][kind]})
 		}
 		for _, code := range slices.Sorted(maps.Keys(other[agent])) {
 			h.OtherDiagnostics = append(h.OtherDiagnostics, CodeCount{Code: code, Count: other[agent][code]})
 		}
-		if h.Version, err = recentVersion(ctx, s, verified.Agent, formats.CompareVersions); err != nil {
+		if h.Version, err = recentVersion(ctx, s, agent, formats.CompareVersions); err != nil {
 			return nil, err
 		}
 		if verified.Version != "" {
 			h.VerifiedVersion = new(verified.Version)
 			h.NewerVersion = h.Version != nil && formats.CompareVersions(*h.Version, verified.Version) > 0
 		}
-		out = append(out, h)
+		out[agent] = h
 	}
 	return out, nil
 }
 
-func count(into map[string]map[string]int, agent, name string) {
+func count(into map[model.Agent]map[string]int, agent model.Agent, name string) {
 	if into[agent] == nil {
 		into[agent] = map[string]int{}
 	}
