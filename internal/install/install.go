@@ -202,10 +202,25 @@ func (i *Installer) CLIState() (State, error) {
 	if err != nil {
 		return "", fmt.Errorf("install: read command link: %w", err)
 	}
-	if target != i.cli {
+	if target == i.cli {
+		return Installed, nil
+	}
+	if !i.bundledCommand(target) {
 		return Foreign, nil
 	}
-	return Installed, nil
+	if _, err := os.Stat(target); errors.Is(err, fs.ErrNotExist) {
+		return Outdated, nil
+	} else if err != nil {
+		return "", fmt.Errorf("install: inspect linked command: %w", err)
+	}
+	return Foreign, nil
+}
+
+func (i *Installer) bundledCommand(path string) bool {
+	folder := filepath.Dir(path)
+	contents := filepath.Dir(folder)
+	return filepath.IsAbs(path) && filepath.Base(path) == i.name && filepath.Base(folder) == "MacOS" &&
+		filepath.Base(contents) == "Contents" && filepath.Ext(filepath.Dir(contents)) == ".app"
 }
 
 func (i *Installer) InstallCLI() error {
@@ -222,11 +237,27 @@ func (i *Installer) InstallCLI() error {
 	if _, err := os.Stat(i.cli); err != nil {
 		return fmt.Errorf("install: bundled command: %w", err)
 	}
+	if state == Outdated {
+		if err := i.RemoveCLI(); err != nil {
+			return err
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(i.CLIPath()), 0o755); err != nil {
 		return fmt.Errorf("install: create command folder: %w", err)
 	}
 	if err := os.Symlink(i.cli, i.CLIPath()); err != nil {
 		return fmt.Errorf("install: link command: %w", err)
+	}
+	return nil
+}
+
+func (i *Installer) RemoveCLI() error {
+	state, err := i.CLIState()
+	if err != nil || state != Installed && state != Outdated {
+		return err
+	}
+	if err := os.Remove(i.CLIPath()); err != nil {
+		return fmt.Errorf("install: remove command link: %w", err)
 	}
 	return nil
 }

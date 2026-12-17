@@ -151,16 +151,60 @@ func TestCommandLinksToTheBundledBinaryAndLeavesAnExistingCommandAlone(t *testin
 	if s, _ := i.CLIState(); s != Installed {
 		t.Fatalf("got %s", s)
 	}
+	if err := i.RemoveCLI(); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := i.CLIState(); err != nil || s != Absent {
+		t.Fatalf("after removal: %s, %v", s, err)
+	}
 	other, home2 := setup(t)
 	write(t, filepath.Join(home2, ".local/bin/asx"), "copied by make install")
 	if s, _ := other.CLIState(); s != Foreign {
 		t.Fatalf("got %s", s)
 	}
-	if err := other.InstallCLI(); err != nil {
+	if err := errors.Join(other.InstallCLI(), other.RemoveCLI()); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(home2, ".local/bin/asx")); string(data) != "copied by make install" {
-		t.Fatalf("existing command replaced: %q", data)
+		t.Fatalf("existing command touched: %q", data)
+	}
+}
+
+func TestCommandLinkFollowsTheAppToANewFolderButNotAwayFromAnotherCopy(t *testing.T) {
+	i, home := setup(t)
+	oldCopy := filepath.Join(t.TempDir(), "asx.app/Contents/MacOS/asx")
+	link := func(target string) {
+		t.Helper()
+		if err := errors.Join(os.RemoveAll(i.CLIPath()), os.MkdirAll(filepath.Dir(i.CLIPath()), 0o755), os.Symlink(target, i.CLIPath())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link(oldCopy)
+	if s, err := i.CLIState(); err != nil || s != Outdated {
+		t.Fatalf("link to a moved app: %s, %v", s, err)
+	}
+	if err := i.InstallCLI(); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := i.CLIState(); err != nil || s != Installed {
+		t.Fatalf("after relinking: %s, %v", s, err)
+	}
+	link(oldCopy)
+	if err := i.RemoveCLI(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(i.CLIPath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("dead link left behind: %v", err)
+	}
+	write(t, oldCopy, "another copy")
+	for _, target := range []string{oldCopy, filepath.Join(home, "missing/asx")} {
+		link(target)
+		if err := errors.Join(i.InstallCLI(), i.RemoveCLI()); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.Readlink(i.CLIPath()); err != nil || got != target {
+			t.Fatalf("link to %s changed to %s: %v", target, got, err)
+		}
 	}
 }
 
