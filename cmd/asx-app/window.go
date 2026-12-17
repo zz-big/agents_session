@@ -23,8 +23,6 @@ var (
 	minWindowSize     = windowSize{Width: 720, Height: 480}
 )
 
-const windowFile = "window.json"
-
 func readWindowSize(path string) (windowSize, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {

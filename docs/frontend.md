@@ -18,6 +18,7 @@
 | `features/reader` | 单会话阅读：历史读取与时间线（`model/`）、阅读位置、消息与附件渲染 |
 | `features/search` | 查询、命中分页；输出有类型的定位意图，不碰 reader 缓存 |
 | `features/integrations`、`features/remote` | 设置页的 Agent 集成与远程访问；状态以后端回执为准，同一时间只跑一个操作 |
+| `features/uninstall` | 卸载入口与确认框；保留项取自集成状态，注销失败由用户决定是否跳过 |
 | `bridge` | Wails 调用与传输值校验；调用函数可注入供测试替换 |
 | `domain` | 后端数据类型、身份与构造校验；纯类型与函数，不依赖其他模块 |
 | `lib` | 与业务无关的通用件：错误归一、异步与取消、剪贴板、分页游标、格式化、文案 |

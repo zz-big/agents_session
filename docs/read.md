@@ -34,7 +34,7 @@
 
 前端只调 `service.Desktop`（`TestFrontendLayering`）。缺口不是已批准接口，改共享接口先提案。
 
-弹框、在访达显示、打开文件与网址经 `service.Shell`，由 `cmd/asx-app` 用窗口实现；没有窗口（`asx remote serve`、测试）时这些方法报 `ErrNoShell`（包着 `errors.ErrUnsupported`）。
+弹框、在访达显示、打开文件与网址、移到废纸篓、退出 App 经 `service.Shell`，由 `cmd/asx-app` 用窗口实现；没有窗口（`asx remote serve`、测试）时这些方法报 `ErrNoShell`（包着 `errors.ErrUnsupported`）。
 
 读方法（项目、会话、详情、正文、轮次目录、搜索、附件、另存）第一个参数是电脑，一律经 `service.Machines` 取 Reader 与已选项目，本机与别的电脑走同一条路径：空串是本机（`service.Local`，项目取本机已选目录）；否则须在[电脑名单](remote.md#app-设置)里，经 `remote.Client` 读对方的库，项目取对方的已选目录，名单外报 `remote.ErrUnknownMachine`。没有服务端“当前电脑”，迟到的回复不会串到别的电脑。本机的已选项目每次直接读 `projects.Manager`；别的电脑的在 `Desktop.Projects` 时取回并记住，会话、详情、搜索用记住的那份（没有时才取），移除电脑时丢弃。别的电脑改了选择，要等下一次 `Desktop.Projects` 才看到。别的电脑的附件 `Openable` 恒为假。
 
@@ -51,6 +51,7 @@
 | 引用型附件 | `Desktop.RevealAttachment`、`OpenAttachment` | 路径不可信：解析链接后只打开 `Attachment.Openable` 白名单内的普通文件，其余只在访达显示 |
 | 搜索 | `Desktop.Search` | 文本与分页；无筛选、命中偏移、按会话筛选 |
 | 采集状态 | `Control.Status/Pause/Resume/ReconcileNow` | 只供菜单栏；`Control.Changes` 返回通道，不注册给 Wails |
+| 卸载 | `Desktop.Uninstall` | 见 [client.md](client.md#卸载) |
 | 远程访问与其他电脑 | `Desktop.RemoteAccess`、`Desktop.Machines` 等 | 见 [remote.md](remote.md#app-设置) |
 
 ## 远程线上协议

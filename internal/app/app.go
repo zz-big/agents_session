@@ -40,8 +40,8 @@ type Core struct {
 	mu        sync.Mutex
 	started   bool
 	stopped   bool
-	stopOnce  sync.Once
-	stopErr   error
+	halt      func() error
+	release   func() error
 }
 
 var ErrInUse = errors.New("app: data directory is in use by another asx process")
@@ -60,7 +60,11 @@ func New(cfg config.Config, newRemote NewRemoteHost, shell service.Shell) (*Core
 	if err != nil {
 		return nil, err
 	}
-	command, err := bundledCommand()
+	exe, err := installedExecutable()
+	if err != nil {
+		return nil, errors.Join(err, core.Stop())
+	}
+	command, err := bundledCommand(exe)
 	if err != nil {
 		return nil, errors.Join(err, core.Stop())
 	}
@@ -72,7 +76,7 @@ func New(cfg config.Config, newRemote NewRemoteHost, shell service.Shell) (*Core
 	if err != nil {
 		return nil, errors.Join(err, core.Stop())
 	}
-	core.remote = newRemote(filepath.Join(cfg.DataDir, "tailscale"), config.Name()+"-"+hostname, remote.Source{Reader: core.store, Projects: core.scope.Selected}, access)
+	core.remote = newRemote(filepath.Join(cfg.DataDir, nodeDir), config.Name()+"-"+hostname, remote.Source{Reader: core.store, Projects: core.scope.Selected}, access)
 	machines := service.NewMachines(cfg.DataDir, service.Local(core.store, core.scope.Selected), func(host string) (service.MachineReader, error) {
 		return remote.DialVia(host, core.remote)
 	})
@@ -87,6 +91,8 @@ func New(cfg config.Config, newRemote NewRemoteHost, shell service.Shell) (*Core
 		Machines:   machines,
 		Shell:      shell,
 		Command:    config.Name(),
+		Bundle:     bundleOf(exe),
+		EraseData:  func() error { return core.eraseData(cfg) },
 	})
 	return core, nil
 }
@@ -95,7 +101,7 @@ func openCore(cfg config.Config) (*Core, []provider.Provider, error) {
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return nil, nil, err
 	}
-	lock, err := os.OpenFile(filepath.Join(cfg.DataDir, "asx.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	lock, err := os.OpenFile(filepath.Join(cfg.DataDir, lockFile), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -116,11 +122,14 @@ func openCore(cfg config.Config) (*Core, []provider.Provider, error) {
 		return nil, nil, errors.Join(err, st.Close(), lock.Close())
 	}
 	eng := capture.New(captureOptions(cfg), ps, st, fswatch.New(), scope)
-	return &Core{Control: eng, store: st, snapshots: snaps, lock: lock, scope: scope}, ps, nil
+	core := &Core{Control: eng, store: st, snapshots: snaps, lock: lock, scope: scope}
+	core.halt = sync.OnceValue(core.haltNow)
+	core.release = sync.OnceValue(lock.Close)
+	return core, ps, nil
 }
 
 func openScope(cfg config.Config) (*snapshot.Store, []provider.Provider, *projects.Manager, error) {
-	snaps := snapshot.New(filepath.Join(cfg.DataDir, "snapshots"))
+	snaps := snapshot.New(filepath.Join(cfg.DataDir, snapshotsDir))
 	ps := all.Providers(all.Deps{Home: cfg.Home, Snapshots: snaps})
 	scope, err := projects.New(cfg.DataDir, ps)
 	if err != nil {
@@ -176,22 +185,21 @@ func (c *Core) Start() {
 	}
 }
 
-func (c *Core) Stop() error {
-	c.stopOnce.Do(func() {
-		c.mu.Lock()
-		c.stopped = true
-		if c.cancel != nil {
-			c.cancel()
-		}
-		c.mu.Unlock()
-		c.wg.Wait()
-		var remoteErr error
-		if c.remote != nil {
-			remoteErr = c.remote.Close()
-		}
-		c.stopErr = errors.Join(remoteErr, c.snapshots.Close(), c.store.Close(), c.lock.Close())
-	})
-	return c.stopErr
+func (c *Core) Stop() error { return errors.Join(c.halt(), c.release()) }
+
+func (c *Core) haltNow() error {
+	c.mu.Lock()
+	c.stopped = true
+	if c.cancel != nil {
+		c.cancel()
+	}
+	c.mu.Unlock()
+	c.wg.Wait()
+	var remoteErr error
+	if c.remote != nil {
+		remoteErr = c.remote.Close()
+	}
+	return errors.Join(remoteErr, c.snapshots.Close(), c.store.Close())
 }
 
 func OpenReadOnly(cfg config.Config) (store.ReadOnly, func() error, error) {
@@ -233,7 +241,7 @@ func agentNames(ps []provider.Provider) []service.Agent {
 	return out
 }
 
-func bundledCommand() (string, error) {
+func installedExecutable() (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return "", fmt.Errorf("app: locate executable: %w", err)
@@ -244,6 +252,20 @@ func bundledCommand() (string, error) {
 	temporary, err := onReadOnlyVolume(exe)
 	if err != nil || temporary {
 		return "", err
+	}
+	return exe, nil
+}
+
+func bundleOf(exe string) string {
+	if bundle := filepath.Dir(filepath.Dir(filepath.Dir(exe))); filepath.Ext(bundle) == ".app" {
+		return bundle
+	}
+	return ""
+}
+
+func bundledCommand(exe string) (string, error) {
+	if exe == "" {
+		return "", nil
 	}
 	command := filepath.Join(filepath.Dir(exe), config.Name())
 	info, err := os.Stat(command)

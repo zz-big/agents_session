@@ -8,6 +8,7 @@ import { ProjectFolders, ProjectSection, useMachineProjects, useProjects } from 
 import { Reader, type AttachmentAccess } from '../features/reader/index.ts';
 import { SearchDialog } from '../features/search/index.ts';
 import { AgentIntegrations } from '../features/integrations/index.ts';
+import { UninstallSection } from '../features/uninstall/index.ts';
 import { knownMachine, machineErrorExplainer, MachinePicker, RemoteSettings, useMachines } from '../features/remote/index.ts';
 import { AgentNames, agentNameMap } from '../components/ui/AgentIcon.tsx';
 import { ErrorExplain, ErrorText, PlainError } from '../components/ui/ErrorText.tsx';
@@ -76,6 +77,7 @@ export function App({ client, storage, reload, settingsAtStart = false }: { clie
     {nav.settingsOpen && <SettingsPanel theme={theme} onTheme={setTheme} onClose={nav.closeSettings}
       language={readLanguage(storage)} onLanguage={language => changeLanguage(storage, language, reload)}
       integrations={<AgentIntegrations gateway={client} />}
+      uninstall={<UninstallSection gateway={client} />}
       remote={<RemoteSettings gateway={client} machines={machines} />}
       projects={<ProjectFolders state={projects.state} onAdd={addProject} onRemove={removeProject} onRetry={projects.retry} />} />}
     <SearchDialog key={machine} open={nav.searchOpen} search={view.search} onOpen={target => { void nav.openHit(target); }} onClose={nav.closeSearch} />

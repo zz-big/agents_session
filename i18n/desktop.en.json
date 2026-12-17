@@ -147,5 +147,14 @@
   "addNotFound": "No computer with this name",
   "addNoAnswer": "Can't connect: no answer",
   "addNotServing": "Can't connect: access isn't allowed there",
-  "addForbidden": "Can't connect: it is on another Tailscale account"
+  "addForbidden": "Can't connect: it is on another Tailscale account",
+  "cancel": "Cancel",
+  "uninstall": "Uninstall",
+  "uninstallSteps": "Removes the skills and command, signs out of Tailscale, and moves asx to the Trash.",
+  "uninstallKept": "Not installed by the asx app, so these stay:",
+  "uninstallData": "Also delete the session library and settings",
+  "uninstallDataHint": "Your agents' own session files are not deleted.",
+  "uninstallSignOutFailed": "Couldn't sign out of Tailscale; nothing has been removed yet. Retry, or skip this step and delete this device in the Tailscale admin console later.",
+  "uninstallSkipSignOut": "Skip and uninstall",
+  "uninstallTrashFailed": "Everything else was removed, but asx couldn't be moved to the Trash. Retry, or quit asx and move it yourself."
 }

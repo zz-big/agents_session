@@ -5,7 +5,6 @@ import (
 	_ "embed"
 	"io/fs"
 	"log"
-	"path/filepath"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -58,7 +57,7 @@ func main() {
 }
 
 func newWindow(wapp *application.App, dataDir string) *application.WebviewWindow {
-	sizePath := filepath.Join(dataDir, windowFile)
+	sizePath := app.WindowFile(dataDir)
 	size, err := readWindowSize(sizePath)
 	if err != nil {
 		log.Print(err)
@@ -146,5 +145,9 @@ func (s *windowShell) Reveal(path string) error {
 }
 
 func (s *windowShell) Open(path string) error { return application.Get().Browser.OpenFile(path) }
+
+func (s *windowShell) MoveToTrash(path string) error { return moveToTrash(path) }
+
+func (s *windowShell) Quit() { application.Get().Quit() }
 
 func (s *windowShell) OpenURL(url string) error { return application.Get().Browser.OpenURL(url) }

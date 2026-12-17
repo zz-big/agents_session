@@ -147,5 +147,14 @@
   "addNotFound": "找不到这台电脑",
   "addNoAnswer": "连不上：对方没有回应",
   "addNotServing": "连不上：对方没开“允许访问”",
-  "addForbidden": "连不上：对方不是同一个 Tailscale 账号"
+  "addForbidden": "连不上：对方不是同一个 Tailscale 账号",
+  "cancel": "取消",
+  "uninstall": "卸载",
+  "uninstallSteps": "移除 skill 和命令行，退出 Tailscale 登录，并把 asx 移到废纸篓。",
+  "uninstallKept": "以下不是由 asx 应用安装的，会保留：",
+  "uninstallData": "同时删除会话库和设置",
+  "uninstallDataHint": "不会删除 agent 自己的会话文件。",
+  "uninstallSignOutFailed": "没能退出 Tailscale 登录，尚未移除任何内容。可以重试，或跳过这一步，之后到 Tailscale 后台删除这台设备。",
+  "uninstallSkipSignOut": "跳过并卸载",
+  "uninstallTrashFailed": "其他内容已移除，但没能把 asx 移到废纸篓。可以重试，或退出 asx 后手动移动。"
 }

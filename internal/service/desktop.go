@@ -24,6 +24,8 @@ type Shell interface {
 	Reveal(path string) error
 	Open(path string) error
 	OpenURL(url string) error
+	MoveToTrash(path string) error
+	Quit()
 }
 
 var ErrNoShell = errors.New("desktop: no window to show dialogs or open files from")
@@ -39,6 +41,8 @@ type DesktopDeps struct {
 	Machines   *Machines
 	Shell      Shell
 	Command    string
+	Bundle     string
+	EraseData  func() error
 }
 
 type Desktop struct {
@@ -52,6 +56,8 @@ type Desktop struct {
 	machines   *Machines
 	shell      Shell
 	command    string
+	bundle     string
+	eraseData  func() error
 
 	elsewhereMu sync.Mutex
 	elsewhere   map[string][]string
@@ -64,7 +70,7 @@ type Agent struct {
 
 func NewDesktop(deps DesktopDeps) *Desktop {
 	return &Desktop{scope: deps.Scope, control: deps.Control, agents: append([]Agent(nil), deps.Agents...), agentRoots: deps.AgentRoots, health: deps.Health,
-		installer: deps.Installer, remote: deps.Remote, machines: deps.Machines, shell: deps.Shell, command: deps.Command, elsewhere: map[string][]string{}}
+		installer: deps.Installer, remote: deps.Remote, machines: deps.Machines, shell: deps.Shell, command: deps.Command, bundle: deps.Bundle, eraseData: deps.EraseData, elsewhere: map[string][]string{}}
 }
 
 func (d *Desktop) withShell() (Shell, error) {

@@ -6,6 +6,7 @@ import type { ProjectSelection } from '../domain/project.ts';
 import { machineProblems, remoteStates, type MachineAdd, type MachineProbe, type RemoteAccess } from '../domain/remote.ts';
 import { searchFields, type SearchPage } from '../domain/search.ts';
 import type { SessionDetail, SessionIdentity, SessionPage, SessionSummary } from '../domain/session.ts';
+import type { UninstallRequest, UninstallResult } from '../domain/uninstall.ts';
 import { toError } from '../lib/errors.ts';
 
 export interface DesktopClient {
@@ -36,6 +37,7 @@ export interface DesktopClient {
   setRemoteAccess(on: boolean, signal: AbortSignal): Promise<RemoteAccess>;
   forgetRemoteAccess(signal: AbortSignal): Promise<RemoteAccess>;
   openRemoteLogin(signal: AbortSignal): Promise<void>;
+  uninstall(request: UninstallRequest, signal: AbortSignal): Promise<UninstallResult>;
 }
 type Invoke = (method: string, args: readonly unknown[], signal: AbortSignal) => Promise<unknown>;
 type NativeCall = Promise<unknown> & { cancelOn(signal: AbortSignal): NativeCall };
@@ -144,6 +146,7 @@ export function createDesktopClient(call: Invoke = invoke, machine = ''): Deskto
     async setRemoteAccess(on, signal) { return remoteAccessOf(await call(method('SetRemoteAccess'), [on], signal)); },
     async forgetRemoteAccess(signal) { return remoteAccessOf(await call(method('ForgetRemoteAccess'), [], signal)); },
     async openRemoteLogin(signal) { await call(method('OpenRemoteLogin'), [], signal); },
+    async uninstall(request, signal) { const result = object(await call(method('Uninstall'), [request], signal)); return { signOutError: text(result.signOutError), trashError: text(result.trashError) }; },
     async projects(signal) { return projectSelection(await call(method('Projects'), [machine], signal)); },
     async selectProjects(paths, signal) { return projectSelection(await call(method('SelectProjects'), [[...paths]], signal)); },
     async chooseFolder(signal) { const path = text(await call(method('ChooseFolder'), [], signal)); return path === '' ? null : path; },

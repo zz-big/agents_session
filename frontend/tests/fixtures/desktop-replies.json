@@ -224,5 +224,9 @@
     "stalled": true,
     "address": "example",
     "error": "example"
+  },
+  "Uninstall": {
+    "signOutError": "example",
+    "trashError": "example"
   }
 }

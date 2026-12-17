@@ -27,6 +27,8 @@ Requires macOS 12 or later.
 
 asx links its command to `~/.local/bin/asx`; add `~/.local/bin` to your `PATH` if it is not there. asx never checks for updates: to update, quit it from the menu bar and replace the app with a newer download.
 
+To uninstall, choose **Uninstall** under **Settings > General**, optionally deleting its data too; the app moves itself to the Trash.
+
 To build it yourself instead, with Xcode command line tools, Go 1.26 and Node 22.18+:
 
 ```bash

@@ -183,12 +183,21 @@ func TestDesktopRevealsAndOpensOnlyExistingReferencedFiles(t *testing.T) {
 }
 
 type fakeShell struct {
-	choose func(name string) (string, error)
-	acted  []string
+	choose   func(name string) (string, error)
+	acted    []string
+	quits    int
+	trashErr error
 }
 
 func (s *fakeShell) ChooseFolder() (string, error)              { return "", nil }
 func (s *fakeShell) ChooseSaveFile(name string) (string, error) { return s.choose(name) }
 func (s *fakeShell) Reveal(path string) error                   { s.acted = append(s.acted, path); return nil }
 func (s *fakeShell) Open(path string) error                     { s.acted = append(s.acted, path); return nil }
-func (s *fakeShell) OpenURL(url string) error                   { s.acted = append(s.acted, url); return nil }
+func (s *fakeShell) MoveToTrash(path string) error {
+	if s.trashErr == nil {
+		s.acted = append(s.acted, path)
+	}
+	return s.trashErr
+}
+func (s *fakeShell) Quit()                    { s.quits++ }
+func (s *fakeShell) OpenURL(url string) error { s.acted = append(s.acted, url); return nil }

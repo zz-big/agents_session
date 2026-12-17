@@ -1,0 +1,9 @@
+.uninstall-dialog{width:min(460px,calc(100vw - 48px));padding:22px 24px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:inherit;line-height:1.6}
+.uninstall-dialog[open]{display:flex;flex-direction:column;gap:14px}
+.uninstall-dialog::backdrop{background:var(--backdrop)}
+.uninstall-dialog h2{margin-bottom:0;font-size:15px;font-weight:600}
+.uninstall-dialog ul{margin:4px 0 0;padding-left:18px;overflow-wrap:anywhere}
+.uninstall-dialog small{display:block}
+.uninstall-data{display:flex;align-items:flex-start;gap:8px;cursor:pointer}
+.uninstall-data input{margin-top:4px}
+.uninstall-actions{display:flex;justify-content:flex-end;gap:8px}
