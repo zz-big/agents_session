@@ -91,7 +91,7 @@ uninstall:
 # A local asx.app: arm64 and x86_64 merged, the CLI next to the app binary so
 # the app can link it, ad-hoc signed. Not notarized: macOS asks before a
 # downloaded copy opens for the first time.
-VERSION ?= 0.1.0
+VERSION ?= 0.1.1
 BUNDLE_ID ?= local.asx.desktop
 APP := bin/app.noindex/asx.app
 INSTALLED_APP := $(HOME)/Applications/asx.app

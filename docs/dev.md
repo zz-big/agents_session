@@ -16,7 +16,7 @@
 | `make dev-shell` | 同上，再进入 `PATH` 里有 `asx-dev` 的子 shell |
 | `make dev-asx ARGS="..." [RUNNER="/usr/bin/time -l"]` | 跑一条 `asx-dev` 命令 |
 | `make app` | 组装 `bin/app.noindex/asx.app`（`.noindex` 让 Spotlight 不收录这份构建产物）：arm64 与 x86_64 合并，`asx` 放在 `Contents/MacOS` 供 App 链接，临时签名（ad-hoc），未公证；`scripts/licenses.sh` 把编进去的依赖的许可文本写进 `Contents/Resources/Licenses.txt`，缺一份就失败 |
-| `make dmg [VERSION=0.1.0]` | 把 `asx.app` 打成 `bin/release/asx-<版本>.dmg` 并附 SHA-256，见[发布](#发布) |
+| `make dmg [VERSION=0.1.1]` | 把 `asx.app` 打成 `bin/release/asx-<版本>.dmg` 并附 SHA-256，见[发布](#发布) |
 | `make icon` | 由 `scripts/icon-mask.png`（松鼠剪影蒙版，白为填充）经 `scripts/icon.swift` 重画各尺寸，再用 `iconutil` 生成提交在库里的 `scripts/asx.icns`，并生成菜单栏模板图标 `cmd/asx-app/tray.png`（黑色加透明，系统按浅色或深色菜单栏着色）；`make app` 只复制这份 icns，构建不需要 Swift |
 | `make install-app` / `make uninstall-app` | 把 `asx.app` 装到 `~/Applications` 或移除；App 运行时拒绝；移除时只删指向它的 `~/.local/bin/asx` 链接 |
 | `make install` / `make uninstall` | 见 [client.md](client.md#安装) |
