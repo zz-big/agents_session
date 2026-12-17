@@ -117,11 +117,10 @@ def main():
     if mode == 'duplicates':
         duplicates(root)
         return
-    data = Path(os.environ.get('ASX_DATA_DIR', str(Path.home() / '.asx-dev')))
-    baseline = data / 'claude-before.json'
+    baseline = Path(__file__).resolve().parents[1] / 'bin' / 'dev' / 'claude-before.json'
     now = snapshot(root)
     if mode == 'before':
-        data.mkdir(parents=True, exist_ok=True)
+        baseline.parent.mkdir(parents=True, exist_ok=True)
         baseline.write_text(json.dumps(now, sort_keys=True))
         print('agent snapshot saved (hashed paths only)')
         return
