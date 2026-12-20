@@ -4,7 +4,7 @@
 
 <p align="center"><a href="README.md">English</a> | 简体中文</p>
 
-asx 为 macOS 与 Windows 上的编程 agent 本地会话建立索引，方便搜索，并在另一个 agent 或另一台电脑上接着做。
+asx 为本机编程 agent 的会话建立索引，方便搜索，并在另一个 agent 或另一台电脑上接着做。
 
 支持的 agent：Codex、Claude Code、OpenCode、Grok Build、Kimi、DeepSeek Harness、Antigravity。
 
@@ -17,35 +17,67 @@ asx 为 macOS 与 Windows 上的编程 agent 本地会话建立索引，方便�
 - 经 Tailscale 查询你的其他电脑，不同步数据。
 - 只读：从不修改 agent 文件。无遥测；不开启远程访问就不联网。
 
+## 平台
+
+| 平台 | 内容 | 下载文件 |
+|---|---|---|
+| macOS 12+（Apple 芯片、Intel） | 菜单栏应用与 `asx` 命令 | `asx-<版本>.dmg` |
+| Windows 10/11（x64） | 托盘应用与 `asx` 命令 | `asx-<版本>-windows-amd64.zip` |
+| Linux（amd64、arm64） | 仅 `asx` 命令 | `asx-<版本>-linux-<架构>.tar.gz` |
+
 ## 安装
 
-### macOS
-
-需要 macOS 12 或更高版本。
-
-1. 在本仓库 GitHub 页面的 **Releases** 下载 `.dmg`，打开后把 asx 拖进“应用程序”。
-2. 打开 asx。它没有经过苹果公证，首次打开会被 macOS 拦截：关掉警告，到“系统设置 → 隐私与安全性”点“仍要打开”。
-3. 选择项目文件夹，在设置中安装 skill。
-
-asx 会把命令链接到 `~/.local/bin/asx`；如果 `PATH` 里没有 `~/.local/bin`，需要自己加上。asx 不检查更新：更新时先从菜单栏退出，再用新下载的 App 替换。
-
-卸载：在“设置 → 通用”点“卸载”，可选择同时删除数据；App 会被移到废纸篓。
-
-也可以自己编译，需要 Xcode 命令行工具、Go 1.26、Node 22.18+：
+macOS 与 Linux：
 
 ```bash
-make install-app  # 装到 ~/Applications
+curl -fsSL https://github.com/zz-big/agents_session/releases/latest/download/install.sh | sh
 ```
 
-### Windows
+Windows，在 PowerShell 中：
 
-需要 Windows 和 Microsoft Edge WebView2 Runtime。使用 Go 1.26、Node 22.18+ 与 Git Bash 或 Cygwin 下的 GNU Make 从源码构建。
-
-```bash
-make app
+```powershell
+irm https://github.com/zz-big/agents_session/releases/latest/download/install.ps1 | iex
 ```
 
-解压 `bin/release` 里的 ZIP，在同一目录保留 `asx-app.exe` 与 `asx.exe`。打开桌面应用，选择项目，在设置中安装 skill。应用在 `~/.local/bin` 生成命令启动脚本，该目录需加入 `PATH`。卸载时在“设置 → 通用”点击“卸载”，退出后移除便携应用目录。
+脚本下载适合本机的最新版本，校验 SHA-256 后安装：macOS 装到 `~/Applications`（已有 `/Applications` 里的那份则就地更新）并在 `~/.local/bin` 链接 `asx` 命令，Windows 装到 `%LOCALAPPDATA%\Programs\asx` 并加开始菜单入口，Linux 安装 `asx` 命令与 skill。
+
+### 开始使用
+
+- **macOS 与 Windows**：打开 asx，选择项目文件夹，在设置中安装 skill。`asx` 命令在 `~/.local/bin`：macOS 的安装命令会立即建好，其余情况由 App 第一次打开时生成。`PATH` 里没有这个目录就加上。Windows 需要 Microsoft Edge WebView2 Runtime，Windows 11 与大多数 Windows 10 已自带。
+- **Linux**：没有桌面应用。选择项目并持续更新索引：
+
+  ```bash
+  asx projects add ~/code/my-project
+  asx capture --watch
+  ```
+
+### 更新
+
+asx 不检查更新。退出 asx（Linux 上停掉 `asx capture --watch`），再运行一次安装命令即可；`~/.asx` 里的索引与设置会保留。
+
+### 卸载
+
+- macOS 与 Windows：在“设置 → 通用”点“卸载”，可选择同时删除数据。macOS 的 App 会把自己移到废纸篓；Windows 之后手动删掉应用文件夹。
+- Linux：删除 `~/.local/bin/asx`、`~/.agents/skills/asx`、`~/.claude/skills/asx` 链接；不要数据时再删 `~/.asx`。
+
+<details>
+<summary>手动安装</summary>
+
+在本仓库 GitHub 页面的 **Releases** 里，从最新发布下载对应平台的文件；每个文件旁有 `.sha256` 可校验。
+
+- **macOS**：打开 `.dmg`，把 asx 拖进“应用程序”。App 没有经过苹果公证，下载来的副本首次打开会被拦截：关掉警告，到“系统设置 → 隐私与安全性”点“仍要打开”。
+- **Windows**：把 ZIP 解压到任意文件夹，打开 `asx-app.exe`；`asx.exe` 要留在同一文件夹。应用没有签名，SmartScreen 可能拦截：点“更多信息 → 仍要运行”。
+- **Linux**：
+
+  ```bash
+  tar xzf asx-<版本>-linux-<架构>.tar.gz
+  cd asx-<版本>-linux-<架构>
+  install -Dm755 asx ~/.local/bin/asx
+  install -Dm644 SKILL.md ~/.agents/skills/asx/SKILL.md
+  mkdir -p ~/.claude/skills && ln -sfn ~/.agents/skills/asx ~/.claude/skills/asx
+  ```
+
+</details>
 
 ## 使用
 
@@ -57,16 +89,31 @@ asx search "migration"
 
 详见 `asx --help`。
 
+## 从源码构建
+
+需要 Go 1.26、Node 22.18+ 与 GNU Make，另外：
+
+| 平台 | 还需要 | 构建与安装 |
+|---|---|---|
+| macOS | Xcode 命令行工具 | `make install-app` 把 `asx.app` 装到 `~/Applications` |
+| Windows | 提供 Make 的 Git Bash 或 Cygwin；竞态测试需要 MinGW-w64 GCC | `make app` 把 ZIP 写到 `bin/release` |
+| Linux | 竞态测试需要 GCC | `make install` 把 `asx` 装到 `~/.local/bin` 并安装 skill |
+
+在 macOS 上也可以只用 `make install` 安装命令与 skill。
+
 ## 开发
 
+开发版叫 `asx-dev`，使用独立的库 `~/.asx-dev`；它和 asx 读同一份 agent 文件，从不写入。
+
 ```bash
-make dev        # 运行开发版应用 asx-dev，用独立的库
-make dev-shell  # 打开一个带 asx-dev 命令的 shell；exit 退出
-make dev-check  # agent 更新后运行：报告 asx 还不认识的格式
-make all        # 检查、测试与构建
+make dev         # 运行开发版应用 asx-dev（macOS、Windows）
+make dev-shell   # 打开一个带 asx-dev 命令的 shell；exit 退出
+make dev-check   # agent 更新后运行：报告 asx 还不认识的格式
+make all         # 前端检查、vet、竞态测试与构建
+make stack-test  # 在假的 agent 目录上端到端测试
 ```
 
-见 [docs/dev.md](docs/dev.md) 与 [AGENTS.md](AGENTS.md)。
+全部命令、CI 与发布见 [docs/dev.md](docs/dev.md)，代码规则见 [AGENTS.md](AGENTS.md)。
 
 ## 许可证
 
