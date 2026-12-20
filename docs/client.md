@@ -82,7 +82,16 @@
 - macOS App 启动时若 `~/.local/bin/<名字>` 不存在就链接到同目录的同名命令。已有的链接若指向某个 `.app` 包内的同名命令而目标已不存在（App 换了位置或被删），就改指自己，卸载时也移除；其余已存在的不动，包括指向另一份仍在的 App。装 skill 前先确保命令存在。
 - Windows App 在 `~/.local/bin/<名字>.cmd` 安装自己的启动脚本，指向同目录的 `<名字>.exe`，无需符号链接权限。只识别完整匹配自身格式的启动脚本，目标已不存在时可更新；已有外来命令保留。需要将该目录加入用户 `PATH`；便携目录里的 `.exe` 也可直接执行。
 - App 在只读卷上运行时不建链接，也不能装 skill：从安装镜像直接打开，或 macOS 把刚下载的 App 放到临时位置运行，都是只读卷，推出后链接会失效。移到“应用程序”重新打开即可。
-- macOS 的 `make install` 复制 CLI，写 `~/.agents/skills/asx` 并从 `~/.claude/skills/asx` 软链接；用正式库 `~/.asx/`。Windows 通过桌面应用安装与卸载命令及 skill。
+- macOS 的 `make install` 复制 CLI，写 `~/.agents/skills/asx` 并从 `~/.claude/skills/asx` 软链接（那里已有别的东西时报错停止，`make uninstall` 只删指向 asx skill 的链接）；用正式库 `~/.asx/`。Linux 同样用 `make install`，或用发布附带的 `install.sh`（见[安装脚本](#安装脚本)），或从发布包手动放置命令与 `SKILL.md`；Linux 没有桌面应用，不自动建命令链接。Windows 通过桌面应用安装与卸载命令及 skill。
+
+### 安装脚本
+
+发布附带 `install.sh`（macOS、Linux）与 `install.ps1`（Windows），由 `scripts/` 下的同名脚本在发版时填入仓库与版本号生成，所以只装生成它的那个版本；README 的一键命令取最新正式发布（`releases/latest`，不含草稿与预发布）里的脚本。
+
+- 都先下载对应文件与 `.sha256` 并校验，不符就停止；`ASX_DOWNLOAD`、`ASX_VERSION` 可改下载地址与版本，用于测试。
+- macOS：挂载 dmg 后复制 `asx.app`。目标依次是 `ASX_APP_DIR`、仅 `/Applications` 有旧副本时的 `/Applications`、`~/Applications`；那份 App 在运行时拒绝。装完按 App 启动时的同一规则建 `~/.local/bin/asx` 链接（见上），所以不打开 App 也能用命令；skill 仍在设置页里装。curl 下载不带隔离属性，这样装的 App 首次打开不经 Gatekeeper 拦截。
+- Linux：按 `uname -m` 取 amd64 或 arm64 包，`asx` 先写临时文件再改名替换（运行中的 `capture --watch` 不受影响），`SKILL.md` 写入 `~/.agents/skills/asx`；`~/.claude` 存在时建 `~/.claude/skills/asx` 链接；那里已有不指向 asx skill 的文件、目录或链接时不动并提示。
+- Windows：先解压到临时目录，再把 `%LOCALAPPDATA%\Programs\asx` 整个换掉（旧目录先改名，有文件被占用就改名失败、原样保留，不会新旧混装）；该目录里的 `asx-app` 或 `asx` 在运行时直接拒绝。建开始菜单快捷方式，把 `~/.local/bin` 加入用户 `PATH`：按注册表原值读写（保留 `%USERPROFILE%` 这类未展开的条目与 `REG_EXPAND_SZ` 类型），再广播环境变更让新开的终端生效。命令启动脚本由 App 首次打开时生成，所以装完要先打开一次 App 才有 `asx` 命令。
 
 ## 卸载
 

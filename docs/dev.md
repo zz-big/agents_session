@@ -56,7 +56,7 @@ OpenCode 没有对账：它存在会原地改写的库里，要先按采集时�
 
 ## 发布
 
-推送 `v*` 标签后，`.github/workflows/release.yml` 在 macOS、Windows 与 Linux 分别跑 `make all`、`make stack-test`，由 macOS 执行 `make dmg`、Windows 执行 `make app`、Linux 执行 amd64 与 arm64 的 `make cli-package`；全部成功后把三个平台的安装包与校验值存成同一个 GitHub 预发布草稿；人工看过再公开。版本号取自标签。说明文字在 `.github/release-notes.md`。
+推送 `v*` 标签后，`.github/workflows/release.yml` 在 macOS、Windows 与 Linux 分别跑 `make all`、`make stack-test`，由 macOS 执行 `make dmg`、Windows 执行 `make app`、Linux 执行 amd64 与 arm64 的 `make cli-package`；全部成功后把三个平台的安装包、校验值与填好仓库和版本的安装脚本（[安装脚本](client.md#安装脚本)）存成同一个 GitHub 发布草稿；人工看过再公开。一键安装取最新正式发布，所以公开时不要勾“预发布”，否则一键命令仍装上一个正式版本。版本号取自标签。说明文字在 `.github/release-notes.md`。
 
 - 只发 CI 打的包：内容与标签对得上，且打包前跑过全部测试。`make app` 用 `-trimpath`，本机路径不进二进制。
 - 未公证：需要付费的苹果开发者账号。用户首次打开要在系统设置里放行；有账号后在 `make app` 换成正式签名，并在发布流程里加公证。

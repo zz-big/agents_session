@@ -70,6 +70,11 @@ jobs:
           pattern: release-*
           merge-multiple: true
           path: bin/release
-      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --draft --prerelease --title "asx ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md bin/release/*
+      - run: |
+          version="${GITHUB_REF_NAME#v}"
+          for script in install.sh install.ps1; do
+            sed -e "s#__REPO__#$GITHUB_REPOSITORY#" -e "s#__VERSION__#$version#" "scripts/$script" > "bin/release/$script"
+          done
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "asx ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md bin/release/*
         env:
           GH_TOKEN: ${{ github.token }}

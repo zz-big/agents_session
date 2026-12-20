@@ -110,11 +110,13 @@ install: cli
 	install -d $(HOME)/.local/bin $(SKILL_HOME) $(HOME)/.claude/skills
 	install -m 0755 bin/asx $(HOME)/.local/bin/asx
 	install -m 0644 skills/asx/SKILL.md $(SKILL_HOME)/SKILL.md
-	@if [ -e $(CLAUDE_SKILL) ] && [ ! -L $(CLAUDE_SKILL) ]; then echo "$(CLAUDE_SKILL) exists and is not a link; move it away first"; exit 1; fi
-	ln -sfn $(SKILL_HOME) $(CLAUDE_SKILL)
+	@if [ "$$(readlink $(CLAUDE_SKILL))" = "$(SKILL_HOME)" ]; then :; \
+	elif [ -e $(CLAUDE_SKILL) ] || [ -L $(CLAUDE_SKILL) ]; then echo "$(CLAUDE_SKILL) is not a link asx made; move it away first"; exit 1; \
+	else ln -s $(SKILL_HOME) $(CLAUDE_SKILL); fi
 
 uninstall:
-	rm -f $(HOME)/.local/bin/asx $(CLAUDE_SKILL) $(SKILL_HOME)/SKILL.md
+	rm -f $(HOME)/.local/bin/asx $(SKILL_HOME)/SKILL.md
+	@if [ "$$(readlink $(CLAUDE_SKILL))" = "$(SKILL_HOME)" ]; then rm $(CLAUDE_SKILL); fi
 	-rmdir $(SKILL_HOME)
 endif
 
