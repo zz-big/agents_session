@@ -43,7 +43,7 @@ The script downloads the latest release for your system, checks its SHA-256 and 
 
 ### Get started
 
-- **macOS and Windows**: open asx, choose project folders, and install the skill from Settings. The `asx` command lives in `~/.local/bin`: the macOS install command links it right away, otherwise the app adds it the first time it opens. Add that folder to your `PATH` if it is not there. Windows needs the Microsoft Edge WebView2 Runtime, included with Windows 11 and most Windows 10 installs.
+- **macOS and Windows**: open asx, choose project folders, and install the skill from Settings. The `asx` command lives in `~/.local/bin`: the macOS install command links it right away, otherwise the app adds it when it opens (on Windows it copies `asx.exe` there each time, so open the app once after an update). Add that folder to your `PATH` if it is not there. Windows needs the Microsoft Edge WebView2 Runtime, included with Windows 11 and most Windows 10 installs.
 - **Linux**: there is no desktop app. Choose projects and keep the index current:
 
   ```bash

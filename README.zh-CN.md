@@ -43,7 +43,7 @@ irm https://github.com/zz-big/agents_session/releases/latest/download/install.ps
 
 ### 开始使用
 
-- **macOS 与 Windows**：打开 asx，选择项目文件夹，在设置中安装 skill。`asx` 命令在 `~/.local/bin`：macOS 的安装命令会立即建好，其余情况由 App 第一次打开时生成。`PATH` 里没有这个目录就加上。Windows 需要 Microsoft Edge WebView2 Runtime，Windows 11 与大多数 Windows 10 已自带。
+- **macOS 与 Windows**：打开 asx，选择项目文件夹，在设置中安装 skill。`asx` 命令在 `~/.local/bin`：macOS 的安装命令会立即建好，其余情况由 App 打开时放进去（Windows 上每次打开都复制 `asx.exe`，所以更新后要打开一次 App）。`PATH` 里没有这个目录就加上。Windows 需要 Microsoft Edge WebView2 Runtime，Windows 11 与大多数 Windows 10 已自带。
 - **Linux**：没有桌面应用。选择项目并持续更新索引：
 
   ```bash
