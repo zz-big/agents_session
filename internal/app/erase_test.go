@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"asx/internal/service"
@@ -52,15 +53,22 @@ func TestUninstallWithDataErasesOnlyWhatAsxWroteWhileCapturing(t *testing.T) {
 			err = filepath.WalkDir(cfg.DataDir, func(path string, d fs.DirEntry, err error) error {
 				if err == nil && !d.IsDir() {
 					rel, _ := filepath.Rel(cfg.DataDir, path)
+					if runtime.GOOS == "windows" && rel == lockFile {
+						return nil
+					}
 					left = append(left, rel)
 				}
 				return err
 			})
-			if mine == "" {
+			if runtime.GOOS == "windows" && mine == "" {
+				if err != nil || len(left) != 0 {
+					t.Fatalf("data folder left with %v: %v", left, err)
+				}
+			} else if mine == "" {
 				if !errors.Is(err, fs.ErrNotExist) {
 					t.Fatalf("data folder left with %v: %v", left, err)
 				}
-			} else if err != nil || len(left) != 1 || left[0] != mine {
+			} else if err != nil || len(left) != 1 || filepath.ToSlash(left[0]) != mine {
 				t.Fatalf("left %v, want only %s: %v", left, mine, err)
 			}
 			if data, err := os.ReadFile(source(cfg)); err != nil || string(data) != string(fixture(t, "recent")) {

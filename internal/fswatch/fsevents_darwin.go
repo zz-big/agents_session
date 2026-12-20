@@ -47,22 +47,6 @@ func (*fsevents) Watch(ctx context.Context, roots []string) (<-chan Event, error
 	return out, nil
 }
 
-func deliver(out chan Event, ev Event) {
-	select {
-	case out <- ev:
-		return
-	default:
-	}
-	select {
-	case <-out:
-	default:
-	}
-	select {
-	case out <- Event{Overflow: true}:
-	default:
-	}
-}
-
 func needsScan(flags eventFlags) bool {
 	return flags&(eventFlagMustScanSubDirs|eventFlagUserDropped|eventFlagKernelDropped|eventFlagEventIDsWrapped|eventFlagRootChanged) != 0
 }

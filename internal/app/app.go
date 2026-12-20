@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"syscall"
 
 	"asx/internal/capture"
 	"asx/internal/config"
@@ -105,9 +104,9 @@ func openCore(cfg config.Config) (*Core, []provider.Provider, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err = lockExclusive(lock); err != nil {
 		lock.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
+		if errors.Is(err, ErrInUse) {
 			return nil, nil, fmt.Errorf("%w: %s", ErrInUse, cfg.DataDir)
 		}
 		return nil, nil, err
@@ -267,7 +266,7 @@ func bundledCommand(exe string) (string, error) {
 	if exe == "" {
 		return "", nil
 	}
-	command := filepath.Join(filepath.Dir(exe), config.Name())
+	command := filepath.Join(filepath.Dir(exe), commandFilename(config.Name()))
 	info, err := os.Stat(command)
 	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular() {
 		return "", nil
@@ -276,15 +275,6 @@ func bundledCommand(exe string) (string, error) {
 		return "", fmt.Errorf("app: inspect bundled command: %w", err)
 	}
 	return command, nil
-}
-
-func onReadOnlyVolume(path string) (bool, error) {
-	const mountReadOnly = 1
-	var volume syscall.Statfs_t
-	if err := syscall.Statfs(path, &volume); err != nil {
-		return false, fmt.Errorf("app: inspect volume: %w", err)
-	}
-	return volume.Flags&mountReadOnly != 0, nil
 }
 
 func skillRoots(ps []provider.Provider) map[model.Agent]string {

@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -139,7 +138,7 @@ func (s *Store) claim() (err error) {
 	if err := os.MkdirAll(s.root, 0o700); err != nil {
 		return err
 	}
-	root, err := lock(s.root, syscall.LOCK_EX)
+	root, err := lock(s.root, true)
 	if err != nil {
 		return err
 	}
@@ -151,7 +150,7 @@ func (s *Store) claim() (err error) {
 	if err != nil {
 		return err
 	}
-	owned, err := lock(dir, syscall.LOCK_EX|syscall.LOCK_NB)
+	owned, err := lock(dir, false)
 	if err != nil {
 		return errors.Join(err, os.RemoveAll(dir))
 	}
@@ -169,14 +168,14 @@ func removeAbandoned(root string) error {
 			continue
 		}
 		dir := filepath.Join(root, e.Name())
-		free, err := lock(dir, syscall.LOCK_EX|syscall.LOCK_NB)
-		if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, fs.ErrNotExist) {
+		free, err := lock(dir, false)
+		if errors.Is(err, errLocked) || errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		if err := errors.Join(os.RemoveAll(dir), free.Close()); err != nil {
+		if err := removeLocked(dir, free); err != nil {
 			return err
 		}
 	}
@@ -197,19 +196,10 @@ func Erase(root string) error {
 			errs = append(errs, os.RemoveAll(filepath.Join(root, e.Name())))
 		}
 	}
-	return errors.Join(errs...)
+	return errors.Join(append(errs, eraseRootLock(root))...)
 }
 
-func lock(dir string, how int) (*os.File, error) {
-	f, err := os.Open(dir)
-	if err != nil {
-		return nil, err
-	}
-	if err := syscall.Flock(int(f.Fd()), how); err != nil {
-		return nil, errors.Join(fmt.Errorf("snapshot: lock %s: %w", dir, err), f.Close())
-	}
-	return f, nil
-}
+var errLocked = errors.New("snapshot: directory is locked")
 
 func (s *Store) copyOnce(sources []string, stamps []stamp) (*snap, error) {
 	dir, err := os.MkdirTemp(s.dir, "copy-")
@@ -282,7 +272,11 @@ func (s *Store) Close() error {
 	s.sets = nil
 	errs := s.cleanup
 	if s.dir != "" {
-		errs = append(errs, os.RemoveAll(s.dir), s.owned.Close())
+		root, err := lock(s.root, true)
+		if err != nil {
+			return errors.Join(append(errs, err, s.owned.Close())...)
+		}
+		errs = append(errs, removeLocked(s.dir, s.owned), root.Close())
 	}
 	return errors.Join(errs...)
 }

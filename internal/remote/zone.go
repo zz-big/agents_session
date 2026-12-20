@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -22,6 +23,12 @@ type statsQuery struct {
 func statsQueryOf(q store.StatsQuery) (statsQuery, error) {
 	w := statsQuery{GroupBy: q.GroupBy, Filter: q.Filter}
 	if q.Location == nil {
+		return w, nil
+	}
+	if q.Location == time.Local && runtime.GOOS == "windows" {
+		w.Zone = "Local"
+		_, offset := time.Now().In(q.Location).Zone()
+		w.Offset = &offset
 		return w, nil
 	}
 	zone, err := zoneName(q.Location)

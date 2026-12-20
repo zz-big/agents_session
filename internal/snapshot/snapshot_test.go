@@ -39,6 +39,14 @@ func TestAcquireNeverWritesTheSources(t *testing.T) {
 	if err := os.Chmod(dir, 0o500); err != nil {
 		t.Fatal(err)
 	}
+	before := make(map[string]os.FileMode)
+	for _, path := range src {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before[path] = info.Mode().Perm()
+	}
 	t.Cleanup(func() { os.Chmod(dir, 0o700) })
 	s := New(t.TempDir())
 	defer s.Close()
@@ -49,7 +57,7 @@ func TestAcquireNeverWritesTheSources(t *testing.T) {
 	release()
 	for _, path := range src {
 		info, err := os.Stat(path)
-		if err != nil || !info.ModTime().Equal(at) || info.Mode().Perm() != 0o400 {
+		if err != nil || !info.ModTime().Equal(at) || info.Mode().Perm() != before[path] {
 			t.Fatalf("%s changed: %v %v", path, info, err)
 		}
 	}

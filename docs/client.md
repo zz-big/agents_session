@@ -73,15 +73,16 @@
 |---|---|
 | Claude Code | `.claude/skills` |
 | OpenCode | `.config/opencode/skills` |
-| Kimi | `Library/Application Support/kimi-desktop/daimon-share/daimon/skills`：桌面版启动内核时显式传入它，内核因此不读 `~/.agents/skills` |
+| Kimi | [桌面数据根](agents/kimi.md#来源与身份)下的 `daimon-share/daimon/skills`：桌面版启动内核时显式传入它，内核因此不读 `~/.agents/skills` |
 | Antigravity | `.gemini/config/skills`：自带技能的说明写的全局目录，未核实是否触发 |
 | Codex、Grok Build、DeepSeek Harness | `.agents/skills`；后两者是否读取未核实，核实办法是装好后确认能触发 asx skill |
 
 - 设置页“Agent 集成”顶部显示采集状态，与 `asx status` 同一份汇总（`service.Health`）：都正常只有一行，否则只列有问题的 agent；明细看 `asx status --details`。
 - 状态：无为未安装；与内嵌相同为已安装；`name:` 为自己的名字但内容不同为有新版本；指向另一已声明目录的软链接按目标判断；其余不是 asx 写的，报错不动。
-- App 启动时若 `~/.local/bin/<名字>` 不存在就链接到同目录的同名命令。已有的链接若指向某个 `.app` 包内的同名命令而目标已不存在（App 换了位置或被删），就改指自己，卸载时也移除；其余已存在的不动，包括指向另一份仍在的 App。装 skill 前先确保命令存在。
+- macOS App 启动时若 `~/.local/bin/<名字>` 不存在就链接到同目录的同名命令。已有的链接若指向某个 `.app` 包内的同名命令而目标已不存在（App 换了位置或被删），就改指自己，卸载时也移除；其余已存在的不动，包括指向另一份仍在的 App。装 skill 前先确保命令存在。
+- Windows App 在 `~/.local/bin/<名字>.cmd` 安装自己的启动脚本，指向同目录的 `<名字>.exe`，无需符号链接权限。只识别完整匹配自身格式的启动脚本，目标已不存在时可更新；已有外来命令保留。需要将该目录加入用户 `PATH`；便携目录里的 `.exe` 也可直接执行。
 - App 在只读卷上运行时不建链接，也不能装 skill：从安装镜像直接打开，或 macOS 把刚下载的 App 放到临时位置运行，都是只读卷，推出后链接会失效。移到“应用程序”重新打开即可。
-- `make install` 复制 CLI，写 `~/.agents/skills/asx` 并从 `~/.claude/skills/asx` 软链接；用正式库 `~/.asx/`。
+- macOS 的 `make install` 复制 CLI，写 `~/.agents/skills/asx` 并从 `~/.claude/skills/asx` 软链接；用正式库 `~/.asx/`。Windows 通过桌面应用安装与卸载命令及 skill。
 
 ## 卸载
 
@@ -91,6 +92,8 @@
 2. 移除各 agent 的 skill 和[自己的命令链接](#安装)。不是 asx 写的、以及 `make install` 复制的命令都不动，确认框里列出路径。
 3. 勾选“同时删除会话库和设置”时（默认不勾）：停止采集、关库，仍持有写锁时删除 DataDir 里 asx 自己的文件。按文件名删，`ASX_DATA_DIR` 指向的目录里有别的文件就保留它们和目录。
 4. 把 App 移到废纸篓并退出，不直接删除，用户还能放回。移不动时不退出，提示重试或手动移动；从只读卷运行或不是 `.app` 包时没有可移的，直接退出。放回后重新打开会再建命令链接。
+
+- Windows 的应用是便携可执行文件，退出后用户可移除应用目录；运行中无法可靠移动自己的可执行文件。删除数据时保留用于互斥的空锁文件以及 WebView2 正在使用的界面缓存。
 
 - 前面的步骤失败就不做后面的，重试是安全的；移不动 App 后的重试不再注销节点。
 - 只剩 asx 副本的会话（原始文件已删）随数据删除后无法恢复，确认框不提示：这种情况少见，写出来容易让人误以为会删 agent 的会话。

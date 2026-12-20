@@ -56,10 +56,7 @@ func eraseDataDir(cfg config.Config) error {
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
-	if err := os.Remove(filepath.Join(cfg.DataDir, lockFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return removeIfEmpty(cfg.DataDir)
+	return eraseLock(cfg.DataDir)
 }
 
 func isTemporaryCopy(name string, files []string) bool {

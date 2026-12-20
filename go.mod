@@ -5,6 +5,7 @@ go 1.26.12
 require (
 	github.com/klauspost/compress v1.20.2
 	github.com/wailsapp/wails/v3 v3.1.0
+	golang.org/x/sys v0.50.0
 	modernc.org/sqlite v1.44.3
 	tailscale.com v1.98.1
 )
@@ -52,7 +53,6 @@ require (
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/oauth2 v0.36.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.12.0 // indirect

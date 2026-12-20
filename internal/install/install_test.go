@@ -3,7 +3,9 @@ package install
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"asx/internal/model"
@@ -16,11 +18,18 @@ var skill = []byte("---\nname: asx\ndescription: fake skill\n---\nbody\n")
 func setup(t *testing.T) (*Installer, string) {
 	t.Helper()
 	home := t.TempDir()
-	cli := filepath.Join(t.TempDir(), "asx")
+	cli := filepath.Join(t.TempDir(), testCommandName("asx"))
 	if err := os.WriteFile(cli, []byte("fake"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return New("asx", home, skill, cli, roots), home
+}
+
+func testCommandName(name string) string {
+	if runtime.GOOS == "windows" {
+		return name + ".exe"
+	}
+	return name
 }
 
 func state(t *testing.T, i *Installer, agent string) State {
@@ -86,7 +95,7 @@ func TestABuildWithAnotherNameLeavesTheInstalledSkillAndCommandAlone(t *testing.
 	if data, err := os.ReadFile(filepath.Join(home, ".agents/skills/asx-dev/SKILL.md")); err != nil || string(data) != string(devSkill) {
 		t.Fatalf("dev skill: %q, %v", data, err)
 	}
-	if _, err := os.Lstat(filepath.Join(home, ".local/bin/asx-dev")); err != nil {
+	if _, err := os.Lstat(dev.CLIPath()); err != nil {
 		t.Fatal(err)
 	}
 	if err := dev.RemoveSkill("codex"); err != nil {
@@ -112,7 +121,14 @@ func TestSkillFolderAsxDidNotWriteIsLeftAlone(t *testing.T) {
 		"plain file": func(home string) { write(t, filepath.Join(home, ".claude/skills/asx"), "mine") },
 		"link elsewhere": func(home string) {
 			write(t, filepath.Join(home, "elsewhere/SKILL.md"), string(skill))
-			if err := os.Symlink(filepath.Join(home, "elsewhere"), filepath.Join(home, ".claude/skills/asx")); err != nil {
+			target, link := filepath.Join(home, "elsewhere"), filepath.Join(home, ".claude/skills/asx")
+			var err error
+			if runtime.GOOS == "windows" {
+				_, err = exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput()
+			} else {
+				err = os.Symlink(target, link)
+			}
+			if err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -157,25 +173,28 @@ func TestCommandLinksToTheBundledBinaryAndLeavesAnExistingCommandAlone(t *testin
 	if s, err := i.CLIState(); err != nil || s != Absent {
 		t.Fatalf("after removal: %s, %v", s, err)
 	}
-	other, home2 := setup(t)
-	write(t, filepath.Join(home2, ".local/bin/asx"), "copied by make install")
+	other, _ := setup(t)
+	write(t, other.CLIPath(), "copied by make install")
 	if s, _ := other.CLIState(); s != Foreign {
 		t.Fatalf("got %s", s)
 	}
 	if err := errors.Join(other.InstallCLI(), other.RemoveCLI()); err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(filepath.Join(home2, ".local/bin/asx")); string(data) != "copied by make install" {
+	if data, _ := os.ReadFile(other.CLIPath()); string(data) != "copied by make install" {
 		t.Fatalf("existing command touched: %q", data)
 	}
 }
 
 func TestCommandLinkFollowsTheAppToANewFolderButNotAwayFromAnotherCopy(t *testing.T) {
 	i, home := setup(t)
-	oldCopy := filepath.Join(t.TempDir(), "asx.app/Contents/MacOS/asx")
+	oldCopy := filepath.Join(t.TempDir(), "asx.app/Contents/MacOS", testCommandName("asx"))
 	link := func(target string) {
 		t.Helper()
-		if err := errors.Join(os.RemoveAll(i.CLIPath()), os.MkdirAll(filepath.Dir(i.CLIPath()), 0o755), os.Symlink(target, i.CLIPath())); err != nil {
+		if err := errors.Join(os.RemoveAll(i.CLIPath()), os.MkdirAll(filepath.Dir(i.CLIPath()), 0o755)); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeTestCommand(target, i.CLIPath()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -202,7 +221,7 @@ func TestCommandLinkFollowsTheAppToANewFolderButNotAwayFromAnotherCopy(t *testin
 		if err := errors.Join(i.InstallCLI(), i.RemoveCLI()); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := os.Readlink(i.CLIPath()); err != nil || got != target {
+		if got, err := readTestCommand(i.CLIPath()); err != nil || got != target {
 			t.Fatalf("link to %s changed to %s: %v", target, got, err)
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"asx/internal/model"
@@ -60,6 +61,9 @@ func TestOpenCodeSessionsAreCapturedFromSnapshotsThatStopRemoves(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries, err := os.ReadDir(filepath.Join(cfg.DataDir, "snapshots"))
+	if runtime.GOOS == "windows" && len(entries) == 1 && entries[0].Name() == ".lock" {
+		entries = nil
+	}
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("snapshots left after stop: %v %v", entries, err)
 	}

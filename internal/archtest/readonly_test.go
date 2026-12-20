@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-var readOnlyPackages = []string{"internal/provider", "internal/fswatch", "internal/capture", "internal/export", "internal/readview", "internal/redact", "cmd/asx"}
+var readOnlyPackages = []string{"internal/provider", "internal/pathutil", "internal/fswatch", "internal/capture", "internal/export", "internal/readview", "internal/redact", "cmd/asx"}
 
 var readOnlyExempt = []string{"internal/provider/providertest"}
 
@@ -29,12 +29,24 @@ var cliEntryOS = map[string]bool{"Getwd": true, "Args": true, "Exit": true, "Std
 
 var forbiddenImports = map[string]bool{
 	"os/exec": true, "syscall": true, "io/ioutil": true, "net": true, "net/http": true, "plugin": true,
-	"golang.org/x/sys/unix": true, "database/sql": true, "modernc.org/sqlite": true,
+	"golang.org/x/sys/unix": true, "golang.org/x/sys/windows": true, "database/sql": true, "modernc.org/sqlite": true,
 }
 
 var databaseImports = map[string][]string{
 	"database/sql":       {"internal/provider/dbsource", "internal/provider/opencode", "internal/provider/antigravity"},
 	"modernc.org/sqlite": {"internal/provider/dbsource"},
+}
+
+var watcherWindows = map[string]bool{
+	"Handle": true, "UTF16PtrFromString": true, "CreateFile": true, "CloseHandle": true,
+	"FILE_LIST_DIRECTORY": true, "FILE_SHARE_READ": true, "FILE_SHARE_WRITE": true, "FILE_SHARE_DELETE": true,
+	"OPEN_EXISTING": true, "FILE_FLAG_BACKUP_SEMANTICS": true, "FILE_FLAG_OVERLAPPED": true,
+	"CreateEvent": true, "SetEvent": true, "ResetEvent": true, "Overlapped": true,
+	"FILE_NOTIFY_CHANGE_FILE_NAME": true, "FILE_NOTIFY_CHANGE_DIR_NAME": true, "FILE_NOTIFY_CHANGE_SIZE": true,
+	"FILE_NOTIFY_CHANGE_LAST_WRITE": true, "FILE_NOTIFY_CHANGE_CREATION": true,
+	"ReadDirectoryChanges": true, "ERROR_IO_PENDING": true, "WaitForMultipleObjects": true,
+	"INFINITE": true, "WAIT_OBJECT_0": true, "CancelIoEx": true, "GetOverlappedResult": true,
+	"ERROR_NOTIFY_ENUM_DIR": true,
 }
 
 var forbiddenCalls = map[string]bool{
@@ -98,9 +110,13 @@ func readOnlyViolations(name, src string) []string {
 	add := func(n ast.Node, msg string) {
 		found = append(found, finding{n.Pos(), name + ":" + strconv.Itoa(fset.Position(n.Pos()).Line) + ": " + msg})
 	}
-	osName := ""
+	osName, windowsName := "", ""
 	for _, im := range f.Imports {
 		p, _ := strconv.Unquote(im.Path.Value)
+		if p == "golang.org/x/sys/windows" && name == "internal/fswatch/native_windows.go" && im.Name == nil {
+			windowsName = "windows"
+			continue
+		}
 		if forbiddenImports[p] && !slices.Contains(databaseImports[p], path.Dir(name)) {
 			add(im, "imports "+strconv.Quote(p))
 		}
@@ -123,6 +139,12 @@ func readOnlyViolations(name, src string) []string {
 			}
 			return true
 		}
+		if x, ok := sel.X.(*ast.Ident); ok && windowsName != "" && x.Name == windowsName && x.Obj == nil {
+			if !watcherWindows[sel.Sel.Name] {
+				add(sel, "windows."+sel.Sel.Name+" is not an allowed watcher operation")
+			}
+			return true
+		}
 		if forbiddenCalls[sel.Sel.Name] {
 			add(sel, "calls "+sel.Sel.Name+", which changes files")
 		}
@@ -134,6 +156,20 @@ func readOnlyViolations(name, src string) []string {
 		out = append(out, f.msg)
 	}
 	return out
+}
+
+func TestWindowsOperationsStayScopedToWatcher(t *testing.T) {
+	src := "package p\nimport \"golang.org/x/sys/windows\"\nvar _ = windows.ReadDirectoryChanges\nvar _ = windows.WriteFile\n"
+	for _, name := range []string{"internal/provider/codex/p.go", "internal/pathutil/path.go", "internal/fswatch/native_windows.go"} {
+		got := readOnlyViolations(name, src)
+		if name == "internal/fswatch/native_windows.go" {
+			if len(got) != 1 || !strings.Contains(got[0], "windows.WriteFile") {
+				t.Fatalf("watcher: %v", got)
+			}
+		} else if len(got) != 2 || !strings.Contains(got[0], "golang.org/x/sys/windows") {
+			t.Fatalf("%s: %v", name, got)
+		}
+	}
 }
 
 func TestCLIEntryPermissionsStayScoped(t *testing.T) {

@@ -142,7 +142,7 @@ func unreachableOf(host string, err error) Unreachable {
 	if errors.As(err, &dnsErr) {
 		return Unreachable{Host: host, Reason: NotFound, detail: "no machine with this name"}
 	}
-	if errors.Is(err, syscall.ECONNREFUSED) {
+	if errors.Is(err, syscall.ECONNREFUSED) || connectionRefused(err) {
 		return Unreachable{Host: host, Reason: NotServing}
 	}
 	var timeout interface{ Timeout() bool }
