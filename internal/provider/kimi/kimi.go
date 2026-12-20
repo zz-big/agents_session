@@ -26,8 +26,11 @@ var (
 )
 
 func desktopDirectory() string {
-	if runtime.GOOS == "windows" {
+	switch runtime.GOOS {
+	case "windows":
 		return filepath.Join("AppData", "Roaming", "kimi-desktop")
+	case "linux":
+		return filepath.Join(".config", "kimi-desktop")
 	}
 	return filepath.Join("Library", "Application Support", "kimi-desktop")
 }

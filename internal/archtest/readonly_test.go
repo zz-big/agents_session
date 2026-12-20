@@ -49,6 +49,23 @@ var watcherWindows = map[string]bool{
 	"ERROR_NOTIFY_ENUM_DIR": true,
 }
 
+var watcherUnix = map[string]bool{
+	"InotifyInit1": true, "InotifyAddWatch": true, "SizeofInotifyEvent": true,
+	"IN_CLOEXEC": true, "IN_NONBLOCK": true, "IN_CREATE": true, "IN_MODIFY": true, "IN_CLOSE_WRITE": true,
+	"IN_MOVED_FROM": true, "IN_MOVED_TO": true, "IN_DELETE": true, "IN_DELETE_SELF": true, "IN_MOVE_SELF": true,
+	"IN_ONLYDIR": true, "IN_ISDIR": true, "IN_IGNORED": true, "IN_Q_OVERFLOW": true,
+	"ENOENT": true, "ENOTDIR": true, "ENOSPC": true,
+}
+
+var watcherSystem = map[string]struct {
+	pkg     string
+	allowed map[string]bool
+	os      map[string]bool
+}{
+	"internal/fswatch/native_windows.go": {"golang.org/x/sys/windows", watcherWindows, nil},
+	"internal/fswatch/inotify_linux.go":  {"golang.org/x/sys/unix", watcherUnix, map[string]bool{"NewFile": true}},
+}
+
 var forbiddenCalls = map[string]bool{
 	"Chmod": true, "Chown": true, "Lchown": true, "Chtimes": true,
 	"Remove": true, "RemoveAll": true, "Rename": true, "Symlink": true, "Link": true,
@@ -110,11 +127,12 @@ func readOnlyViolations(name, src string) []string {
 	add := func(n ast.Node, msg string) {
 		found = append(found, finding{n.Pos(), name + ":" + strconv.Itoa(fset.Position(n.Pos()).Line) + ": " + msg})
 	}
-	osName, windowsName := "", ""
+	osName, systemName := "", ""
+	system := watcherSystem[name]
 	for _, im := range f.Imports {
 		p, _ := strconv.Unquote(im.Path.Value)
-		if p == "golang.org/x/sys/windows" && name == "internal/fswatch/native_windows.go" && im.Name == nil {
-			windowsName = "windows"
+		if system.pkg != "" && p == system.pkg && im.Name == nil {
+			systemName = path.Base(p)
 			continue
 		}
 		if forbiddenImports[p] && !slices.Contains(databaseImports[p], path.Dir(name)) {
@@ -134,14 +152,14 @@ func readOnlyViolations(name, src string) []string {
 		}
 		if x, ok := sel.X.(*ast.Ident); ok && osName != "" && x.Name == osName && x.Obj == nil {
 			entry := name == "cmd/asx/main.go" && cliEntryOS[sel.Sel.Name]
-			if !allowedOS[sel.Sel.Name] && !entry {
+			if !allowedOS[sel.Sel.Name] && !entry && !system.os[sel.Sel.Name] {
 				add(sel, "os."+sel.Sel.Name+" is not an allowed read-only operation")
 			}
 			return true
 		}
-		if x, ok := sel.X.(*ast.Ident); ok && windowsName != "" && x.Name == windowsName && x.Obj == nil {
-			if !watcherWindows[sel.Sel.Name] {
-				add(sel, "windows."+sel.Sel.Name+" is not an allowed watcher operation")
+		if x, ok := sel.X.(*ast.Ident); ok && systemName != "" && x.Name == systemName && x.Obj == nil {
+			if !system.allowed[sel.Sel.Name] {
+				add(sel, systemName+"."+sel.Sel.Name+" is not an allowed watcher operation")
 			}
 			return true
 		}
@@ -158,16 +176,20 @@ func readOnlyViolations(name, src string) []string {
 	return out
 }
 
-func TestWindowsOperationsStayScopedToWatcher(t *testing.T) {
-	src := "package p\nimport \"golang.org/x/sys/windows\"\nvar _ = windows.ReadDirectoryChanges\nvar _ = windows.WriteFile\n"
-	for _, name := range []string{"internal/provider/codex/p.go", "internal/pathutil/path.go", "internal/fswatch/native_windows.go"} {
-		got := readOnlyViolations(name, src)
-		if name == "internal/fswatch/native_windows.go" {
-			if len(got) != 1 || !strings.Contains(got[0], "windows.WriteFile") {
-				t.Fatalf("watcher: %v", got)
+func TestSystemOperationsStayScopedToTheirWatcher(t *testing.T) {
+	for _, tc := range []struct{ watcher, src, denied string }{
+		{"internal/fswatch/native_windows.go", "package p\nimport \"golang.org/x/sys/windows\"\nvar _ = windows.ReadDirectoryChanges\nvar _ = windows.WriteFile\n", "windows.WriteFile"},
+		{"internal/fswatch/inotify_linux.go", "package p\nimport (\"os\"\n\"golang.org/x/sys/unix\")\nvar _ = unix.InotifyAddWatch\nvar _ = os.NewFile\nvar _ = unix.Rename\n", "unix.Rename"},
+	} {
+		for _, name := range []string{"internal/provider/codex/p.go", "internal/pathutil/path.go", "internal/fswatch/native_windows.go", "internal/fswatch/inotify_linux.go"} {
+			got := readOnlyViolations(name, tc.src)
+			if name == tc.watcher {
+				if len(got) != 1 || !strings.Contains(got[0], tc.denied) {
+					t.Fatalf("%s: %v", name, got)
+				}
+			} else if len(got) < 2 || !strings.Contains(got[0], "golang.org/x/sys/") {
+				t.Fatalf("%s: %v", name, got)
 			}
-		} else if len(got) != 2 || !strings.Contains(got[0], "golang.org/x/sys/windows") {
-			t.Fatalf("%s: %v", name, got)
 		}
 	}
 }

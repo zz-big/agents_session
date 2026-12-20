@@ -15,11 +15,13 @@ import (
 func factory(home string) provider.Provider { return kimi.New(home) }
 
 const macDesktop = "Library/Application Support/kimi-desktop/"
-const windowsDesktop = "AppData/Roaming/kimi-desktop/"
 
 func desktop() string {
-	if runtime.GOOS == "windows" {
-		return windowsDesktop
+	switch runtime.GOOS {
+	case "windows":
+		return "AppData/Roaming/kimi-desktop/"
+	case "linux":
+		return ".config/kimi-desktop/"
 	}
 	return macDesktop
 }
@@ -83,7 +85,7 @@ func TestSuite(t *testing.T) {
 	endings := providertest.FileCase{Name: "endings", Files: session("conv-endings", providertest.Fixture(t, "endings"), workDirState)}
 	all := append(cases(t), imageCase(t), endings)
 	for i := range all {
-		all[i].CanonicalPath = func(path string) string { return strings.Replace(path, windowsDesktop, macDesktop, 1) }
+		all[i].CanonicalPath = func(path string) string { return strings.Replace(path, desktop(), macDesktop, 1) }
 	}
 	providertest.Suite{New: factory, Contract: conversationsOnly(cs), Golden: all, Coverage: all, Unknown: []string{"future.thing", "context.append_loop_event/compaction.begin"}}.Run(t)
 }

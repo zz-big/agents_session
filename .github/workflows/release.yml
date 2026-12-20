@@ -11,7 +11,7 @@ jobs:
   build:
     strategy:
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -32,6 +32,13 @@ jobs:
           make all
           make stack-test
           make dmg VERSION="${GITHUB_REF_NAME#v}"
+      - if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          make all
+          make stack-test
+          make cli-package VERSION="${GITHUB_REF_NAME#v}"
+          GOARCH=arm64 make cli-package VERSION="${GITHUB_REF_NAME#v}"
       - if: runner.os == 'Windows'
         shell: pwsh
         env:

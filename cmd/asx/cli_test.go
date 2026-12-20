@@ -151,7 +151,9 @@ func golden(t *testing.T, name string, data []byte, cfg config.Config) {
 			x = strings.ReplaceAll(x, cfg.DataDir, "/data")
 			if strings.HasPrefix(x, "/agent-home") || strings.HasPrefix(x, "/data") {
 				x = strings.ReplaceAll(x, `\`, "/")
-				x = strings.Replace(x, "/agent-home/AppData/Roaming/kimi-desktop/", "/agent-home/Library/Application Support/kimi-desktop/", 1)
+				for _, desktop := range []string{"/agent-home/AppData/Roaming/kimi-desktop/", "/agent-home/.config/kimi-desktop/"} {
+					x = strings.Replace(x, desktop, "/agent-home/Library/Application Support/kimi-desktop/", 1)
+				}
 			}
 			return x
 		case map[string]any:

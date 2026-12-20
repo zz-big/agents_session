@@ -8,9 +8,14 @@ TEST_GO := CGO_ENABLED=1 go
 ifeq ($(origin CC),default)
 export CC := $(shell if command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then echo x86_64-w64-mingw32-gcc; else echo gcc; fi)
 endif
+else ifeq ($(HOST_OS),linux)
+BUILD_GO := CGO_ENABLED=0 go
+TEST_GO := go
 else
 BUILD_GO := go
 TEST_GO := go
+endif
+ifeq ($(HOST_OS),darwin)
 export CGO_CFLAGS += -mmacosx-version-min=$(MACOS_MIN)
 export CGO_LDFLAGS += -mmacosx-version-min=$(MACOS_MIN)
 endif
@@ -59,7 +64,8 @@ frontend-dist: $(FRONTEND_DEPS)
 build: frontend-dist
 	$(MAKE) go-build
 
-go-build: go-app cli
+# Linux ships the CLI only; cmd/asx-app builds on macOS and Windows.
+go-build: $(if $(filter linux,$(HOST_OS)),cli,go-app cli)
 
 go-app:
 	$(BUILD_GO) build -trimpath $(APP_CHANNEL_FLAG) -o $(BIN)/$(NAME)-app$(EXE) ./cmd/asx-app
@@ -84,7 +90,7 @@ run: build
 # ---------------------------------------------------------------------------
 # Dev: the same real agent home as production, read only, built with CHANNEL=dev
 # so that nothing it stores or installs is shared with asx.
-ifeq ($(HOST_OS),darwin)
+ifneq ($(HOST_OS),windows)
 ifeq ($(strip $(HOME)),)
 $(error HOME is not set)
 endif
@@ -133,6 +139,20 @@ icon:
 
 dmg install-app uninstall-app:
 	@echo "This target is available on macOS only."; exit 1
+else ifeq ($(HOST_OS),linux)
+LINUX_PACKAGE := asx-$(VERSION)-linux-$(shell go env GOARCH)
+.PHONY: cli-package
+cli-package: cli
+	rm -rf bin/linux-package bin/release/$(LINUX_PACKAGE).tar.gz bin/release/$(LINUX_PACKAGE).tar.gz.sha256
+	install -d bin/linux-package/$(LINUX_PACKAGE) bin/release
+	cp bin/asx skills/asx/SKILL.md LICENSE THIRD_PARTY_NOTICES.md bin/linux-package/$(LINUX_PACKAGE)/
+	sh scripts/licenses.sh > bin/linux-package/$(LINUX_PACKAGE)/Licenses.txt
+	tar -C bin/linux-package -czf bin/release/$(LINUX_PACKAGE).tar.gz $(LINUX_PACKAGE)
+	rm -rf bin/linux-package
+	cd bin/release && sha256sum $(LINUX_PACKAGE).tar.gz > $(LINUX_PACKAGE).tar.gz.sha256
+
+app icon dmg install-app uninstall-app:
+	@echo "Linux ships the asx CLI only: make install, or make cli-package for a release archive."; exit 1
 else
 app: frontend-dist
 	rm -rf bin/app.noindex bin/arch

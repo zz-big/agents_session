@@ -33,8 +33,8 @@ app：组合根，唯一认识具体实现
 | `provider/linefile`、`filesource` | 文件续读、cursor 外壳、记录目录；路径布局与附件副本 | |
 | `provider/dbsource` | 以只读方式打开库快照 | |
 | `provider/all` | 注册表与 panic 保护 | |
-| `snapshot` | 把原地修改的库复制成一致快照；每个进程用 macOS 目录锁或 Windows 锁文件保护自己的 `owned-` 目录，首次复制时删掉没有进程锁住的（异常退出留下的） | |
-| `fswatch` | 目录监听，macOS 与 Windows 各有原生实现 | |
+| `snapshot` | 把原地修改的库复制成一致快照；每个进程用目录 flock（macOS、Linux）或 Windows 锁文件保护自己的 `owned-` 目录，首次复制时删掉没有进程锁住的（异常退出留下的） | |
+| `fswatch` | 目录监听，macOS、Windows 与 Linux 各有原生实现 | |
 | `capture` | 采集调度与写入 | [capture.md](capture.md) |
 | `projects` | 项目选择、归属目录、范围栅栏 | |
 | `service` | App 与 CLI 的唯一数据入口（[read.md](read.md#门面)） | [read.md](read.md)、`Desktop` 返回值样例 |
@@ -80,7 +80,7 @@ app：组合根，唯一认识具体实现
 - 数据目录里的文件名、环境变量名与包名不分渠道。
 - `ASX_DATA_DIR`（默认 `~/.<名字>`）与 `ASX_AGENT_HOME` 重定位一切，给测试与临时目录用。
 - CLI 不通知运行中的 App：需要进程间通道，与不开端口冲突。
-- 监听用原生目录事件，队列满时丢路径并标记溢出，由对账补回。Windows 用目录变更通知与可取消的重叠 I/O，同时等待变更和取消事件，空闲时无定时轮询。
+- 监听用原生目录事件，队列满时丢路径并标记溢出，由对账补回。Windows 用目录变更通知与可取消的重叠 I/O，同时等待变更和取消事件，空闲时无定时轮询。Linux 用 inotify：逐个目录加监听，新建目录时补加并报告其中已有的文件；inotify 按 inode 监听，根目录被删除、移走，或运行中补加监听失败时，那棵树已无法完整监听，所以结束这次监听并关闭事件通道，由调度器对账后重新监听；监听数超出 `fs.inotify.max_user_watches` 时重新监听会报错并停止采集，不静默降级为轮询，修复办法是调高该上限。补加监听时持有描述符引用，取消时关闭描述符结束阻塞读取，空闲时同样无轮询。
 - 除数据目录外，只写用户在系统对话框选定、不在 agent 数据目录内的附件另存路径（`Desktop.SaveAttachment`）。
 - `service` 门面：`Projects`、`Capture` 与 `Place`（[read.md](read.md#门面)）给 CLI，采集引擎直接给菜单栏（暂停与恢复），`Desktop` 给 WebView；`Machines`（本机与名单里的电脑的 Reader、名单、探测、添加、移除）由 CLI 与 `Desktop` 共用，CLI 只把问题类型翻成提示。
 
@@ -91,7 +91,7 @@ app：组合根，唯一认识具体实现
 | 依赖 | 理由 |
 |---|---|
 | github.com/wailsapp/wails/v3 | 桌面应用与菜单栏，Go 原生 |
-| golang.org/x/sys | Windows 文件锁、目录监听及卷状态等原生系统调用，BSD-3-Clause |
+| golang.org/x/sys | Windows 文件锁、目录监听及卷状态，Linux inotify 等原生系统调用，BSD-3-Clause |
 | modernc.org/sqlite | 纯 Go、免 cgo、含 FTS5 |
 | github.com/klauspost/compress/zstd | 流式读压缩会话，BSD-3-Clause |
 | tailscale.com（tsnet） | [远程查询](remote.md)的加密通道，BSD-3-Clause；只在开启时运行，使 `asx` 约 35 MB；版本受本项目 Go 版本限制 |
