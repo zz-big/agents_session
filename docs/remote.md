@@ -35,7 +35,7 @@
 只放行与本机同一 Tailscale 用户 ID、且不带 tag 的设备，其余回 403（`remote.ErrForbidden`）。asx 定位是一个人在自己的几台电脑之间查询，所以没有给其他账号开放的设备名单；要支持别人的设备，需要加回按设备允许与阻止。
 
 - 每次请求实时查本机账号，换账号后旧设备立即失效；查不到账号或本机仍在连接时拒绝。
-- Windows 查询本地时区的按日统计时，跨机请求传递当前 UTC 偏移；Windows 系统时区名没有直接的 IANA 名称对应，因此历史夏令时区间可能偏移，完整支持需要 Windows 至 IANA 时区映射。
+- 查询本地时区的按日统计时，跨机请求传 IANA 时区名，取自 `TZ` 或 `/etc/localtime` 链接里 `zoneinfo/` 之后的部分。拿不到名字时改传当前 UTC 偏移：Windows（系统时区名没有直接的 IANA 对应），以及 `/etc/localtime` 是普通文件或不指向 `zoneinfo/` 的 Linux（常见于精简容器镜像）。这时历史夏令时区间可能偏移；完整支持需要 Windows 至 IANA 的时区映射，Linux 上可设 `TZ`。
 
 ## App 设置
 

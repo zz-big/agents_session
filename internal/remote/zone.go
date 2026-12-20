@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"asx/internal/store"
@@ -25,15 +26,15 @@ func statsQueryOf(q store.StatsQuery) (statsQuery, error) {
 	if q.Location == nil {
 		return w, nil
 	}
-	if q.Location == time.Local && runtime.GOOS == "windows" {
+	zone, err := zoneName(q.Location)
+	if err != nil {
+		return statsQuery{}, err
+	}
+	if zone == "" {
 		w.Zone = "Local"
 		_, offset := time.Now().In(q.Location).Zone()
 		w.Offset = &offset
 		return w, nil
-	}
-	zone, err := zoneName(q.Location)
-	if err != nil {
-		return statsQuery{}, err
 	}
 	w.Zone = zone
 	if _, err := time.LoadLocation(zone); err != nil {
@@ -68,6 +69,9 @@ func zoneNameFrom(loc *time.Location, lookupEnv func(string) (string, bool), rea
 	if loc != time.Local {
 		return loc.String(), nil
 	}
+	if runtime.GOOS == "windows" {
+		return "", nil
+	}
 	if tz, ok := lookupEnv("TZ"); ok {
 		if tz == "" {
 			return "UTC", nil
@@ -78,12 +82,15 @@ func zoneNameFrom(loc *time.Location, lookupEnv func(string) (string, bool), rea
 	if errors.Is(err, fs.ErrNotExist) {
 		return "UTC", nil
 	}
+	if errors.Is(err, syscall.EINVAL) {
+		return "", nil
+	}
 	if err != nil {
 		return "", fmt.Errorf("remote: local time zone: %w", err)
 	}
 	_, name, ok := strings.Cut(filepath.ToSlash(target), "zoneinfo/")
 	if !ok {
-		return "", fmt.Errorf("remote: local time zone: unexpected link %q", target)
+		return "", nil
 	}
 	return name, nil
 }
