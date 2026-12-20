@@ -1,3 +1,5 @@
+//go:build unix
+
 package install
 
 import (
@@ -43,37 +45,18 @@ func (i *Installer) CLIState() (State, error) {
 	return Foreign, nil
 }
 
+func (i *Installer) placeCommand() error {
+	if err := os.Symlink(i.cli, i.CLIPath()); err != nil {
+		return fmt.Errorf("install: link command: %w", err)
+	}
+	return nil
+}
+
+const noCommandHint = "; open asx from Applications"
+
 func (i *Installer) bundledCommand(path string) bool {
 	folder := filepath.Dir(path)
 	contents := filepath.Dir(folder)
 	return filepath.IsAbs(path) && filepath.Base(path) == i.name && filepath.Base(folder) == "MacOS" &&
 		filepath.Base(contents) == "Contents" && filepath.Ext(filepath.Dir(contents)) == ".app"
-}
-
-func (i *Installer) InstallCLI() error {
-	state, err := i.CLIState()
-	if err != nil {
-		return err
-	}
-	switch state {
-	case Unsupported:
-		return fmt.Errorf("install: this copy of the app has no %s command to link; open asx from Applications: %w", i.name, errors.ErrUnsupported)
-	case Installed, Foreign:
-		return nil
-	}
-	if _, err := os.Stat(i.cli); err != nil {
-		return fmt.Errorf("install: bundled command: %w", err)
-	}
-	if state == Outdated {
-		if err := i.RemoveCLI(); err != nil {
-			return err
-		}
-	}
-	if err := os.MkdirAll(filepath.Dir(i.CLIPath()), 0o755); err != nil {
-		return fmt.Errorf("install: create command folder: %w", err)
-	}
-	if err := os.Symlink(i.cli, i.CLIPath()); err != nil {
-		return fmt.Errorf("install: link command: %w", err)
-	}
-	return nil
 }

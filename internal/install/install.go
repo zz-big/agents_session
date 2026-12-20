@@ -181,13 +181,38 @@ func (i *Installer) removeSkill(path string) error {
 	return nil
 }
 
+func (i *Installer) InstallCLI() error {
+	state, err := i.CLIState()
+	if err != nil {
+		return err
+	}
+	switch state {
+	case Unsupported:
+		return fmt.Errorf("install: this copy of the app has no %s command%s: %w", i.name, noCommandHint, errors.ErrUnsupported)
+	case Installed, Foreign:
+		return nil
+	}
+	if _, err := os.Stat(i.cli); err != nil {
+		return fmt.Errorf("install: bundled command: %w", err)
+	}
+	if state == Outdated {
+		if err := i.RemoveCLI(); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(i.CLIPath()), 0o755); err != nil {
+		return fmt.Errorf("install: create command folder: %w", err)
+	}
+	return i.placeCommand()
+}
+
 func (i *Installer) RemoveCLI() error {
 	state, err := i.CLIState()
 	if err != nil || state != Installed && state != Outdated {
 		return err
 	}
 	if err := os.Remove(i.CLIPath()); err != nil {
-		return fmt.Errorf("install: remove command link: %w", err)
+		return fmt.Errorf("install: remove command: %w", err)
 	}
 	return nil
 }

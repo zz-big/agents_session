@@ -1,14 +1,13 @@
+//go:build darwin || windows
+
 package main
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"io/fs"
 	"log"
 	"path/filepath"
-	"runtime"
-	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -20,12 +19,6 @@ import (
 	"asx/internal/config"
 	"asx/internal/service"
 )
-
-//go:embed tray.png
-var trayIcon []byte
-
-//go:embed app-icon.png
-var appIcon []byte
 
 func main() {
 	cfg, err := config.Default()
@@ -101,46 +94,19 @@ func newWindow(wapp *application.App, dataDir string) *application.WebviewWindow
 		w, h := win.Size()
 		sizes.resized(windowSize{Width: w, Height: h})
 	})
-	var hidden atomic.Bool
+	hidden := followReopen(wapp, win)
 	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		hidden.Store(true)
+		hidden()
 		win.Hide()
 		e.Cancel()
 	})
-	switch runtime.GOOS {
-	case "darwin":
-		wapp.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { win.Show() })
-	case "windows":
-		win.OnWindowEvent(events.Windows.WindowShow, func(*application.WindowEvent) {
-			if win.IsVisible() && hidden.Swap(false) {
-				win.Show()
-			}
-		})
-	}
 	return win
 }
 
 func newTray(wapp *application.App, win *application.WebviewWindow, core *app.Core) {
 	tray := wapp.SystemTray.New()
-	open := func() {
-		win.Show()
-		if runtime.GOOS == "windows" {
-			if win.IsMinimised() {
-				win.UnMinimise()
-			}
-			win.Focus()
-		}
-	}
-	if runtime.GOOS == "windows" {
-		tray.SetIcon(appIcon)
-		tray.SetTooltip(config.Name())
-		tray.OnClick(open)
-	} else {
-		tray.SetTemplateIcon(trayIcon)
-		if channel := config.Channel(); channel != "" {
-			tray.SetLabel(channel)
-		}
-	}
+	open := func() { showWindow(win) }
+	decorateTray(tray, open)
 	menu := wapp.NewMenu()
 	menu.Add("Open").OnClick(func(*application.Context) { open() })
 	menu.AddSeparator()

@@ -38,19 +38,19 @@ func (i *Installer) CLIState() (State, error) {
 		if _, err := os.Lstat(filepath.Join(filepath.Dir(i.CLIPath()), i.name+".exe")); err == nil {
 			return Foreign, nil
 		} else if !errors.Is(err, fs.ErrNotExist) {
-			return "", err
+			return "", fmt.Errorf("install: inspect command: %w", err)
 		}
 		return Absent, nil
 	}
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("install: inspect command: %w", err)
 	}
 	if !info.Mode().IsRegular() {
 		return Foreign, nil
 	}
 	data, err := os.ReadFile(i.CLIPath())
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("install: read command: %w", err)
 	}
 	target := commandTarget(string(data))
 	if strings.EqualFold(target, i.cli) {
@@ -62,40 +62,21 @@ func (i *Installer) CLIState() (State, error) {
 	if _, err := os.Stat(target); errors.Is(err, fs.ErrNotExist) {
 		return Outdated, nil
 	} else if err != nil {
-		return "", err
+		return "", fmt.Errorf("install: inspect command target: %w", err)
 	}
 	return Foreign, nil
 }
 
-func (i *Installer) InstallCLI() error {
-	state, err := i.CLIState()
-	if err != nil {
-		return err
-	}
-	switch state {
-	case Unsupported:
-		return fmt.Errorf("install: this copy of the app has no %s command: %w", i.name, errors.ErrUnsupported)
-	case Installed, Foreign:
-		return nil
-	}
-	if _, err := os.Stat(i.cli); err != nil {
-		return fmt.Errorf("install: bundled command: %w", err)
-	}
-	if state == Outdated {
-		if err := i.RemoveCLI(); err != nil {
-			return err
-		}
-	}
-	if err := os.MkdirAll(filepath.Dir(i.CLIPath()), 0o755); err != nil {
-		return err
-	}
+const noCommandHint = ""
+
+func (i *Installer) placeCommand() error {
 	file, err := os.OpenFile(i.CLIPath(), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
-		return err
+		return fmt.Errorf("install: write command: %w", err)
 	}
 	_, writeErr := file.WriteString(commandContents(i.cli))
 	if err := errors.Join(writeErr, file.Close()); err != nil {
-		return errors.Join(err, os.Remove(i.CLIPath()))
+		return errors.Join(fmt.Errorf("install: write command: %w", err), os.Remove(i.CLIPath()))
 	}
 	return nil
 }
