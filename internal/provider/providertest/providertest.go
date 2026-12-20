@@ -21,9 +21,10 @@ import (
 var update = flag.Bool("update", false, "rewrite golden files")
 
 type FileCase struct {
-	Name   string
-	Files  map[string]string
-	Encode func(plain []byte) []byte
+	Name          string
+	Files         map[string]string
+	Encode        func(plain []byte) []byte
+	CanonicalPath func(string) string
 }
 
 func (c FileCase) encode(plain []byte) []byte {
@@ -39,6 +40,9 @@ func Parse(t *testing.T, newProvider func(home string) provider.Provider, c File
 	snap := parseAll(t, p, refs, 0)
 	for i := range snap.Diagnostics {
 		snap.Diagnostics[i].Source.Path = rel(t, home, snap.Diagnostics[i].Source.Path)
+		if c.CanonicalPath != nil {
+			snap.Diagnostics[i].Source.Path = c.CanonicalPath(snap.Diagnostics[i].Source.Path)
+		}
 	}
 	return snap
 }

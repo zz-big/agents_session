@@ -22,11 +22,40 @@ func (p *Provider) layoutOf(ref model.SourceRef) filesource.Layout {
 }
 
 func (p *Provider) Parse(ctx context.Context, ref model.SourceRef, cur model.Cursor, lim provider.Limits) (provider.ParseResult, error) {
+	if source, ok := p.transcript(ref.Path); ok && source.ref == ref {
+		reader, err := p.openTranscript(source)
+		if err != nil {
+			return provider.ParseResult{}, err
+		}
+		return reader.Parse(ctx, ref, cur, lim)
+	}
 	return p.layoutOf(ref).Parse(ctx, ref, cur, lim)
 }
 
 func (p *Provider) Identify(ctx context.Context, ref model.SourceRef) (provider.SourceProject, error) {
+	if source, ok := p.transcript(ref.Path); ok && source.ref == ref {
+		reader, err := p.openTranscript(source)
+		if err != nil {
+			return provider.SourceProject{}, err
+		}
+		return reader.Identify(ctx, ref)
+	}
 	return p.layoutOf(ref).Identify(ctx, ref)
+}
+
+func (p *Provider) openTranscript(source transcriptPath) (linefile.Source, error) {
+	parent, err := p.parentOf(source)
+	if err != nil {
+		return nil, err
+	}
+	t := transcripts{p: p, parent: parent}
+	if parent == nil {
+		t.workspace, err = p.workspace(source.id)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return linefile.NewSource(t, linefile.Options{Catalog: Catalog}), nil
 }
 
 func (p *Provider) CatalogFor(ref model.SourceRef) (linefile.Catalog, linefile.Decoder, bool) {
@@ -76,13 +105,31 @@ func (p *Provider) Inventory(ctx context.Context) (provider.Inventory, error) {
 			out.Units = append(out.Units, u)
 		}
 	}
+	for i, u := range out.Units {
+		out.Units[i] = p.withWorkspaceStamp(u)
+	}
 	return out, nil
 }
 
 func (p *Provider) Route(path string) provider.Route {
 	source, ok := p.transcript(path)
 	if !ok {
-		return p.native.Route(path)
+		route := p.native.Route(path)
+		id, meta := p.metaRef(model.SourceRef{Agent: Agent, Path: filepath.Clean(path)})
+		if !meta {
+			return route
+		}
+		transcript, err := find(p.projects, id)
+		if err == nil && transcript == "" {
+			transcript, err = find(p.oldProjects, id)
+		}
+		if err != nil {
+			return provider.Route{Rescan: true}
+		}
+		if transcript != "" {
+			route.Refs = append(route.Refs, model.SourceRef{Agent: Agent, Path: transcript})
+		}
+		return route
 	}
 	if source.legacy {
 		native, err := find(p.projects, source.id)
@@ -114,7 +161,11 @@ func (p *Provider) Stat(ctx context.Context, ref model.SourceRef) (provider.Unit
 		return provider.Unit{}, fmt.Errorf("grokbuild: not a source: %s: %w", ref.Path, provider.ErrBroken)
 	}
 	if !source.legacy {
-		return p.native.Stat(ctx, ref)
+		u, err := p.native.Stat(ctx, ref)
+		if err != nil {
+			return u, err
+		}
+		return p.withWorkspaceStamp(u), nil
 	}
 	native, err := find(p.projects, source.id)
 	if err != nil {
@@ -123,7 +174,11 @@ func (p *Provider) Stat(ctx context.Context, ref model.SourceRef) (provider.Unit
 	if native != "" {
 		return provider.Unit{}, fmt.Errorf("grokbuild: %s moved to %s: %w", ref.Path, p.projects, fs.ErrNotExist)
 	}
-	return p.legacy.Stat(ctx, ref)
+	u, err := p.legacy.Stat(ctx, ref)
+	if err != nil {
+		return u, err
+	}
+	return p.withWorkspaceStamp(u), nil
 }
 
 func (p *Provider) parentOf(source transcriptPath) (*string, error) {

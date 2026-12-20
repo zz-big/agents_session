@@ -9,4 +9,5 @@ import (
 type checkpoint struct {
 	linefile.Recording
 	ContextAt *time.Time
+	Workspace string `json:",omitempty"`
 }

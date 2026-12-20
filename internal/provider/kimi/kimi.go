@@ -2,6 +2,7 @@ package kimi
 
 import (
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"asx/internal/model"
@@ -20,9 +21,16 @@ const (
 const titleRunPrefix = "ctitle-"
 
 var (
-	desktopDir = filepath.Join("Library", "Application Support", "kimi-desktop")
+	desktopDir = desktopDirectory()
 	daimonDir  = filepath.Join(desktopDir, "daimon-share", "daimon")
 )
+
+func desktopDirectory() string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join("AppData", "Roaming", "kimi-desktop")
+	}
+	return filepath.Join("Library", "Application Support", "kimi-desktop")
+}
 
 var _ provider.Provider = (*Provider)(nil)
 

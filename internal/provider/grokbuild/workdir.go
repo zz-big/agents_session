@@ -2,16 +2,16 @@ package grokbuild
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"strings"
 
 	"asx/internal/model"
+	"asx/internal/pathutil"
 )
 
 var pathKeys = []string{"path", "working_directory", "target_directory"}
 
 func (c *checkpoint) locate(project string, blocks []block) {
-	if c.Session.ParentID != nil {
+	if c.Session.ParentID != nil || c.Workspace != "" {
 		return
 	}
 	found := map[string]bool{}
@@ -25,10 +25,10 @@ func (c *checkpoint) locate(project string, blocks []block) {
 		}
 		for _, key := range pathKeys {
 			var path string
-			if json.Unmarshal(input[key], &path) != nil || !filepath.IsAbs(path) {
+			if json.Unmarshal(input[key], &path) != nil || !pathutil.IsAbs(path) {
 				continue
 			}
-			for dir := filepath.Clean(path); dir != "/"; dir = filepath.Dir(dir) {
+			for dir := pathutil.Clean(path); pathutil.Dir(dir) != dir; dir = pathutil.Dir(dir) {
 				if encodeProject(dir) == project {
 					found[dir] = true
 				}

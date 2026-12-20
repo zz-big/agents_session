@@ -148,7 +148,12 @@ func golden(t *testing.T, name string, data []byte, cfg config.Config) {
 		switch x := value.(type) {
 		case string:
 			x = strings.ReplaceAll(x, cfg.Home, "/agent-home")
-			return strings.ReplaceAll(x, cfg.DataDir, "/data")
+			x = strings.ReplaceAll(x, cfg.DataDir, "/data")
+			if strings.HasPrefix(x, "/agent-home") || strings.HasPrefix(x, "/data") {
+				x = strings.ReplaceAll(x, `\`, "/")
+				x = strings.Replace(x, "/agent-home/AppData/Roaming/kimi-desktop/", "/agent-home/Library/Application Support/kimi-desktop/", 1)
+			}
+			return x
 		case map[string]any:
 			for k, val := range x {
 				if _, database := x["readable"]; database && k == "bytes" {

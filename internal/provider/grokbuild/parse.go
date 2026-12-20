@@ -10,7 +10,11 @@ import (
 	"asx/internal/provider/linefile"
 )
 
-type transcripts struct{ p *Provider }
+type transcripts struct {
+	p         *Provider
+	parent    *string
+	workspace string
+}
 
 func (t transcripts) source(ref model.SourceRef) (transcriptPath, bool) {
 	source, ok := t.p.transcript(ref.Path)
@@ -22,19 +26,18 @@ func (t transcripts) Start(ref model.SourceRef) (*checkpoint, error) {
 	if !ok {
 		return nil, fmt.Errorf("grokbuild: invalid source %s: %w", ref.Path, provider.ErrBroken)
 	}
-	parent, err := t.p.parentOf(source)
-	if err != nil {
-		return nil, fmt.Errorf("grokbuild: parent of %s: %w", source.id, err)
-	}
-	c := &checkpoint{Recording: linefile.Recording{Recorder: assemble.NewRecorder(model.SessionKey{Agent: Agent, NativeID: source.id})}}
-	if parent != nil {
-		c.SetParent(*parent)
+	c := &checkpoint{Recording: linefile.Recording{Recorder: assemble.NewRecorder(model.SessionKey{Agent: Agent, NativeID: source.id})}, Workspace: t.workspace}
+	if t.parent != nil {
+		c.SetParent(*t.parent)
+		c.Settle()
+	} else if t.workspace != "" {
+		c.SetCwd(t.workspace)
 		c.Settle()
 	}
 	return c, nil
 }
 
-func (transcripts) Resume(*checkpoint) bool { return true }
+func (t transcripts) Resume(c *checkpoint) bool { return c.Workspace == t.workspace }
 
 var errRecord = errors.New("invalid Grok Build transcript record")
 

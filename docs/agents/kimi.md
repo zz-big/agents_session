@@ -4,7 +4,7 @@
 
 ## 来源与身份
 
-- 会话目录 `~/Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/sessions/<项目>/<会话ID>/`，键取目录名（`conv-…`）。
+- 桌面数据根在 macOS 为 `~/Library/Application Support/kimi-desktop`，在 Windows 为默认用户目录下的 `AppData/Roaming/kimi-desktop`（[Daimon 的 Windows 路径](https://github.com/MoonshotAI/kimi-code/issues/1118)）。会话相对数据根位于 `daimon-share/daimon/runtime/kimi-code/home/sessions/<项目>/<会话ID>/`，键取目录名（`conv-…`）。重定向到默认用户目录之外的 AppData 尚未支持，需要由 provider 接收重定位后的根。
 - `agents/main/wire.jsonl` 是对话（`Incremental`）；`state.json` 是状态与标题（`Annotation`）。
 - 工作目录取 `state.json` 的 `workDir`（旧格式 `cwd`）。
 - 标题：`isCustomTitle` 为真用 `title`，否则用同项目 `ctitle-…` 标题运行生成的文字；标题运行计入对话单元的指纹与路由。

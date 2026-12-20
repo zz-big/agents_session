@@ -2,6 +2,7 @@ package kimi_test
 
 import (
 	"maps"
+	"runtime"
 
 	"strings"
 	"testing"
@@ -13,7 +14,17 @@ import (
 
 func factory(home string) provider.Provider { return kimi.New(home) }
 
-const root = "Library/Application Support/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/sessions/wd_example_0000/"
+const macDesktop = "Library/Application Support/kimi-desktop/"
+const windowsDesktop = "AppData/Roaming/kimi-desktop/"
+
+func desktop() string {
+	if runtime.GOOS == "windows" {
+		return windowsDesktop
+	}
+	return macDesktop
+}
+
+var root = desktop() + "daimon-share/daimon/runtime/kimi-code/home/sessions/wd_example_0000/"
 
 const (
 	workDirState = `{"title":"Explain the parser","isCustomTitle":false,"workDir":"/work/example","createdAt":"2026-01-01T01:00:00.000Z","updatedAt":"2026-01-01T01:30:01.000Z","custom":{"sessionKind":"conversation","conversationKey":"agent:main:conversation:key-main"}}`
@@ -55,10 +66,9 @@ func conversationsOnly(cs []providertest.FileCase) []providertest.FileCase {
 	return out
 }
 
-const (
-	queue       = "Library/Application Support/kimi-desktop/message-queue-assets/"
-	shotContent = "\x89PNG\r\n\x1a\n"
-)
+var queue = desktop() + "message-queue-assets/"
+
+const shotContent = "\x89PNG\r\n\x1a\n"
 
 func imageCase(t testing.TB) providertest.FileCase {
 	files := session("conv-image", providertest.Fixture(t, "image"), workDirState)
@@ -72,5 +82,8 @@ func TestSuite(t *testing.T) {
 	cs := cases(t)
 	endings := providertest.FileCase{Name: "endings", Files: session("conv-endings", providertest.Fixture(t, "endings"), workDirState)}
 	all := append(cases(t), imageCase(t), endings)
+	for i := range all {
+		all[i].CanonicalPath = func(path string) string { return strings.Replace(path, windowsDesktop, macDesktop, 1) }
+	}
 	providertest.Suite{New: factory, Contract: conversationsOnly(cs), Golden: all, Coverage: all, Unknown: []string{"future.thing", "context.append_loop_event/compaction.begin"}}.Run(t)
 }

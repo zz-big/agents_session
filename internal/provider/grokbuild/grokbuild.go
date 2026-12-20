@@ -48,7 +48,7 @@ func New(home string) *Provider {
 		Descend: p.descend,
 		Match:   p.match,
 	}
-	transcript := filesource.Source{Parser: linefile.NewSource(transcripts{p}, linefile.Options{Catalog: Catalog})}
+	transcript := filesource.Source{Parser: linefile.NewSource(transcripts{p: p}, linefile.Options{Catalog: Catalog})}
 	p.native.Sources = map[filesource.Kind]filesource.Source{transcriptSource: transcript, metaSource: {Mode: provider.Annotation, Parser: filesource.WholeFile(p.parseMeta)}}
 	p.legacy.Sources = map[filesource.Kind]filesource.Source{transcriptSource: transcript}
 	return p

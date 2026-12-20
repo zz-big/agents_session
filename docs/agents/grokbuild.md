@@ -7,7 +7,7 @@
 - 新目录 `~/.grok/agent-host-daemon/projects/<编码目录>/agent-transcripts/<会话ID>/<会话ID>.jsonl`；旧目录 `~/.cursor/projects/` 结构相同，`subagents/` 只在旧目录；两个目录各用一个 `Layout`。
 - 改名时旧会话被复制且部分重新生成，同一会话两边都有时只读新目录。少数子 agent 在新旧目录另有更长的顶层副本，读新目录那份，父会话取自旧目录 `subagents/` 里同名文件的路径。
 - 标题取新目录 `sessions/<会话ID>/meta.json`（`Annotation`）。
-- 工作目录不在记录里：取助手工具参数中编码后等于项目目录名的唯一上级目录；找不到则归属未知，矛盾记 `identity_conflict`。
+- 工作目录优先取会话 `meta.json` 中与会话 ID 一致的唯一绝对 `workspacePaths` 路径，子会话沿用父会话归属；缺少工作目录元数据时才从助手工具参数中寻找编码后等于项目目录名的唯一上级目录。工作目录（或读取错误）纳入会话指纹，元数据变化仍经路由检查，标题更新由独立标注来源处理；归属变化时重新解析，元数据错误报告到对应会话；多个工作目录或归属冲突不猜。
 - 不读旧 IDE 库 `state.vscdb`（数 GB）与 cursor-agent CLI 的 `store.db`（未核实）。
 
 ## 解析要点
