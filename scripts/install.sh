@@ -13,7 +13,7 @@ command -v curl >/dev/null 2>&1 || fail "curl is required"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/asx-install.XXXXXX")
 mount=""
 cleanup() {
-	if [ -n "$mount" ]; then hdiutil detach -quiet "$mount" || true; fi
+	if [ -n "$mount" ]; then hdiutil detach -quiet "$mount" || hdiutil detach -quiet -force "$mount" || true; fi
 	rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -100,15 +100,17 @@ install_macos() {
 	else
 		apps=$HOME/Applications
 	fi
+	given=$apps/asx.app
+	mkdir -p "$apps"
+	apps=$(cd "$apps" && pwd -P)
 	app=$apps/asx.app
-	if pgrep -qf "$app/Contents/MacOS/asx-app"; then fail "asx is running; quit it from the menu bar first"; fi
+	for path in "$app" "$given"; do
+		if pgrep -qf "$path/Contents/MacOS/asx-app"; then fail "asx is running; quit it from the menu bar first"; fi
+	done
 	fetch "$name"
 	mount=$tmp/mount
 	mkdir "$mount"
 	hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mount" "$tmp/$name" || { mount=""; fail "could not open $name"; }
-	mkdir -p "$apps"
-	apps=$(cd "$apps" && pwd -P)
-	app=$apps/asx.app
 	rm -rf "$app.new"
 	ditto "$mount/asx.app" "$app.new"
 	rm -rf "$app"
