@@ -10,9 +10,10 @@ func TestPathsRetainTheirVolumeAndBoundary(t *testing.T) {
 		{`c:\work\example\..\next`, "C:/work/next", "C:/work"},
 		{"C:/", "C:/", "C:/"},
 		{`\\?\C:\work\example`, "C:/work/example", "C:/work"},
-		{`\\?\UNC\server\share\project`, "//server/share/project", "//server/share/"},
-		{`\\server\share\..\project`, "//server/share/project", "//server/share/"},
-		{"//server/share/", "//server/share/", "//server/share/"},
+		{`\\?\UNC\server\share\project`, `\\server\share/project`, `\\server\share/`},
+		{`\\server\share\..\project`, `\\server\share/project`, `\\server\share/`},
+		{`\\server\share`, `\\server\share/`, `\\server\share/`},
+		{"//server/share/project", "/server/share/project", "/server/share"},
 		{`/work/\name/child`, `/work/\name/child`, `/work/\name`},
 	} {
 		if got := Clean(tc.input); got != tc.clean || Dir(got) != tc.parent || !IsAbs(got) {
@@ -25,7 +26,7 @@ func TestPathsRetainTheirVolumeAndBoundary(t *testing.T) {
 	if got := Join("C:/work", `..\..\other`); got != "C:/other" {
 		t.Fatal(got)
 	}
-	if got := Join("//server/share/", `..\other`); got != "//server/share/other" {
+	if got := Join(`\\server\share`, `..\other`); got != `\\server\share/other` {
 		t.Fatal(got)
 	}
 }
@@ -39,7 +40,10 @@ func TestFileURIEncodesDrivePaths(t *testing.T) {
 		t.Fatal(got)
 	}
 	share, err := url.Parse("file://server/share/folder")
-	if err != nil || FromFileURI(share) != "//server/share/folder" {
+	if err != nil || FromFileURI(share) != `\\server\share/folder` {
 		t.Fatal(share, err)
+	}
+	if got := FileURI(`\\server\share\a.db`); got.String() != "file:////server/share/a.db" {
+		t.Fatal(got.String())
 	}
 }

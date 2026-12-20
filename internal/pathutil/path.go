@@ -11,9 +11,9 @@ func withoutExtendedPrefix(pathname string) string {
 	if !strings.HasPrefix(pathname, "\\\\?\\") && !strings.HasPrefix(pathname, "//?/") {
 		return pathname
 	}
-	rest := strings.ReplaceAll(pathname[4:], "\\", "/")
-	if len(rest) >= 4 && strings.EqualFold(rest[:4], "UNC/") {
-		rest = "//" + rest[4:]
+	rest := pathname[4:]
+	if len(rest) >= 4 && strings.EqualFold(strings.ReplaceAll(rest[:4], "/", `\`), `UNC\`) {
+		rest = `\\` + rest[4:]
 	}
 	if ordinaryWindows(rest) {
 		return rest
@@ -27,7 +27,7 @@ func ordinaryWindows(pathname string) bool {
 	if len(pathname) >= 3 && pathname[1] == ':' && ((pathname[0] >= 'A' && pathname[0] <= 'Z') || (pathname[0] >= 'a' && pathname[0] <= 'z')) && (pathname[2] == '/' || pathname[2] == '\\') {
 		return true
 	}
-	if !strings.HasPrefix(pathname, `\\`) && !strings.HasPrefix(pathname, "//") {
+	if !strings.HasPrefix(pathname, `\\`) {
 		return false
 	}
 	parts := strings.SplitN(strings.ReplaceAll(pathname[2:], `\`, "/"), "/", 3)
@@ -41,20 +41,20 @@ func Clean(pathname string) string {
 	if !Windows(pathname) {
 		return path.Clean(pathname)
 	}
-	pathname = strings.ReplaceAll(pathname, `\`, "/")
 	root, rest := windowsRoot(pathname)
 	return strings.TrimSuffix(root, "/") + path.Clean("/"+rest)
 }
 
 func windowsRoot(pathname string) (string, string) {
-	if strings.HasPrefix(pathname, "//") {
-		parts := strings.SplitN(strings.TrimPrefix(pathname, "//"), "/", 3)
+	if strings.HasPrefix(pathname, `\\`) {
+		parts := strings.SplitN(strings.ReplaceAll(pathname[2:], `\`, "/"), "/", 3)
+		root := `\\` + parts[0] + `\` + parts[1] + "/"
 		if len(parts) == 3 {
-			return "//" + parts[0] + "/" + parts[1] + "/", parts[2]
+			return root, parts[2]
 		}
-		return pathname, ""
+		return root, ""
 	}
-	return strings.ToUpper(pathname[:1]) + ":/", pathname[3:]
+	return strings.ToUpper(pathname[:1]) + ":/", strings.ReplaceAll(pathname[3:], `\`, "/")
 }
 
 func Key(pathname string) string {
@@ -98,6 +98,9 @@ func Join(base, relative string) string {
 func FileURI(pathname string) url.URL {
 	if Windows(pathname) {
 		pathname = Clean(pathname)
+		if strings.HasPrefix(pathname, `\\`) {
+			pathname = "//" + strings.Replace(pathname[2:], `\`, "/", 1)
+		}
 	} else {
 		pathname = filepath.ToSlash(pathname)
 	}
@@ -112,7 +115,7 @@ func FromFileURI(u *url.URL) string {
 		return ""
 	}
 	if u.Host != "" && u.Host != "localhost" {
-		pathname := "//" + u.Host + u.Path
+		pathname := `\\` + u.Host + u.Path
 		if Windows(pathname) {
 			return Clean(pathname)
 		}
