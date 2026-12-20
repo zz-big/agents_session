@@ -44,20 +44,20 @@ func (c *Capture) Include(ctx context.Context, paths []string) (projects.Snapsho
 }
 
 func (c *Capture) Exclude(ctx context.Context, paths []string) (projects.Snapshot, error) {
-	drop := make(map[string]bool, len(paths))
+	drop := make(map[string]string, len(paths))
 	for _, p := range paths {
-		drop[pathutil.Clean(p)] = true
+		drop[pathutil.Key(p)] = pathutil.Clean(p)
 	}
 	var keep []string
 	for _, p := range c.scope.Selected() {
-		if drop[p] {
-			delete(drop, p)
+		if _, ok := drop[pathutil.Key(p)]; ok {
+			delete(drop, pathutil.Key(p))
 		} else {
 			keep = append(keep, p)
 		}
 	}
 	if len(drop) > 0 {
-		missing := slices.Sorted(maps.Keys(drop))
+		missing := slices.Sorted(maps.Values(drop))
 		return projects.Snapshot{}, fmt.Errorf("service: not selected: %s", strings.Join(missing, ", "))
 	}
 	return selectProjects(ctx, c.scope, c.control, keep)

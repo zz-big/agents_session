@@ -52,7 +52,7 @@
 | 写 | 只有 capture 调用 `store.Writer`。`Apply` 一个事务写批次与来源状态；`Replace` = 删该来源全部数据 + `Apply`；`MarkSourceError` 保留 cursor |
 | 错误 | 不存在返回 `store.ErrNotFound`；坏游标返回 `store.ErrInvalidCursor` |
 | 分页 | 会话、条目、搜索都分页；游标记排序位置，翻页期间的写入不造成重复；条目页按正文字节数截止；`GetSession` 不含正文 |
-| 筛选 | 会话按最近活动降序；`CwdUnder` 按路径段匹配，区分大小写；未知值不匹配条件 |
+| 筛选 | 会话按最近活动降序；`CwdUnder` 按路径段匹配，POSIX 路径区分大小写、Windows 路径不区分（见 [capture](capture.md)）；未知值不匹配条件 |
 | 搜索 | 默认搜用户输入、标题、助手回复；`internal/textindex` 分词（中文两字重叠，英文前缀），库里只存词元；不用 trigram，因为它要求至少 3 个字符 |
 | 统计 | 未知值不计入和；`Unknown*` 给出缺值的轮次数 |
 

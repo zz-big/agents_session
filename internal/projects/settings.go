@@ -18,15 +18,17 @@ import (
 const SettingsFile = "projects.json"
 
 func normalize(paths []string) ([]string, error) {
-	unique := make(map[string]struct{})
+	unique := make(map[string]string)
 	for _, path := range paths {
 		if !pathutil.IsAbs(path) {
 			return nil, fmt.Errorf("projects: expected an absolute directory")
 		}
-		unique[pathutil.Clean(path)] = struct{}{}
+		if _, ok := unique[pathutil.Key(path)]; !ok {
+			unique[pathutil.Key(path)] = pathutil.Clean(path)
+		}
 	}
 	out := make([]string, 0, len(unique))
-	for path := range unique {
+	for _, path := range unique {
 		out = append(out, path)
 	}
 	slices.Sort(out)

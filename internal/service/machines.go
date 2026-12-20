@@ -255,6 +255,5 @@ func (d *Desktop) owner(ctx context.Context, machine string) (func(string) strin
 	if err != nil {
 		return nil, err
 	}
-	isSelected := func(path string) bool { _, ok := slices.BinarySearch(selected, path); return ok }
-	return func(cwd string) string { return projects.Covering(isSelected, cwd) }, nil
+	return func(cwd string) string { return projects.Covering(slices.Values(selected), cwd) }, nil
 }

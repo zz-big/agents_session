@@ -102,7 +102,7 @@ func TestSelectionCoversSubdirectoriesPersistsAndClears(t *testing.T) {
 		t.Fatalf("selected projects: %+v", got)
 	}
 	owner := func(cwd string) string {
-		return projects.Covering(func(path string) bool { return slices.Contains(m.Selected(), path) }, cwd)
+		return projects.Covering(slices.Values(m.Selected()), cwd)
 	}
 	if owner("/work/a/child/deep") != "/work/a" || owner("/work/ab") != "" || owner("/work") != "" {
 		t.Fatal("owner is not the covering selected folder")

@@ -57,11 +57,21 @@ func windowsRoot(pathname string) (string, string) {
 	return strings.ToUpper(pathname[:1]) + ":/", pathname[3:]
 }
 
+func Key(pathname string) string {
+	pathname = Clean(pathname)
+	if Windows(pathname) {
+		return strings.ToLower(pathname)
+	}
+	return pathname
+}
+
+func Same(a, b string) bool { return Key(a) == Key(b) }
+
 func Under(base, cwd string) bool {
 	if !IsAbs(base) || !IsAbs(cwd) || Windows(base) != Windows(cwd) {
 		return false
 	}
-	base, cwd = Clean(base), Clean(cwd)
+	base, cwd = Key(base), Key(cwd)
 	return base == cwd || strings.HasPrefix(cwd, strings.TrimSuffix(base, "/")+"/")
 }
 

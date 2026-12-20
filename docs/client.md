@@ -23,7 +23,7 @@
 ### 找到会话
 
 - 引用 `agent/ID`、`latest`、`latest~N`；过滤参数只用于解析 `latest`，同一命令共用一次列表查询。在 agent 内 `latest` 通常是当前会话。
-- `--here`：启动路径匹配当前目录及子目录，区分大小写，不含其他 worktree。
+- `--here`：启动路径匹配当前目录及子目录，大小写规则同 `CwdUnder`（Windows 不区分），不含其他 worktree。
 - `--repo`：接受远程 URL 或 `host/path`，与入库的仓库 ID 同样规整。
 
 ### 采集

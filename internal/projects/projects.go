@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -196,21 +198,17 @@ func (m *Manager) Snapshot() Snapshot {
 }
 
 func (m *Manager) coveringLocked(cwd string) string {
-	return Covering(func(path string) bool { return m.selected[path] }, cwd)
+	return Covering(maps.Keys(m.selected), cwd)
 }
 
-func Covering(selected func(path string) bool, cwd string) string {
-	if cwd == "" {
-		return ""
-	}
-	for path := pathutil.Clean(cwd); ; path = pathutil.Dir(path) {
-		if selected(path) {
-			return path
-		}
-		if pathutil.Dir(path) == path {
-			return ""
+func Covering(selected iter.Seq[string], cwd string) string {
+	best := ""
+	for path := range selected {
+		if len(path) > len(best) && pathutil.Under(path, cwd) {
+			best = path
 		}
 	}
+	return best
 }
 
 func (m *Manager) Selected() []string {

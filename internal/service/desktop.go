@@ -243,10 +243,11 @@ func (d *Desktop) Sessions(ctx context.Context, machine string, q SessionsReques
 	if err != nil {
 		return ProjectSessionPage{}, err
 	}
-	project := pathutil.Clean(q.Project)
-	if !slices.Contains(selected, project) {
+	i := slices.IndexFunc(selected, func(p string) bool { return pathutil.Same(p, q.Project) })
+	if i < 0 {
 		return ProjectSessionPage{}, fmt.Errorf("desktop: project is not selected: %s", q.Project)
 	}
+	project := selected[i]
 	main := false
 	page, err := r.ListSessions(ctx, store.SessionQuery{Filter: store.SessionFilter{CwdUnder: &project, Subagent: &main}, Limit: 50, Cursor: q.Cursor})
 	if err != nil {

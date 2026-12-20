@@ -19,6 +19,9 @@ func TestPathsRetainTheirVolumeAndBoundary(t *testing.T) {
 			t.Fatalf("%q: %q parent %q", tc.input, got, Dir(got))
 		}
 	}
+	if !Same(`c:\Work\Project`, "C:/work/project/") || !Under("C:/work/project", `c:\WORK\project\sub`) || Same("/Work", "/work") || Under("/Work", "/work/sub") {
+		t.Fatal("Windows paths compare without case and POSIX paths with it")
+	}
 	if got := Join("C:/work", `..\..\other`); got != "C:/other" {
 		t.Fatal(got)
 	}

@@ -143,7 +143,7 @@ func granted(u provider.Unit, g projects.Grant, b model.Batch) (model.Batch, err
 	keys := make([]model.SessionKey, 0, len(b.Sessions)+len(b.Turns)+len(b.Items)+len(b.Usage)+len(b.Titles)+len(b.Attachments))
 	for _, r := range b.Sessions {
 		keys = append(keys, r.Key)
-		if g.Project.Session.NativeID != "" && r.Cwd != nil && pathutil.Clean(*r.Cwd) != g.Project.Cwd {
+		if g.Project.Session.NativeID != "" && r.Cwd != nil && !pathutil.Same(*r.Cwd, g.Project.Cwd) {
 			return model.Batch{}, fmt.Errorf("%w: project changed; selection requires review", ErrConflict)
 		}
 	}
