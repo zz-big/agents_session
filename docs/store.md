@@ -62,4 +62,5 @@
 - 必采字段与枚举有 `NOT NULL` 与 `CHECK`；`items_result` 唯一索引保证一个调用一个结果。
 - 一个写连接 + 只读连接池（WAL），界面查询不等采集；`PERSIST_WAL` 让只读连接无需写权限。
 - `synchronous=NORMAL`：断电丢的提交由采集重做。
-- `CwdUnder` 另做精确前缀比较：`LIKE` 只对 ASCII 不区分大小写。
+- `CwdUnder` 调用 `pathutil.Under` 对原始工作目录进行词法规整后判断归属，与项目选择使用相同的路径语义（[capture.md](capture.md)）；POSIX 根不覆盖 Windows 盘符或 UNC 根，旧库中的路径也参与规整。
+- SQLite 本地数据库文件 URI 使用绝对路径和 URI 转义，盘符前补 `/`。

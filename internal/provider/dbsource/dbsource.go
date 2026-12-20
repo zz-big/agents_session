@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"net/url"
 
+	"asx/internal/pathutil"
 	_ "modernc.org/sqlite"
 )
 
@@ -31,7 +31,7 @@ func (d Database) Query(ctx context.Context, fn func(*sql.DB) error) error {
 		return err
 	}
 	defer release()
-	u := url.URL{Scheme: "file", Path: files[0]}
+	u := pathutil.FileURI(files[0])
 	q := u.Query()
 	q.Add("_pragma", "query_only(1)")
 	q.Add("_pragma", "busy_timeout(5000)")

@@ -17,3 +17,11 @@ func TestRedactDropsCredentialsQueryAndFragmentButKeepsSSHUsers(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalRepositoryPathsHaveNoRemoteIdentity(t *testing.T) {
+	for _, path := range []string{"/srv/git/project.git", `C:\work\project.git`, "C:/work/project.git", `\\server\share\project.git`} {
+		if id, ok := Canonical(path); ok {
+			t.Fatalf("%q has remote identity %q", path, id)
+		}
+	}
+}

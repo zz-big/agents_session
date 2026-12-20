@@ -3,10 +3,12 @@ package assemble
 import (
 	"errors"
 	"fmt"
+	"path"
 	"path/filepath"
 	"strings"
 
 	"asx/internal/model"
+	"asx/internal/pathutil"
 )
 
 const unknownMediaType = "application/octet-stream"
@@ -50,12 +52,12 @@ func kindOf(mediaType string) model.AttachmentKind {
 	return model.AttachmentFile
 }
 
-func Reference(name, path, mediaType string, bytes int64) (model.Attachment, error) {
-	if !filepath.IsAbs(path) {
-		return model.Attachment{}, Unsupported("attachment path %q is not absolute", path)
+func Reference(name, pathname, mediaType string, bytes int64) (model.Attachment, error) {
+	if !pathutil.IsAbs(pathname) {
+		return model.Attachment{}, Unsupported("attachment path %q is not absolute", pathname)
 	}
 	if name == "" {
-		name = filepath.Base(path)
+		name = path.Base(pathutil.Clean(pathname))
 	}
 	if mediaType == "" || mediaType == unknownMediaType {
 		mediaType = MediaType(name)
@@ -63,7 +65,7 @@ func Reference(name, path, mediaType string, bytes int64) (model.Attachment, err
 	if mediaType == "" {
 		mediaType = unknownMediaType
 	}
-	return model.Attachment{Kind: kindOf(mediaType), Name: &name, MediaType: mediaType, Bytes: max(bytes, 0), Path: &path}, nil
+	return model.Attachment{Kind: kindOf(mediaType), Name: &name, MediaType: mediaType, Bytes: max(bytes, 0), Path: &pathname}, nil
 }
 
 type unsupported string

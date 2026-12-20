@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"time"
 
 	"asx/internal/app"
 	"asx/internal/config"
+	"asx/internal/pathutil"
 	"asx/internal/redact"
 	"asx/internal/remote"
 	"asx/internal/service"
@@ -130,8 +130,8 @@ func workingDirectory(d dependencies) (string, error) {
 	if d.cwdErr != nil {
 		return "", d.cwdErr
 	}
-	if !filepath.IsAbs(d.cwd) {
+	if !pathutil.IsAbs(d.cwd) {
 		return "", errors.New("working directory is unavailable")
 	}
-	return filepath.Clean(d.cwd), nil
+	return pathutil.Clean(d.cwd), nil
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -14,6 +13,7 @@ import (
 	"asx/internal/capture"
 	"asx/internal/install"
 	"asx/internal/model"
+	"asx/internal/pathutil"
 	"asx/internal/projects"
 	"asx/internal/store"
 )
@@ -243,7 +243,7 @@ func (d *Desktop) Sessions(ctx context.Context, machine string, q SessionsReques
 	if err != nil {
 		return ProjectSessionPage{}, err
 	}
-	project := filepath.Clean(q.Project)
+	project := pathutil.Clean(q.Project)
 	if !slices.Contains(selected, project) {
 		return ProjectSessionPage{}, fmt.Errorf("desktop: project is not selected: %s", q.Project)
 	}

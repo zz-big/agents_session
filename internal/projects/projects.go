@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"asx/internal/model"
+	"asx/internal/pathutil"
 	"asx/internal/provider"
 )
 
@@ -91,7 +92,7 @@ func (m *Manager) inspect(ctx context.Context, p provider.Provider, u provider.U
 			out.err = fmt.Errorf("%w: %w", ErrUnidentified, out.err)
 		}
 		if out.err == nil && out.project.Cwd != "" {
-			out.project.Cwd = filepath.Clean(out.project.Cwd)
+			out.project.Cwd = pathutil.Clean(out.project.Cwd)
 		}
 	}
 	m.catalogMu.Lock()
@@ -202,11 +203,11 @@ func Covering(selected func(path string) bool, cwd string) string {
 	if cwd == "" {
 		return ""
 	}
-	for path := filepath.Clean(cwd); ; path = filepath.Dir(path) {
+	for path := pathutil.Clean(cwd); ; path = pathutil.Dir(path) {
 		if selected(path) {
 			return path
 		}
-		if filepath.Dir(path) == path {
+		if pathutil.Dir(path) == path {
 			return ""
 		}
 	}

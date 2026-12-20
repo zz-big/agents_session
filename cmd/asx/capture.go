@@ -6,12 +6,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"asx/internal/app"
 	"asx/internal/config"
+	"asx/internal/pathutil"
 	"asx/internal/service"
 )
 
@@ -114,7 +114,7 @@ func projectsCommand(ctx context.Context, w io.Writer, cfg config.Config, c comm
 func absoluteDirs(dirs []string, d dependencies) ([]string, error) {
 	out := make([]string, len(dirs))
 	for i, dir := range dirs {
-		if filepath.IsAbs(dir) {
+		if pathutil.IsAbs(dir) {
 			out[i] = dir
 			continue
 		}
@@ -122,7 +122,7 @@ func absoluteDirs(dirs []string, d dependencies) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		out[i] = filepath.Join(cwd, dir)
+		out[i] = pathutil.Join(cwd, dir)
 	}
 	return out, nil
 }

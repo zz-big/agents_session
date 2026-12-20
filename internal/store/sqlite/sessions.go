@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -52,15 +51,8 @@ func sessionWhere(f store.SessionFilter) (string, []any) {
 		}
 	}
 	if f.CwdUnder != nil {
-		path := filepath.Clean(*f.CwdUnder)
-		if path == "/" {
-			conds = append(conds, "s.cwd IS NOT NULL")
-		} else {
-			prefix := path + "/"
-			escaped := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(prefix)
-			conds = append(conds, "(s.cwd = ? OR (s.cwd LIKE ? ESCAPE '\\' AND substr(s.cwd,1,length(?)) = ?))")
-			args = append(args, path, escaped+"%", prefix, prefix)
-		}
+		conds = append(conds, "asx_path_under(?, s.cwd)")
+		args = append(args, *f.CwdUnder)
 	}
 	if f.RepoID != nil {
 		conds, args = append(conds, "s.repo_id = ?"), append(args, *f.RepoID)

@@ -108,8 +108,8 @@ func (t transcripts) media(files []media, step string, attach *assemble.Attacher
 func (t transcripts) uploaded(f media) (model.Attachment, error) {
 	name := filepath.Base(f.URI)
 	for _, root := range t.p.Roots {
-		marker := "/" + filepath.Join(".gemini", filepath.Base(root), "brain", t.id, ".user_uploaded") + "/"
-		if _, rel, ok := strings.Cut(f.URI, marker); !ok || rel != name || !strings.HasPrefix(f.Mime, "image/") {
+		marker := "/" + filepath.ToSlash(filepath.Join(".gemini", filepath.Base(root), "brain", t.id, ".user_uploaded")) + "/"
+		if _, rel, ok := strings.Cut(filepath.ToSlash(f.URI), marker); !ok || rel != name || !strings.HasPrefix(f.Mime, "image/") {
 			continue
 		}
 		a, err := filesource.ReadAttachment(filepath.Join(root, "brain", t.id, ".user_uploaded", name), name, model.AttachmentImage, f.Mime)

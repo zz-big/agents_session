@@ -81,7 +81,7 @@ func runReadFilters(t *testing.T, open func(*testing.T) store.Store) {
 	})
 	t.Run("read: cwd boundaries wildcards and case", func(t *testing.T) {
 		st := open(t)
-		paths := []string{"/a/b", "/a/b/c", "/a/bc", "/A/b/c", "/a/%_/child", "/a/xx/child", "/a/\\/child"}
+		paths := []string{"/a/b", "/a/b/c", "/a/bc", "/A/b/c", "/a/%_/child", "/a/xx/child", "/a/\\/child", `c:\work\project`, `C:\work\project\child`, `C:\work\project-other`, `D:\work\project`, `\\server\share\project\child`, `C:\work\other\..\project\child`, `\\?\C:\work\project\other`, `\\?\UNC\server\share\project\other`}
 		b := model.Batch{}
 		for i, path := range paths {
 			p := path
@@ -93,7 +93,7 @@ func runReadFilters(t *testing.T, open func(*testing.T) store.Store) {
 		for _, tc := range []struct {
 			path  string
 			count int
-		}{{"/a/b", 2}, {"/a/b/", 2}, {"/A/b", 1}, {"/a/%_", 1}, {"/a/\\", 1}, {"/", 7}} {
+		}{{"/a/b", 2}, {"/a/b/", 2}, {"/A/b", 1}, {"/a/%_", 1}, {"/a/\\", 1}, {"/", 7}, {`C:\work\project`, 4}, {"c:/work/project/", 4}, {"C:/", 5}, {"D:/work/project", 1}, {"//server/share/project", 2}} {
 			p, err := st.ListSessions(ctx, store.SessionQuery{Filter: store.SessionFilter{CwdUnder: &tc.path}})
 			if err != nil {
 				t.Fatal(err)

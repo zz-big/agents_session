@@ -24,6 +24,7 @@ app：组合根，唯一认识具体实现
 | 包 | 负责 | 契约 |
 |---|---|---|
 | `model` | 数据模型与采集规范，不依赖项目内包 | [store.md](store.md) |
+| `pathutil` | 会话和项目路径的跨平台词法处理、SQLite 文件 URI | [capture.md](capture.md)、[store.md](store.md) |
 | `store`、`store/sqlite` | 存储接口与 SQLite 实现（拥有表结构） | `storetest.Run` |
 | `textindex`、`repoid` | 搜索分词与匹配；仓库地址规范化 | |
 | `provider` | 适配器接口 | [provider.md](provider.md) |
@@ -32,8 +33,8 @@ app：组合根，唯一认识具体实现
 | `provider/linefile`、`filesource` | 文件续读、cursor 外壳、记录目录；路径布局与附件副本 | |
 | `provider/dbsource` | 以只读方式打开库快照 | |
 | `provider/all` | 注册表与 panic 保护 | |
-| `snapshot` | 把原地修改的库复制成一致快照；每个进程锁住自己的 `owned-` 目录，首次复制时删掉没有进程锁住的（异常退出留下的） | |
-| `fswatch` | 目录监听，只有 macOS 实现 | |
+| `snapshot` | 把原地修改的库复制成一致快照；每个进程用 macOS 目录锁或 Windows 锁文件保护自己的 `owned-` 目录，首次复制时删掉没有进程锁住的（异常退出留下的） | |
+| `fswatch` | 目录监听，macOS 与 Windows 各有原生实现 | |
 | `capture` | 采集调度与写入 | [capture.md](capture.md) |
 | `projects` | 项目选择、归属目录、范围栅栏 | |
 | `service` | App 与 CLI 的唯一数据入口（[read.md](read.md#门面)） | [read.md](read.md)、`Desktop` 返回值样例 |
@@ -79,7 +80,7 @@ app：组合根，唯一认识具体实现
 - 数据目录里的文件名、环境变量名与包名不分渠道。
 - `ASX_DATA_DIR`（默认 `~/.<名字>`）与 `ASX_AGENT_HOME` 重定位一切，给测试与临时目录用。
 - CLI 不通知运行中的 App：需要进程间通道，与不开端口冲突。
-- 监听用 FSEvents，队列满时丢路径并标记溢出，由对账补回。
+- 监听用原生目录事件，队列满时丢路径并标记溢出，由对账补回。Windows 用目录变更通知与可取消的重叠 I/O，同时等待变更和取消事件，空闲时无定时轮询。
 - 除数据目录外，只写用户在系统对话框选定、不在 agent 数据目录内的附件另存路径（`Desktop.SaveAttachment`）。
 - `service` 门面：`Projects`、`Capture` 与 `Place`（[read.md](read.md#门面)）给 CLI，采集引擎直接给菜单栏（暂停与恢复），`Desktop` 给 WebView；`Machines`（本机与名单里的电脑的 Reader、名单、探测、添加、移除）由 CLI 与 `Desktop` 共用，CLI 只把问题类型翻成提示。
 
@@ -90,6 +91,7 @@ app：组合根，唯一认识具体实现
 | 依赖 | 理由 |
 |---|---|
 | github.com/wailsapp/wails/v3 | 桌面应用与菜单栏，Go 原生 |
+| golang.org/x/sys | Windows 文件锁、目录监听及卷状态等原生系统调用，BSD-3-Clause |
 | modernc.org/sqlite | 纯 Go、免 cgo、含 FTS5 |
 | github.com/klauspost/compress/zstd | 流式读压缩会话，BSD-3-Clause |
 | tailscale.com（tsnet） | [远程查询](remote.md)的加密通道，BSD-3-Clause；只在开启时运行，使 `asx` 约 35 MB；版本受本项目 Go 版本限制 |

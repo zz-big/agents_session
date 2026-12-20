@@ -3,9 +3,9 @@ package provider
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 
 	"asx/internal/model"
+	"asx/internal/pathutil"
 )
 
 var ErrProjectUnknown = errors.New("provider: project unknown")
@@ -22,7 +22,7 @@ func (p SourceProject) Check(agent model.Agent) error {
 		return fmt.Errorf("%w: no session key of %s", ErrProjectUnknown, agent)
 	case p.Cwd == "" && p.ParentID == "":
 		return fmt.Errorf("%w: neither cwd nor parent session", ErrProjectUnknown)
-	case p.Cwd != "" && !filepath.IsAbs(p.Cwd):
+	case p.Cwd != "" && !pathutil.IsAbs(p.Cwd):
 		return fmt.Errorf("%w: relative cwd %q", ErrProjectUnknown, p.Cwd)
 	}
 	return nil

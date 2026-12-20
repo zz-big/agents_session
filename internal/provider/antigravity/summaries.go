@@ -15,6 +15,7 @@ import (
 	"strconv"
 
 	"asx/internal/model"
+	"asx/internal/pathutil"
 	"asx/internal/provider"
 	"asx/internal/provider/dbsource"
 	"asx/internal/provider/linefile"
@@ -100,8 +101,10 @@ func (s summary) cwd() (string, error) {
 		return "", errors.New("workspace_uris is not a list of URIs")
 	}
 	for _, uri := range uris {
-		if u, err := url.Parse(uri); err == nil && u.Scheme == "file" && u.Host == "" && filepath.IsAbs(u.Path) {
-			return u.Path, nil
+		if u, err := url.Parse(uri); err == nil {
+			if cwd := pathutil.FromFileURI(u); cwd != "" {
+				return cwd, nil
+			}
 		}
 	}
 	return "", nil

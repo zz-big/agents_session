@@ -3,11 +3,13 @@ package repoid
 import (
 	"net/url"
 	"strings"
+
+	"asx/internal/pathutil"
 )
 
 func Canonical(raw string) (string, bool) {
 	raw = strings.TrimSpace(raw)
-	if raw == "" {
+	if raw == "" || pathutil.Windows(raw) {
 		return "", false
 	}
 	var host, path string

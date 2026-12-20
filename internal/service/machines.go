@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"sync"
 
+	"asx/internal/pathutil"
 	"asx/internal/projects"
 	"asx/internal/remote"
 	"asx/internal/store"
@@ -244,7 +244,7 @@ func (d *Desktop) forget(machine string) {
 func cleanSorted(paths []string) []string {
 	out := make([]string, 0, len(paths))
 	for _, p := range paths {
-		out = append(out, filepath.Clean(p))
+		out = append(out, pathutil.Clean(p))
 	}
 	slices.Sort(out)
 	return slices.Compact(out)

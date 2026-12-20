@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
 	"asx/internal/model"
+	"asx/internal/pathutil"
 )
 
 const maxPersistedOutputBytes = 4 << 20
@@ -40,20 +42,20 @@ func (c *checkpoint) persistedOutput(callID, preview string) string {
 }
 
 func (c *checkpoint) toolResultName(recorded string) (string, bool) {
-	if !filepath.IsAbs(recorded) {
+	if !pathutil.IsAbs(recorded) {
 		return "", false
 	}
-	recorded = filepath.Clean(recorded)
-	dir, name := filepath.Split(recorded)
+	recorded = pathutil.Clean(recorded)
+	dir, name := path.Split(recorded)
 	if name == "" || name == "." || name == ".." {
 		return "", false
 	}
 	want := c.ToolResults
 	for range 3 {
-		if filepath.Base(filepath.Clean(dir)) != filepath.Base(want) {
+		if path.Base(pathutil.Clean(dir)) != filepath.Base(want) {
 			return "", false
 		}
-		dir, want = filepath.Dir(filepath.Clean(dir)), filepath.Dir(want)
+		dir, want = pathutil.Dir(dir), filepath.Dir(want)
 	}
 	return name, true
 }

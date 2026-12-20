@@ -9,10 +9,10 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 
 	"asx/internal/atomicfile"
+	"asx/internal/pathutil"
 )
 
 const SettingsFile = "projects.json"
@@ -20,10 +20,10 @@ const SettingsFile = "projects.json"
 func normalize(paths []string) ([]string, error) {
 	unique := make(map[string]struct{})
 	for _, path := range paths {
-		if !filepath.IsAbs(path) {
+		if !pathutil.IsAbs(path) {
 			return nil, fmt.Errorf("projects: expected an absolute directory")
 		}
-		unique[filepath.Clean(path)] = struct{}{}
+		unique[pathutil.Clean(path)] = struct{}{}
 	}
 	out := make([]string, 0, len(unique))
 	for path := range unique {

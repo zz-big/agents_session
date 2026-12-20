@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"path/filepath"
 	"slices"
 	"strings"
 
 	"asx/internal/capture"
+	"asx/internal/pathutil"
 	"asx/internal/projects"
 )
 
@@ -46,7 +46,7 @@ func (c *Capture) Include(ctx context.Context, paths []string) (projects.Snapsho
 func (c *Capture) Exclude(ctx context.Context, paths []string) (projects.Snapshot, error) {
 	drop := make(map[string]bool, len(paths))
 	for _, p := range paths {
-		drop[filepath.Clean(p)] = true
+		drop[pathutil.Clean(p)] = true
 	}
 	var keep []string
 	for _, p := range c.scope.Selected() {

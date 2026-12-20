@@ -2,11 +2,12 @@ package sqlite
 
 import (
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
-	"net/url"
 	"path/filepath"
 
+	"asx/internal/pathutil"
 	"asx/internal/store"
 	"modernc.org/sqlite"
 )
@@ -29,6 +30,11 @@ var errReadOnly = errors.New("sqlite: store is read-only")
 const writerDriver = "asx-sqlite-writer"
 
 func init() {
+	sqlite.MustRegisterDeterministicScalarFunction("asx_path_under", 2, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		base, baseOK := args[0].(string)
+		cwd, cwdOK := args[1].(string)
+		return baseOK && cwdOK && pathutil.Under(base, cwd), nil
+	})
 	d := &sqlite.Driver{}
 	d.RegisterConnectionHook(func(c sqlite.ExecQuerierContext, _ string) error {
 		fc, ok := c.(sqlite.FileControl)
@@ -75,7 +81,7 @@ func Open(path string, mode Mode) (store.Store, error) {
 }
 
 func open(driver, path, mode string, conns int, pragmas ...string) (*sql.DB, error) {
-	u := url.URL{Scheme: "file", Path: path}
+	u := pathutil.FileURI(path)
 	q := u.Query()
 	q.Set("mode", mode)
 	for _, p := range append(pragmas, "busy_timeout(5000)") {
