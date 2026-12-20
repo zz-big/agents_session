@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { labels } from '../lib/i18n.ts';
+import { labels, windows } from '../lib/i18n.ts';
 import { Icon } from '../components/ui/Icon.tsx';
 import { ResizeHandle, type PaneWidth } from '../components/ui/ResizeHandle.tsx';
 
@@ -15,14 +15,14 @@ type SidebarProps = {
 };
 
 export function Sidebar({ open, pane, children, machine, onSettings, onToggle, onSearch, onAddProject }: SidebarProps) {
+  const collapse = <button className="sidebar-collapse" aria-label={labels.collapseSidebar} title={labels.collapseSidebar} aria-expanded="true" aria-controls="app-sidebar" onClick={() => onToggle(false)}><Icon name="panel" /></button>;
+  const search = <button onClick={onSearch}><Icon name="search" /><span>{labels.search}</span><kbd>{labels.searchShortcut}</kbd></button>;
   return <>
     <button className="sidebar-reopen" onClick={() => onToggle(true)} aria-label={labels.expandSidebar} aria-expanded="false" aria-controls="app-sidebar"><Icon name="panel" /></button>
     <aside id="app-sidebar" className="sidebar" hidden={!open} aria-label={labels.sidebar}>
-      <header className="sidebar-header">
-        <button aria-label={labels.collapseSidebar} title={labels.collapseSidebar} aria-expanded="true" aria-controls="app-sidebar" onClick={() => onToggle(false)}><Icon name="panel" /></button>
-      </header>
+      {!windows && <header className="sidebar-header">{collapse}</header>}
       <nav className="sidebar-nav" aria-label={labels.navigation}>
-        <button onClick={onSearch}><Icon name="search" /><span>{labels.search}</span><kbd>⌘K</kbd></button>
+        {windows ? <div className="sidebar-search-row">{search}{collapse}</div> : search}
         {onAddProject && <button onClick={onAddProject}><Icon name="folderPlus" /><span>{labels.addProject}</span></button>}
       </nav>
       <h2 className="sidebar-label">{labels.projects}</h2>

@@ -21,7 +21,20 @@ function storedLanguage(): Language {
 }
 
 export const locale = resolveLocale(storedLanguage(), typeof navigator === 'undefined' ? [] : navigator.languages);
-export const labels = catalogs[locale];
+export const windows = typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows');
+const catalog = catalogs[locale];
+export const labels = windows ? {
+  ...catalog,
+  localOnly: catalog.localOnlyWindows,
+  pickSessionNotice: catalog.pickSessionNoticeWindows,
+  searchShortcut: catalog.searchShortcutWindows,
+  attachmentReference: catalog.attachmentReferenceWindows,
+  attachmentReveal: catalog.attachmentRevealWindows,
+  commandUnsupported: catalog.commandUnsupportedWindows,
+  remoteInbound: catalog.remoteInboundWindows,
+  thisMachine: catalog.thisMachineWindows,
+  uninstallSteps: catalog.uninstallStepsWindows,
+} : catalog;
 export function format(template: string, values: Readonly<Record<string, string | number>>): string {
   return template.replace(/\{(\w+)\}/g, (_, name: string) => {
     const value = values[name];
