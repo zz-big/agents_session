@@ -14,7 +14,10 @@ concurrency:
 
 jobs:
   check:
-    runs-on: macos-latest
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,5 +33,20 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: make all
+        if: runner.os == 'macOS'
+        shell: bash
       - run: make stack-test
+        if: runner.os == 'macOS'
+        shell: bash
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          MSYS2_PATH_TYPE: inherit
+          CHERE_INVOKING: '1'
+        run: |
+          $bash = 'C:\msys64\usr\bin\bash.exe'
+          & $bash -lc 'pacman -S --noconfirm --needed make'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $bash -lc 'make all && make stack-test'
+          exit $LASTEXITCODE
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

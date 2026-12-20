@@ -1,7 +1,19 @@
 # Use one minimum macOS version for cgo compile and link to avoid linker warnings.
 MACOS_MIN ?= 12.0
+HOST_OS := $(shell go env GOHOSTOS)
+ifeq ($(HOST_OS),windows)
+EXE := .exe
+BUILD_GO := CGO_ENABLED=0 go
+TEST_GO := CGO_ENABLED=1 go
+ifeq ($(origin CC),default)
+export CC := $(shell if command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then echo x86_64-w64-mingw32-gcc; else echo gcc; fi)
+endif
+else
+BUILD_GO := go
+TEST_GO := go
 export CGO_CFLAGS += -mmacosx-version-min=$(MACOS_MIN)
 export CGO_LDFLAGS += -mmacosx-version-min=$(MACOS_MIN)
+endif
 
 # CHANNEL names the build: empty is the installed product (asx, ~/.asx), dev is
 # asx-dev with ~/.asx-dev. The binary carries it, so its data folder, command,
@@ -10,6 +22,7 @@ CHANNEL ?=
 NAME := asx$(if $(CHANNEL),-$(CHANNEL))
 BIN := bin$(if $(CHANNEL),/$(CHANNEL))
 CHANNEL_FLAG = -ldflags "-X asx/internal/config.channel=$(CHANNEL)"
+APP_CHANNEL_FLAG = -ldflags "-X asx/internal/config.channel=$(CHANNEL)$(if $(EXE), -H windowsgui)"
 ifneq ($(CHANNEL),)
 ifneq ($(filter install uninstall app dmg install-app uninstall-app,$(MAKECMDGOALS)),)
 $(error $(MAKECMDGOALS) is for asx only; install the $(NAME) skill from the settings of its app)
@@ -19,7 +32,11 @@ endif
 .PHONY: all build cli test vet clean frontend frontend-dist go-build go-app
 
 # Build frontend before any Go embed consumer, including parallel make runs.
+ifeq ($(HOST_OS),windows)
+NPM ?= MSYS2_ARG_CONV_EXCL='*' cmd.exe /c npm.cmd
+else
 NPM ?= npm
+endif
 FRONTEND_DEPS := frontend/node_modules/.package-lock.json
 
 all: frontend
@@ -45,16 +62,16 @@ build: frontend-dist
 go-build: go-app cli
 
 go-app:
-	go build $(CHANNEL_FLAG) -o $(BIN)/$(NAME)-app ./cmd/asx-app
+	$(BUILD_GO) build -trimpath $(APP_CHANNEL_FLAG) -o $(BIN)/$(NAME)-app$(EXE) ./cmd/asx-app
 
 cli:
-	go build $(CHANNEL_FLAG) -o $(BIN)/$(NAME) ./cmd/asx
+	$(BUILD_GO) build -trimpath $(CHANNEL_FLAG) -o $(BIN)/$(NAME)$(EXE) ./cmd/asx
 
 test:
-	go test -race -timeout 2m ./...
+	$(TEST_GO) test -race -timeout 2m ./...
 
 vet:
-	go vet ./...
+	$(BUILD_GO) vet ./...
 
 clean:
 	rm -rf bin frontend/dist frontend/build
@@ -62,13 +79,15 @@ clean:
 # The app of the chosen channel on the real agent home.
 .PHONY: run
 run: build
-	$(BIN)/$(NAME)-app
+	$(BIN)/$(NAME)-app$(EXE)
 
 # ---------------------------------------------------------------------------
 # Dev: the same real agent home as production, read only, built with CHANNEL=dev
 # so that nothing it stores or installs is shared with asx.
+ifeq ($(HOST_OS),darwin)
 ifeq ($(strip $(HOME)),)
 $(error HOME is not set)
+endif
 endif
 
 # Install the CLI into ~/.local/bin and the asx skill where agents find it:
@@ -77,6 +96,10 @@ endif
 SKILL_HOME := $(HOME)/.agents/skills/asx
 CLAUDE_SKILL := $(HOME)/.claude/skills/asx
 .PHONY: install uninstall
+ifeq ($(HOST_OS),windows)
+install uninstall:
+	@echo "Use the Windows desktop app to manage the command and skills."; exit 1
+else
 install: cli
 	install -d $(HOME)/.local/bin $(SKILL_HOME) $(HOME)/.claude/skills
 	install -m 0755 bin/asx $(HOME)/.local/bin/asx
@@ -87,6 +110,7 @@ install: cli
 uninstall:
 	rm -f $(HOME)/.local/bin/asx $(CLAUDE_SKILL) $(SKILL_HOME)/SKILL.md
 	-rmdir $(SKILL_HOME)
+endif
 
 # A local asx.app: arm64 and x86_64 merged, the CLI next to the app binary so
 # the app can link it, ad-hoc signed. Not notarized: macOS asks before a
@@ -98,6 +122,18 @@ INSTALLED_APP := $(HOME)/Applications/asx.app
 ARCHS := arm64 amd64
 APP_RUNNING = pgrep -qf '$(INSTALLED_APP)/Contents/MacOS/asx-app'
 .PHONY: app dmg install-app uninstall-app icon
+ifeq ($(HOST_OS),windows)
+app: build
+	mkdir -p bin/windows-package bin/release
+	sh scripts/licenses.sh > bin/windows-package/Licenses.txt
+	powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/package-windows.ps1 -Version $(VERSION) -Arch $(shell go env GOARCH)
+
+icon:
+	python scripts/icon-windows.py
+
+dmg install-app uninstall-app:
+	@echo "This target is available on macOS only."; exit 1
+else
 app: frontend-dist
 	rm -rf bin/app.noindex bin/arch
 	for arch in $(ARCHS); do \
@@ -143,6 +179,7 @@ uninstall-app:
 	@if $(APP_RUNNING); then echo "asx is running; quit it from the menu bar first"; exit 1; fi
 	rm -rf $(INSTALLED_APP)
 	@if [ "$$(readlink $(HOME)/.local/bin/asx)" = "$(INSTALLED_APP)/Contents/MacOS/asx" ]; then rm $(HOME)/.local/bin/asx; fi
+endif
 
 .PHONY: dev dev-cli dev-shell dev-asx dev-census dev-check dev-audit dev-claude-audit dev-opencode-audit stack-test
 
@@ -160,7 +197,7 @@ dev-shell: dev-cli
 
 # make dev-asx ARGS="list --json" [RUNNER="/usr/bin/time -l"]; the timer covers only the CLI.
 dev-asx: dev-cli
-	@$(RUNNER) bin/dev/asx-dev $(ARGS)
+	@$(RUNNER) bin/dev/asx-dev$(EXE) $(ARGS)
 
 # Recomputes captured sessions from the agents' own files; prints counts only.
 # AGENT="kimi deepseek" limits it.
@@ -190,4 +227,4 @@ dev-opencode-audit:
 # End-to-end on a fake agent home built from the redacted provider fixtures, in a
 # temporary directory the script removes on exit; see docs/dev.md.
 stack-test: cli
-	scripts/stack-test.sh
+	$(if $(EXE),powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/stack-test.ps1,scripts/stack-test.sh)

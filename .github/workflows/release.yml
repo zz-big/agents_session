@@ -8,11 +8,12 @@ permissions:
   contents: read
 
 jobs:
-  draft:
-    runs-on: macos-latest
+  build:
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,9 +26,43 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
-      - run: make all
-      - run: make stack-test
-      - run: make dmg VERSION="${GITHUB_REF_NAME#v}"
+      - if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          make all
+          make stack-test
+          make dmg VERSION="${GITHUB_REF_NAME#v}"
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          MSYS2_PATH_TYPE: inherit
+          CHERE_INVOKING: '1'
+        run: |
+          $bash = 'C:\msys64\usr\bin\bash.exe'
+          & $bash -lc 'pacman -S --noconfirm --needed make'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $bash -lc 'make all && make stack-test && make app VERSION="${GITHUB_REF_NAME#v}"'
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-${{ matrix.os }}
+          path: bin/release/*
+          if-no-files-found: error
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: bin/release
       - run: gh release create "$GITHUB_REF_NAME" --verify-tag --draft --prerelease --title "asx ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md bin/release/*
         env:
           GH_TOKEN: ${{ github.token }}

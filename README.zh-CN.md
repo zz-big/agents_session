@@ -4,7 +4,7 @@
 
 <p align="center"><a href="README.md">English</a> | 简体中文</p>
 
-asx 为 macOS 上的编程 agent 本地会话建立索引，方便搜索，并在另一个 agent 或另一台电脑上接着做。
+asx 为 macOS 与 Windows 上的编程 agent 本地会话建立索引，方便搜索，并在另一个 agent 或另一台电脑上接着做。
 
 支持的 agent：Codex、Claude Code、OpenCode、Grok Build、Kimi、DeepSeek Harness、Antigravity。
 
@@ -14,10 +14,12 @@ asx 为 macOS 上的编程 agent 本地会话建立索引，方便搜索，并�
 
 - 跨 agent 的统一历史，按项目归类，可搜索。
 - `asx read` 把旧会话的提问与结论交给 agent；内置 skill 告诉 agent 何时使用。
-- 经 Tailscale 查询你的其他 Mac，不同步数据。
+- 经 Tailscale 查询你的其他电脑，不同步数据。
 - 只读：从不修改 agent 文件。无遥测；不开启远程访问就不联网。
 
 ## 安装
+
+### macOS
 
 需要 macOS 12 或更高版本。
 
@@ -34,6 +36,16 @@ asx 会把命令链接到 `~/.local/bin/asx`；如果 `PATH` 里没有 `~/.local
 ```bash
 make install-app  # 装到 ~/Applications
 ```
+
+### Windows
+
+需要 Windows 和 Microsoft Edge WebView2 Runtime。使用 Go 1.26、Node 22.18+ 与 Git Bash 或 Cygwin 下的 GNU Make 从源码构建。
+
+```bash
+make app
+```
+
+解压 `bin/release` 里的 ZIP，在同一目录保留 `asx-app.exe` 与 `asx.exe`。打开桌面应用，选择项目，在设置中安装 skill。应用在 `~/.local/bin` 生成命令启动脚本，该目录需加入 `PATH`。卸载时在“设置 → 通用”点击“卸载”，退出后移除便携应用目录。
 
 ## 使用
 

@@ -4,7 +4,7 @@
 
 <p align="center">English | <a href="README.zh-CN.md">简体中文</a></p>
 
-asx indexes your local coding-agent sessions on macOS so you can search them and continue them in another agent or on another machine.
+asx indexes your local coding-agent sessions on macOS and Windows so you can search them and continue them in another agent or on another machine.
 
 Supported agents: Codex, Claude Code, OpenCode, Grok Build, Kimi, DeepSeek Harness, Antigravity.
 
@@ -14,10 +14,12 @@ Supported agents: Codex, Claude Code, OpenCode, Grok Build, Kimi, DeepSeek Harne
 
 - One searchable history across agents, grouped by project.
 - `asx read` gives an agent the prompts and conclusions of an earlier session; the bundled skill tells agents when to use it.
-- Query your other Macs over Tailscale; nothing is synced.
+- Query your other computers over Tailscale; nothing is synced.
 - Read-only: agent files are never modified. No telemetry; no network unless remote access is enabled.
 
 ## Install
+
+### macOS
 
 Requires macOS 12 or later.
 
@@ -34,6 +36,16 @@ To build it yourself instead, with Xcode command line tools, Go 1.26 and Node 22
 ```bash
 make install-app  # installs to ~/Applications
 ```
+
+### Windows
+
+Requires Windows with Microsoft Edge WebView2 Runtime. Build from source with Go 1.26, Node 22.18+, and GNU Make under Git Bash or Cygwin.
+
+```bash
+make app
+```
+
+Extract the ZIP in `bin/release` and open `asx-app.exe`. Keep `asx.exe` in the same directory. Choose project folders and install the skill from Settings. The app creates a command launcher in `~/.local/bin`; add that directory to `PATH`. To uninstall, use Settings > General > Uninstall, then remove the portable application folder.
 
 ## Usage
 

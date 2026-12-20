@@ -13,7 +13,7 @@ asx 是个人用的多 agent 会话采集工具：把本机各编程 agent（Cod
 - **agent 数据只读**：不写 agent 文件、不装 hook、不运行 agent；唯一例外是安装 asx 自己的 skill 与命令（[client.md](client.md#安装)）。测试强制。
 - **默认不联网**：无遥测、无更新检查、不开端口；唯一联网是用户开启的远程查询。测试强制。
 - **库只存派生数据**：原文以 agent 文件为准，表结构变了就删库重建。
-- **只靠文件监听 + 定时对账**，零打扰、低开销；仅 macOS（Go + Wails）。
+- **只靠文件监听 + 定时对账**，零打扰、低开销；支持 macOS 与 Windows（Go + Wails）。
 - **出本机的读取默认脱敏**（[privacy.md](privacy.md)）。
 
 ## 已定决策
@@ -21,7 +21,7 @@ asx 是个人用的多 agent 会话采集工具：把本机各编程 agent（Cod
 | 决策 | 理由 |
 |---|---|
 | 解析、采集、存储、分词自写，可参考 agentsview（MIT）的格式处理 | 其代码在 `internal/` 下不能导入；移植规则见 `AGENTS.md` |
-| 文件监听用 FSEvents（移植自 agentsview） | kqueue 每个文件占一个描述符，Codex 文件多 |
+| macOS 用 FSEvents（移植自 agentsview），Windows 用 ReadDirectoryChangesW | 每个目录树使用一个监听句柄，避免为大量会话文件逐个监听 |
 | 远程查询只传结果、不同步数据，走 Tailscale | 不用自建服务器或公网地址，设备间端到端加密 |
 
 ## 索引
