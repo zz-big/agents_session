@@ -90,6 +90,8 @@ func New(cfg config.Config, newRemote NewRemoteHost, shell service.Shell) (*Core
 		Machines:   machines,
 		Shell:      shell,
 		Command:    config.Name(),
+		Version:    config.Version(),
+		Repository: config.Repository,
 		Bundle:     bundleOf(exe),
 		EraseData:  func() error { return core.eraseData(cfg) },
 	})

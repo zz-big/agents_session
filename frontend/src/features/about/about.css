@@ -1,0 +1,6 @@
+.about-version{display:flex;align-items:center;gap:12px}
+.about-version h2{margin-bottom:2px;font-size:15px}
+.about-version>div{flex:1;min-width:0}
+.about-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.about-command{display:flex;align-items:center;gap:12px;margin-top:10px;padding:8px 10px 8px 14px;border:1px solid var(--line);border-radius:10px}
+.about-command code{flex:1;min-width:0;font-family:var(--font-mono);font-size:12px;overflow-wrap:anywhere;user-select:text}

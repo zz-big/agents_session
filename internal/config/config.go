@@ -8,6 +8,8 @@ import (
 
 var channel, version string
 
+const Repository = "https://github.com/zz-big/agents_session"
+
 const (
 	EnvAgentHome = "ASX_AGENT_HOME"
 	EnvDataDir   = "ASX_DATA_DIR"

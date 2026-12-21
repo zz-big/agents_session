@@ -1,3 +1,4 @@
+import type { About } from '../domain/about.ts';
 import type { AgentName } from '../domain/agent.ts';
 import type { CaptureProblem } from '../domain/capture.ts';
 import { attachmentKinds, historyLocation, itemKinds, type AttachmentContent, type AttachmentKey, type HistoryPage, type OutlineTurn, type PageRequest } from '../domain/history.ts';
@@ -38,6 +39,10 @@ export interface DesktopClient {
   forgetRemoteAccess(signal: AbortSignal): Promise<RemoteAccess>;
   openRemoteLogin(signal: AbortSignal): Promise<void>;
   uninstall(request: UninstallRequest, signal: AbortSignal): Promise<UninstallResult>;
+  about(signal: AbortSignal): Promise<About>;
+  openLatestRelease(signal: AbortSignal): Promise<void>;
+  openRepository(signal: AbortSignal): Promise<void>;
+  openIssues(signal: AbortSignal): Promise<void>;
 }
 type Invoke = (method: string, args: readonly unknown[], signal: AbortSignal) => Promise<unknown>;
 type NativeCall = Promise<unknown> & { cancelOn(signal: AbortSignal): NativeCall };
@@ -147,6 +152,10 @@ export function createDesktopClient(call: Invoke = invoke, machine = ''): Deskto
     async forgetRemoteAccess(signal) { return remoteAccessOf(await call(method('ForgetRemoteAccess'), [], signal)); },
     async openRemoteLogin(signal) { await call(method('OpenRemoteLogin'), [], signal); },
     async uninstall(request, signal) { const result = object(await call(method('Uninstall'), [request], signal)); return { signOutError: text(result.signOutError), trashError: text(result.trashError) }; },
+    async about(signal) { const a = object(await call(method('About'), [], signal)); return { name: text(a.name), version: text(a.version), system: text(a.system), installCommand: text(a.installCommand) }; },
+    async openLatestRelease(signal) { await call(method('OpenLatestRelease'), [], signal); },
+    async openRepository(signal) { await call(method('OpenRepository'), [], signal); },
+    async openIssues(signal) { await call(method('OpenIssues'), [], signal); },
     async projects(signal) { return projectSelection(await call(method('Projects'), [machine], signal)); },
     async selectProjects(paths, signal) { return projectSelection(await call(method('SelectProjects'), [[...paths]], signal)); },
     async chooseFolder(signal) { const path = text(await call(method('ChooseFolder'), [], signal)); return path === '' ? null : path; },

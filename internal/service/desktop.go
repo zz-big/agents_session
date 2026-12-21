@@ -41,6 +41,8 @@ type DesktopDeps struct {
 	Machines   *Machines
 	Shell      Shell
 	Command    string
+	Version    string
+	Repository string
 	Bundle     string
 	EraseData  func() error
 }
@@ -56,6 +58,8 @@ type Desktop struct {
 	machines   *Machines
 	shell      Shell
 	command    string
+	version    string
+	repository string
 	bundle     string
 	eraseData  func() error
 
@@ -70,7 +74,7 @@ type Agent struct {
 
 func NewDesktop(deps DesktopDeps) *Desktop {
 	return &Desktop{scope: deps.Scope, control: deps.Control, agents: append([]Agent(nil), deps.Agents...), agentRoots: deps.AgentRoots, health: deps.Health,
-		installer: deps.Installer, remote: deps.Remote, machines: deps.Machines, shell: deps.Shell, command: deps.Command, bundle: deps.Bundle, eraseData: deps.EraseData, elsewhere: map[string][]string{}}
+		installer: deps.Installer, remote: deps.Remote, machines: deps.Machines, shell: deps.Shell, command: deps.Command, version: deps.Version, repository: deps.Repository, bundle: deps.Bundle, eraseData: deps.EraseData, elsewhere: map[string][]string{}}
 }
 
 func (d *Desktop) withShell() (Shell, error) {

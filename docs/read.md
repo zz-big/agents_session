@@ -51,6 +51,7 @@
 | 引用型附件 | `Desktop.RevealAttachment`、`OpenAttachment` | 路径不可信：解析链接后只打开 `Attachment.Openable` 白名单内的普通文件，其余只在访达显示 |
 | 搜索 | `Desktop.Search` | 文本与分页；无筛选、命中偏移、按会话筛选 |
 | 采集状态 | `Control.Status/Pause/Resume/ReconcileNow` | 只供菜单栏；`Control.Changes` 返回通道，不注册给 Wails |
+| 关于 | `Desktop.About`、`OpenLatestRelease`、`OpenRepository`、`OpenIssues` | 名字、版本、系统与本平台安装命令；链接由后端固定，前端不能传地址；用浏览器打开，App 自己不联网 |
 | 卸载 | `Desktop.Uninstall` | 见 [client.md](client.md#卸载) |
 | 远程访问与其他电脑 | `Desktop.RemoteAccess`、`Desktop.Machines` 等 | 见 [remote.md](remote.md#app-设置) |
 

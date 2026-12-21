@@ -19,7 +19,7 @@ const languageLabels: Readonly<Record<Language, string>> = { system: labels.syst
 type SettingsContent = {
   theme: Theme; onTheme: (theme: Theme) => void;
   language: Language; onLanguage: (language: Language) => void;
-  projects: ReactNode; integrations: ReactNode; remote: ReactNode; uninstall: ReactNode;
+  projects: ReactNode; integrations: ReactNode; remote: ReactNode; uninstall: ReactNode; about: ReactNode;
 };
 
 export function SettingsPanel({ onClose, ...content }: SettingsContent & { onClose: () => void }) {
@@ -49,7 +49,7 @@ export function SettingsPanel({ onClose, ...content }: SettingsContent & { onClo
   </section>;
 }
 
-function SettingsSectionBody({ section, theme, onTheme, language, onLanguage, projects, integrations, remote, uninstall }: SettingsContent & { section: SettingsSection }) {
+function SettingsSectionBody({ section, theme, onTheme, language, onLanguage, projects, integrations, remote, uninstall, about }: SettingsContent & { section: SettingsSection }) {
   return <div className="settings-content">
     <h1>{sectionLabels[section]}</h1>
     {section === 'general' && <>
@@ -77,6 +77,6 @@ function SettingsSectionBody({ section, theme, onTheme, language, onLanguage, pr
     {section === 'projects' && projects}
     {section === 'integrations' && integrations}
     {section === 'remote' && remote}
-    {section === 'about' && <p className="muted">{labels.localOnly}</p>}
+    {section === 'about' && about}
   </div>;
 }

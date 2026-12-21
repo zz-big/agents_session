@@ -1,4 +1,10 @@
 {
+  "About": {
+    "name": "example",
+    "version": "example",
+    "system": "example",
+    "installCommand": "example"
+  },
   "AddMachine": {
     "machines": [
       "example"
@@ -110,7 +116,10 @@
     ]
   },
   "OpenAttachment": null,
+  "OpenIssues": null,
+  "OpenLatestRelease": null,
   "OpenRemoteLogin": null,
+  "OpenRepository": null,
   "Outline": [
     {
       "turnSeq": 1,

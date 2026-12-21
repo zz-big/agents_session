@@ -26,6 +26,7 @@ const catalog = catalogs[locale];
 export const labels = windows ? {
   ...catalog,
   localOnly: catalog.localOnlyWindows,
+  aboutUpdateHint: catalog.aboutUpdateHintWindows,
   pickSessionNotice: catalog.pickSessionNoticeWindows,
   searchShortcut: catalog.searchShortcutWindows,
   attachmentReference: catalog.attachmentReferenceWindows,
