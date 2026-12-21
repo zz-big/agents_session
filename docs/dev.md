@@ -17,7 +17,7 @@
 | `make dev-asx ARGS="..." [RUNNER="/usr/bin/time -l"]` | 跑一条 `asx-dev` 命令 |
 | `make app` | macOS 组装 `bin/app.noindex/asx.app`（`.noindex` 让 Spotlight 不收录这份构建产物）：arm64 与 x86_64 合并，`asx` 放在 `Contents/MacOS` 供 App 链接，临时签名（ad-hoc），未公证；Windows 生成 `bin/release/asx-<版本>-windows-<架构>.zip` 与 SHA-256，内含 `asx.exe` 和 `asx-app.exe`。`scripts/licenses.sh` 生成依赖许可文本，缺一份就失败 |
 | `make cli-package [VERSION=…]` | 仅 Linux：生成 `bin/release/asx-<版本>-linux-<架构>.tar.gz` 与 SHA-256，内含 `asx`、`SKILL.md` 与许可文本；`GOARCH=arm64 make cli-package` 交叉编译另一架构 |
-| `make dmg [VERSION=0.1.2]` | 把 `asx.app` 打成 `bin/release/asx-<版本>.dmg` 并附 SHA-256，见[发布](#发布) |
+| `make dmg [VERSION=0.1.3]` | 把 `asx.app` 打成 `bin/release/asx-<版本>.dmg` 并附 SHA-256，见[发布](#发布) |
 | `make icon` | macOS 由 `scripts/icon-mask.png`（松鼠剪影蒙版，白为填充）经 `scripts/icon.swift` 重画各尺寸，再用 `iconutil` 生成提交在库里的 `scripts/asx.icns`，并生成菜单栏模板图标 `cmd/asx-app/tray.png`（黑色加透明，系统按浅色或深色菜单栏着色）。Windows 由 `scripts/icon-windows.py` 从同一 icns 提取图标，需 Python、LLVM 的 `llvm-rc` 与 `llvm-objcopy`、Visual Studio 的 `cvtres`，生成两个架构的 Windows 图标资源与托盘 PNG。构建直接使用仓库内的图标产物，无需这些生成工具 |
 | `make install-app` / `make uninstall-app` | 把 `asx.app` 装到 `~/Applications` 或移除；App 运行时拒绝；移除时只删指向它的 `~/.local/bin/asx` 链接 |
 | `make install` / `make uninstall` | 见 [client.md](client.md#安装) |

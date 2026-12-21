@@ -25,7 +25,7 @@ endif
 # skill, window and Tailscale names follow; see internal/config.
 CHANNEL ?=
 # VERSION is shown by asx --version and the app's About section, and names the packages.
-VERSION ?= 0.1.2
+VERSION ?= 0.1.3
 VERSION_FLAG = -X asx/internal/config.version=$(VERSION)
 NAME := asx$(if $(CHANNEL),-$(CHANNEL))
 BIN := bin$(if $(CHANNEL),/$(CHANNEL))
