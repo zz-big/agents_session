@@ -12,6 +12,7 @@
 ## 命令行行为
 
 - 命令：`projects`、`capture`、`list`、`search`、`read`、`stats`、`export`、`status`、`remote`。退出码 0 成功，1 运行失败，2 用法错误。
+- `--version` 输出名字与[构建时写入的版本](dev.md#发布)，不读库；没经 Makefile 构建的写 `unknown`。
 - `list`、`latest` 默认只含主会话；`search`、`stats` 含子 agent。
 - 未知字段输出 `unknown/null`；`stats` 分开已知小计与未知轮次数。格式见 [read.md](read.md#输出格式)。
 - `export` 流式输出：首次读取失败无输出，中途失败可能留下半份文档，看退出码。

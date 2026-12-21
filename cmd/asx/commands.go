@@ -64,6 +64,7 @@ func helpText() string {
 	for _, c := range commands {
 		writeUsage(&b, c)
 	}
+	writeUsage(&b, command{usage: []usage{{"--version", "print the version"}}})
 	b.WriteString("\n" + helpFooter())
 	return b.String()
 }

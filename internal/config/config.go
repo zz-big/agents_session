@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-var channel string
+var channel, version string
 
 const (
 	EnvAgentHome = "ASX_AGENT_HOME"
@@ -14,6 +14,8 @@ const (
 )
 
 func Channel() string { return channel }
+
+func Version() string { return version }
 
 func Name() string {
 	if channel == "" {

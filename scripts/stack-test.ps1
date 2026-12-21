@@ -37,6 +37,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $claude 'main.jsonl') -Destination (Join-Path $project 'session-main.jsonl')
     Copy-Item -LiteralPath (Join-Path $claude 'child.jsonl') -Destination (Join-Path $project 'session-main/subagents/agent-worker.jsonl')
     Copy-Item -LiteralPath (Join-Path $claude 'queued.jsonl') -Destination (Join-Path $project 'session-queued.jsonl')
+    if ((Invoke-Asx --version | Out-String) -notmatch '^asx [0-9]') { throw 'stack-test: the build carries no version' }
     Invoke-Asx projects add '/' $cwd
     Invoke-Asx capture
     $status = Invoke-Asx status | Out-String

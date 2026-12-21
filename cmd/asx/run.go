@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -83,6 +84,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, deps depe
 	}
 	if len(args) == 0 || len(args) == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "help") {
 		if _, err := io.WriteString(stdout, helpText()); err != nil {
+			return fail(1, err)
+		}
+		return 0
+	}
+	if len(args) == 1 && args[0] == "--version" {
+		if _, err := fmt.Fprintln(stdout, program, cmp.Or(config.Version(), "unknown")); err != nil {
 			return fail(1, err)
 		}
 		return 0

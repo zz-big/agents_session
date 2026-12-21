@@ -24,10 +24,13 @@ endif
 # asx-dev with ~/.asx-dev. The binary carries it, so its data folder, command,
 # skill, window and Tailscale names follow; see internal/config.
 CHANNEL ?=
+# VERSION is shown by asx --version and the app's About section, and names the packages.
+VERSION ?= 0.1.2
+VERSION_FLAG = -X asx/internal/config.version=$(VERSION)
 NAME := asx$(if $(CHANNEL),-$(CHANNEL))
 BIN := bin$(if $(CHANNEL),/$(CHANNEL))
-CHANNEL_FLAG = -ldflags "-X asx/internal/config.channel=$(CHANNEL)"
-APP_CHANNEL_FLAG = -ldflags "-X asx/internal/config.channel=$(CHANNEL)$(if $(EXE), -H windowsgui)"
+CHANNEL_FLAG = -ldflags "-X asx/internal/config.channel=$(CHANNEL) $(VERSION_FLAG)"
+APP_CHANNEL_FLAG = -ldflags "-X asx/internal/config.channel=$(CHANNEL) $(VERSION_FLAG)$(if $(EXE), -H windowsgui)"
 ifneq ($(CHANNEL),)
 ifneq ($(filter install uninstall app dmg install-app uninstall-app,$(MAKECMDGOALS)),)
 $(error $(MAKECMDGOALS) is for asx only; install the $(NAME) skill from the settings of its app)
@@ -123,7 +126,6 @@ endif
 # A local asx.app: arm64 and x86_64 merged, the CLI next to the app binary so
 # the app can link it, ad-hoc signed. Not notarized: macOS asks before a
 # downloaded copy opens for the first time.
-VERSION ?= 0.1.2
 BUNDLE_ID ?= local.asx.desktop
 APP := bin/app.noindex/asx.app
 INSTALLED_APP := $(HOME)/Applications/asx.app
@@ -159,8 +161,8 @@ else
 app: frontend-dist
 	rm -rf bin/app.noindex bin/arch
 	for arch in $(ARCHS); do \
-		GOARCH=$$arch CGO_ENABLED=1 go build -trimpath -o bin/arch/$$arch/asx-app ./cmd/asx-app || exit 1; \
-		GOARCH=$$arch go build -trimpath -o bin/arch/$$arch/asx ./cmd/asx || exit 1; \
+		GOARCH=$$arch CGO_ENABLED=1 go build -trimpath -ldflags "$(VERSION_FLAG)" -o bin/arch/$$arch/asx-app ./cmd/asx-app || exit 1; \
+		GOARCH=$$arch go build -trimpath -ldflags "$(VERSION_FLAG)" -o bin/arch/$$arch/asx ./cmd/asx || exit 1; \
 	done
 	install -d $(APP)/Contents/MacOS $(APP)/Contents/Resources
 	cp scripts/asx.icns $(APP)/Contents/Resources/asx.icns

@@ -26,6 +26,8 @@ cp "$claude/main.jsonl" "$project/session-main.jsonl"
 cp "$claude/child.jsonl" "$project/session-main/subagents/agent-worker.jsonl"
 cp "$claude/queued.jsonl" "$project/session-queued.jsonl"
 
+"$asx" --version | grep -Eq '^asx [0-9]' || fail "the build carries no version"
+
 "$asx" projects add /
 "$asx" capture
 out=$("$asx" status)
