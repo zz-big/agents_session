@@ -39,11 +39,17 @@ Windows, in PowerShell:
 irm https://github.com/zz-big/agents_session/releases/latest/download/install.ps1 | iex
 ```
 
-The script downloads the latest release for your system, checks its SHA-256 and installs it: the app to `~/Applications` on macOS (or updates the copy already in `/Applications`) with the `asx` command linked in `~/.local/bin`, the app to `%LOCALAPPDATA%\Programs\asx` with a Start menu entry on Windows, and the `asx` command and skill on Linux.
+The script downloads the latest release for your system, checks its SHA-256 and installs:
+
+- **macOS**: the app in `~/Applications`, or over your existing copy if it is only in `/Applications`, and a link to the `asx` command.
+- **Windows**: the app in `%LOCALAPPDATA%\Programs\asx` with a Start menu entry. The app adds the `asx` command when you open it.
+- **Linux**: the `asx` command and the skill.
+
+The `asx` command goes in `~/.local/bin`. If your terminal cannot find it, add that folder to your `PATH`.
 
 ### Get started
 
-- **macOS and Windows**: open asx, choose project folders, and install the skill from Settings. The `asx` command lives in `~/.local/bin`: the macOS install command links it right away, otherwise the app adds it when it opens (on Windows it copies `asx.exe` there each time, so open the app once after an update). Add that folder to your `PATH` if it is not there. Windows needs the Microsoft Edge WebView2 Runtime, included with Windows 11 and most Windows 10 installs.
+- **macOS and Windows**: open asx, choose project folders, and install the skill from Settings. Windows needs the Microsoft Edge WebView2 Runtime, included with Windows 11 and most Windows 10 installs.
 - **Linux**: there is no desktop app. Choose projects and keep the index current:
 
   ```bash
@@ -53,12 +59,14 @@ The script downloads the latest release for your system, checks its SHA-256 and 
 
 ### Update
 
-asx never checks for updates. Quit asx (or stop `asx capture --watch` on Linux) and run the install command again; your index and settings in `~/.asx` are kept.
+asx does not check for updates on its own. **Settings > About** shows your version and links to the [latest release](https://github.com/zz-big/agents_session/releases/latest); in a terminal, `asx --version` prints it.
+
+To update, quit asx (on Linux, stop `asx capture --watch`), run the install command again, then open asx again. Your settings in `~/.asx` are kept. Some versions rebuild the index from the agents' own files; sessions whose files the agent has already deleted cannot be rebuilt.
 
 ### Uninstall
 
-- macOS and Windows: choose **Uninstall** under **Settings > General**, optionally deleting the data too. The macOS app moves itself to the Trash; on Windows, remove the folder afterwards.
-- Linux: delete `~/.local/bin/asx`, `~/.agents/skills/asx`, the `~/.claude/skills/asx` link, and `~/.asx` if you want the data gone.
+- **macOS and Windows**: choose **Uninstall** under **Settings > General**, optionally deleting the data too. The macOS app moves itself to the Trash; on Windows, delete the app folder and its Start menu entry afterwards.
+- **Linux**: delete `~/.local/bin/asx`, `~/.agents/skills/asx` and the `~/.claude/skills/asx` link. Delete `~/.asx` too if you want the data gone.
 
 <details>
 <summary>Install by hand</summary>

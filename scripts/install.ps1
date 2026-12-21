@@ -49,7 +49,7 @@
             Write-Output "added $bin to your user PATH; open a new terminal to use the asx command"
         }
         Write-Output "installed asx $version to $dir"
-        Write-Output 'next: open asx from the Start menu, choose project folders and install the skill from Settings; the asx command is copied to ~\.local\bin each time the app opens'
+        Write-Output 'next: open asx from the Start menu, choose project folders and install the skill from Settings; opening it also installs or updates the asx command'
     } finally {
         Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
     }

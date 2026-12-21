@@ -165,7 +165,7 @@
   "cancel": "取消",
   "uninstall": "卸载",
   "uninstallSteps": "移除 skill 和命令行，退出 Tailscale 登录，并把 asx 移到废纸篓。",
-  "uninstallStepsWindows": "移除 skill 和命令行，退出 Tailscale 登录并关闭 asx，之后可手动删除应用目录。",
+  "uninstallStepsWindows": "移除 skill 和命令行，退出 Tailscale 登录并关闭 asx，之后可手动删除应用文件夹和开始菜单里的 asx。",
   "uninstallKept": "以下不是由 asx 应用安装的，会保留：",
   "uninstallData": "同时删除会话库和设置",
   "uninstallDataHint": "不会删除 agent 自己的会话文件。",

@@ -39,11 +39,17 @@ Windows，在 PowerShell 中：
 irm https://github.com/zz-big/agents_session/releases/latest/download/install.ps1 | iex
 ```
 
-脚本下载适合本机的最新版本，校验 SHA-256 后安装：macOS 装到 `~/Applications`（已有 `/Applications` 里的那份则就地更新）并在 `~/.local/bin` 链接 `asx` 命令，Windows 装到 `%LOCALAPPDATA%\Programs\asx` 并加开始菜单入口，Linux 安装 `asx` 命令与 skill。
+脚本下载适合本机的最新版本，校验 SHA-256 后安装：
+
+- **macOS**：App 装到 `~/Applications`；如果只在 `/Applications` 里有旧版，就更新那一份。同时建好 `asx` 命令的链接。
+- **Windows**：App 装到 `%LOCALAPPDATA%\Programs\asx`，并加入开始菜单。打开 App 时会装好 `asx` 命令。
+- **Linux**：安装 `asx` 命令与 skill。
+
+`asx` 命令放在 `~/.local/bin`。如果终端找不到它，把这个目录加入 `PATH`。
 
 ### 开始使用
 
-- **macOS 与 Windows**：打开 asx，选择项目文件夹，在设置中安装 skill。`asx` 命令在 `~/.local/bin`：macOS 的安装命令会立即建好，其余情况由 App 打开时放进去（Windows 上每次打开都复制 `asx.exe`，所以更新后要打开一次 App）。`PATH` 里没有这个目录就加上。Windows 需要 Microsoft Edge WebView2 Runtime，Windows 11 与大多数 Windows 10 已自带。
+- **macOS 与 Windows**：打开 asx，选择项目文件夹，在设置中安装 skill。Windows 需要 Microsoft Edge WebView2 Runtime，Windows 11 与大多数 Windows 10 已自带。
 - **Linux**：没有桌面应用。选择项目并持续更新索引：
 
   ```bash
@@ -53,12 +59,14 @@ irm https://github.com/zz-big/agents_session/releases/latest/download/install.ps
 
 ### 更新
 
-asx 不检查更新。退出 asx（Linux 上停掉 `asx capture --watch`），再运行一次安装命令即可；`~/.asx` 里的索引与设置会保留。
+asx 不会自动检查更新。“设置 → 关于”显示当前版本，并有[最新版本](https://github.com/zz-big/agents_session/releases/latest)的链接；在终端用 `asx --version` 查看。
+
+更新时先退出 asx（Linux 上停掉 `asx capture --watch`），再运行一次安装命令，然后重新打开。`~/.asx` 里的设置会保留。个别版本会从 agent 自己的文件重建索引；agent 已删掉原始文件的会话无法重建。
 
 ### 卸载
 
-- macOS 与 Windows：在“设置 → 通用”点“卸载”，可选择同时删除数据。macOS 的 App 会把自己移到废纸篓；Windows 之后手动删掉应用文件夹。
-- Linux：删除 `~/.local/bin/asx`、`~/.agents/skills/asx`、`~/.claude/skills/asx` 链接；不要数据时再删 `~/.asx`。
+- **macOS 与 Windows**：在“设置 → 通用”点“卸载”，可选择同时删除数据。macOS 的 App 会把自己移到废纸篓；Windows 上之后要手动删除应用文件夹和开始菜单里的 asx。
+- **Linux**：删除 `~/.local/bin/asx`、`~/.agents/skills/asx` 和 `~/.claude/skills/asx` 链接；不要数据时再删 `~/.asx`。
 
 <details>
 <summary>手动安装</summary>
