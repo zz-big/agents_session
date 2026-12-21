@@ -64,6 +64,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -75,6 +76,17 @@ jobs:
           for script in install.sh install.ps1; do
             sed -e "s#__REPO__#$GITHUB_REPOSITORY#" -e "s#__VERSION__#$version#" "scripts/$script" > "bin/release/$script"
           done
-      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "asx ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md bin/release/*
+      - run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^")
+          {
+            echo "## Changes since $previous"
+            echo
+            git log --no-merges --format='- %s' "$previous..$GITHUB_REF_NAME"
+            echo
+            echo "## Install"
+            echo
+            cat .github/release-notes.md
+          } > notes.md
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "asx ${GITHUB_REF_NAME#v}" --notes-file notes.md bin/release/*
         env:
           GH_TOKEN: ${{ github.token }}
