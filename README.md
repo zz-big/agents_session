@@ -6,7 +6,7 @@
 
 asx indexes your local coding-agent sessions so you can search them and continue them in another agent or on another machine.
 
-Supported agents: Codex, Claude Code, OpenCode, Grok Build, Kimi, DeepSeek Harness, Antigravity.
+Supported agents: Codex, Claude Code, OpenCode, Grok Build, Kimi, DeepSeek Harness, Antigravity, Pi.
 
 ![asx](docs/images/screenshot.png)
 

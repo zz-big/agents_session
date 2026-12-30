@@ -15,6 +15,7 @@ import (
 	"asx/internal/provider/kimi"
 	"asx/internal/provider/linefile"
 	"asx/internal/provider/opencode"
+	"asx/internal/provider/pi"
 )
 
 type Deps struct {
@@ -23,7 +24,7 @@ type Deps struct {
 }
 
 func registered(d Deps) []provider.Provider {
-	return []provider.Provider{codex.New(d.Home), claudecode.New(d.Home), opencode.New(d.Home, d.Snapshots), grokbuild.New(d.Home), kimi.New(d.Home), deepseek.New(d.Home), antigravity.New(d.Home, d.Snapshots)}
+	return []provider.Provider{codex.New(d.Home), claudecode.New(d.Home), opencode.New(d.Home, d.Snapshots), grokbuild.New(d.Home), kimi.New(d.Home), deepseek.New(d.Home), antigravity.New(d.Home, d.Snapshots), pi.New(d.Home)}
 }
 
 func Providers(d Deps) []provider.Provider {

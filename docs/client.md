@@ -19,7 +19,7 @@
 - 库缺失时查询命令返回 1 且不建库；`status` 遇库或项目设置异常仍报告其余部分并返回 0。
 - `status` 每个 agent 一行：`ok`、`not installed`，或问题汇总（未知类型数、其他诊断数、读不了的来源数、版本高于[核实版本](provider.md#质量保障)）；库读不了时只写 `installed`。同一类型出现在多个文件里只算一种。
   - `--details` 再列版本（会话里采到的，没有写 `unknown`）与核实版本、数据目录、采集能力、每种未知类型、来源错误与诊断；`--json` 总是全部字段，汇总在每个 agent 的 `health`，库读不了时为 `null`。
-  - 只反映已选项目；版本取最近 100 个会话里最高的。Kimi 与 DeepSeek 的日志格式版本不入库，版本变化只有 `make dev-check` 报，要在这里显示需给会话加一列。已知缺口不显示。
+  - 只反映已选项目；版本取最近 100 个会话里最高的。Kimi、DeepSeek 与 Pi 的日志格式版本不入库，版本变化只有 `make dev-check` 报，要在这里显示需给会话加一列。已知缺口不显示。
 
 ### 找到会话
 
@@ -76,6 +76,7 @@
 | OpenCode | `.config/opencode/skills` |
 | Kimi | [桌面数据根](agents/kimi.md#来源与身份)下的 `daimon-share/daimon/skills`：桌面版启动内核时显式传入它，内核因此不读 `~/.agents/skills` |
 | Antigravity | `.gemini/config/skills`：自带技能的说明写的全局目录，未核实是否触发 |
+| Pi | `.pi/agent/skills` |
 | Codex、Grok Build、DeepSeek Harness | `.agents/skills`；后两者是否读取未核实，核实办法是装好后确认能触发 asx skill |
 
 - 设置页“Agent 集成”顶部显示采集状态，与 `asx status` 同一份汇总（`service.Health`）：都正常只有一行，否则只列有问题的 agent；明细看 `asx status --details`。

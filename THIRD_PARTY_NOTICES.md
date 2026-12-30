@@ -43,6 +43,7 @@ The official macOS app icons of the providers are bundled locally for identifica
 - `frontend/src/components/ui/assets/kimi.png`: Kimi desktop app 3.2.31 (`com.moonshot.kimichat`), `Contents/Resources/icon.icns`
 - `frontend/src/components/ui/assets/deepseek.png`: DeepSeek Harness desktop app 0.3.0-rc.1 (`com.deepseek.dsh`), `Contents/Resources/icon.icns`
 - `frontend/src/components/ui/assets/antigravity.png`: Antigravity desktop app 2.40.1 (`com.google.antigravity`), `Contents/Resources/icon.icns`
+- `frontend/src/components/ui/assets/pi.png`: Earendil Pi official press kit (`https://pi.dev`, `pi-press-kit/pi/logo/on-light/pi-logo-on-light.png`), rendered at 52×52 centered in 64×64 to match the macOS icon padding
 
 These are provider brand assets, not MIT-licensed application components. All rights in these marks remain with their respective owners. asx is not affiliated with or endorsed by any of them; the icons only show which agent a session came from. No remote asset is loaded at runtime.
 

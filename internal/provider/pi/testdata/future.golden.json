@@ -1,0 +1,80 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "pi",
+          "NativeID": "session-future"
+        },
+        "ParentID": null,
+        "Cwd": "/Users/me/team/project",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T03:00:00Z",
+        "LastActiveAt": "2026-01-01T03:00:02Z"
+      },
+      "Title": "Hello future",
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-future"
+          },
+          "Seq": 0,
+          "NativeID": "u1",
+          "StartedAt": "2026-01-01T03:00:01Z",
+          "EndedAt": "2026-01-01T03:00:02Z",
+          "End": "completed",
+          "Model": "pi-model-example"
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-future"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Hello future",
+          "Bytes": 12,
+          "At": "2026-01-01T03:00:01Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-future"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Hi",
+          "Bytes": 2,
+          "At": "2026-01-01T03:00:02Z",
+          "Call": null,
+          "Result": null
+        }
+      ],
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "pi",
+        "Path": ".pi/agent/sessions/--Users-me-team-project--/2026-01-01T03-00-00-000Z_session-future.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:future_entry",
+      "Code": "unknown_record",
+      "Message": "record kind \"future_entry\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

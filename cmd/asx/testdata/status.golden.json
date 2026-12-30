@@ -146,6 +146,27 @@
         "version": null
       },
       "installed": false
+    },
+    {
+      "agent": "pi",
+      "capabilities": {
+        "git_branch": false,
+        "model": true,
+        "subagents": true,
+        "tokens": true
+      },
+      "data_dir": "/agent-home/.pi/agent",
+      "display_name": "Pi",
+      "error": null,
+      "health": {
+        "newer_version": false,
+        "other_diagnostics": [],
+        "sources_failed": 0,
+        "unknown_kinds": [],
+        "verified_version": "verified",
+        "version": null
+      },
+      "installed": false
     }
   ],
   "data_dir": "/data",

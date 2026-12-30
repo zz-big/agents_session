@@ -181,12 +181,18 @@ func lineAt(path string, dec Decoder, offset int64) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
-	input, closeInput, err := decoded(f, dec)
-	if err != nil {
-		return nil, err
-	}
-	defer closeInput()
-	if _, err := io.CopyN(io.Discard, input, offset); err != nil {
+	var input io.Reader = f
+	if dec != nil {
+		var closeInput func()
+		input, closeInput, err = decoded(f, dec)
+		if err != nil {
+			return nil, err
+		}
+		defer closeInput()
+		if _, err := io.CopyN(io.Discard, input, offset); err != nil {
+			return nil, fmt.Errorf("linefile: line at %d of %s: %w", offset, path, err)
+		}
+	} else if _, err := f.Seek(offset, io.SeekStart); err != nil {
 		return nil, fmt.Errorf("linefile: line at %d of %s: %w", offset, path, err)
 	}
 	line, err := bufio.NewReader(input).ReadBytes('\n')

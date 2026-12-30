@@ -1,0 +1,81 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "pi",
+          "NativeID": "session-fork"
+        },
+        "ParentID": "session-main",
+        "Cwd": "/Users/me/team/project",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T01:00:00Z",
+        "LastActiveAt": "2026-01-01T01:00:02Z"
+      },
+      "Title": "Follow up on the fork",
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-fork"
+          },
+          "Seq": 0,
+          "NativeID": "f1",
+          "StartedAt": "2026-01-01T01:00:01Z",
+          "EndedAt": "2026-01-01T01:00:02Z",
+          "End": "completed",
+          "Model": "pi-model-concrete"
+        }
+      ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-fork"
+          },
+          "TurnSeq": 0,
+          "Key": "resp-fork-1",
+          "InputTokens": 50,
+          "OutputTokens": 12,
+          "CacheRead": 20,
+          "CacheWrite": 0
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-fork"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Follow up on the fork",
+          "Bytes": 21,
+          "At": "2026-01-01T01:00:01Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-fork"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Continuing in the forked session.",
+          "Bytes": 33,
+          "At": "2026-01-01T01:00:02Z",
+          "Call": null,
+          "Result": null
+        }
+      ],
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": null
+}

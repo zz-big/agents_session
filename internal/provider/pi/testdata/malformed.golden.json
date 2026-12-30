@@ -1,0 +1,113 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "pi",
+          "NativeID": "session-bad"
+        },
+        "ParentID": null,
+        "Cwd": "/Users/me/team/project",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T02:00:00Z",
+        "LastActiveAt": "2026-01-01T02:00:02Z"
+      },
+      "Title": "Broken image test",
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-bad"
+          },
+          "Seq": 0,
+          "NativeID": "b1",
+          "StartedAt": "2026-01-01T02:00:01Z",
+          "EndedAt": null,
+          "End": "open",
+          "Model": "pi-model-example"
+        }
+      ],
+      "Usage": null,
+      "Items": [
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-bad"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Broken image test",
+          "Bytes": 17,
+          "At": "2026-01-01T02:00:01Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-bad"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "No stop reason",
+          "Bytes": 14,
+          "At": "2026-01-01T02:00:02Z",
+          "Call": null,
+          "Result": null
+        }
+      ],
+      "Attachments": null
+    }
+  ],
+  "Diagnostics": [
+    {
+      "Source": {
+        "Agent": "pi",
+        "Path": ".pi/agent/sessions/--Users-me-team-project--/2026-01-01T02-00-00-000Z_session-bad.jsonl",
+        "Unit": ""
+      },
+      "Key": "117",
+      "Code": "bad_record",
+      "Message": "invalid Pi session record",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "pi",
+        "Path": ".pi/agent/sessions/--Users-me-team-project--/2026-01-01T02-00-00-000Z_session-bad.jsonl",
+        "Unit": ""
+      },
+      "Key": "attachment:b1:1",
+      "Code": "bad_attachment",
+      "Message": "invalid base64 image data",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "pi",
+        "Path": ".pi/agent/sessions/--Users-me-team-project--/2026-01-01T02-00-00-000Z_session-bad.jsonl",
+        "Unit": ""
+      },
+      "Key": "kind:message/assistant#message.stopReason=",
+      "Code": "unknown_record",
+      "Message": "record kind \"message/assistant#message.stopReason=\" is not handled",
+      "At": "0001-01-01T00:00:00Z"
+    },
+    {
+      "Source": {
+        "Agent": "pi",
+        "Path": ".pi/agent/sessions/--Users-me-team-project--/2026-01-01T02-00-00-000Z_session-bad.jsonl",
+        "Unit": ""
+      },
+      "Key": "session_id",
+      "Code": "identity_conflict",
+      "Message": "session header names \"other-id\", file names \"session-bad\"",
+      "At": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

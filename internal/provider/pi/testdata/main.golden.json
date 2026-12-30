@@ -1,0 +1,350 @@
+{
+  "Sessions": [
+    {
+      "Session": {
+        "Key": {
+          "Agent": "pi",
+          "NativeID": "session-main"
+        },
+        "ParentID": null,
+        "Cwd": "/Users/me/team/project",
+        "Repo": null,
+        "RepoID": null,
+        "Branch": null,
+        "AgentVersion": null,
+        "StartedAt": "2026-01-01T00:00:00Z",
+        "LastActiveAt": "2026-01-01T00:00:14Z"
+      },
+      "Title": "Pi final name",
+      "Turns": [
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "Seq": 0,
+          "NativeID": "e1",
+          "StartedAt": "2026-01-01T00:00:01Z",
+          "EndedAt": "2026-01-01T00:00:05Z",
+          "End": "completed",
+          "Model": "pi-model-example"
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "Seq": 1,
+          "NativeID": "e9",
+          "StartedAt": "2026-01-01T00:00:09Z",
+          "EndedAt": "2026-01-01T00:00:10Z",
+          "End": "interrupted",
+          "Model": "pi-model-example"
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "Seq": 2,
+          "NativeID": "e11",
+          "StartedAt": "2026-01-01T00:00:11Z",
+          "EndedAt": "2026-01-01T00:00:12Z",
+          "End": "error",
+          "Model": "pi-model-example"
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "Seq": 3,
+          "NativeID": "e13",
+          "StartedAt": "2026-01-01T00:00:13Z",
+          "EndedAt": "2026-01-01T00:00:14Z",
+          "End": "unknown",
+          "Model": "pi-model-example"
+        }
+      ],
+      "Usage": [
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Key": "e2",
+          "InputTokens": 120,
+          "OutputTokens": 35,
+          "CacheRead": 40,
+          "CacheWrite": 15
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Key": "e5",
+          "InputTokens": 180,
+          "OutputTokens": 24,
+          "CacheRead": 90,
+          "CacheWrite": 0
+        }
+      ],
+      "Items": [
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Explain the parser",
+          "Bytes": 18,
+          "At": "2026-01-01T00:00:01Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 1,
+          "Kind": "reasoning",
+          "Text": "Inspect the parser file",
+          "Bytes": 27,
+          "At": "2026-01-01T00:00:02Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 2,
+          "Kind": "tool_call",
+          "Text": "read {\"path\":\"parser.go\"}",
+          "Bytes": 25,
+          "At": "2026-01-01T00:00:02Z",
+          "Call": {
+            "NativeID": "call-1",
+            "Name": "read",
+            "Args": "{\"path\":\"parser.go\"}",
+            "ResultSeq": 4,
+            "OK": true,
+            "Duration": 42000000
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 3,
+          "Kind": "tool_call",
+          "Text": "read {\"path\":\"missing.go\"}",
+          "Bytes": 26,
+          "At": "2026-01-01T00:00:02Z",
+          "Call": {
+            "NativeID": "call-2",
+            "Name": "read",
+            "Args": "{\"path\":\"missing.go\"}",
+            "ResultSeq": 5,
+            "OK": false,
+            "Duration": 12000000
+          },
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 4,
+          "Kind": "tool_result",
+          "Text": "package parser",
+          "Bytes": 14,
+          "At": "2026-01-01T00:00:03Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 2,
+            "OK": true,
+            "Duration": 42000000
+          }
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 5,
+          "Kind": "tool_result",
+          "Text": "File not found",
+          "Bytes": 14,
+          "At": "2026-01-01T00:00:04Z",
+          "Call": null,
+          "Result": {
+            "CallSeq": 3,
+            "OK": false,
+            "Duration": 12000000
+          }
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 6,
+          "Kind": "assistant_message",
+          "Text": "The parser reads JSONL records.",
+          "Bytes": 31,
+          "At": "2026-01-01T00:00:05Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "Seq": 7,
+          "Kind": "compaction",
+          "Text": "Earlier parser summary",
+          "Bytes": 22,
+          "At": "2026-01-01T00:00:08Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 1,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Check the diagram",
+          "Bytes": 17,
+          "At": "2026-01-01T00:00:09Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 1,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Starting analysis",
+          "Bytes": 17,
+          "At": "2026-01-01T00:00:10Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 2,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Try another branch",
+          "Bytes": 18,
+          "At": "2026-01-01T00:00:11Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 2,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Provider failed",
+          "Bytes": 15,
+          "At": "2026-01-01T00:00:12Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 3,
+          "Seq": 0,
+          "Kind": "user_message",
+          "Text": "Continue until limit",
+          "Bytes": 20,
+          "At": "2026-01-01T00:00:13Z",
+          "Call": null,
+          "Result": null
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 3,
+          "Seq": 1,
+          "Kind": "assistant_message",
+          "Text": "Truncated reply",
+          "Bytes": 15,
+          "At": "2026-01-01T00:00:14Z",
+          "Call": null,
+          "Result": null
+        }
+      ],
+      "Attachments": [
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 0,
+          "ItemSeq": 5,
+          "Index": 0,
+          "Kind": "image",
+          "Name": null,
+          "MediaType": "image/jpeg",
+          "Bytes": 4,
+          "Data": "/9j/4A==",
+          "Path": null
+        },
+        {
+          "Session": {
+            "Agent": "pi",
+            "NativeID": "session-main"
+          },
+          "TurnSeq": 1,
+          "ItemSeq": 0,
+          "Index": 0,
+          "Kind": "image",
+          "Name": null,
+          "MediaType": "image/png",
+          "Bytes": 8,
+          "Data": "iVBORw0KGgo=",
+          "Path": null
+        }
+      ]
+    }
+  ],
+  "Diagnostics": null
+}

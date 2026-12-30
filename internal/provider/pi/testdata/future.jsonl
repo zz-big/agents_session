@@ -1,0 +1,4 @@
+{"type":"session","version":3,"id":"session-future","timestamp":"2026-01-01T03:00:00.000Z","cwd":"/Users/me/team/project"}
+{"type":"message","id":"u1","parentId":null,"timestamp":"2026-01-01T03:00:01.000Z","message":{"role":"user","content":"Hello future","timestamp":1767236401000}}
+{"type":"message","id":"a1","parentId":"u1","timestamp":"2026-01-01T03:00:02.000Z","message":{"role":"assistant","content":[{"type":"text","text":"Hi"}],"provider":"example","model":"pi-model-example","stopReason":"stop","timestamp":1767236402000}}
+{"type":"future_entry","id":"x1","parentId":"a1","timestamp":"2026-01-01T03:00:03.000Z"}

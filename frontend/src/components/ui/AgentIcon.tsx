@@ -7,9 +7,10 @@ import opencode from './assets/opencode.png';
 import grokbuild from './assets/grokbuild.png';
 import deepseek from './assets/deepseek.png';
 import kimi from './assets/kimi.png';
+import pi from './assets/pi.png';
 
 export const AgentNames = createContext<ReadonlyMap<string, string>>(new Map());
-const brandIcons: Readonly<Record<string, string>> = { codex, claudecode: claude, opencode, grokbuild, kimi, deepseek, antigravity };
+const brandIcons: Readonly<Record<string, string>> = { codex, claudecode: claude, opencode, grokbuild, kimi, deepseek, antigravity, pi };
 
 export function agentNameMap(agents: readonly AgentName[]): ReadonlyMap<string, string> {
   return new Map(agents.map(a => [a.agent, a.displayName]));

@@ -23,10 +23,12 @@ try {
     $env:ASX_DATA_DIR = Join-Path $work 'data'
     $day = Join-Path $env:ASX_AGENT_HOME '.codex/sessions/2026/01/01'
     $project = Join-Path $env:ASX_AGENT_HOME '.claude/projects/example'
+    $pisessions = Join-Path $env:ASX_AGENT_HOME '.pi/agent/sessions/--Users-me-team-project--'
     $cwd = Join-Path $work 'project'
-    New-Item -ItemType Directory -Path $day, (Join-Path $project 'session-main/subagents'), $cwd -Force | Out-Null
+    New-Item -ItemType Directory -Path $day, (Join-Path $project 'session-main/subagents'), $pisessions, $cwd -Force | Out-Null
     $codex = Join-Path $root 'internal/provider/codex/testdata'
     $claude = Join-Path $root 'internal/provider/claudecode/testdata'
+    $pi = Join-Path $root 'internal/provider/pi/testdata'
     $portableCwd = $cwd.Replace('\', '/')
     foreach ($name in 'recent', 'old', 'subagent', 'header', 'diverge') {
         $file = Join-Path $codex "$name.jsonl"
@@ -37,6 +39,8 @@ try {
     Copy-Item -LiteralPath (Join-Path $claude 'main.jsonl') -Destination (Join-Path $project 'session-main.jsonl')
     Copy-Item -LiteralPath (Join-Path $claude 'child.jsonl') -Destination (Join-Path $project 'session-main/subagents/agent-worker.jsonl')
     Copy-Item -LiteralPath (Join-Path $claude 'queued.jsonl') -Destination (Join-Path $project 'session-queued.jsonl')
+    Copy-Item -LiteralPath (Join-Path $pi 'main.jsonl') -Destination (Join-Path $pisessions '2026-01-01T00-00-00-000Z_session-main.jsonl')
+    Copy-Item -LiteralPath (Join-Path $pi 'fork.jsonl') -Destination (Join-Path $pisessions '2026-01-01T01-00-00-000Z_session-fork.jsonl')
     if ((Invoke-Asx --version | Out-String) -notmatch '^asx [0-9]') { throw 'stack-test: the build carries no version' }
     Invoke-Asx projects add '/' $cwd
     Invoke-Asx capture
@@ -48,6 +52,8 @@ try {
     Assert-Search 'Claude final name' 'claudecode/session-main'
     Assert-Search 'Inspect the helper' 'claudecode/session-main/agent-worker'
     Assert-Search 'First queued prompt' 'claudecode/session-queued'
+    Assert-Search 'Pi final name' 'pi/session-main'
+    Assert-Search 'Follow up on the fork' 'pi/session-fork'
     Push-Location -LiteralPath $cwd
     try {
         if ((Invoke-Asx list --here | Out-String) -notmatch 'codex') { throw 'stack-test: Windows project filter failed' }

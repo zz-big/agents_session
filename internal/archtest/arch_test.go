@@ -30,7 +30,7 @@ var rules = map[string][]string{
 	"internal/provider/linefile":   {"internal/model", "internal/provider", "internal/provider/assemble"},
 	"internal/provider/filesource": {"internal/model", "internal/provider", "internal/provider/linefile", "internal/provider/assemble"},
 	"internal/provider/all": {
-		"internal/model", "internal/provider", "internal/provider/antigravity", "internal/provider/claudecode", "internal/provider/codex", "internal/provider/dbsource", "internal/provider/deepseek", "internal/provider/grokbuild", "internal/provider/kimi", "internal/provider/opencode", "internal/provider/linefile",
+		"internal/model", "internal/provider", "internal/provider/*", "internal/provider/dbsource", "internal/provider/linefile",
 	},
 	"internal/provider/providertest": {
 		"internal/model", "internal/provider", "internal/testkit", "internal/store", "internal/store/storetest", "internal/provider/linefile",
@@ -92,7 +92,7 @@ func violations(prod, test importGraph) []string {
 			continue
 		}
 		for _, dep := range sortedKeys(prod[pkg]) {
-			if !contains(allowed, dep) {
+			if !allows(allowed, dep) {
 				out = append(out, pkg+" must not import "+dep)
 			}
 		}
@@ -106,7 +106,7 @@ func violations(prod, test importGraph) []string {
 			continue
 		}
 		for _, dep := range sortedKeys(test[pkg]) {
-			if dep != pkg && !contains(allowed, dep) && !contains(harness, dep) {
+			if dep != pkg && !allows(allowed, dep) && !contains(harness, dep) {
 				out = append(out, pkg+" (tests) must not import "+dep)
 			}
 		}
@@ -167,6 +167,20 @@ func ruleFor(pkg string) ([]string, bool) {
 		}
 	}
 	return nil, false
+}
+
+func allows(allowed []string, dep string) bool {
+	for _, v := range allowed {
+		if v == dep {
+			return true
+		}
+		if prefix, ok := strings.CutSuffix(v, "/*"); ok && strings.HasPrefix(dep, prefix+"/") && !strings.Contains(dep[len(prefix)+1:], "/") {
+			if _, explicit := rules[dep]; !explicit {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func contains(xs []string, x string) bool {
